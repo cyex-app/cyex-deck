@@ -329,6 +329,7 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+    -webkit-user-select: text;
     user-select: text;
   }
   /* V111-18 Never scrolls or clips: header, facts, roles and mod buttons take what they need

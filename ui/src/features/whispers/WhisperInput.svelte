@@ -2,6 +2,7 @@
      Twitch and 7TV/BTTV/FFZ emotes, and Twitch's 500-character cap. -->
 <script lang="ts">
   import { enterKey } from '../../lib/keys';
+  import { autosize } from '../../lib/autosize';
   import { tick } from 'svelte';
 
   import IconButton from '../../components/IconButton.svelte';
@@ -80,6 +81,7 @@
   <textarea
     bind:this={box}
     bind:value={text}
+    use:autosize={text}
     rows="1"
     dir="auto"
     aria-label={`Whisper ${to}`}

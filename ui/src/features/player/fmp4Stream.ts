@@ -14,6 +14,7 @@
 import type HlsType from 'hls.js';
 
 import { ProgressiveLoader } from './progressive.ts';
+import { tune } from './tuning.ts';
 
 /** Dev localStorage key: 'base' goes back to the V108-LL6 path (fMP4 held from 0,9 s, 128 KB
  *  pieces); any value also exposes the live hls instance for CDP measurements. */
@@ -35,7 +36,7 @@ export const LL7_CHUNK = 32 * 1024;
 /** The live low latency loader: every finished moof goes on at once, in 32 KB pieces. */
 export class StreamLoader extends ProgressiveLoader {
   protected override cut = Infinity;
-  protected override chunk: number | null = LL7_CHUNK;
+  protected override chunk: number | null = tune().chunk;
 }
 
 interface PushFrag {

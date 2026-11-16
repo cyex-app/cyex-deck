@@ -5,6 +5,7 @@
      V108-N09 Suggestions as a row, V108-N20 quick replies, V108-N23 the watch streak prompt. -->
 <script lang="ts">
   import { emojiShortcodes, expandShortcodes } from '../emotes/emoji';
+  import { autosize } from '../../lib/autosize';
   import { tick, untrack } from 'svelte';
 
   import { composing } from '../../lib/keys';
@@ -666,6 +667,7 @@
       <textarea
         bind:this={box}
         bind:value={text}
+        use:autosize={text}
         rows="1"
         aria-label={replyTo ? 'Reply' : `Message #${room.login}`}
         maxlength={MAX_CHARS * 2}

@@ -145,6 +145,12 @@
     scrollbar-width: none;
     scroll-snap-type: x proximity;
   }
+  /* L28 Older WebKit has no scrollbar-width. */
+  @supports not (scrollbar-width: none) {
+    .row::-webkit-scrollbar {
+      display: none;
+    }
+  }
   .list {
     display: flex;
     gap: 8px;

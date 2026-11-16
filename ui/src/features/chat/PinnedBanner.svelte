@@ -473,6 +473,7 @@
     color: var(--dim);
     font: 600 0.72rem var(--font-mono);
     font-variant-numeric: tabular-nums;
+    -webkit-user-select: none;
     user-select: none;
   }
   .by {

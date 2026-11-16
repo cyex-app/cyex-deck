@@ -351,6 +351,7 @@
     /* Mixed or right-to-left names keep their own order and don't pull the login around. */
     unicode-bidi: isolate;
     font-weight: 800;
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
     white-space: nowrap;
@@ -388,6 +389,7 @@
     color: var(--dim);
     font-size: 0.85rem;
     text-overflow: ellipsis;
+    -webkit-user-select: text;
     user-select: text;
     white-space: nowrap;
   }

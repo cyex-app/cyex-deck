@@ -258,6 +258,7 @@
     margin: 0;
     font-size: 0.85rem;
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
     user-select: text;
   }
   .acts {
