@@ -5,6 +5,7 @@ import type { HlsConfig } from 'hls.js';
 import { ll7Old, StreamLoader } from './fmp4Stream.ts';
 import { ProgressiveLoader } from './progressive.ts';
 import { clock } from './time.ts';
+import { tune } from './tuning.ts';
 
 export const ENTER_BEHIND = 4; // s behind before the button says so
 export const EXIT_BEHIND = 2; // s behind under which it's live again (no flicker)
@@ -118,7 +119,7 @@ export function liveConfig(lowLatency: boolean): Partial<HlsConfig> {
     // V108-LL5 hls.js never syncs closer than one EXT-X-TARGETDURATION from the listed end; with
     // low latency the stitched playlist lists 3 (stitch.rs), so 5 lands 5 to 3 s from it. 4 and
     // 4,5 landed inside the held part of an fMP4 segment and stalled after a Live press.
-    liveSyncDuration: lowLatency ? 5 : 8,
+    liveSyncDuration: lowLatency ? tune().syncLow : 8,
     liveMaxLatencyDuration: maxLatency(lowLatency, false),
     backBufferLength: 10,
     maxBufferLength: 12,
@@ -166,9 +167,9 @@ export function chatBarText(behind: number): string {
 }
 
 /** V1061-01 U10 End of the buffered range that holds `t`, null when none does. */
-export function rangeEnd(r: { length: number; start(i: number): number; end(i: number): number }, t: number): number | null {
+export function rangeEnd(r: { length: number; start(i: number): number; end(i: number): number }, t: number, slack = tune().rangeTolerance): number | null {
   let end: number | null = null;
-  for (let i = 0; i < r.length; i++) if (r.start(i) <= t && t <= r.end(i)) end = r.end(i);
+  for (let i = 0; i < r.length; i++) if (r.start(i) - slack <= t && t <= r.end(i)) end = r.end(i);
   return end;
 }
 

@@ -1,12 +1,14 @@
 <!-- A channel's chat (1.8, 1.9): header with room modes and status, pinned message,
      messages, message box. The header carries the tile's buttons and drag handle. -->
 <script module lang="ts">
+  import { isVisible } from '../../lib/visible';
+
   const views = new Set<HTMLElement>();
   let lastUsed: HTMLElement | null = null;
 
   /** The chat a chat hotkey is for: the focused one, else the last one used, else the first on screen. */
   function hotkeyTarget(): HTMLElement | null {
-    const shown = [...views].filter((v) => v.checkVisibility());
+    const shown = [...views].filter((v) => isVisible(v));
     const focused = shown.find((v) => v.contains(document.activeElement));
     return focused ?? (lastUsed && shown.includes(lastUsed) ? lastUsed : (shown[0] ?? null));
   }

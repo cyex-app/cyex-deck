@@ -9,6 +9,7 @@ import type { PlayerSession } from '../../ipc/bindings/PlayerSession';
 import type { Quality } from '../../ipc/bindings/Quality';
 import { delayVideo } from './avsync';
 import { onShown, pageHidden } from '../../lib/awake';
+import { platform } from '../../lib/platform';
 import { settings } from '../../lib/settings.svelte';
 import { Away, awayMs, outOfSight } from './away';
 import { GRAPH_EVENT, graphDelay } from './gain';
@@ -41,6 +42,7 @@ import {
 import { type Choice, levelFor, levelName, lowestLevel } from './quality';
 import { recoverMedia } from './mediaRecover';
 import { Steer } from './steer';
+import { tune } from './tuning';
 import { exposeLive, ll7Old, streamFmp4 } from './fmp4Stream';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
@@ -54,7 +56,8 @@ function loadHls(): Promise<typeof HlsType> {
 }
 
 /** Why playback stopped, from the proxy's answer. */
-export type Failure = 'offline' | 'gone' | 'geo' | 'subs' | 'network' | 'media';
+/** L19 `codecs`: this system's video stack can't play it (Linux without GStreamer plugins). */
+export type Failure = 'offline' | 'gone' | 'geo' | 'subs' | 'network' | 'media' | 'codecs';
 
 export interface Level {
   index: number;
@@ -291,7 +294,7 @@ export class Engine {
     // Played again mid-jump after a pause: the jump plays when it lands.
     if (r.step === 'wait') return;
     if (r.step === 'direct') {
-      void this.video.play().catch(() => {});
+      void this.playNow();
       return;
     }
     clearTimeout(this.stopTimer);
@@ -299,13 +302,13 @@ export class Engine {
     const pos = r.pos;
     if (plan === 'stay') {
       this.hls?.resumeBuffering();
-      void this.video.play().catch(() => {});
+      void this.playNow();
     } else if (plan === 'sync') {
       await this.toLive(true);
     } else if (plan === 'reload') {
       if (this.hls) {
         this.hls.startLoad(pos);
-        void this.video.play().catch(() => {});
+        void this.playNow();
       } else this.onreopen?.(pos);
     } else {
       this.onreopen?.(null);
@@ -341,7 +344,7 @@ export class Engine {
     if (play) this.armEdge();
     if (!needsLiveSeek(t, v.currentTime)) {
       hls.resumeBuffering();
-      if (play) void v.play().catch(() => {});
+      if (play) void this.playNow(v);
       return;
     }
     // qd-2 Seek first, then buffer: resumed at the old spot, hls.js first fetched the segments
@@ -350,7 +353,7 @@ export class Engine {
       this.moveIn(t - v.currentTime);
       v.currentTime = t;
       hls.resumeBuffering();
-      if (play) void v.play().catch(() => {});
+      if (play) void this.playNow(v);
       return;
     }
     // qd-2 Live is past a discontinuity the buffer isn't in (an ad switch, a restart): hls.js
@@ -367,7 +370,7 @@ export class Engine {
     this.quietPause();
     v.currentTime = t;
     hls.resumeBuffering();
-    const landed = await waitFor(v, 'canplay', JUMP_MS);
+    const landed = await waitFor(v, 'canplay', tune().canplayMs);
     this.st = jumpEnd(this.st);
     if (this.hls !== hls) return;
     const p = takePending(this.st);
@@ -377,7 +380,7 @@ export class Engine {
     else if (!landed && play) void this.load();
     else if (play) {
       this.armEdge();
-      await v.play().catch(() => {});
+      await this.playNow(v);
     }
   }
 
@@ -516,6 +519,8 @@ export class Engine {
     // rd-2 A newer load (or start) came meanwhile: it makes the instance, or two would load.
     if (this.session !== session || n !== this.loads || this.gone) return;
     this.dropHls();
+    // L19 No MediaSource (WebKitGTK without GStreamer's plugins): say so, don't spin.
+    if (typeof Hls.isSupported === 'function' && !Hls.isSupported()) return this.fail('codecs');
     const hls = new Hls(this.config());
     this.hls = hls;
     // V108-N24 Where the replay was asked to start (ms), read before its playlist comes.
@@ -570,7 +575,7 @@ export class Engine {
         this.waiting = false;
         return this.markPaused(this.liveSrc ? undefined : this.startAt);
       }
-      void this.video.play().catch(() => {});
+      void this.playNow();
     });
     hls.on(Hls.Events.LEVEL_SWITCHED, (_, d) => {
       if (!this.replay) this.level = d.level;
@@ -729,6 +734,16 @@ export class Engine {
     hls.loadLevel = i;
   }
 
+  /** L20 `play()` that, on Linux, shows the paused state when the system refuses sound without
+   *  a click (WebKitGTK's autoplay policy): a press on play then plays. Other errors stay quiet. */
+  private playNow(v: HTMLVideoElement = this.video): Promise<void> {
+    return v.play().catch((e: unknown) => {
+      if (platform.os !== 'linux' || (e as { name?: string } | null)?.name !== 'NotAllowedError' || this.gone) return;
+      this.waiting = false;
+      if (!isPaused(this.st)) this.markPaused();
+    });
+  }
+
   /** V110-F83 One more media-error recovery, if the budget allows. */
   private recoverMedia(): boolean {
     const next = recoverMedia(this.recovered, Date.now());
@@ -758,6 +773,8 @@ export class Engine {
       else if (/geoblocked(?!_or_offline)/.test(body)) this.fail('geo');
       else if (code === 403 && !this.live) this.fail('subs');
       else this.fail('network');
+    } else if (platform.os === 'linux' && (d.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR || d.details === Hls.ErrorDetails.BUFFER_INCOMPATIBLE_CODECS_ERROR)) {
+      this.fail('codecs');
     } else if (d.type !== Hls.ErrorTypes.MEDIA_ERROR || !this.recoverMedia()) {
       this.fail('media');
     }
@@ -1036,9 +1053,6 @@ const REPLAY_FRAG_POLICY: HlsConfig['fragLoadPolicy'] = {
 };
 
 const isClientError = (code: number): boolean => code >= 400 && code < 500;
-
-/** qd-2 How long a jump to live may load before a new instance takes over. */
-const JUMP_MS = 1500;
 
 /** Resolves true on `ev`, false after `ms`, the listener removed either way. */
 function waitFor(el: EventTarget, ev: string, ms: number): Promise<boolean> {

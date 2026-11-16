@@ -48,7 +48,7 @@
   import PipNotice from './PipNotice.svelte';
   import { Rewind } from './rewind.svelte';
   import SeekBar from './SeekBar.svelte';
-  import { BUFFER_TEXT, STALL_TEXT } from './stall';
+  import { BUFFER_TEXT, CODECS_TEXT, STALL_TEXT } from './stall';
   import { offlineDelay, recheckDelay } from './recheck';
   import { everyShown, onShown, pageHidden } from '../../lib/awake';
   import { tabs } from '../tabs/tabs.svelte';
@@ -545,9 +545,11 @@
             ? `${tile.channel.name} went offline.`
             : failure === 'geo'
               ? 'Not available in your country.'
-              : 'The stream didn’t load.'}
+              : failure === 'codecs'
+                ? CODECS_TEXT
+                : 'The stream didn’t load.'}
         </span>
-        {#if failure !== 'offline'}
+        {#if failure !== 'offline' && failure !== 'codecs'}
           <button class="retry" onclick={() => ((tries = 0), engine && void start(engine, engine.choice, login, account))}>
             <Icon name="refresh" size={14} />Try again
           </button>

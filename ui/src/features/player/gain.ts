@@ -22,10 +22,14 @@ let outNode: MediaStreamAudioDestinationNode | undefined;
 function boostContext(): AudioContext {
   if (!boostCtx) {
     const ctx = (boostCtx = new AudioContext());
-    outNode = ctx.createMediaStreamDestination();
-    outEl = new Audio();
-    outEl.srcObject = outNode.stream;
-    routeOutput(outEl);
+    // L22 A WebKitGTK build without MediaStream output would go silent here: it plays to the
+    // context's own output instead (the streams' device setting then has no say).
+    if (typeof ctx.createMediaStreamDestination === 'function' && 'srcObject' in HTMLMediaElement.prototype) {
+      outNode = ctx.createMediaStreamDestination();
+      outEl = new Audio();
+      outEl.srcObject = outNode.stream;
+      routeOutput(outEl);
+    }
     ctx.addEventListener('statechange', () => keepRunning(ctx));
     keepRunning(ctx);
   }
@@ -62,6 +66,8 @@ export function inGraph(video: HTMLMediaElement): boolean {
  *  until the context reads an output latency (0 right after it starts, then the device's). */
 export function graphDelay(video: HTMLMediaElement): number | null {
   if (!boostCtx || !gains.has(video)) return 0;
+  // L22 No outputLatency (WebKit): no delay to read, so none to wait for.
+  if (typeof boostCtx.outputLatency !== 'number') return 0;
   if (!(boostCtx.outputLatency > 0)) return null;
   return measured(boostCtx.baseLatency, boostCtx.outputLatency);
 }
@@ -87,7 +93,7 @@ export function setGain(video: HTMLMediaElement, value: number, build: boolean):
     const makeup = ctx.createGain();
     makeup.gain.value = LIMITER_MAKEUP;
     const source = ctx.createMediaElementSource(video);
-    source.connect(node).connect(limiter).connect(makeup).connect(outNode!);
+    source.connect(node).connect(limiter).connect(makeup).connect(outNode ?? ctx.destination);
     gains.set(video, { node, chain: [source, node, limiter, makeup] });
     const wake = () => keepRunning(ctx);
     video.addEventListener('play', wake);
