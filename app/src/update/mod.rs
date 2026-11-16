@@ -1,5 +1,6 @@
 //! V105-20 Update checks: GitHub's releases at startup and every 8 hours (V1061: was 12), conditional requests, silent when offline. Sends nothing about the user, only the normal request.
 
+pub mod assets;
 pub mod install;
 pub mod sign;
 
@@ -69,6 +70,10 @@ pub fn init(app: &AppHandle) {
     app.manage(Updater::default());
     // Leftovers of an earlier update.
     let _ = std::fs::remove_dir_all(install::temp_dir());
+    // L30 A half-finished AppImage download next to the running one.
+    if let Some(a) = assets::running_appimage() {
+        let _ = std::fs::remove_file(assets::partial_path(&a));
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_CHECK).await;
@@ -181,6 +186,8 @@ pub async fn check(app: &AppHandle, manual: bool) -> CheckResult {
     let skip = if manual { None } else { version::parse(&u.skip) };
     match github::pick(&body, &version::current(), u.prereleases, skip.as_ref()) {
         Ok(Some(update)) => {
+            // L30 The picker knows the Windows installer; Linux swaps in the AppImage.
+            let update = assets::adapt(&body, update, std::env::consts::OS, assets::running_appimage().is_some());
             set_available(app, Some(update.clone()));
             CheckResult::Available { update }
         }
