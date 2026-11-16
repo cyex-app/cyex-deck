@@ -1,8 +1,109 @@
-//! The Linux side of `notify` (L1).
+//! The Linux side of `notify` (L7): org.freedesktop.Notifications over zbus' blocking API.
+//! One shared session connection and one listener thread for every toast. Never compiled on
+//! Windows; the message building and key mapping live in `mod.rs` and are tested there.
 
-use super::{Click, Toast};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
 
-// L1 stub: org.freedesktop.Notifications over D-Bus (zbus): summary, body, icon, one action, ActionInvoked.
-pub fn show(_toast: &Toast<'_>, _on_click: impl Fn(Click) + Send + 'static) -> Result<(), String> {
+use zbus::blocking::{Connection, MessageIterator};
+use zbus::zvariant::Value;
+
+use super::{Click, Toast, build_spec, click_for};
+
+const DEST: &str = "org.freedesktop.Notifications";
+const PATH: &str = "/org/freedesktop/Notifications";
+const APP_NAME: &str = "cyex deck";
+
+type Handler = Box<dyn Fn(Click) + Send>;
+type Pending = Arc<Mutex<HashMap<u32, Handler>>>;
+
+struct Bus {
+    conn: Connection,
+    pending: Pending,
+    actions: bool,
+}
+
+static BUS: OnceLock<Result<Bus, String>> = OnceLock::new();
+
+fn bus() -> Result<&'static Bus, String> {
+    BUS.get_or_init(connect).as_ref().map_err(Clone::clone)
+}
+
+fn connect() -> Result<Bus, String> {
+    let conn = Connection::session().map_err(|e| e.to_string())?;
+    // Asked once; servers that lack "actions" show the text only.
+    let actions = conn
+        .call_method(Some(DEST), PATH, Some(DEST), "GetCapabilities", &())
+        .ok()
+        .and_then(|m| m.body().deserialize::<Vec<String>>().ok())
+        .is_some_and(|caps| caps.iter().any(|c| c == "actions"));
+    let pending: Pending = Arc::default();
+    let signals = MessageIterator::for_match_rule(
+        "type='signal',interface='org.freedesktop.Notifications'",
+        &conn,
+        None,
+    )
+    .map_err(|e| e.to_string())?;
+    let map = pending.clone();
+    std::thread::Builder::new()
+        .name("notify-signals".into())
+        .spawn(move || listen(signals, &map))
+        .map_err(|e| e.to_string())?;
+    Ok(Bus { conn, pending, actions })
+}
+
+/// Runs for the life of the app: a click calls its toast's handler once; a close forgets it.
+fn listen(signals: MessageIterator, pending: &Pending) {
+    for msg in signals {
+        let Ok(msg) = msg else { continue };
+        let header = msg.header();
+        let Some(member) = header.member().map(|m| m.as_str().to_owned()) else { continue };
+        let body = msg.body();
+        match member.as_str() {
+            "ActionInvoked" => {
+                let Ok((id, key)) = body.deserialize::<(u32, String)>() else { continue };
+                let Some(click) = click_for(&key) else { continue };
+                let handler = pending.lock().ok().and_then(|mut p| p.remove(&id));
+                if let Some(handler) = handler {
+                    handler(click);
+                }
+            }
+            "NotificationClosed" => {
+                let Ok((id, _reason)) = body.deserialize::<(u32, u32)>() else { continue };
+                if let Ok(mut p) = pending.lock() {
+                    p.remove(&id);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+pub fn buttons_supported() -> bool {
+    bus().is_ok_and(|b| b.actions)
+}
+
+pub fn show(toast: &Toast<'_>, on_click: impl Fn(Click) + Send + 'static) -> Result<(), String> {
+    let bus = bus()?;
+    let spec = build_spec(toast, bus.actions);
+    let actions: Vec<&str> = spec.actions.iter().map(String::as_str).collect();
+    let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
+    if let Some(path) = &spec.image_path {
+        hints.insert("image-path", Value::from(path.as_str()));
+    }
+    // The lock stays held over the call so a fast click can't beat the insert.
+    let mut pending = bus.pending.lock().map_err(|e| e.to_string())?;
+    let reply = bus
+        .conn
+        .call_method(
+            Some(DEST),
+            PATH,
+            Some(DEST),
+            "Notify",
+            &(APP_NAME, 0u32, spec.icon.as_str(), spec.summary.as_str(), spec.body.as_str(), actions, hints, -1i32),
+        )
+        .map_err(|e| e.to_string())?;
+    let id: u32 = reply.body().deserialize().map_err(|e| e.to_string())?;
+    pending.insert(id, Box::new(on_click));
     Ok(())
 }

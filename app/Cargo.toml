@@ -41,6 +41,11 @@ tauri-plugin-dialog.workspace = true
 tauri-plugin-opener.workspace = true
 tauri-plugin-global-shortcut.workspace = true
 
+# L7 Notifications over D-Bus. Already in Cargo.lock (tauri's Linux build uses it, default
+# features); no new package.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5.19"
+
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification.workspace = true
 webview2-com.workspace = true

@@ -1,7 +1,14 @@
-//! The Linux side of `flash` (L1).
+//! The Linux side of `flash` (L8): the window manager's urgency hint through tao. It stays
+//! lit until the window is focused (as on Windows) or `stop` clears it. Not compiled on Windows.
 
-// L1 stub: ask the window manager for attention (urgency hint / xdg-activation) until focused.
-pub fn start(_window: &tauri::WebviewWindow) {}
+use tauri::UserAttentionType;
 
-// L1 stub: clear the urgency hint.
-pub fn stop(_window: &tauri::WebviewWindow) {}
+/// Lights the urgency hint (GTK `set_urgency_hint(true)`).
+pub fn start(window: &tauri::WebviewWindow) {
+    let _ = window.request_user_attention(Some(UserAttentionType::Informational));
+}
+
+/// Clears it.
+pub fn stop(window: &tauri::WebviewWindow) {
+    let _ = window.request_user_attention(None);
+}

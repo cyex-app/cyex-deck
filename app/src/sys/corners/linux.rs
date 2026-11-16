@@ -1,4 +1,4 @@
-//! The Linux side of `corners` (L1).
+//! The Linux side of `corners` (L10): the compositor draws window corners and there is no
+//! call to ask for them, so this does nothing.
 
-// L1 stub: the compositor draws the corners; nothing to ask for.
 pub fn small_corners(_window: &tauri::WebviewWindow) {}
