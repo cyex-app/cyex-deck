@@ -1,4 +1,17 @@
-//! The Linux side of `fatal` (L1).
+//! The Linux side of `fatal` (L9): zenity, else kdialog, else xmessage, else stderr only.
+//! Not compiled on Windows; the program list is `dialog_commands` in `mod.rs`.
 
-// L1 stub: a zenity/kdialog/xmessage box, else stderr only.
-pub fn show(_title: &str, _text: &str) {}
+use std::process::Command;
+
+use super::dialog_commands;
+
+pub fn show(title: &str, text: &str) {
+    // Always on stderr too: a terminal run, or a journal, still has it.
+    eprintln!("{title}: {text}");
+    for (program, args) in dialog_commands(title, text) {
+        // A missing program fails to start; try the next one.
+        if matches!(Command::new(program).args(&args).status(), Ok(s) if s.success()) {
+            return;
+        }
+    }
+}
