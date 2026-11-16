@@ -1,6 +1,8 @@
 //! Tray icon (U2): left click shows the app. The menu has Show, streamer mode (U4),
 //! overlay click-through (U7, only while an overlay is open) and Quit.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Theme, Wry};
@@ -13,7 +15,28 @@ struct Items {
     click_through: CheckMenuItem<Wry>,
 }
 
+static UP: AtomicBool = AtomicBool::new(false);
+
+/// L34 Whether the icon is really in the notification area. "Minimize/close to tray" only
+/// hides the window while it is; otherwise it's a plain minimize or close.
+pub fn is_up() -> bool {
+    UP.load(Ordering::Relaxed)
+}
+
+/// L34 Without a tray watcher (GNOME) no icon is made. On Linux a failed icon isn't fatal
+/// either; the app just has no tray that run. Windows as before.
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
+    if !crate::platform::tray_possible() {
+        return Ok(());
+    }
+    let built = build(app);
+    if built.is_ok() {
+        UP.store(true, Ordering::Relaxed);
+    }
+    if cfg!(windows) { built } else { Ok(()) }
+}
+
+fn build(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "Show cyex deck", true, None::<&str>)?;
     let streamer = CheckMenuItem::with_id(app, "streamer", "Streamer mode", true, false, None::<&str>)?;
     let click_through = CheckMenuItem::with_id(

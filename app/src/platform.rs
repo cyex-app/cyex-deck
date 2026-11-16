@@ -1,9 +1,11 @@
 //! L4 What this system can do. One `Platform` goes to the UI once at start (`platform_info`,
 //! `ui/src/lib/platform.ts`); settings rows and menus for a feature the system can't do are
 //! hidden, not greyed out. Windows: everything on, as it always was. Linux: conservative
-//! values from the session (`XDG_SESSION_TYPE`, `WAYLAND_DISPLAY`); a feature's own probe
-//! (tray watcher, portals) turns more off or on later.
+//! values from the session (`XDG_SESSION_TYPE`, `WAYLAND_DISPLAY`) plus two D-Bus probes
+//! (L33 notification buttons, L34 tray watcher) that run on their own thread; portals later.
 
+use std::time::Duration;
+#[cfg(not(windows))]
 use std::sync::OnceLock;
 
 use serde::Serialize;
@@ -83,27 +85,96 @@ impl Platform {
         }
     }
 
-    /// The flags of this run, worked out once.
-    pub fn current() -> &'static Platform {
-        static CURRENT: OnceLock<Platform> = OnceLock::new();
-        CURRENT.get_or_init(detect)
+    /// L33 L34 The answers of the two D-Bus probes. A probe that isn't back yet counts as no.
+    #[cfg(any(not(windows), test))]
+    pub fn with_probes(mut self, probes: Option<Probes>) -> Platform {
+        let p = probes.unwrap_or_default();
+        self.tray = p.tray;
+        self.toast_buttons = p.toast_buttons;
+        self
+    }
+
+    /// The flags of this run. On Linux the probes ran on their own thread since the first
+    /// ask; this waits for them up to `wait`, so start stays quick and a stuck bus can't hold
+    /// it (those two flags read as off then).
+    pub fn current(wait: Duration) -> Platform {
+        #[cfg(windows)]
+        {
+            let _ = wait;
+            Platform::windows()
+        }
+        #[cfg(not(windows))]
+        {
+            let var = |k: &str| std::env::var(k).ok();
+            Platform::linux(var("XDG_SESSION_TYPE").as_deref(), var("WAYLAND_DISPLAY").as_deref())
+                .with_probes(probes(wait))
+        }
     }
 }
 
-#[cfg(windows)]
-fn detect() -> Platform {
-    Platform::windows()
+/// L33 L34 What the session's bus says about the tray and about notification buttons.
+#[cfg(any(not(windows), test))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Probes {
+    pub tray: bool,
+    pub toast_buttons: bool,
 }
 
 #[cfg(not(windows))]
-fn detect() -> Platform {
-    let var = |k: &str| std::env::var(k).ok();
-    Platform::linux(var("XDG_SESSION_TYPE").as_deref(), var("WAYLAND_DISPLAY").as_deref())
+mod linux;
+
+#[cfg(not(windows))]
+fn probes(wait: Duration) -> Option<Probes> {
+    use std::sync::{Arc, Condvar, Mutex};
+
+    #[derive(Default)]
+    struct Slot {
+        done: Mutex<Option<Probes>>,
+        ready: Condvar,
+    }
+    static SLOT: OnceLock<Arc<Slot>> = OnceLock::new();
+    let slot = SLOT.get_or_init(|| {
+        let slot = Arc::new(Slot::default());
+        let mine = slot.clone();
+        let started = std::thread::Builder::new().name("platform-probes".into()).spawn(move || {
+            let found = linux::probe();
+            *mine.done.lock().unwrap_or_else(|p| p.into_inner()) = Some(found);
+            mine.ready.notify_all();
+        });
+        if started.is_err() {
+            // No thread, no answer: both read as off.
+            *slot.done.lock().unwrap_or_else(|p| p.into_inner()) = Some(Probes::default());
+        }
+        slot
+    });
+    let guard = slot.done.lock().unwrap_or_else(|p| p.into_inner());
+    let (guard, _) = slot
+        .ready
+        .wait_timeout_while(guard, wait, |d| d.is_none())
+        .unwrap_or_else(|p| p.into_inner());
+    *guard
 }
 
+/// L34 Whether the app may hide into the tray: the setting is on and the icon is really up.
+/// Otherwise "minimize/close to tray" does what a plain minimize or close does, so a settings
+/// file from Windows can't make the window vanish with no way back.
+pub fn tray_wanted(setting: bool, tray_up: bool) -> bool {
+    setting && tray_up
+}
+
+/// How long the page's first ask, and the tray at start, wait for the probes.
+const PROBE_WAIT: Duration = Duration::from_millis(1500);
+
+/// L34 Whether the session has a tray to put the icon in. Waits for the probe (start only).
+pub fn tray_possible() -> bool {
+    Platform::current(PROBE_WAIT).tray
+}
+
+/// Off the main thread: the probes may wait on D-Bus.
 #[tauri::command]
-pub fn platform_info() -> Platform {
-    Platform::current().clone()
+pub async fn platform_info() -> Platform {
+    let fallback = Platform::current(Duration::ZERO);
+    tauri::async_runtime::spawn_blocking(|| Platform::current(PROBE_WAIT)).await.unwrap_or(fallback)
 }
 
 #[cfg(test)]
@@ -157,6 +228,26 @@ mod tests {
         assert_eq!(p.os, Os::Linux);
         assert!(!p.output_devices && !p.audio_session_names && !p.toast_buttons);
         assert!(!p.thumbnails && !p.low_memory);
+    }
+
+    #[test]
+    fn l33_l34_probes_set_tray_and_toast_buttons() {
+        let base = Platform::linux(Some("x11"), None);
+        let yes = base.clone().with_probes(Some(Probes { tray: true, toast_buttons: true }));
+        assert!(yes.tray && yes.toast_buttons);
+        let no = base.clone().with_probes(Some(Probes { tray: false, toast_buttons: true }));
+        assert!(!no.tray && no.toast_buttons);
+        // Not answered yet: the safe side.
+        let late = base.with_probes(None);
+        assert!(!late.tray && !late.toast_buttons);
+    }
+
+    #[test]
+    fn l34_hiding_needs_the_setting_and_a_tray() {
+        assert!(tray_wanted(true, true));
+        assert!(!tray_wanted(true, false));
+        assert!(!tray_wanted(false, true));
+        assert!(!tray_wanted(false, false));
     }
 
     #[test]

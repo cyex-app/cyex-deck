@@ -28,24 +28,20 @@ pub(crate) fn clean_sound_file(path: &mut String) {
     }
 }
 
-/// A file the sound option takes: one of [`SOUND_TYPES`], on a drive of this PC.
+/// A file the sound option takes: one of [`SOUND_TYPES`], on a drive of this PC (L35 on Linux:
+/// an absolute path; a Windows path from an imported file never is).
+/// V110-F87 A share (`\\host\share`, `//host/share`), a device path (`\\?\`, `\\.\`) or a
+/// relative path never is: an imported highlight naming a file on someone's server would hand
+/// them the Windows sign-in when a line matches.
 pub fn is_sound_file(path: &str) -> bool {
-    is_drive_path(path)
+    is_sound_file_on(cfg!(windows), path)
+}
+
+fn is_sound_file_on(windows: bool, path: &str) -> bool {
+    crate::paths::is_local_abs(windows, path)
         && path
             .rsplit_once('.')
             .is_some_and(|(_, ext)| SOUND_TYPES.iter().any(|t| t.eq_ignore_ascii_case(ext)))
-}
-
-/// V110-F87 `X:\…` or `X:/…` and nothing else. A share (`\\host\share`, `//host/share`), a
-/// device path (`\\?\`, `\\.\`) or a relative path never is: an imported highlight naming a
-/// file on someone's server would hand them the Windows sign-in when a line matches.
-fn is_drive_path(path: &str) -> bool {
-    let b = path.as_bytes();
-    b.len() > 3
-        && b[0].is_ascii_alphabetic()
-        && b[1] == b':'
-        && matches!(b[2], b'\\' | b'/')
-        && !path.chars().any(char::is_control)
 }
 
 /// Which regex syntax a pattern is written in. One engine runs them all (V104-01).
@@ -484,6 +480,18 @@ mod tests {
             clean_sound_file(&mut path);
             assert_eq!(path, "", "{bad}");
         }
+    }
+
+    #[test]
+    fn l35_sound_files_on_linux_are_absolute_unix_paths() {
+        for ok in ["/home/me/ping.wav", "/usr/share/sounds/a b.OGG"] {
+            assert!(is_sound_file_on(false, ok), "{ok}");
+            assert!(!is_sound_file_on(true, ok), "{ok}");
+        }
+        for bad in [r"C:\Windows\Media\chimes.wav", "D:/a.mp3", "//host/a.wav", "a.wav", "/home/me/a.exe", "/a\n.wav"] {
+            assert!(!is_sound_file_on(false, bad), "{bad}");
+        }
+        assert!(is_sound_file_on(true, r"C:\a.wav"));
     }
 
     #[test]

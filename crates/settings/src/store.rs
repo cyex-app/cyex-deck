@@ -491,9 +491,11 @@ impl Store {
                 // V110-F87 Nor arms anything that acts by itself (a restore keeps all of it).
                 let value = if !local && p == Partition::Commands { disarm(value, &self.values[&p]) } else { value };
                 let before = cuts::counts(p, &value);
+                let foreign = if local { None } else { cuts::foreign_line(&value) };
                 let value = p.normalize(value)?;
                 if !local {
                     notes.extend(cuts::lines(p, &before, &cuts::counts(p, &value)));
+                    notes.extend(foreign);
                 }
                 checked.push((p, value));
             }

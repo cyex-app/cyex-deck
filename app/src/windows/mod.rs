@@ -288,16 +288,16 @@ fn set_low_memory(app: &AppHandle, label: &str, low: bool) {
 /// U2: a minimized main window goes to the tray when the setting is on.
 fn hides_to_tray(app: &AppHandle, window: &tauri::Window) -> bool {
     window.is_minimized().unwrap_or(false)
-        && app
-            .state::<Settings>()
-            .read::<General>(Partition::General)
-            .minimize_to_tray
+        && crate::platform::tray_wanted(
+            app.state::<Settings>().read::<General>(Partition::General).minimize_to_tray,
+            crate::tray::is_up(),
+        )
 }
 
 /// V110-U50 What closing the main window does: stay in the tray when the setting is on.
-/// Pop-outs close as before.
+/// Pop-outs close as before. L34 Without a tray icon it closes like any window.
 pub fn close_to_tray(label: &str, g: &General) -> bool {
-    label == MAIN && g.close_to_tray
+    label == MAIN && crate::platform::tray_wanted(g.close_to_tray, crate::tray::is_up())
 }
 
 /// V110-U50 Closing the main window with the setting on: hide it like minimize-to-tray does
