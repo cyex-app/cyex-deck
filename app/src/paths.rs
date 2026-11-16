@@ -88,8 +88,10 @@ impl Bases {
         };
         let roaming = pick(config, &[".config"])?;
         let local = pick(data, &[".local", "share"])?;
-        let cache = pick(cache, &[".cache"])?;
-        Ok(Bases { guard: vec![roaming.clone(), local.clone(), cache], roaming, local })
+        // L39 The cache folder is only a guard: without it (no HOME, no XDG_CACHE_HOME) the app still starts.
+        let mut guard = vec![roaming.clone(), local.clone()];
+        guard.extend(pick(cache, &[".cache"]).ok());
+        Ok(Bases { guard, roaming, local })
     }
 }
 
@@ -97,7 +99,7 @@ impl Bases {
 fn is_full(path: &Path, os: Os) -> bool {
     match os {
         Os::Windows => path.is_absolute(),
-        Os::Linux => path.has_root() && !path.to_string_lossy().contains(':'),
+        Os::Linux => path.has_root(),
     }
 }
 
@@ -450,6 +452,12 @@ mod tests {
         assert!(Bases::linux(None, None, None, None).is_err());
         let all = [OsStr::new("/c"), OsStr::new("/d"), OsStr::new("/k")];
         assert!(Bases::linux(Some(all[0]), Some(all[1]), Some(all[2]), None).is_ok());
+        // L39 No cache folder at all is fine; a colon in a path is too.
+        let b = Bases::linux(Some(all[0]), Some(all[1]), None, None).unwrap();
+        assert_eq!(b.guard, vec![PathBuf::from("/c"), PathBuf::from("/d")]);
+        let b = Bases::linux(Some(OsStr::new("/srv/a:b")), None, None, Some(OsStr::new("/home/me"))).unwrap();
+        assert_eq!(b.roaming, PathBuf::from("/srv/a:b"));
+        assert!(choose(Some(OsStr::new("/work/t:1")), &linux_bases(), Os::Linux).is_ok());
     }
 
     #[test]

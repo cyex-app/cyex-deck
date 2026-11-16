@@ -161,7 +161,7 @@
     setting="notifications.live.toast"
     label="Pop-up"
     hint={platform.toastButtons
-      ? 'A Windows notification. Click it to open the channel, or use its button to open or go to the tab.'
+      ? `A ${platform.os === 'linux' ? 'desktop' : 'Windows'} notification. Click it to open the channel, or use its button to open or go to the tab.`
       : 'A desktop notification. Click it to open the channel.'}
   >
     <Toggle label="Pop-up" checked={n.live.toast} onchange={(on) => patch({ live: { toast: on } })} />

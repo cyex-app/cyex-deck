@@ -39,7 +39,8 @@ pub fn appimage_from_env(value: Option<&str>) -> Option<PathBuf> {
 /// The running AppImage (Linux only; elsewhere None).
 pub fn running_appimage() -> Option<PathBuf> {
     if cfg!(target_os = "linux") {
-        appimage_from_env(std::env::var("APPIMAGE").ok().as_deref())
+        // L39 The real file, so a symlinked AppImage is replaced where it lives, not the link.
+        appimage_from_env(std::env::var("APPIMAGE").ok().as_deref()).map(|p| p.canonicalize().unwrap_or(p))
     } else {
         None
     }

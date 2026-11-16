@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -19,7 +19,8 @@ use crate::sound::{Look, RATE};
 const MAX_AT_ONCE: usize = 4;
 static PLAYING: AtomicUsize = AtomicUsize::new(0);
 static FILE_ID: AtomicUsize = AtomicUsize::new(0);
-static PLAYER: OnceLock<Option<&'static str>> = OnceLock::new();
+/// The player that last worked. Only a found one is kept, so a later try can still find one (L39).
+static PLAYER: Mutex<Option<&'static str>> = Mutex::new(None);
 
 pub struct Watcher;
 
@@ -35,10 +36,11 @@ pub fn outputs() -> (Vec<OutputDevice>, String) {
     (Vec::new(), String::new())
 }
 
-/// The first player that starts, found once.
+/// The first player that starts; kept once found.
 fn player() -> Option<&'static str> {
-    *PLAYER.get_or_init(|| {
-        wav::PLAYERS.into_iter().find(|p| {
+    let mut cached = PLAYER.lock().unwrap_or_else(|e| e.into_inner());
+    if cached.is_none() {
+        *cached = wav::PLAYERS.into_iter().find(|p| {
             Command::new(p)
                 .arg("--version")
                 .stdin(Stdio::null())
@@ -46,8 +48,17 @@ fn player() -> Option<&'static str> {
                 .stderr(Stdio::null())
                 .status()
                 .is_ok()
-        })
-    })
+        });
+    }
+    *cached
+}
+
+/// A cached player that no longer starts is forgotten, so the next sound looks again.
+fn forget(player: &str) {
+    let mut cached = PLAYER.lock().unwrap_or_else(|e| e.into_inner());
+    if *cached == Some(player) {
+        *cached = None;
+    }
 }
 
 /// Plays stereo [`RATE`] sound; returns at once.
@@ -78,7 +89,7 @@ fn run(pcm: &[f32]) -> std::io::Result<()> {
     let Some(player) = player() else {
         return Err(std::io::Error::other("no pw-play, paplay or aplay"));
     };
-    let file: PathBuf = std::env::temp_dir().join(format!(
+    let file: PathBuf = wav::sound_dir(std::env::var_os("XDG_RUNTIME_DIR").as_deref(), std::env::temp_dir()).join(format!(
         "cyex-deck-sound-{}-{}.wav",
         std::process::id(),
         FILE_ID.fetch_add(1, Ordering::SeqCst)
@@ -93,7 +104,8 @@ fn run(pcm: &[f32]) -> std::io::Result<()> {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn()?;
+            .spawn()
+            .inspect_err(|_| forget(player))?;
         // A player that hangs can't hold the thread forever.
         let deadline = Instant::now() + Duration::from_secs((pcm.len() / 2 / RATE as usize) as u64 + 5);
         loop {

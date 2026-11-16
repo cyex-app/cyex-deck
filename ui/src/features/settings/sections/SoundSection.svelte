@@ -9,6 +9,7 @@
   import type { OutputDevice } from '../../../ipc/bindings/OutputDevice';
   import type { Sound } from '../../../ipc/bindings/Sound';
   import { soundIpc } from '../../../ipc/sound';
+  import { platform } from '../../../lib/platform';
   import { settings } from '../../../lib/settings.svelte';
   import { toast } from '../../../lib/toast.svelte';
 
@@ -95,6 +96,13 @@
     <IconButton icon="play" label="Play a test sound" onclick={() => void soundIpc.play(null).catch(() => toast.error('Couldn’t play the sound.'))} />
   </span>
 </Row>
+
+<!-- L39 Without device lists (Linux) the test button stands alone. -->
+{#if !platform.outputDevices}
+  <Row label="Test sound" hint="Plays a short sound.">
+    <IconButton icon="play" label="Play a test sound" onclick={() => void soundIpc.play(null).catch(() => toast.error('Couldn’t play the sound.'))} />
+  </Row>
+{/if}
 
 <Row
   setting="general.sound.playInFront"

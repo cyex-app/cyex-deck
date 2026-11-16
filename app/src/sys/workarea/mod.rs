@@ -43,13 +43,19 @@ pub fn rect_at((x, y): (i32, i32), (w, h): (u32, u32)) -> Rect {
 }
 
 /// L17 Whether windows can't be placed (a Wayland session, unless GTK was told to use X11
-/// through XWayland): from `WAYLAND_DISPLAY`, `XDG_SESSION_TYPE` and `GDK_BACKEND`.
+/// through XWayland): from `WAYLAND_DISPLAY`, `XDG_SESSION_TYPE` and `GDK_BACKEND`. L39 The one
+/// detector (platform flags use it too): `GDK_BACKEND=x11` or `XDG_SESSION_TYPE=x11` mean X11 even
+/// with a leftover display variable.
 #[cfg(any(target_os = "linux", test))]
 pub fn wayland(display: Option<&str>, session_type: Option<&str>, gdk_backend: Option<&str>) -> bool {
     if gdk_backend.is_some_and(|b| b.split(',').next().is_some_and(|first| first.trim() == "x11")) {
         return false;
     }
-    display.is_some_and(|d| !d.is_empty()) || session_type.is_some_and(|t| t.eq_ignore_ascii_case("wayland"))
+    match session_type.map(str::trim) {
+        Some(t) if t.eq_ignore_ascii_case("x11") => false,
+        Some(t) if t.eq_ignore_ascii_case("wayland") => true,
+        _ => display.is_some_and(|d| !d.trim().is_empty()),
+    }
 }
 
 #[cfg_attr(windows, path = "windows.rs")]
@@ -81,6 +87,9 @@ mod tests {
         assert!(wayland(None, Some("Wayland"), None));
         assert!(!wayland(None, Some("x11"), None));
         assert!(!wayland(Some(""), None, None));
+        // L39 A session of x11 beats a leftover display variable, for both detectors.
+        assert!(!wayland(Some("wayland-0"), Some("x11"), None));
+        assert!(wayland(Some("wayland-0"), Some("tty"), None));
         // GTK on XWayland places windows.
         assert!(!wayland(Some("wayland-0"), Some("wayland"), Some("x11")));
         assert!(wayland(Some("wayland-0"), None, Some("wayland,x11")));

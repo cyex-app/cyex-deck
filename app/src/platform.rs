@@ -63,15 +63,11 @@ impl Platform {
         }
     }
 
-    /// Linux from the session variables as read (`None` = unset). A session type of `x11`
-    /// wins over a leftover `WAYLAND_DISPLAY`.
+    /// Linux from the session variables as read (`None` = unset). L39 Wayland is decided by
+    /// the same function as window placement (`sys::workarea::wayland`).
     #[cfg(any(not(windows), test))]
-    pub fn linux(session_type: Option<&str>, wayland_display: Option<&str>) -> Platform {
-        let wayland = match session_type.map(str::trim) {
-            Some("wayland") => true,
-            Some("x11") => false,
-            _ => wayland_display.is_some_and(|d| !d.trim().is_empty()),
-        };
+    pub fn linux(session_type: Option<&str>, wayland_display: Option<&str>, gdk_backend: Option<&str>) -> Platform {
+        let wayland = crate::sys::workarea::wayland(wayland_display, session_type, gdk_backend);
         Platform {
             os: Os::Linux,
             wayland,
@@ -107,7 +103,7 @@ impl Platform {
         #[cfg(not(windows))]
         {
             let var = |k: &str| std::env::var(k).ok();
-            Platform::linux(var("XDG_SESSION_TYPE").as_deref(), var("WAYLAND_DISPLAY").as_deref())
+            Platform::linux(var("XDG_SESSION_TYPE").as_deref(), var("WAYLAND_DISPLAY").as_deref(), var("GDK_BACKEND").as_deref())
                 .with_probes(probes(wait))
         }
     }
@@ -201,9 +197,9 @@ mod tests {
     #[test]
     fn l4_wayland_loses_hotkeys_and_taskbar_room() {
         for p in [
-            Platform::linux(Some("wayland"), None),
-            Platform::linux(None, Some("wayland-0")),
-            Platform::linux(Some("tty"), Some("wayland-0")),
+            Platform::linux(Some("wayland"), None, None),
+            Platform::linux(None, Some("wayland-0"), None),
+            Platform::linux(Some("tty"), Some("wayland-0"), None),
         ] {
             assert!(p.wayland && !p.global_hotkeys && !p.taskbar_room, "{p:?}");
             assert!(p.tray);
@@ -213,11 +209,12 @@ mod tests {
     #[test]
     fn l4_x11_keeps_them() {
         for p in [
-            Platform::linux(Some("x11"), None),
+            Platform::linux(Some("x11"), None, None),
             // XWayland leaves the display variable behind in an X11 session.
-            Platform::linux(Some("x11"), Some("wayland-0")),
-            Platform::linux(None, None),
-            Platform::linux(None, Some(" ")),
+            Platform::linux(Some("x11"), Some("wayland-0"), None),
+            Platform::linux(Some("wayland"), Some("wayland-0"), Some("x11")),
+            Platform::linux(None, None, None),
+            Platform::linux(None, Some(" "), None),
         ] {
             assert!(!p.wayland && p.global_hotkeys && p.taskbar_room, "{p:?}");
         }
@@ -225,7 +222,7 @@ mod tests {
 
     #[test]
     fn l4_linux_hides_what_isnt_built_yet() {
-        let p = Platform::linux(Some("x11"), None);
+        let p = Platform::linux(Some("x11"), None, None);
         assert_eq!(p.os, Os::Linux);
         assert!(!p.output_devices && !p.audio_session_names && !p.toast_buttons);
         assert!(!p.thumbnails && !p.low_memory);
@@ -233,7 +230,7 @@ mod tests {
 
     #[test]
     fn l33_l34_probes_set_tray_and_toast_buttons() {
-        let base = Platform::linux(Some("x11"), None);
+        let base = Platform::linux(Some("x11"), None, None);
         let yes = base.clone().with_probes(Some(Probes { tray: true, toast_buttons: true }));
         assert!(yes.tray && yes.toast_buttons);
         let no = base.clone().with_probes(Some(Probes { tray: false, toast_buttons: true }));
@@ -253,7 +250,7 @@ mod tests {
 
     #[test]
     fn l4_goes_to_the_page_in_camel_case() {
-        let json = serde_json::to_value(Platform::linux(Some("wayland"), None)).unwrap();
+        let json = serde_json::to_value(Platform::linux(Some("wayland"), None, None)).unwrap();
         assert_eq!(json["os"], "linux");
         assert_eq!(json["wayland"], true);
         assert_eq!(json["globalHotkeys"], false);

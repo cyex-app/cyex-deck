@@ -2,12 +2,14 @@
 //! beyond `cfg!(windows)`, read in the two functions at the bottom; the rest takes the system
 //! as an argument so both are tested on any host.
 
-/// A path as Windows writes it: a drive (`C:\`, `C:/`), a backslash, a `%VAR%` or a share.
+/// A path as Windows writes it: it starts with a drive (`C:\`, `C:/`) or a share (`\\`), or holds
+/// `%APPDATA%`, `%LOCALAPPDATA%` or `%USERPROFILE%`. A lone backslash or `%` is a valid Linux name (L39).
 pub(crate) fn looks_windows(path: &str) -> bool {
     let b = path.as_bytes();
     let drive = b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
-    let var = path.matches('%').count() >= 2;
-    drive || path.contains('\\') || var
+    let lower = path.to_ascii_lowercase();
+    let var = ["%appdata%", "%localappdata%", "%userprofile%"].iter().any(|v| lower.contains(v));
+    drive || path.starts_with("\\\\") || var
 }
 
 /// A plain absolute Unix path. `//host` and anything with control characters is refused,
@@ -52,10 +54,10 @@ mod tests {
 
     #[test]
     fn windows_paths_are_told_apart() {
-        for p in [r"C:\a\b.wav", "D:/x.mp3", r"\\host\share", "%APPDATA%/x", r"a\b"] {
+        for p in [r"C:\a\b.wav", "D:/x.mp3", r"\\host\share", "%APPDATA%/x", "/x/%LocalAppData%/y"] {
             assert!(looks_windows(p), "{p}");
         }
-        for p in ["", "/home/me/a.wav", "~/x", "relative/dir", "50%", "/srv/100%/a"] {
+        for p in ["", "/home/me/a.wav", "~/x", "relative/dir", "50%", "/srv/100%/a", "/srv/50%/x%", r"a\b", r"/srv/a\b","/mnt/c:/x"] {
             assert!(!looks_windows(p), "{p}");
         }
     }
@@ -74,7 +76,9 @@ mod tests {
         assert!(is_local_abs(true, r"C:\a.wav") && is_local_abs(true, "C:/a.wav"));
         assert!(!is_local_abs(true, "/home/me/a.wav"));
         assert!(is_local_abs(false, "/home/me/a.wav"));
-        for bad in [r"C:\a.wav", "//host/a.wav", "/", "rel/a.wav", "/a\n.wav", "", "/C:/a.wav", r"/a\b.wav"] {
+        // L39 A backslash in a Linux name is just a name.
+        assert!(is_local_abs(false, r"/a\b.wav"));
+        for bad in [r"C:\a.wav", "//host/a.wav", "/", "rel/a.wav", "/a\n.wav", "", "/C:/a.wav"] {
             assert!(!is_local_abs(false, bad), "{bad}");
         }
     }

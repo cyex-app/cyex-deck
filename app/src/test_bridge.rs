@@ -4,7 +4,9 @@
 //!   POST /eval     {"window":"main","js":"<expression>"}  ->  {"ok":true,"value":<json>} | {"ok":false,"error":".."}
 //!   GET  /windows  ->  {"windows":["main",..]}
 //!
-//! Loopback peers only, bodies up to 1 MB, one request per connection. Promises are awaited: the
+//! Loopback peers only, bodies up to 1 MB, one request per connection. The app refuses to start the
+//! bridge without CYEX_TEST_BRIDGE_TOKEN; every request must carry it as `X-Bridge-Token`, have no
+//! `Origin` header (browsers add one on cross-site requests) and `Host: 127.0.0.1:<port>`. Promises are awaited: the
 //! expression runs through a page-side wrapper that parks its result in `window.__br`, and the
 //! bridge polls for it (`run_script` itself only returns what the script returns).
 
@@ -17,6 +19,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
 const VAR: &str = "CYEX_TEST_BRIDGE";
+const TOKEN_VAR: &str = "CYEX_TEST_BRIDGE_TOKEN";
 const MAX_BODY: usize = 1 << 20;
 /// How long one eval may take (a promise that never settles ends here).
 const EVAL_LIMIT: Duration = Duration::from_secs(30);
@@ -25,6 +28,10 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 
 pub fn init(app: &AppHandle) {
     let Some(port) = std::env::var(VAR).ok().and_then(|v| v.trim().parse::<u16>().ok()) else {
+        return;
+    };
+    let Some(token) = std::env::var(TOKEN_VAR).ok().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()) else {
+        eprintln!("test bridge: {TOKEN_VAR} is not set; the bridge stays off");
         return;
     };
     let listener = match TcpListener::bind(("127.0.0.1", port)) {
@@ -38,21 +45,25 @@ pub fn init(app: &AppHandle) {
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let app = app.clone();
+            let token = token.clone();
             std::thread::spawn(move || {
-                let _ = handle(&app, stream);
+                let _ = handle(&app, stream, &token, port);
             });
         }
     });
 }
 
-fn handle(app: &AppHandle, mut s: TcpStream) -> std::io::Result<()> {
+fn handle(app: &AppHandle, mut s: TcpStream, token: &str, port: u16) -> std::io::Result<()> {
     s.set_read_timeout(Some(Duration::from_secs(5)))?;
     if !s.peer_addr()?.ip().is_loopback() {
         return reply(&mut s, 403, &json!({"ok": false, "error": "loopback only"}));
     }
-    let Some((method, path, body)) = read_request(&mut s)? else {
+    let Some((method, path, headers, body)) = read_request(&mut s)? else {
         return reply(&mut s, 404, &json!({"ok": false, "error": "not found"}));
     };
+    if let Err(why) = check_request(&headers, token, port) {
+        return reply(&mut s, 403, &json!({"ok": false, "error": why}));
+    }
     match (method.as_str(), path.as_str()) {
         ("GET", "/windows") => {
             let mut labels: Vec<String> = app.webview_windows().keys().cloned().collect();
@@ -67,8 +78,35 @@ fn handle(app: &AppHandle, mut s: TcpStream) -> std::io::Result<()> {
     }
 }
 
-/// Method, path and body; `None` for anything that is not a well-formed small request.
-fn read_request(s: &mut TcpStream) -> std::io::Result<Option<(String, String, Vec<u8>)>> {
+type Headers = Vec<(String, String)>;
+type Request = (String, String, Headers, Vec<u8>);
+
+/// Token, Origin and Host rules (pure). Header names compare case-insensitively.
+fn check_request(headers: &Headers, token: &str, port: u16) -> Result<(), &'static str> {
+    let get = |name: &str| headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str());
+    if headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("origin")) {
+        return Err("cross-origin requests are refused");
+    }
+    if get("host") != Some(format!("127.0.0.1:{port}").as_str()) {
+        return Err("bad host");
+    }
+    match get("x-bridge-token") {
+        Some(t) if ct_eq(t.as_bytes(), token.as_bytes()) => Ok(()),
+        _ => Err("bad token"),
+    }
+}
+
+/// Equal compare without an early exit.
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    let mut diff = a.len() ^ b.len();
+    for i in 0..a.len().max(b.len()) {
+        diff |= usize::from(a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0));
+    }
+    diff == 0
+}
+
+/// Method, path, headers and body; `None` for anything that is not a well-formed small request.
+fn read_request(s: &mut TcpStream) -> std::io::Result<Option<Request>> {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 8192];
     let head_end = loop {
@@ -88,10 +126,14 @@ fn read_request(s: &mut TcpStream) -> std::io::Result<Option<(String, String, Ve
     let mut lines = head.lines();
     let mut first = lines.next().unwrap_or("").split_whitespace();
     let (method, path) = (first.next().unwrap_or("").to_owned(), first.next().unwrap_or("").to_owned());
-    let len = lines
+    let headers: Headers = lines
         .filter_map(|l| l.split_once(':'))
-        .find(|(k, _)| k.trim().eq_ignore_ascii_case("content-length"))
-        .and_then(|(_, v)| v.trim().parse::<usize>().ok())
+        .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
+        .collect();
+    let len = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, v)| v.parse::<usize>().ok())
         .unwrap_or(0);
     if len > MAX_BODY {
         return Ok(None);
@@ -105,7 +147,7 @@ fn read_request(s: &mut TcpStream) -> std::io::Result<Option<(String, String, Ve
         body.extend_from_slice(&chunk[..n]);
     }
     body.truncate(len);
-    Ok(Some((method, path, body)))
+    Ok(Some((method, path, headers, body)))
 }
 
 fn reply(s: &mut TcpStream, code: u16, v: &Value) -> std::io::Result<()> {
@@ -189,5 +231,29 @@ mod tests {
         assert!(s.contains("b[7]"));
         assert!(s.contains(r#"(0,eval)("1 + \"2\"")"#));
         assert!(poll_script(7).contains("b[7]"));
+    }
+
+    fn h(pairs: &[(&str, &str)]) -> Headers {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn request_needs_token_host_and_no_origin() {
+        let ok = h(&[("Host", "127.0.0.1:9475"), ("x-bridge-token", "abc")]);
+        assert_eq!(check_request(&ok, "abc", 9475), Ok(()));
+        assert_eq!(check_request(&ok, "abd", 9475), Err("bad token"));
+        assert_eq!(check_request(&h(&[("Host", "127.0.0.1:9475")]), "abc", 9475), Err("bad token"));
+        assert_eq!(check_request(&ok, "abc", 9476), Err("bad host"));
+        let rebind = h(&[("Host", "evil.example:9475"), ("X-Bridge-Token", "abc")]);
+        assert_eq!(check_request(&rebind, "abc", 9475), Err("bad host"));
+        let cross = h(&[("Host", "127.0.0.1:9475"), ("X-Bridge-Token", "abc"), ("Origin", "https://x.test")]);
+        assert!(check_request(&cross, "abc", 9475).is_err());
+    }
+
+    #[test]
+    fn ct_eq_compares_lengths_and_bytes() {
+        assert!(ct_eq(b"abc", b"abc"));
+        assert!(!ct_eq(b"abc", b"abcd"));
+        assert!(!ct_eq(b"abc", b"abd"));
     }
 }

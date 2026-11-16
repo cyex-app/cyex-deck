@@ -78,6 +78,11 @@ pub async fn run(app: AppHandle, on: Channel<UpdateProgress>) -> Result<(), Stri
             dir.join(&installer.name)
         }
     };
+    // L39 Linux: the download opens the partial as a new file; a stale one (or a planted link) goes first.
+    #[cfg(target_os = "linux")]
+    if appimage.is_some() && path.symlink_metadata().is_ok() {
+        fs::remove_file(&path).map_err(|_| DOWNLOAD_FAILED)?;
+    }
     let mut last = u8::MAX;
     let got = http
         .download(&installer.url, &path, installer.size, &updater.stop, |done, total| {
@@ -192,19 +197,28 @@ fn hash_file(path: &Path) -> std::io::Result<String> {
 }
 
 /// L30 Linux only, std only, never compiled on Windows. The new file is made runnable, then
-/// renamed over the AppImage (atomic; the running copy keeps its open file) and started after
-/// a second, so the single-instance check doesn't meet the old process.
+/// renamed over the AppImage (atomic; the running copy keeps its open file) and started once
+/// this process is gone (L39: waits for the PID, at most 10 s), so the single-instance check
+/// doesn't meet the old process.
 #[cfg(target_os = "linux")]
 mod linux {
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
     use std::process::{Command, Stdio};
 
+    /// The script gets the target as $0 and the PID as $1; nothing is interpolated into it.
+    const RESTART: &str = "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; exec \"$0\"";
+
     pub fn replace_and_restart(part: &Path, target: &Path) -> std::io::Result<()> {
+        // Only a plain file we made ourselves is chmodded and moved into place.
+        if !std::fs::symlink_metadata(part)?.file_type().is_file() {
+            return Err(std::io::Error::other("partial is not a regular file"));
+        }
         std::fs::set_permissions(part, std::fs::Permissions::from_mode(0o755))?;
         std::fs::rename(part, target)?;
+        let pid = std::process::id().to_string();
         Command::new("sh")
-            .args(["-c", "sleep 1; exec \"$0\"", &target.to_string_lossy()])
+            .args(["-c", RESTART, &target.to_string_lossy(), &pid])
             .env_remove("APPIMAGE")
             .env_remove("APPDIR")
             .env_remove("ARGV0")

@@ -520,7 +520,7 @@ export class Engine {
     if (this.session !== session || n !== this.loads || this.gone) return;
     this.dropHls();
     // L19 No MediaSource (WebKitGTK without GStreamer's plugins): say so, don't spin.
-    if (typeof Hls.isSupported === 'function' && !Hls.isSupported()) return this.fail('codecs');
+    if (platform.os === 'linux' && typeof Hls.isSupported === 'function' && !Hls.isSupported()) return this.fail('codecs');
     const hls = new Hls(this.config());
     this.hls = hls;
     // V108-N24 Where the replay was asked to start (ms), read before its playlist comes.

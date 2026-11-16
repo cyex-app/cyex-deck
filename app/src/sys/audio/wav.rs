@@ -1,7 +1,8 @@
 //! L37 Pure helpers for playing the app's sounds through a command-line player on Linux:
 //! a 16-bit PCM WAV encoder and the list of players with their arguments.
 
-use std::path::Path;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 
 /// Players tried in order: PipeWire, PulseAudio, ALSA.
 pub const PLAYERS: [&str; 3] = ["pw-play", "paplay", "aplay"];
@@ -39,6 +40,16 @@ pub fn args(player: &str, file: &Path) -> Vec<std::ffi::OsString> {
     }
     a.push(file.as_os_str().to_owned());
     a
+}
+
+/// L39 Where a temp sound file goes: `$XDG_RUNTIME_DIR` (private to the user) when it is a full
+/// path, else `fallback` (the shared temp folder).
+#[cfg(any(target_os = "linux", test))]
+pub fn sound_dir(runtime: Option<&OsStr>, fallback: PathBuf) -> PathBuf {
+    match runtime.map(PathBuf::from) {
+        Some(p) if p.is_absolute() || p.has_root() => p,
+        _ => fallback,
+    }
 }
 
 #[cfg(test)]
@@ -81,6 +92,15 @@ mod tests {
     fn players_order() {
         assert_eq!(PLAYERS[0], "pw-play");
         assert_eq!(PLAYERS.len(), 3);
+    }
+
+    #[test]
+    fn l39_sound_files_prefer_the_runtime_dir() {
+        let tmp = PathBuf::from("/tmp");
+        assert_eq!(sound_dir(Some(OsStr::new("/run/user/1000")), tmp.clone()), PathBuf::from("/run/user/1000"));
+        assert_eq!(sound_dir(Some(OsStr::new("")), tmp.clone()), tmp);
+        assert_eq!(sound_dir(Some(OsStr::new("relative")), tmp.clone()), tmp);
+        assert_eq!(sound_dir(None, tmp.clone()), tmp);
     }
 
     #[test]
