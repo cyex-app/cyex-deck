@@ -77,7 +77,7 @@ impl Platform {
             output_devices: false,
             audio_session_names: false,
             toast_buttons: false,
-            thumbnails: false,
+            thumbnails: true,
             low_memory: false,
         }
     }
@@ -225,7 +225,7 @@ mod tests {
         let p = Platform::linux(Some("x11"), None, None);
         assert_eq!(p.os, Os::Linux);
         assert!(!p.output_devices && !p.audio_session_names && !p.toast_buttons);
-        assert!(!p.thumbnails && !p.low_memory);
+        assert!(p.thumbnails && !p.low_memory);
     }
 
     #[test]
