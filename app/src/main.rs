@@ -42,6 +42,8 @@ mod streammanager;
 mod subs;
 mod sys;
 mod tabs;
+#[cfg(feature = "mocks")]
+mod test_bridge;
 mod theme;
 mod theme_share;
 mod toasts;
@@ -133,6 +135,8 @@ fn main() {
             perf_probe::init(handle);
             #[cfg(feature = "mocks")]
             chat::chat_mock::start(handle);
+            #[cfg(feature = "mocks")]
+            test_bridge::init(handle);
             Ok(())
         })
         .on_window_event(windows::on_window_event)
