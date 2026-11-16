@@ -5,7 +5,9 @@
 // (`data-native-menu`). Dev builds show the browser's menu with Shift held, for Inspect.
 
 import { type MenuEntry, openMenu } from '../components/menu.svelte';
+import { systemIpc } from '../ipc/system';
 import { copy } from './clipboard';
+import { platform } from './platform';
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
@@ -100,7 +102,9 @@ function editableMenu(box: HTMLElement): MenuEntry[] {
 
 /** Types the clipboard's text where the selection was, so Ctrl+Z takes it back. */
 async function paste(restore: () => void): Promise<void> {
-  const text = await navigator.clipboard.readText().catch(() => '');
+  let text = await navigator.clipboard.readText().catch(() => '');
+  // L47 WebKitGTK can refuse outside a gesture: the system's clipboard instead.
+  if (!text && platform.os === 'linux') text = (await systemIpc.clipboardText().catch(() => null)) ?? '';
   restore();
   if (text) document.execCommand('insertText', false, text);
 }

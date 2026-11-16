@@ -11,6 +11,9 @@ mod out;
 mod sessions;
 
 pub use out::{play, prime};
+
+/// L45 Linux names its web processes' streams here; Windows does it through `Watcher`.
+pub fn name_streams() {}
 pub use sessions::Watcher;
 
 use cyex_settings::schema::OutputDevice;

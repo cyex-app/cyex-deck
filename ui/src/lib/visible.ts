@@ -7,5 +7,6 @@ type Checks = HTMLElement & { checkVisibility?: () => boolean };
 export function isVisible(el: Element): boolean {
   const native = (el as Checks).checkVisibility;
   if (typeof native === 'function') return native.call(el);
-  return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  // checkVisibility's defaults don't look at visibility, so neither does this (L11).
+  return el.getClientRects().length > 0;
 }

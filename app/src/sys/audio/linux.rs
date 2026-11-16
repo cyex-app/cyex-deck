@@ -2,7 +2,8 @@
 //!
 //! L37 The app's own sounds play by writing a temp WAV and running `pw-play`, `paplay` or
 //! `aplay` (the first that starts). The output choice is hidden on Linux, so `device` is
-//! ignored. PipeWire names the stream after the process, so the `Watcher` has nothing to do.
+//! ignored. L45 The streams get the app's name through `PULSE_PROP` (`name_streams`), the
+//! sounds through their player's own flags, so the `Watcher` has nothing to do.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -21,6 +22,16 @@ static PLAYING: AtomicUsize = AtomicUsize::new(0);
 static FILE_ID: AtomicUsize = AtomicUsize::new(0);
 /// The player that last worked. Only a found one is kept, so a later try can still find one (L39).
 static PLAYER: Mutex<Option<&'static str>> = Mutex::new(None);
+
+/// L45 Names the web processes' audio streams: PipeWire and PulseAudio name a stream after
+/// its process, which here would read "WebKitWebProcess". Called first in `main`, while the
+/// app has one thread, so the web processes inherit it.
+pub fn name_streams() {
+    if let Some(v) = wav::pulse_prop_to_set(std::env::var_os("PULSE_PROP").as_deref()) {
+        // SAFETY: called at the top of main, before any other thread exists.
+        unsafe { std::env::set_var("PULSE_PROP", v) };
+    }
+}
 
 pub struct Watcher;
 

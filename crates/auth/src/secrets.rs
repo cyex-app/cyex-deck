@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use cyex_core::app::{OLD_SLUG, SLUG};
 use serde::{Deserialize, Serialize};
@@ -95,17 +96,42 @@ trait Backend: Send + Sync {
     fn delete(&self, key: &str) -> Result<(), Failure>;
 }
 
-/// L5 A store that falls back to memory, for good, the first time the real one has no backend.
+/// L7 A store that was down is tried once more after this long, in case it was a D-Bus hiccup.
+const RETRY_AFTER: Duration = Duration::from_secs(30);
+
+/// L5 A store that falls back to memory the first time the real one has no backend. L7 One
+/// retry on the first call 30 s later; if that fails too, memory for good.
 struct Guarded<B: Backend> {
     real: B,
     memory: MemoryStore,
     down: AtomicBool,
     said: AtomicBool,
+    down_since: Mutex<Option<Instant>>,
+    retried: AtomicBool,
+    retry_after: Duration,
 }
 
 impl<B: Backend> Guarded<B> {
     fn new(real: B) -> Self {
-        Guarded { real, memory: MemoryStore::default(), down: AtomicBool::new(false), said: AtomicBool::new(false) }
+        Guarded::with_retry(real, RETRY_AFTER)
+    }
+
+    fn with_retry(real: B, retry_after: Duration) -> Self {
+        Guarded {
+            real,
+            memory: MemoryStore::default(),
+            down: AtomicBool::new(false),
+            said: AtomicBool::new(false),
+            down_since: Mutex::new(None),
+            retried: AtomicBool::new(false),
+            retry_after,
+        }
+    }
+
+    /// L7 True once, for the first call after the wait: the real store is asked again.
+    fn time_to_retry(&self) -> bool {
+        let since = *self.down_since.lock().unwrap_or_else(|p| p.into_inner());
+        since.is_some_and(|t| t.elapsed() >= self.retry_after) && !self.retried.swap(true, Ordering::Relaxed)
     }
 
     /// Runs on the real store; a "no backend" failure switches to memory (said once) and
@@ -115,11 +141,15 @@ impl<B: Backend> Guarded<B> {
         real: impl FnOnce(&B) -> Result<T, Failure>,
         mem: impl FnOnce(&MemoryStore) -> Result<T, String>,
     ) -> Result<T, String> {
+        if self.down.load(Ordering::Relaxed) && self.time_to_retry() {
+            self.down.store(false, Ordering::Relaxed);
+        }
         if !self.down.load(Ordering::Relaxed) {
             match real(&self.real) {
                 Ok(v) => return Ok(v),
                 Err(f) if f.no_backend => {
                     self.down.store(true, Ordering::Relaxed);
+                    self.down_since.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(Instant::now);
                     if !self.said.swap(true, Ordering::Relaxed) {
                         eprintln!(
                             "secrets: no Secret Service ({}). Sign-ins stay in memory until the app closes.",
@@ -312,6 +342,28 @@ mod tests {
         g.delete("1.helix").unwrap();
         assert_eq!(g.load("1.helix").unwrap(), None);
         // After that the real store isn't asked again.
+        assert_eq!(*g.real.calls.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn l7_one_retry_after_the_wait_then_memory_for_good() {
+        let g = Guarded::with_retry(Fake { no_backend: true, calls: Mutex::new(0) }, Duration::ZERO);
+        g.save("1.helix", "tok").unwrap();
+        assert_eq!(*g.real.calls.lock().unwrap(), 1);
+        // The next call is the retry; it fails again, so it is the last.
+        g.save("1.helix", "tok").unwrap();
+        assert_eq!(*g.real.calls.lock().unwrap(), 2);
+        g.load("1.helix").unwrap();
+        g.load("1.helix").unwrap();
+        assert!(g.down.load(Ordering::Relaxed));
+        assert_eq!(*g.real.calls.lock().unwrap(), 2);
+    }
+
+    #[test]
+    fn l7_no_retry_before_the_wait() {
+        let g = Guarded::new(Fake { no_backend: true, calls: Mutex::new(0) });
+        g.save("a", "b").unwrap();
+        g.load("a").unwrap();
         assert_eq!(*g.real.calls.lock().unwrap(), 1);
     }
 

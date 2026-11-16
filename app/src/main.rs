@@ -62,6 +62,8 @@ use tauri::RunEvent;
 static HEAP: sys::heap::Counting = sys::heap::Counting;
 
 fn main() {
+    // L45 Before any thread: the web processes inherit the name their audio shows in the mixer.
+    sys::audio::name_streams();
     // V111-25 A mocks build never runs on the real settings: without a test data folder it
     // stops before it reads or writes anything (an agent's test run once started without one).
     #[cfg(feature = "mocks")]

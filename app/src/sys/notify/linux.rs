@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::Value;
 
-use super::{Click, Toast, build_spec, click_for};
+use super::{Click, Toast, build_spec, click_for, from_owner};
 
 const DEST: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -45,18 +45,41 @@ fn connect() -> Result<Bus, String> {
     )
     .map_err(|e| e.to_string())?;
     let map = pending.clone();
+    let conn2 = conn.clone();
     std::thread::Builder::new()
         .name("notify-signals".into())
-        .spawn(move || listen(signals, &map))
+        .spawn(move || listen(signals, &map, &conn2))
         .map_err(|e| e.to_string())?;
     Ok(Bus { conn, pending, actions })
 }
 
+/// L8 The unique bus name that owns a well-known one now.
+pub(crate) fn name_owner(conn: &Connection, name: &str) -> Option<String> {
+    conn.call_method(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        Some("org.freedesktop.DBus"),
+        "GetNameOwner",
+        &name,
+    )
+    .ok()
+    .and_then(|m| m.body().deserialize::<String>().ok())
+}
+
 /// Runs for the life of the app: a click calls its toast's handler once; a close forgets it.
-fn listen(signals: MessageIterator, pending: &Pending) {
+/// L8 Only the notification server's own signals count (looked up again if it restarted).
+fn listen(signals: MessageIterator, pending: &Pending, conn: &Connection) {
+    let mut owner = name_owner(conn, DEST);
     for msg in signals {
         let Ok(msg) = msg else { continue };
         let header = msg.header();
+        let sender = header.sender().map(|s| s.as_str().to_owned());
+        if !from_owner(sender.as_deref(), owner.as_deref()) {
+            owner = name_owner(conn, DEST);
+            if !from_owner(sender.as_deref(), owner.as_deref()) {
+                continue;
+            }
+        }
         let Some(member) = header.member().map(|m| m.as_str().to_owned()) else { continue };
         let body = msg.body();
         match member.as_str() {

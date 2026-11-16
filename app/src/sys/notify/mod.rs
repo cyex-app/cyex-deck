@@ -44,6 +44,16 @@ pub fn buttons_supported() -> bool {
     }
 }
 
+/// L8 Whether a signal came from the owner of a well-known name (the unique name that
+/// `GetNameOwner` gave). Anything else on the bus can send the same member names.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn from_owner(sender: Option<&str>, owner: Option<&str>) -> bool {
+    matches!((sender, owner), (Some(s), Some(o)) if s == o)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) use imp::name_owner;
+
 /// L7 What goes over D-Bus for one toast, already in the server's terms.
 #[cfg(any(target_os = "linux", test))]
 #[derive(Debug, PartialEq, Eq)]
@@ -142,6 +152,14 @@ mod tests {
     fn spec_without_button_keeps_body_click() {
         let t = Toast { title: "T", body: "", image: None, button: None };
         assert_eq!(build_spec(&t, true).actions, ["default", ""]);
+    }
+
+    #[test]
+    fn l8_only_the_owner_counts() {
+        assert!(from_owner(Some(":1.42"), Some(":1.42")));
+        assert!(!from_owner(Some(":1.43"), Some(":1.42")));
+        assert!(!from_owner(None, Some(":1.42")));
+        assert!(!from_owner(Some(":1.42"), None));
     }
 
     #[test]
