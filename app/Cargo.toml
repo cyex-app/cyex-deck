@@ -45,6 +45,9 @@ tauri-plugin-global-shortcut.workspace = true
 # features); no new package.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5.19"
+# L15 L16 The WebKitGTK webview calls; already in the build through wry, same features.
+webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
+javascriptcore-rs = "1.1"
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification.workspace = true
