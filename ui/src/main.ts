@@ -11,6 +11,7 @@ import { chatxIpc } from './ipc/chatx';
 import { accounts } from './lib/accounts.svelte';
 import { showCrashNote } from './lib/crashNote';
 import { installFindBlock } from './lib/findKey';
+import { loadPlatform } from './lib/platform';
 import { settings } from './lib/settings.svelte';
 import { currentWindow } from './lib/window.svelte';
 
@@ -25,7 +26,8 @@ installFindBlock();
 const panelView = panelRoute ? import('./app/PanelApp.svelte') : null;
 const mainView = panelRoute ? null : import('./app/App.svelte');
 async function start(): Promise<void> {
-  await Promise.all([settings.load(), currentWindow.init(), accounts.load(), tabs.load()]);
+  // L4 The flags first: rows and URLs read them as soon as a view mounts.
+  await Promise.all([loadPlatform(), settings.load(), currentWindow.init(), accounts.load(), tabs.load()]);
 
   const target = document.getElementById('app')!;
 

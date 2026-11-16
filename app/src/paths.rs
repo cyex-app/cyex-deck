@@ -5,6 +5,11 @@
 //! T01 (v1.04 batch 2b) Test runs: `CYEX_DATA_DIR=<full path outside AppData>` puts all of
 //! it, and the app windows' WebView2 folder, under that folder instead (`roaming`, `local`,
 //! `webview`). Nothing is copied from the old folders then.
+//!
+//! L2 Linux: settings in `$XDG_CONFIG_HOME/cyex-deck` (default `~/.config`), the rest in
+//! `$XDG_DATA_HOME/cyex-deck` (default `~/.local/share`). The webview's own data stays where
+//! Tauri puts it (`$XDG_DATA_HOME/app.cyex.deck`); `$XDG_CACHE_HOME` is only kept out of test
+//! folders. The old-name copy is Windows only: the old app never ran here.
 
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -12,6 +17,7 @@ use std::sync::OnceLock;
 
 use cyex_core::app::{OLD_SLUG, SLUG};
 use cyex_settings::migrate::{self, Copied};
+use crate::platform::Os;
 use tauri::{AppHandle, Manager};
 
 /// T01 The test switch.
@@ -37,15 +43,71 @@ impl Dirs {
 
 static DIRS: OnceLock<Dirs> = OnceLock::new();
 
-/// T01 Picks the folders. `roaming` and `local` are `%APPDATA%` and `%LOCALAPPDATA%`. A
-/// test folder must be a full path and must not sit inside either of them or their
-/// `AppData` parent: Claude's packaged shells see a merged `AppData` that writes through
-/// to the real files (DECISIONS, v1.04 batch 3).
-pub fn choose(var: Option<&OsStr>, roaming: &Path, local: &Path) -> Result<Dirs, String> {
+/// The system's own base folders, and the ones a test folder must stay out of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bases {
+    /// `%APPDATA%` / `$XDG_CONFIG_HOME`.
+    pub roaming: PathBuf,
+    /// `%LOCALAPPDATA%` / `$XDG_DATA_HOME`.
+    pub local: PathBuf,
+    /// Folders a test folder may not sit in or above (T01, L2).
+    pub guard: Vec<PathBuf>,
+}
+
+impl Bases {
+    /// Windows: the two folders and their `AppData` parent.
+    pub fn windows(roaming: &Path, local: &Path) -> Bases {
+        let guard = [Some(roaming), Some(local), roaming.parent(), local.parent()]
+            .into_iter()
+            .flatten()
+            .map(Path::to_path_buf)
+            .collect();
+        Bases { roaming: roaming.to_path_buf(), local: local.to_path_buf(), guard }
+    }
+
+    /// L2 Linux, from the XDG variables as they were read (`None` = unset) and `$HOME`. A
+    /// relative value counts as unset (the XDG rule). The cache folder is only guarded.
+    #[cfg(any(not(windows), test))]
+    pub fn linux(
+        config: Option<&OsStr>,
+        data: Option<&OsStr>,
+        cache: Option<&OsStr>,
+        home: Option<&OsStr>,
+    ) -> Result<Bases, String> {
+        let pick = |var: Option<&OsStr>, tail: &[&str]| -> Result<PathBuf, String> {
+            if let Some(v) = var.filter(|v| !v.is_empty()).map(PathBuf::from)
+                && is_full(&v, Os::Linux)
+            {
+                return Ok(v);
+            }
+            match home.filter(|h| !h.is_empty()).map(PathBuf::from) {
+                Some(h) if is_full(&h, Os::Linux) => Ok(tail.iter().fold(h, |p, c| p.join(c))),
+                _ => Err("The home folder isn’t set.".to_owned()),
+            }
+        };
+        let roaming = pick(config, &[".config"])?;
+        let local = pick(data, &[".local", "share"])?;
+        let cache = pick(cache, &[".cache"])?;
+        Ok(Bases { guard: vec![roaming.clone(), local.clone(), cache], roaming, local })
+    }
+}
+
+/// A full path for `os`: `/home/me` counts on Linux even where the host is Windows (tests).
+fn is_full(path: &Path, os: Os) -> bool {
+    match os {
+        Os::Windows => path.is_absolute(),
+        Os::Linux => path.has_root() && !path.to_string_lossy().contains(':'),
+    }
+}
+
+/// T01 Picks the folders. A test folder must be a full path and must not sit inside any of
+/// the real ones (`Bases::guard`): Claude's packaged shells see a merged `AppData` that
+/// writes through to the real files (DECISIONS, v1.04 batch 3).
+pub fn choose(var: Option<&OsStr>, bases: &Bases, os: Os) -> Result<Dirs, String> {
     let Some(var) = var.filter(|v| !v.is_empty()) else {
         return Ok(Dirs {
-            config: roaming.join(SLUG),
-            local: local.join(SLUG),
+            config: bases.roaming.join(SLUG),
+            local: bases.local.join(SLUG),
             webview: None,
         });
     };
@@ -53,18 +115,18 @@ pub fn choose(var: Option<&OsStr>, roaming: &Path, local: &Path) -> Result<Dirs,
     let plain = dir
         .components()
         .all(|c| !matches!(c, Component::ParentDir | Component::CurDir));
-    if !dir.is_absolute() || !plain {
+    if !is_full(&dir, os) || !plain {
         return Err(format!(
             "{DATA_DIR_VAR} needs a full path without `.` or `..`: {}",
             dir.display()
         ));
     }
-    let bases = [Some(roaming), Some(local), roaming.parent(), local.parent()];
-    if bases.into_iter().flatten().any(|base| inside(&dir, base)) {
-        return Err(format!(
-            "{DATA_DIR_VAR} must be outside AppData: {}",
-            dir.display()
-        ));
+    if bases.guard.iter().any(|base| inside(&dir, base)) {
+        let what = match os {
+            Os::Windows => "AppData",
+            Os::Linux => "the real data folders",
+        };
+        return Err(format!("{DATA_DIR_VAR} must be outside {what}: {}", dir.display()));
     }
     Ok(Dirs {
         config: dir.join("roaming"),
@@ -99,7 +161,7 @@ pub fn init(app: &AppHandle) -> &'static Dirs {
     let dirs = DIRS.get_or_init(|| pick(app).unwrap_or_else(|e| fail(None, &e)));
     if let Some(webview) = &dirs.webview {
         // V110-F82 A long data path starts the process but WebView2 never opens a window.
-        if webview_path_too_long(webview) {
+        if cfg!(windows) && webview_path_too_long(webview) {
             fail(Some(&dirs.config), "That folder’s path is too long.");
         }
         eprintln!(
@@ -185,10 +247,30 @@ pub fn fail(path: Option<&Path>, reason: &str) -> ! {
 }
 
 fn pick(app: &AppHandle) -> Result<Dirs, String> {
+    choose(std::env::var_os(DATA_DIR_VAR).as_deref(), &bases(app)?, os())
+}
+
+const fn os() -> Os {
+    if cfg!(windows) { Os::Windows } else { Os::Linux }
+}
+
+#[cfg(windows)]
+fn bases(app: &AppHandle) -> Result<Bases, String> {
     let path = app.path();
     let roaming = path.config_dir().map_err(|e| e.to_string())?;
     let local = path.local_data_dir().map_err(|e| e.to_string())?;
-    choose(std::env::var_os(DATA_DIR_VAR).as_deref(), &roaming, &local)
+    Ok(Bases::windows(&roaming, &local))
+}
+
+#[cfg(not(windows))]
+fn bases(_app: &AppHandle) -> Result<Bases, String> {
+    let var = |k: &str| std::env::var_os(k);
+    Bases::linux(
+        var("XDG_CONFIG_HOME").as_deref(),
+        var("XDG_DATA_HOME").as_deref(),
+        var("XDG_CACHE_HOME").as_deref(),
+        var("HOME").as_deref(),
+    )
 }
 
 fn dirs(app: &AppHandle) -> tauri::Result<&'static Dirs> {
@@ -219,14 +301,29 @@ const CACHES: &[&str] = &[
     "Crashpad",
 ];
 
-/// `%APPDATA%\cyex-deck` (T01: `<test>\roaming`).
+/// `%APPDATA%\cyex-deck` (L2 Linux: `$XDG_CONFIG_HOME/cyex-deck`; T01: `<test>\roaming`).
 pub fn config(app: &AppHandle) -> tauri::Result<PathBuf> {
     Ok(dirs(app)?.config.clone())
 }
 
-/// `%LOCALAPPDATA%\cyex-deck` (T01: `<test>\local`).
+/// `%LOCALAPPDATA%\cyex-deck` (L2 Linux: `$XDG_DATA_HOME/cyex-deck`; T01: `<test>\local`).
 pub fn local(app: &AppHandle) -> tauri::Result<PathBuf> {
     Ok(dirs(app)?.local.clone())
+}
+
+/// L2 Chatterino's settings folder under the system's data folder (`%APPDATA%`,
+/// `$XDG_DATA_HOME`), where it keeps them on each system.
+pub fn chatterino_settings(app: &AppHandle) -> Option<PathBuf> {
+    let data = app.path().data_dir().ok()?;
+    Some(chatterino_under(&data, os()))
+}
+
+fn chatterino_under(data: &Path, os: Os) -> PathBuf {
+    let name = match os {
+        Os::Windows => "Chatterino2",
+        Os::Linux => "chatterino",
+    };
+    data.join(name).join("Settings")
 }
 
 /// Runs first on every start; does something only on the first start under the new name.
@@ -234,7 +331,8 @@ pub fn local(app: &AppHandle) -> tauri::Result<PathBuf> {
 /// copied: it's mostly cache and holds only the theme it starts with and the emote menu's
 /// last page, which come back on their own. T01 Never in a test run.
 pub fn migrate(app: &AppHandle) {
-    if dirs(app).is_ok_and(Dirs::is_test) {
+    // L2 The old name never ran on Linux.
+    if !cfg!(windows) || dirs(app).is_ok_and(Dirs::is_test) {
         return;
     }
     let path = app.path();
@@ -267,28 +365,31 @@ pub fn remove_old_env(app: &AppHandle) {
 mod tests {
     use super::*;
 
-    fn bases() -> (PathBuf, PathBuf) {
-        (
-            PathBuf::from(r"C:\Users\me\AppData\Roaming"),
-            PathBuf::from(r"C:\Users\me\AppData\Local"),
+    fn bases() -> Bases {
+        Bases::windows(
+            Path::new(r"C:\Users\me\AppData\Roaming"),
+            Path::new(r"C:\Users\me\AppData\Local"),
         )
+    }
+
+    fn win(var: &str) -> Result<Dirs, String> {
+        choose(Some(OsStr::new(var)), &bases(), Os::Windows)
     }
 
     #[test]
     fn unset_or_empty_keeps_the_normal_folders() {
-        let (r, l) = bases();
+        let b = bases();
         for var in [None, Some(OsStr::new(""))] {
-            let d = choose(var, &r, &l).unwrap();
-            assert_eq!(d.config, r.join("cyex-deck"));
-            assert_eq!(d.local, l.join("cyex-deck"));
+            let d = choose(var, &b, Os::Windows).unwrap();
+            assert_eq!(d.config, b.roaming.join("cyex-deck"));
+            assert_eq!(d.local, b.local.join("cyex-deck"));
             assert!(!d.is_test());
         }
     }
 
     #[test]
     fn a_test_folder_takes_everything() {
-        let (r, l) = bases();
-        let d = choose(Some(OsStr::new(r"A:\repo\target\test-data")), &r, &l).unwrap();
+        let d = win(r"A:\repo\target\test-data").unwrap();
         assert_eq!(d.config, PathBuf::from(r"A:\repo\target\test-data\roaming"));
         assert_eq!(d.local, PathBuf::from(r"A:\repo\target\test-data\local"));
         assert_eq!(
@@ -296,16 +397,11 @@ mod tests {
             Some(PathBuf::from(r"A:\repo\target\test-data\webview"))
         );
         // Forward slashes are fine.
-        assert!(
-            choose(Some(OsStr::new("A:/repo/target/test-data")), &r, &l)
-                .unwrap()
-                .is_test()
-        );
+        assert!(win("A:/repo/target/test-data").unwrap().is_test());
     }
 
     #[test]
     fn appdata_and_odd_paths_are_refused() {
-        let (r, l) = bases();
         for bad in [
             r"C:\Users\me\AppData\Roaming\cyex-deck",
             r"c:\users\ME\appdata\local\Packages\x",
@@ -315,10 +411,73 @@ mod tests {
             r"target\test-data",
             r"A:\repo\..\Users\me",
         ] {
-            assert!(choose(Some(OsStr::new(bad)), &r, &l).is_err(), "{bad}");
+            assert!(win(bad).is_err(), "{bad}");
         }
         // A sibling whose name only starts the same is fine.
-        assert!(choose(Some(OsStr::new(r"C:\Users\me\AppDataTest")), &r, &l).is_ok());
+        assert!(win(r"C:\Users\me\AppDataTest").is_ok());
+    }
+
+    fn linux_bases() -> Bases {
+        Bases::linux(None, None, None, Some(OsStr::new("/home/me"))).unwrap()
+    }
+
+    #[test]
+    fn l2_linux_folders_follow_xdg() {
+        let b = linux_bases();
+        assert_eq!(b.roaming, PathBuf::from("/home/me/.config"));
+        assert_eq!(b.local, PathBuf::from("/home/me/.local/share"));
+        let d = choose(None, &b, Os::Linux).unwrap();
+        assert_eq!(d.config, PathBuf::from("/home/me/.config/cyex-deck"));
+        assert_eq!(d.local, PathBuf::from("/home/me/.local/share/cyex-deck"));
+        // Set variables win; relative or empty ones count as unset.
+        let b = Bases::linux(
+            Some(OsStr::new("/cfg")),
+            Some(OsStr::new("relative/data")),
+            Some(OsStr::new("")),
+            Some(OsStr::new("/home/me")),
+        )
+        .unwrap();
+        assert_eq!(b.roaming, PathBuf::from("/cfg"));
+        assert_eq!(b.local, PathBuf::from("/home/me/.local/share"));
+        assert!(b.guard.contains(&PathBuf::from("/home/me/.cache")));
+        // Without a home the variables have to cover everything.
+        assert!(Bases::linux(None, None, None, None).is_err());
+        let all = [OsStr::new("/c"), OsStr::new("/d"), OsStr::new("/k")];
+        assert!(Bases::linux(Some(all[0]), Some(all[1]), Some(all[2]), None).is_ok());
+    }
+
+    #[test]
+    fn l2_linux_test_folders_follow_the_same_rules() {
+        let b = linux_bases();
+        let lin = |v: &str| choose(Some(OsStr::new(v)), &b, Os::Linux);
+        let d = lin("/work/repo/target/test-data").unwrap();
+        assert_eq!(d.config, PathBuf::from("/work/repo/target/test-data/roaming"));
+        assert_eq!(d.webview, Some(PathBuf::from("/work/repo/target/test-data/webview")));
+        for bad in [
+            "/home/me/.config/cyex-deck",
+            "/home/me/.local/share",
+            "/home/me/.cache/x",
+            "target/test-data",
+            "/work/../home/me",
+        ] {
+            assert!(lin(bad).is_err(), "{bad}");
+        }
+        assert!(lin("/home/me/.config").unwrap_err().contains("real data folders"));
+        // A sibling is fine, and so is a folder in the home folder outside the real ones.
+        assert!(lin("/home/me/.configs").is_ok());
+        assert!(lin("/home/me/test").is_ok());
+    }
+
+    #[test]
+    fn l2_chatterino_has_a_folder_per_system() {
+        assert_eq!(
+            chatterino_under(Path::new("/home/me/.local/share"), Os::Linux),
+            PathBuf::from("/home/me/.local/share/chatterino/Settings")
+        );
+        assert_eq!(
+            chatterino_under(Path::new(r"C:\Users\me\AppData\Roaming"), Os::Windows),
+            PathBuf::from(r"C:\Users\me\AppData\Roaming\Chatterino2\Settings")
+        );
     }
 
     #[test]

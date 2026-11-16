@@ -1,6 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 
+import type { Platform } from './bindings/Platform';
+
 export const systemIpc = {
+  /** L4 What this system can do. */
+  platform: () => invoke<Platform>('platform_info'),
   /** Opens a twitch.tv, 7TV, … or cyex.app link in the default browser. Other hosts are refused. */
   openLink: (url: string) => invoke<void>('system_open_link', { url }),
   /** Opens a link someone posted in chat. Only http and https. */

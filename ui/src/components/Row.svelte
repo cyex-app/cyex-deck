@@ -2,6 +2,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
+  import { has, type PlatformFlag } from '../lib/platform';
+
   interface Props {
     label: string;
     hint?: string;
@@ -9,19 +11,23 @@
     stacked?: boolean;
     /** V103-13 Registry ids of what it changes, space-separated: settings search jumps here. */
     setting?: string;
+    /** L4 Hidden (not greyed out) on a system without this feature. */
+    needs?: PlatformFlag;
     children: Snippet;
   }
 
-  let { label, hint, stacked = false, setting, children }: Props = $props();
+  let { label, hint, stacked = false, setting, needs, children }: Props = $props();
 </script>
 
-<div class="row" class:stacked data-setting={setting}>
-  <div class="text">
-    <span class="title">{label}</span>
-    {#if hint}<span class="hint">{hint}</span>{/if}
+{#if has(needs)}
+  <div class="row" class:stacked data-setting={setting}>
+    <div class="text">
+      <span class="title">{label}</span>
+      {#if hint}<span class="hint">{hint}</span>{/if}
+    </div>
+    <div class="control">{@render children()}</div>
   </div>
-  <div class="control">{@render children()}</div>
-</div>
+{/if}
 
 <style>
   .row {

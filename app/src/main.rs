@@ -29,10 +29,12 @@ mod moderation;
 mod paths;
 #[cfg(feature = "mocks")]
 mod perf_probe;
+mod platform;
 mod player;
 mod plugins;
 mod profile;
 mod profile_images;
+mod scheme;
 mod settings;
 mod sound;
 mod streamer;

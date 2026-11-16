@@ -409,6 +409,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         settings::settings_retry_blocked,
         crate::crash::crash_take_note,
         crate::crash::crash_open_folder,
+        crate::platform::platform_info,
         system::system_open_link,
         system::system_open_chat_link,
         system::system_clear_picture_cache,

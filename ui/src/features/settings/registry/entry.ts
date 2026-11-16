@@ -1,6 +1,7 @@
 // V103-13 One searchable setting. Each group's file lists its pages' entries; `index.ts`
 // joins them. A settings key with no entry fails `registry.test.ts`.
 
+import type { PlatformFlag } from '../../../lib/platform.ts';
 import type { PageId } from './pages';
 
 export interface Entry {
@@ -20,4 +21,6 @@ export interface Entry {
   /** Entry to jump to while this one isn't on screen, e.g. a row shown only once a switch
    * above it is on. */
   anchor?: string;
+  /** L4 Only on systems with this feature; elsewhere the row is hidden and not found. */
+  needs?: PlatformFlag;
 }
