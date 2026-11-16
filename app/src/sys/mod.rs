@@ -2,8 +2,9 @@
 //! `linux.rs` behind the same public API (L1): which apps are running, for streamer mode
 //! (U4, `process`), the web engine's low-memory mode and page calls (`webview`), and the
 //! app's audio (V1051-01, `audio`), the window subclass (`frame`, V103-14, V106-01), the
-//! taskbar flash (`flash`, V106-35), toasts (`notify`). The only module in the app allowed to
-//! use `unsafe`; every call is small and checked here. Callers never write `cfg`.
+//! taskbar flash (`flash`, V106-35), toasts (`notify`), Wayland global hotkeys (`shortcuts`,
+//! L43). The only module in the app allowed to use `unsafe`; every call is small and checked
+//! here. Callers never write `cfg`.
 #![allow(unsafe_code)]
 
 pub mod audio;
@@ -19,6 +20,7 @@ pub mod heap;
 pub mod notify;
 pub mod paint;
 pub mod process;
+pub mod shortcuts;
 pub mod thumb;
 pub mod webview;
 pub mod workarea;

@@ -1,4 +1,4 @@
-//! L33 L34 The two D-Bus questions behind `Platform`. Never compiled on Windows.
+//! L33 L34 L43 The D-Bus questions behind `Platform`. Never compiled on Windows.
 
 use zbus::blocking::Connection;
 
@@ -7,9 +7,14 @@ use super::Probes;
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 
 /// Runs on the probe thread: a tray exists when something owns the watcher name (GNOME has
-/// none without an extension), and toasts take buttons when the server lists "actions".
+/// none without an extension), toasts take buttons when the server lists "actions", and
+/// Wayland hotkeys need the GlobalShortcuts portal.
 pub(super) fn probe() -> Probes {
-    Probes { tray: tray_watcher(), toast_buttons: crate::sys::notify::buttons_supported() }
+    Probes {
+        tray: tray_watcher(),
+        toast_buttons: crate::sys::notify::buttons_supported(),
+        global_shortcuts: crate::sys::shortcuts::available(),
+    }
 }
 
 fn tray_watcher() -> bool {
