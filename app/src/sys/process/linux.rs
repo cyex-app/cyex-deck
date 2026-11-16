@@ -20,6 +20,7 @@ pub fn processes() -> Vec<(u32, u32, String)> {
 }
 
 /// WebKitGTK's helper processes.
+#[allow(dead_code)] // L48 Only `webview_tree` asks, and only Windows calls that.
 pub fn is_webview_exe(exe: &str) -> bool {
     is_webkit_helper(exe)
 }

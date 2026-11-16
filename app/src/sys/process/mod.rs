@@ -29,6 +29,8 @@ pub(super) fn start_time(stat: &str) -> Option<u64> {
 
 /// V1051-01 `root` and the web engine's processes started below it. Only the engine's: a
 /// browser the app opened a link in also starts as its child, and its sound isn't the app's.
+/// L48 Only Windows' audio sessions ask; Linux has no per-process volume here.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn webview_tree(root: u32) -> HashSet<u32> {
     let procs: Vec<(u32, u32, bool)> = processes()
         .into_iter()
@@ -38,6 +40,7 @@ pub fn webview_tree(root: u32) -> HashSet<u32> {
 }
 
 /// `root` and every web engine process below it, from (pid, parent, is the engine's) rows.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn tree(root: u32, procs: &[(u32, u32, bool)]) -> HashSet<u32> {
     let mut set = HashSet::from([root]);
     loop {
