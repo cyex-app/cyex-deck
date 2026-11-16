@@ -443,6 +443,8 @@ impl FilterDef {
 mod tests {
     use super::*;
 
+    // Drive paths; the Linux rules are in the L35 test below and its twin.
+    #[cfg(windows)]
     #[test]
     fn sound_files_are_on_a_local_drive() {
         // V110-F87
@@ -475,6 +477,20 @@ mod tests {
             r"C:\a.exe",
             "",
         ] {
+            assert!(!is_sound_file(bad), "{bad}");
+            let mut path = bad.to_owned();
+            clean_sound_file(&mut path);
+            assert_eq!(path, "", "{bad}");
+        }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn l36_clean_keeps_a_local_unix_path() {
+        let mut path = "  /home/me/ping.wav ".to_owned();
+        clean_sound_file(&mut path);
+        assert_eq!(path, "/home/me/ping.wav");
+        for bad in [r"C:\Windows\Media\chimes.wav", "//attacker/share/a.wav", "a.wav", "/a.exe", ""] {
             assert!(!is_sound_file(bad), "{bad}");
             let mut path = bad.to_owned();
             clean_sound_file(&mut path);

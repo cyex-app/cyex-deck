@@ -535,12 +535,14 @@ mod tests {
     // V105-17
     #[test]
     fn alert_keeps_a_sound_file_and_drops_others() {
+        // A local path of the host (L35, L36).
+        let file = if cfg!(windows) { "C:\\x.mp3" } else { "/x.mp3" };
         let mut h = Highlights {
             phrases: vec![
                 PhraseRule {
                     pattern: "a".into(),
                     alert: Alert {
-                        sound_file: "C:\\x.mp3".into(),
+                        sound_file: file.into(),
                         show: true,
                         ..Alert::default()
                     },
@@ -558,11 +560,11 @@ mod tests {
             ..Highlights::default()
         };
         h.sanitize();
-        assert_eq!(h.phrases[0].alert.sound_file, "C:\\x.mp3");
+        assert_eq!(h.phrases[0].alert.sound_file, file);
         assert_eq!(h.phrases[1].alert.sound_file, "");
         let json = serde_json::to_value(&h.phrases[0].alert).unwrap();
         assert_eq!(json["show"], true);
-        assert_eq!(json["soundFile"], "C:\\x.mp3");
+        assert_eq!(json["soundFile"], file);
     }
 
     // V106-09, V106-33

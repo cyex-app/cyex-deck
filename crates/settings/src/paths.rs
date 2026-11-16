@@ -11,9 +11,14 @@ pub(crate) fn looks_windows(path: &str) -> bool {
 }
 
 /// A plain absolute Unix path. `//host` and anything with control characters is refused,
-/// like a Windows share is (V110-F87).
+/// like a Windows share is (V110-F87), and so is `/C:/…`, what a Windows `file:///C:/…` URL
+/// turns into on Linux (L36).
 pub(crate) fn is_unix_abs(path: &str) -> bool {
-    path.len() > 1 && path.starts_with('/') && !path.starts_with("//") && !path.chars().any(char::is_control)
+    path.len() > 1
+        && path.starts_with('/')
+        && !path.starts_with("//")
+        && !looks_windows(&path[1..])
+        && !path.chars().any(char::is_control)
 }
 
 /// `X:\…` or `X:/…` and nothing else (V110-F87): not a share, a device path or a relative one.
@@ -69,7 +74,7 @@ mod tests {
         assert!(is_local_abs(true, r"C:\a.wav") && is_local_abs(true, "C:/a.wav"));
         assert!(!is_local_abs(true, "/home/me/a.wav"));
         assert!(is_local_abs(false, "/home/me/a.wav"));
-        for bad in [r"C:\a.wav", "//host/a.wav", "/", "rel/a.wav", "/a\n.wav", ""] {
+        for bad in [r"C:\a.wav", "//host/a.wav", "/", "rel/a.wav", "/a\n.wav", "", "/C:/a.wav", r"/a\b.wav"] {
             assert!(!is_local_abs(false, bad), "{bad}");
         }
     }

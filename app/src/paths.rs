@@ -56,6 +56,7 @@ pub struct Bases {
 
 impl Bases {
     /// Windows: the two folders and their `AppData` parent.
+    #[cfg(any(windows, test))]
     pub fn windows(roaming: &Path, local: &Path) -> Bases {
         let guard = [Some(roaming), Some(local), roaming.parent(), local.parent()]
             .into_iter()
@@ -372,6 +373,7 @@ mod tests {
         )
     }
 
+    #[cfg(windows)]
     fn win(var: &str) -> Result<Dirs, String> {
         choose(Some(OsStr::new(var)), &bases(), Os::Windows)
     }
@@ -387,6 +389,8 @@ mod tests {
         }
     }
 
+    // `C:\` paths are full paths only on a Windows host.
+    #[cfg(windows)]
     #[test]
     fn a_test_folder_takes_everything() {
         let d = win(r"A:\repo\target\test-data").unwrap();
@@ -400,6 +404,8 @@ mod tests {
         assert!(win("A:/repo/target/test-data").unwrap().is_test());
     }
 
+    // `C:\` paths are full paths only on a Windows host.
+    #[cfg(windows)]
     #[test]
     fn appdata_and_odd_paths_are_refused() {
         for bad in [
@@ -474,6 +480,8 @@ mod tests {
             chatterino_under(Path::new("/home/me/.local/share"), Os::Linux),
             PathBuf::from("/home/me/.local/share/chatterino/Settings")
         );
+        // A Linux host joins with `/`.
+        #[cfg(windows)]
         assert_eq!(
             chatterino_under(Path::new(r"C:\Users\me\AppData\Roaming"), Os::Windows),
             PathBuf::from(r"C:\Users\me\AppData\Roaming\Chatterino2\Settings")
@@ -519,10 +527,21 @@ mod tests {
     }
 
     /// V110-F82 Windows reports a make-folder in a read-only folder as "already exists".
+    #[cfg(windows)]
     #[test]
     fn v110_f82_a_read_only_folder_gets_the_short_line() {
         let err = std::io::Error::from_raw_os_error(183);
         assert_eq!(why(Path::new(r"Q:\nowhere\x"), &err), "No permission to write there.");
+    }
+
+    /// L36 Linux says EACCES (13) or EROFS (30).
+    #[cfg(not(windows))]
+    #[test]
+    fn l36_a_read_only_folder_gets_the_short_line() {
+        for code in [13, 30] {
+            let err = std::io::Error::from_raw_os_error(code);
+            assert_eq!(why(Path::new("/nowhere/x"), &err), "No permission to write there.", "{code}");
+        }
     }
 
     #[test]

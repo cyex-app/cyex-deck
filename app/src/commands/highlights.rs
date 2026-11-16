@@ -104,6 +104,16 @@ fn lock(app: &AppHandle) -> std::sync::MutexGuard<'_, Option<Found>> {
 mod tests {
     use super::*;
 
+    // The host's own kind of file URL (L36).
+    #[cfg(windows)]
+    const CHIME: (&str, &str) = ("file:///C:/Windows/Media/chimes.wav", r"C:\Windows\Media\chimes.wav");
+    #[cfg(not(windows))]
+    const CHIME: (&str, &str) = ("file:///usr/share/sounds/chimes.wav", "/usr/share/sounds/chimes.wav");
+
+    fn good() -> String {
+        GOOD.replace("file:///C:/Windows/Media/chimes.wav", CHIME.0)
+    }
+
     const GOOD: &str = r##"{
         "accounts": {"uid1": {"oauthToken": "FAKE-TOKEN-XYZ-123"}},
         "highlighting": {
@@ -129,13 +139,13 @@ mod tests {
 
     #[test]
     fn imports_with_the_real_converter_and_keeps_no_token() {
-        let found = parse(GOOD);
+        let found = parse(&good());
         let mut h = Highlights::default();
         let preview = plan_highlights(&found, &h);
         assert_eq!((preview.phrases, preview.users, preview.badges), (3, 1, 2));
         let r = apply_highlights(found.clone(), &mut h, true);
         assert_eq!((r.added, r.kept, r.replaced), (6, 0, 0));
-        assert_eq!(h.phrases[2].alert.sound_file, r"C:\Windows\Media\chimes.wav");
+        assert_eq!(h.phrases[2].alert.sound_file, CHIME.1);
         assert!(h.phrases[2].case_sensitive && !h.phrases[1].alert.flash);
         assert!(!serde_json::to_string(&h).unwrap().contains("FAKE-TOKEN"));
         // Again: all six are there already.

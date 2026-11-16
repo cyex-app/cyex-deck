@@ -47,6 +47,7 @@ pub struct Platform {
 }
 
 impl Platform {
+    #[cfg(any(windows, test))]
     pub fn windows() -> Platform {
         Platform {
             os: Os::Windows,

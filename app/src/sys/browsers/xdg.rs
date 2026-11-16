@@ -10,6 +10,7 @@ use super::{Launch, is_browser, stem};
 /// A browser from a `.desktop` file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
+    #[cfg_attr(not(test), allow(dead_code))] // Read by tests only; kept for logs and a future picker.
     pub name: String,
     /// The Exec line split into words, field codes gone: the program and its fixed flags.
     pub exec: Vec<String>,

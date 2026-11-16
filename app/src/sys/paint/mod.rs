@@ -4,6 +4,7 @@
 
 /// What a webview's `ProcessFailed` said (V110-F01).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))] // GpuExited is built by WebView2 only; WebKit has no GPU notice (L16).
 pub enum Failure {
     /// The page's renderer crashed or was ended.
     RenderExited,
@@ -18,6 +19,7 @@ pub enum Failure {
 /// A display, power or session change the main window heard about (V110-F03), or the
 /// start and end of a window drag (V110-F02).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))] // Display and drag notices come from Windows' subclass only (L16).
 pub enum Notice {
     DisplayChanged,
     DpiChanged,
@@ -120,7 +122,9 @@ fn notify(n: Notice) {
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
 
-pub use imp::{foreground, nudge, on_message, on_process_failed, shown, watch_display};
+pub use imp::{foreground, nudge, on_process_failed, shown, watch_display};
+#[cfg(windows)]
+pub use imp::on_message;
 
 #[cfg(test)]
 mod tests {

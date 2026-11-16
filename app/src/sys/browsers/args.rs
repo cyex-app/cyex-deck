@@ -101,6 +101,7 @@ pub fn chromium(args: &[String]) -> Chromium {
 /// Splits a command line like CommandLineToArgvW: the exe ends at the closing quote or the
 /// first blank; then blanks separate, quotes group, `2n` backslashes before a quote are `n`
 /// backslashes, `2n+1` are `n` and a literal quote, and `""` inside quotes is a quote.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn split(line: &str) -> Vec<String> {
     let chars: Vec<char> = line.chars().collect();
     let mut out = Vec::new();

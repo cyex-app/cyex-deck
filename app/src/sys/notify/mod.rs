@@ -32,7 +32,7 @@ pub fn show(toast: &Toast<'_>, on_click: impl Fn(Click) + Send + 'static) -> Res
 
 /// L7 Whether a toast can carry a button here. Windows always; Linux asks the notification
 /// server once (some servers show text only).
-#[allow(dead_code)] // The platform flags read it later.
+#[cfg_attr(windows, allow(dead_code))] // Only Linux's platform probe asks (L33).
 pub fn buttons_supported() -> bool {
     #[cfg(windows)]
     {

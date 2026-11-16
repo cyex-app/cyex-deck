@@ -726,7 +726,9 @@ mod merge {
         assert_eq!(h.me.alert.color, "#00ff00");
         assert!(h.me.alert.sound && !h.replies.alert.sound, "V106-09");
         assert_eq!(h.users[0].login, "bob");
-        assert!(h.global && h.global_list[0].alert.sound_file == "C:\\s\\g.wav");
+        // L35 A Windows sound file doesn't survive on Linux.
+        let g = if cfg!(windows) { "C:\\s\\g.wav" } else { "" };
+        assert!(h.global && h.global_list[0].alert.sound_file == g);
         assert!(!h.duplicates_asked);
         store.flush().unwrap();
         let saved: Value = serde_json::from_str(&file(tmp.path(), "highlights.json")).unwrap();

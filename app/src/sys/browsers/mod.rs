@@ -39,6 +39,7 @@ const NOT_BROWSERS: [&str; 1] = ["iexplore"];
 
 /// One top-level window, in Z-order (top first).
 #[derive(Clone, Debug)]
+#[cfg_attr(not(windows), allow(dead_code))] // Windows' window list only; Linux follows the newest process (L12).
 pub struct Win {
     pub pid: u32,
     pub exe: String,
@@ -66,6 +67,7 @@ fn is_browser(exe: &str, installed: &[String]) -> bool {
 /// Browser windows' pids, the one used last first: normal windows in Z-order, then the
 /// always-on-top ones; without `own_pid`'s (this app, in front after its button is clicked)
 /// and without hidden, tool and cloaked windows. Repeats dropped.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn candidates(windows: &[Win], own_pid: u32, installed: &[String]) -> Vec<u32> {
     let mut out: Vec<u32> = Vec::new();
     for topmost in [false, true] {
@@ -85,6 +87,7 @@ pub fn candidates(windows: &[Win], own_pid: u32, installed: &[String]) -> Vec<u3
 
 /// The exe of a registered browser's open command, which may be an unquoted path with
 /// spaces (`C:\Program Files\…\iexplore.exe`).
+#[cfg_attr(not(windows), allow(dead_code))]
 fn exe_of(command: &str) -> String {
     let command = command.trim();
     if command.starts_with('"') {
@@ -105,6 +108,7 @@ pub struct Launch {
 
 /// The launch for the browser process `pid`: its exe (else the installed one of that name)
 /// and its profile flags, read from its command line.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn plan_for(exe: PathBuf, command_line: Option<&str>) -> Launch {
     let name = stem(
         &exe.file_name()
@@ -240,6 +244,8 @@ mod tests {
         assert_eq!(exe_of(r"C:\x\run"), r"C:\x\run");
     }
 
+    // Backslash paths: only Windows splits them into a file name.
+    #[cfg(windows)]
     #[test]
     fn plans_carry_the_profile() {
         let ff = PathBuf::from(r"C:\Program Files\Mozilla Firefox\firefox.exe");
@@ -264,5 +270,15 @@ mod tests {
                 .args
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn plans_carry_the_profile_with_slash_paths() {
+        let ff = PathBuf::from("/usr/lib/firefox/firefox");
+        assert_eq!(
+            plan_for(ff.clone(), Some(r#"/usr/lib/firefox/firefox -P "Alt Twitch""#)).args,
+            vec!["-P".to_owned(), "Alt Twitch".to_owned()]
+        );
+        assert!(plan_for(ff, None).args.is_empty());
     }
 }

@@ -33,6 +33,7 @@ pub fn from_physical((w, h): (u32, u32), dpi: u32) -> Centi {
 /// The smallest whole window for a `client` minimum (physical px): the client minimum plus
 /// what the window has around its client area now (`window` − `client` size, never less
 /// than 0), so the client area itself stops at the minimum.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn outer_min((w, h): (u32, u32), window: (i32, i32), client: (i32, i32)) -> (i32, i32) {
     let side = |min: u32, outer: i32, inner: i32| {
         i32::try_from(min)

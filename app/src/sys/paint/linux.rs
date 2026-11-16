@@ -18,8 +18,9 @@ use super::{Failure, Logind, failure_for_reason, logind_event, notify, session_p
 /// stops answering (`is-web-process-responsive` turns false: `Unresponsive`). `f` runs on the
 /// GTK thread.
 pub fn on_process_failed(webview: &tauri::Webview, f: impl Fn(Failure, i32, i32) + Send + 'static) {
-    let f = std::sync::Arc::new(f);
     let _ = webview.with_webview(move |w| {
+        // On the GTK thread from here: one thread, so Rc is enough.
+        let f = std::rc::Rc::new(f);
         let view = w.inner();
         let on_end = f.clone();
         view.connect_web_process_terminated(move |_, reason| {

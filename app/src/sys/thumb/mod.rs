@@ -3,6 +3,7 @@
 //! its codec). Without a decoder every function answers "unknown".
 
 #[cfg(any(target_os = "linux", test))]
+#[cfg_attr(not(test), allow(dead_code))] // L14: image_impl.rs uses it once the image crate is in.
 mod pixels;
 // L14 Waits for the `image` line in app/Cargo.toml (see the file); `any()` is never true.
 #[cfg(any())]
