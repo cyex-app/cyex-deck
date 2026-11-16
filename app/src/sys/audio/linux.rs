@@ -1,13 +1,29 @@
-//! The Linux side of `audio` (L1).
+//! The Linux side of `audio` (L1, L37); the API and docs are in `mod.rs`.
+//!
+//! L37 The app's own sounds play by writing a temp WAV and running `pw-play`, `paplay` or
+//! `aplay` (the first that starts). The output choice is hidden on Linux, so `device` is
+//! ignored. PipeWire names the stream after the process, so the `Watcher` has nothing to do.
+
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use cyex_settings::schema::OutputDevice;
 
-use crate::sound::Look;
+use super::wav;
+use crate::sound::{Look, RATE};
+
+/// More sounds at once than this are dropped (a busy chat full of mentions).
+const MAX_AT_ONCE: usize = 4;
+static PLAYING: AtomicUsize = AtomicUsize::new(0);
+static FILE_ID: AtomicUsize = AtomicUsize::new(0);
+static PLAYER: OnceLock<Option<&'static str>> = OnceLock::new();
 
 pub struct Watcher;
 
 impl Watcher {
-    // L1 stub: name the app's PulseAudio/PipeWire streams ("cyex deck", "cyex deck - streams").
     pub fn start(_icon: String, _streams: Look, _sounds: Look) -> Self {
         Self
     }
@@ -19,8 +35,79 @@ pub fn outputs() -> (Vec<OutputDevice>, String) {
     (Vec::new(), String::new())
 }
 
-// L1 stub: play the sound on the chosen sink.
-pub fn play(_pcm: std::sync::Arc<[f32]>, _device: Option<String>) {}
+/// The first player that starts, found once.
+fn player() -> Option<&'static str> {
+    *PLAYER.get_or_init(|| {
+        wav::PLAYERS.into_iter().find(|p| {
+            Command::new(p)
+                .arg("--version")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok()
+        })
+    })
+}
 
-// L1 stub: open the output ahead of the first sound.
-pub fn prime() {}
+/// Plays stereo [`RATE`] sound; returns at once.
+pub fn play(pcm: std::sync::Arc<[f32]>, _device: Option<String>) {
+    if PLAYING.fetch_add(1, Ordering::SeqCst) >= MAX_AT_ONCE {
+        PLAYING.fetch_sub(1, Ordering::SeqCst);
+        return;
+    }
+    let spawned = std::thread::Builder::new().name("sound".into()).spawn(move || {
+        if let Err(e) = run(&pcm) {
+            eprintln!("sound: {e}");
+        }
+        PLAYING.fetch_sub(1, Ordering::SeqCst);
+    });
+    if spawned.is_err() {
+        PLAYING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Finds the player ahead of the first sound.
+pub fn prime() {
+    let _ = std::thread::Builder::new().name("sound".into()).spawn(|| {
+        player();
+    });
+}
+
+fn run(pcm: &[f32]) -> std::io::Result<()> {
+    let Some(player) = player() else {
+        return Err(std::io::Error::other("no pw-play, paplay or aplay"));
+    };
+    let file: PathBuf = std::env::temp_dir().join(format!(
+        "cyex-deck-sound-{}-{}.wav",
+        std::process::id(),
+        FILE_ID.fetch_add(1, Ordering::SeqCst)
+    ));
+    // create_new: never write through a file or link someone else put there.
+    let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&file).and_then(|mut f| {
+        std::io::Write::write_all(&mut f, &wav::encode(pcm, RATE, 2))
+    });
+    let result = written.and_then(|()| {
+        let mut child = Command::new(player)
+            .args(wav::args(player, &file))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        // A player that hangs can't hold the thread forever.
+        let deadline = Instant::now() + Duration::from_secs((pcm.len() / 2 / RATE as usize) as u64 + 5);
+        loop {
+            if child.try_wait()?.is_some() {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let _ = std::fs::remove_file(&file);
+    result
+}
