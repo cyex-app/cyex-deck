@@ -3,7 +3,6 @@
 use cyex_emotes::seventv::account::view::CosmeticsView;
 use cyex_settings::schema::{ComboDone, ComboItem, ComboOp};
 use tauri::AppHandle;
-use tauri_plugin_opener::OpenerExt;
 
 use crate::auth;
 use crate::cosmetics::{self, Applied, Kind, Picked, SelectError, Want};
@@ -98,7 +97,7 @@ pub fn cosmetics_open_7tv(app: AppHandle) -> Result<(), String> {
     if crate::sys::browsers::open_in_last_browser(URL) {
         return Ok(());
     }
-    app.opener().open_url(URL, None::<&str>).map_err(|e| e.to_string())
+    crate::sys::browsers::open_url(&app, URL)
 }
 
 /// V1051-04 Puts on a pair (a combo, or Undo). Both parts always named; `None` = none.

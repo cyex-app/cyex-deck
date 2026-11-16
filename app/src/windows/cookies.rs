@@ -1,171 +1,191 @@
 //! L44 Cookie access for the sign-in captures (`sign_in::keep_login`, `twitch::adopt` and
 //! `connect`, 7TV's clean-up), answered in the DevTools Protocol's shape so their parsing stays
 //! one thing. On Windows it is the protocol call as before; elsewhere (WebKitGTK has no
-//! protocol) it is tauri's cookie store of the window's own profile.
+//! protocol) it is WebKit's own cookie manager of the window's profile.
+//! L52 Not wry's cookie API there: the cookie crate drops a domain cookie's leading dot, so
+//! `.twitch.tv` came back bare and went in as a cookie for `twitch.tv` alone. WebKit's jar keeps
+//! the dot both ways, so a login is written once, as it was read. 7TV's clean-up off Windows
+//! removes WebKit's website-data records instead (`seventv::clean`).
 
+#[cfg(any(not(windows), test))]
 use serde_json::{Value, json};
 use tauri::WebviewWindow;
-use tauri::webview::cookie::time::OffsetDateTime;
-use tauri::webview::cookie::{Cookie, Expiration, SameSite};
 
-/// `Network.getAllCookies`' answer: every cookie in the window's profile.
+#[cfg(any(not(windows), test))]
+use crate::sys::webview::{JarCookie, SameSite};
+#[cfg(test)]
+use crate::sys::webview::merge;
+
+/// L52 What `all` reads off Windows: WebKit answers per address, and these are the Twitch pages
+/// whose cookies a login is made of. Every `.twitch.tv` cookie shows on the first one.
+#[cfg(not(windows))]
+const TWITCH_PAGES: [&str; 6] = [
+    "https://www.twitch.tv/",
+    "https://twitch.tv/",
+    "https://id.twitch.tv/",
+    "https://passport.twitch.tv/",
+    "https://m.twitch.tv/",
+    "https://gql.twitch.tv/",
+];
+
+/// `Network.getAllCookies`' answer: every cookie in the window's profile (off Windows: every
+/// cookie Twitch's pages get, all a login capture needs).
 pub async fn all(w: &WebviewWindow) -> Option<String> {
-    if cfg!(windows) {
-        return crate::sys::devtools::call(w, "Network.getAllCookies", "{}".to_owned()).await;
+    #[cfg(windows)]
+    {
+        crate::sys::devtools::call(w, "Network.getAllCookies", "{}".to_owned()).await
     }
-    let w = w.clone();
-    let found = tauri::async_runtime::spawn_blocking(move || w.cookies()).await.ok()?.ok()?;
-    Some(to_cdp(&found))
+    #[cfg(not(windows))]
+    {
+        let urls = TWITCH_PAGES.iter().map(|u| (*u).to_owned()).collect();
+        crate::sys::webview::cookies(w, urls).await.map(|c| to_cdp(&c))
+    }
 }
 
-/// `Storage.getCookies`' answer: the browser context's cookies (the same set as `all`
-/// elsewhere).
+/// `Storage.getCookies`' answer: the browser context's cookies.
+#[cfg(windows)]
 pub async fn stored(w: &WebviewWindow) -> Option<String> {
-    if cfg!(windows) {
-        return crate::sys::devtools::call(w, "Storage.getCookies", "{}".to_owned()).await;
-    }
-    all(w).await
+    crate::sys::devtools::call(w, "Storage.getCookies", "{}".to_owned()).await
 }
 
 /// `Network.getCookies`' answer for `url`.
 pub async fn for_url(w: &WebviewWindow, url: &str) -> Option<String> {
-    if cfg!(windows) {
-        let params = json!({ "urls": [url] }).to_string();
-        return crate::sys::devtools::call(w, "Network.getCookies", params).await;
+    #[cfg(windows)]
+    {
+        let params = serde_json::json!({ "urls": [url] }).to_string();
+        crate::sys::devtools::call(w, "Network.getCookies", params).await
     }
-    let (w, url) = (w.clone(), url.parse().ok()?);
-    let found = tauri::async_runtime::spawn_blocking(move || w.cookies_for_url(url)).await.ok()?.ok()?;
-    Some(to_cdp(&found))
+    #[cfg(not(windows))]
+    {
+        crate::sys::webview::cookies(w, vec![url.to_owned()]).await.map(|c| to_cdp(&c))
+    }
 }
 
 /// `Network.setCookies` with `params` (`{"cookies":[…]}`). `true` when it went through.
 pub async fn set(w: &WebviewWindow, params: String) -> bool {
-    if cfg!(windows) {
-        return crate::sys::devtools::call(w, "Network.setCookies", params).await.is_some();
+    #[cfg(windows)]
+    {
+        crate::sys::devtools::call(w, "Network.setCookies", params).await.is_some()
     }
-    let w = w.clone();
-    tauri::async_runtime::spawn_blocking(move || from_cdp(&params).into_iter().all(|c| w.set_cookie(c).is_ok()))
-        .await
-        .unwrap_or(false)
+    #[cfg(not(windows))]
+    {
+        let list = from_cdp(&params);
+        !list.is_empty() && crate::sys::webview::add_cookies(w, list).await
+    }
 }
 
 /// `Network.deleteCookies` for one cookie.
+#[cfg(windows)]
 pub async fn delete(w: &WebviewWindow, name: String, domain: String, path: String) {
-    if cfg!(windows) {
-        let params = json!({ "name": name, "domain": domain, "path": path }).to_string();
-        let _ = crate::sys::devtools::call(w, "Network.deleteCookies", params).await;
-        return;
-    }
-    let w = w.clone();
-    let _ = tauri::async_runtime::spawn_blocking(move || {
-        let cookie = Cookie::build((name, String::new())).domain(domain).path(path).build();
-        w.delete_cookie(cookie)
-    })
-    .await;
+    let params = serde_json::json!({ "name": name, "domain": domain, "path": path }).to_string();
+    let _ = crate::sys::devtools::call(w, "Network.deleteCookies", params).await;
 }
 
 /// Cookies as `{"cookies":[{name, value, domain, path, secure, httpOnly, session, expires, sameSite}]}`.
-fn to_cdp(cookies: &[Cookie<'_>]) -> String {
+#[cfg(any(not(windows), test))]
+pub(super) fn to_cdp(cookies: &[JarCookie]) -> String {
     let list: Vec<Value> = cookies
         .iter()
         .map(|c| {
-            let at = match c.expires() {
-                Some(Expiration::DateTime(t)) => Some(t.unix_timestamp()),
-                _ => None,
-            };
-            let same_site = match c.same_site() {
-                Some(SameSite::Strict) => "Strict",
-                Some(SameSite::None) => "None",
-                _ => "Lax",
-            };
             json!({
-                "name": c.name(),
-                "value": c.value(),
-                "domain": c.domain().unwrap_or_default(),
-                "path": c.path().unwrap_or("/"),
-                "secure": c.secure().unwrap_or(false),
-                "httpOnly": c.http_only().unwrap_or(false),
-                "session": at.is_none(),
-                "expires": at.unwrap_or(-1),
-                "sameSite": same_site,
+                "name": c.name,
+                "value": c.value,
+                "domain": c.domain,
+                "path": c.path,
+                "secure": c.secure,
+                "httpOnly": c.http_only,
+                "session": c.expires.is_none(),
+                "expires": c.expires.unwrap_or(-1),
+                "sameSite": match c.same_site {
+                    SameSite::Strict => "Strict",
+                    SameSite::None => "None",
+                    SameSite::Lax => "Lax",
+                },
             })
         })
         .collect();
     json!({ "cookies": list }).to_string()
 }
 
-/// The cookies of `Network.setCookies`' params.
-fn from_cdp(params: &str) -> Vec<Cookie<'static>> {
+/// The cookies of `Network.setCookies`' params, the domain as given (a dot stays). One without
+/// a name, value or domain is left out.
+#[cfg(any(not(windows), test))]
+pub(super) fn from_cdp(params: &str) -> Vec<JarCookie> {
     let Ok(v) = serde_json::from_str::<Value>(params) else { return Vec::new() };
     let Some(list) = v.get("cookies").and_then(Value::as_array) else { return Vec::new() };
     list.iter()
         .filter_map(|c| {
             let text = |k: &str| c.get(k).and_then(Value::as_str).map(str::to_owned);
             let flag = |k: &str| c.get(k).and_then(Value::as_bool).unwrap_or(false);
-            let mut b = Cookie::build((text("name")?, text("value")?)).secure(flag("secure")).http_only(flag("httpOnly"));
-            b = b.path(text("path").unwrap_or_else(|| "/".to_owned()));
-            b = b.same_site(match text("sameSite").as_deref() {
-                Some("Strict") => SameSite::Strict,
-                Some("None") => SameSite::None,
-                _ => SameSite::Lax,
-            });
-            let at = c.get("expires").and_then(Value::as_f64).filter(|t| *t > 0.0);
-            if let Some(t) = at.and_then(|t| OffsetDateTime::from_unix_timestamp(t as i64).ok()) {
-                b = b.expires(Expiration::DateTime(t));
-            }
-            let cookie = b.build();
-            Some(hosts(text("domain").unwrap_or_default().as_str()).into_iter().map(move |h| {
-                let mut c = cookie.clone();
-                c.set_domain(h);
-                c
-            }))
+            let domain = text("domain").filter(|d| !d.trim_start_matches('.').is_empty())?;
+            Some(JarCookie {
+                name: text("name")?,
+                value: text("value")?,
+                domain,
+                path: text("path").unwrap_or_else(|| "/".to_owned()),
+                secure: flag("secure"),
+                http_only: flag("httpOnly"),
+                expires: c.get("expires").and_then(Value::as_f64).filter(|t| *t > 0.0).map(|t| t as i64),
+                same_site: match text("sameSite").as_deref() {
+                    Some("Strict") => SameSite::Strict,
+                    Some("None") => SameSite::None,
+                    _ => SameSite::Lax,
+                },
+            })
         })
-        .flatten()
         .collect()
 }
 
-/// Hosts a cookie of `domain` is written for. The cookie crate (and so wry's `set_cookie`)
-/// drops the leading dot, and WebKit then keeps the cookie for that exact host only; a
-/// `.twitch.tv` login would never reach `www.twitch.tv`. So a domain cookie becomes one cookie
-/// per host the app's pages use.
-fn hosts(domain: &str) -> Vec<String> {
-    let Some(bare) = domain.strip_prefix('.') else { return vec![domain.to_owned()] };
-    ["", "www.", "id.", "passport.", "m.", "dashboard."].iter().map(|p| format!("{p}{bare}")).collect()
-}
-
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    #[test]
-    fn cookies_go_through_the_protocol_shape_and_back() {
-        let jar = json!({ "cookies": [
-            { "name": "auth-token", "value": "abc", "domain": ".twitch.tv", "path": "/", "secure": true,
-              "httpOnly": true, "sameSite": "None", "expires": 1893456000.0 },
-            { "name": "seen", "value": "1", "domain": "www.twitch.tv", "path": "/x", "session": true },
-        ] })
-        .to_string();
-        let cookies = from_cdp(&jar);
-        // The domain cookie goes out once per host; the host cookie once.
-        assert_eq!(cookies.len(), 7);
-        let hosts: Vec<_> = cookies.iter().take(6).filter_map(|c| c.domain()).collect();
-        assert_eq!(hosts, ["twitch.tv", "www.twitch.tv", "id.twitch.tv", "passport.twitch.tv", "m.twitch.tv", "dashboard.twitch.tv"]);
-        assert_eq!((cookies[0].secure(), cookies[0].http_only()), (Some(true), Some(true)));
-        assert!(matches!(cookies[0].expires(), Some(Expiration::DateTime(_))));
-        assert_eq!(cookies[6].domain(), Some("www.twitch.tv"));
-        assert!(cookies[6].expires().is_none());
-        let back: Value = serde_json::from_str(&to_cdp(&cookies)).unwrap();
-        let first = &back["cookies"][1];
-        assert_eq!((first["name"].as_str(), first["domain"].as_str(), first["session"].as_bool()), (Some("auth-token"), Some("www.twitch.tv"), Some(false)));
-        assert_eq!(first["expires"].as_i64(), Some(1_893_456_000));
-        assert_eq!(first["sameSite"].as_str(), Some("None"));
-        assert_eq!(back["cookies"][6]["session"].as_bool(), Some(true));
+    pub(crate) fn jar(name: &str, value: &str, domain: &str) -> JarCookie {
+        JarCookie {
+            name: name.into(),
+            value: value.into(),
+            domain: domain.into(),
+            path: "/".into(),
+            secure: true,
+            http_only: true,
+            expires: Some(1_893_456_000),
+            same_site: SameSite::None,
+        }
     }
 
     #[test]
-    fn a_login_survives_the_capture_filters() {
-        let jar = to_cdp(&from_cdp(r#"{"cookies":[{"name":"auth-token","value":"t","domain":".twitch.tv","path":"/"}]}"#));
-        assert!(crate::windows::twitch::has_session(&jar) == Some(true));
+    fn cookies_go_through_the_protocol_shape_and_back() {
+        let params = json!({ "cookies": [
+            { "name": "auth-token", "value": "abc", "domain": ".twitch.tv", "path": "/", "secure": true,
+              "httpOnly": true, "sameSite": "None", "expires": 1893456000.0 },
+            { "name": "seen", "value": "1", "domain": "www.twitch.tv", "path": "/x", "session": true },
+            { "name": "no-domain", "value": "1" },
+        ] })
+        .to_string();
+        let cookies = from_cdp(&params);
+        // L52 Written once each, the domain cookie with its dot; one without a domain is dropped.
+        assert_eq!(cookies.len(), 2);
+        assert_eq!(cookies[0], jar("auth-token", "abc", ".twitch.tv"));
+        assert_eq!((cookies[1].domain.as_str(), cookies[1].path.as_str(), cookies[1].expires), ("www.twitch.tv", "/x", None));
+        assert_eq!(cookies[1].same_site, SameSite::Lax);
+        let back: Value = serde_json::from_str(&to_cdp(&cookies)).unwrap();
+        let first = &back["cookies"][0];
+        assert_eq!((first["name"].as_str(), first["domain"].as_str(), first["session"].as_bool()), (Some("auth-token"), Some(".twitch.tv"), Some(false)));
+        assert_eq!(first["expires"].as_i64(), Some(1_893_456_000));
+        assert_eq!(first["sameSite"].as_str(), Some("None"));
+        assert_eq!(back["cookies"][1]["session"].as_bool(), Some(true));
+        assert_eq!(back["cookies"][1]["expires"].as_i64(), Some(-1));
         assert!(from_cdp("nope").is_empty());
+    }
+
+    #[test]
+    fn l52_answers_for_several_pages_hold_each_cookie_once() {
+        let a = vec![jar("auth-token", "t", ".twitch.tv"), jar("seen", "1", "www.twitch.tv")];
+        let b = vec![jar("auth-token", "t", ".twitch.tv"), jar("id", "2", "id.twitch.tv")];
+        let merged = merge(vec![a, b]);
+        let names: Vec<_> = merged.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["auth-token", "seen", "id"]);
+        // Same name, other domain: two cookies.
+        assert_eq!(merge(vec![vec![jar("x", "1", ".twitch.tv"), jar("x", "1", "twitch.tv")]]).len(), 2);
     }
 }

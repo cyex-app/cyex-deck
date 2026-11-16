@@ -10,7 +10,8 @@ pub fn show(title: &str, text: &str) {
     eprintln!("{title}: {text}");
     for (program, args) in dialog_commands(title, text) {
         // A missing program fails to start; try the next one.
-        if matches!(Command::new(program).args(&args).status(), Ok(s) if s.success()) {
+        let mut cmd = Command::new(program);
+        if matches!(crate::sys::audio::without_stream_name(&mut cmd).args(&args).status(), Ok(s) if s.success()) {
             return;
         }
     }

@@ -3,7 +3,6 @@
 
 use serde::Deserialize;
 use tauri::AppHandle;
-use tauri_plugin_opener::OpenerExt;
 use ts_rs::TS;
 use url::Url;
 
@@ -41,7 +40,7 @@ pub fn open(app: &AppHandle, place: Place, url: &str) -> Result<(), String> {
             if crate::sys::browsers::open_in_last_browser(url) {
                 return Ok(());
             }
-            app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+            crate::sys::browsers::open_url(app, url)
         }
     }
 }

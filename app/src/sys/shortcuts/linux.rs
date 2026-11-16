@@ -40,11 +40,30 @@ impl Job {
     }
 }
 
+/// L52 The platform probe waits this long at most: a hung portal backend can't hold it.
+const PROBE: Duration = Duration::from_secs(2);
+
 /// The portal's `version` property; absent (no portal, or one without this interface) is no.
+/// L52 Only a portal already running is asked (the call would start one otherwise, which takes
+/// seconds at login), and each call gives up after `PROBE`.
 pub(super) fn available() -> bool {
-    let Ok(conn) = Connection::session() else {
+    let Ok(conn) = zbus::blocking::connection::Builder::session().and_then(|b| b.method_timeout(PROBE).build()) else {
         return false;
     };
+    let running = conn
+        .call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "NameHasOwner",
+            &DEST,
+        )
+        .ok()
+        .and_then(|m| m.body().deserialize::<bool>().ok())
+        .unwrap_or(false);
+    if !running {
+        return false;
+    }
     conn.call_method(Some(DEST), PATH, Some(PROPERTIES), "Get", &(IFACE, "version"))
         .ok()
         .and_then(|m| m.body().deserialize::<OwnedValue>().ok())

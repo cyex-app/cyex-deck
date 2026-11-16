@@ -14,6 +14,11 @@ pub use out::{play, prime};
 
 /// L45 Linux names its web processes' streams here; Windows does it through `Watcher`.
 pub fn name_streams() {}
+
+/// L52 Nothing to leave out on Windows.
+pub fn without_stream_name(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    cmd
+}
 pub use sessions::Watcher;
 
 use cyex_settings::schema::OutputDevice;

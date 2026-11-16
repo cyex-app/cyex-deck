@@ -50,6 +50,12 @@ gtk = "0.18"
 # L15 L16 The WebKitGTK webview calls; already in the build through wry, same features.
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
 javascriptcore-rs = "1.1"
+# L52 WebKit's cookie jar takes and gives SoupCookies: soup3, already in the build through
+# wry and webkit2gtk.
+soup3 = "0.5"
+# L52 The opener's own launcher list (xdg-open, gio…), so links open without the app's
+# PULSE_PROP; already in the build through tauri-plugin-opener.
+open = "5"
 # L41 Thumbnails off Windows: the decoders for PNG, JPEG, WebP and GIF, nothing else.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
