@@ -1,8 +1,8 @@
 //! L4 What this system can do. One `Platform` goes to the UI once at start (`platform_info`,
 //! `ui/src/lib/platform.ts`); settings rows and menus for a feature the system can't do are
 //! hidden, not greyed out. Windows: everything on, as it always was. Linux: conservative
-//! values from the session (`XDG_SESSION_TYPE`, `WAYLAND_DISPLAY`) plus two D-Bus probes
-//! (L33 notification buttons, L34 tray watcher) that run on their own thread; portals later.
+//! values from the session (`XDG_SESSION_TYPE`, `WAYLAND_DISPLAY`) plus D-Bus probes (L33
+//! notification buttons, L34 tray watcher, L43 GlobalShortcuts portal) on their own thread.
 
 use std::time::Duration;
 #[cfg(not(windows))]
@@ -82,12 +82,14 @@ impl Platform {
         }
     }
 
-    /// L33 L34 The answers of the two D-Bus probes. A probe that isn't back yet counts as no.
+    /// L33 L34 L43 The answers of the D-Bus probes. A probe that isn't back yet counts as no.
+    /// Wayland gets global hotkeys back when the desktop has the GlobalShortcuts portal.
     #[cfg(any(not(windows), test))]
     pub fn with_probes(mut self, probes: Option<Probes>) -> Platform {
         let p = probes.unwrap_or_default();
         self.tray = p.tray;
         self.toast_buttons = p.toast_buttons;
+        self.global_hotkeys = !self.wayland || p.global_shortcuts;
         self
     }
 
@@ -109,12 +111,14 @@ impl Platform {
     }
 }
 
-/// L33 L34 What the session's bus says about the tray and about notification buttons.
+/// L33 L34 L43 What the session's bus says about the tray, notification buttons and the
+/// GlobalShortcuts portal.
 #[cfg(any(not(windows), test))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Probes {
     pub tray: bool,
     pub toast_buttons: bool,
+    pub global_shortcuts: bool,
 }
 
 #[cfg(not(windows))]
@@ -252,13 +256,26 @@ mod tests {
     #[test]
     fn l33_l34_probes_set_tray_and_toast_buttons() {
         let base = Platform::linux(Some("x11"), None, None);
-        let yes = base.clone().with_probes(Some(Probes { tray: true, toast_buttons: true }));
+        let yes = base.clone().with_probes(Some(Probes { tray: true, toast_buttons: true, global_shortcuts: false }));
         assert!(yes.tray && yes.toast_buttons);
-        let no = base.clone().with_probes(Some(Probes { tray: false, toast_buttons: true }));
+        let no = base.clone().with_probes(Some(Probes { tray: false, toast_buttons: true, global_shortcuts: false }));
         assert!(!no.tray && no.toast_buttons);
         // Not answered yet: the safe side.
         let late = base.with_probes(None);
         assert!(!late.tray && !late.toast_buttons);
+    }
+
+    #[test]
+    fn l43_wayland_hotkeys_follow_the_portal() {
+        let wl = Platform::linux(Some("wayland"), None, None);
+        let portal = Probes { global_shortcuts: true, ..Probes::default() };
+        assert!(wl.clone().with_probes(Some(portal)).global_hotkeys);
+        assert!(!wl.clone().with_probes(Some(Probes::default())).global_hotkeys);
+        assert!(!wl.with_probes(None).global_hotkeys);
+        // X11 keeps the plugin, portal or not.
+        let x11 = Platform::linux(Some("x11"), None, None);
+        assert!(x11.clone().with_probes(None).global_hotkeys);
+        assert!(x11.with_probes(Some(portal)).global_hotkeys);
     }
 
     #[test]
