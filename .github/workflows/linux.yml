@@ -5,6 +5,11 @@ on:
   workflow_dispatch:
   push:
     branches: [linux]
+env:
+  # L54 Several tests guard speed with time limits set on the dev PC; a shared 2-core runner in a
+  # debug build misses them. Optimised test builds keep the guards meaningful without loosening them.
+  CARGO_PROFILE_DEV_OPT_LEVEL: 2
+  CARGO_INCREMENTAL: 0
 jobs:
   gates:
     runs-on: ubuntu-22.04
