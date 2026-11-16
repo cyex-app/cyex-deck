@@ -187,6 +187,7 @@
   .text {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
     user-select: text;
   }
   .Debug .text {

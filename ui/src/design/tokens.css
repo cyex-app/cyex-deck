@@ -201,6 +201,7 @@ body {
   font: var(--text-base)/1.45 var(--font-ui);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  -webkit-user-select: none;
   user-select: none;
   cursor: default;
 }
@@ -263,6 +264,7 @@ textarea {
 
 input,
 textarea {
+  -webkit-user-select: text;
   user-select: text;
 }
 

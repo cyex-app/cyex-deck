@@ -252,6 +252,7 @@
     font-family: var(--font-mono);
     font-size: 0.8rem;
     white-space: nowrap;
+    -webkit-user-select: all;
     user-select: all;
   }
   .way {

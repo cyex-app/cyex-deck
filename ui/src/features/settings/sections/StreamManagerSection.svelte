@@ -112,6 +112,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    -webkit-user-select: text;
     user-select: text;
   }
   /* rb-9 A note: the hint size. */

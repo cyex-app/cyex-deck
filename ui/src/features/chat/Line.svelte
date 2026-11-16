@@ -289,6 +289,7 @@
        the text's middle, margins off). */
     font: var(--chat-size) / 1.45 var(--chat-font);
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
     user-select: text;
     content-visibility: auto;
     contain-intrinsic-size: auto calc(1.45 * var(--chat-size) + 4px);
@@ -696,6 +697,7 @@
     font-size: 0.82em;
     line-height: 1;
     white-space: nowrap;
+    -webkit-user-select: none;
     user-select: none;
   }
   .del-hidden {

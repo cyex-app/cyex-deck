@@ -127,6 +127,12 @@
     overflow: auto hidden;
     scrollbar-width: none;
   }
+  /* L28 Older WebKit has no scrollbar-width. */
+  @supports not (scrollbar-width: none) {
+    .strip::-webkit-scrollbar {
+      display: none;
+    }
+  }
   /* A soft edge where chips are hidden. */
   .strip.fade-l {
     mask-image: linear-gradient(to right, transparent, #000 24px);
