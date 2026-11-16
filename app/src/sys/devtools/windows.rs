@@ -1,8 +1,5 @@
-//! V1051-02 One DevTools Protocol call in a window's page (WebView2's
-//! `CallDevToolsProtocolMethod`), e.g. clearing 7TV's origins from a shared profile.
+//! The Windows side of `devtools` (L1); the API and docs are in `mod.rs`.
 
-/// The call's JSON answer, or `None` (failed, timed out, or not on Windows).
-#[cfg(windows)]
 pub async fn call(window: &tauri::WebviewWindow, method: &'static str, params: String) -> Option<String> {
     use std::sync::Mutex;
     use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
@@ -28,9 +25,4 @@ pub async fn call(window: &tauri::WebviewWindow, method: &'static str, params: S
         })
         .ok()?;
     tokio::time::timeout(std::time::Duration::from_secs(5), rx).await.ok()?.ok()?
-}
-
-#[cfg(not(windows))]
-pub async fn call(_window: &tauri::WebviewWindow, _method: &'static str, _params: String) -> Option<String> {
-    None
 }

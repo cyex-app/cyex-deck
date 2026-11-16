@@ -1,5 +1,5 @@
-//! V108-03 The Windows side: top-level windows in Z-order, a process's exe and command
-//! line, and the browsers Windows lists as installed.
+//! V108-03 The Windows side of `browsers` (L1): top-level windows in Z-order, a process's exe
+//! and command line, and the browsers Windows lists as installed.
 
 use std::path::PathBuf;
 
@@ -19,7 +19,7 @@ use ::windows::Win32::UI::WindowsAndMessaging::{
 };
 use ::windows::core::{BOOL, HSTRING, PCWSTR, PWSTR};
 
-use super::Win;
+use super::{Launch, Win, candidates, plan_for, stem};
 
 /// Top-level windows, top of the Z-order first (EnumWindows' order).
 pub fn top_level() -> Vec<Win> {
@@ -225,4 +225,60 @@ fn string(root: HKEY, path: &str) -> Option<String> {
     }
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     Some(String::from_utf16_lossy(&buf[..len]))
+}
+
+/// The launch for the browser used last, if one is open.
+pub fn last_browser() -> Option<Launch> {
+    let installed = installed();
+    let names: Vec<String> = installed.iter().map(|(n, _)| n.clone()).collect();
+    let windows = top_level();
+    let own = std::process::id();
+    candidates(&windows, own, &names).into_iter().find_map(|pid| {
+        let exe = exe_path(pid).or_else(|| {
+            let name = stem(&windows.iter().find(|w| w.pid == pid)?.exe);
+            installed.iter().find(|(n, _)| *n == name).map(|(_, p)| p.clone())
+        })?;
+        Some(plan_for(exe, command_line(pid).as_deref()))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sys::browsers::launch;
+
+    /// Live check, prints what a sign-in would open; with CYEX_LAUNCH=1 it also opens
+    /// https://example.com (or CYEX_URL) there. `cargo test -p cyex-deck live_last_browser -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_last_browser() {
+        let installed = installed();
+        println!(
+            "installed: {:?}",
+            installed.iter().map(|(n, _)| n).collect::<Vec<_>>()
+        );
+        let windows = top_level();
+        let names: Vec<String> = installed.iter().map(|(n, _)| n.clone()).collect();
+        for pid in candidates(&windows, std::process::id(), &names) {
+            let line = command_line(pid);
+            println!(
+                "candidate {pid}: exe {:?}, command line read: {}",
+                exe_path(pid),
+                line.is_some()
+            );
+            if let Some(exe) = exe_path(pid) {
+                println!("  flags: {:?}", plan_for(exe, line.as_deref()).args);
+            }
+        }
+        // CYEX_PID: that browser process instead of the top one.
+        let plan = match std::env::var("CYEX_PID").ok().and_then(|p| p.parse::<u32>().ok()) {
+            Some(pid) => exe_path(pid).map(|exe| plan_for(exe, command_line(pid).as_deref())),
+            None => last_browser(),
+        };
+        println!("plan: {plan:?}");
+        if std::env::var("CYEX_LAUNCH").is_ok_and(|v| v == "1") {
+            let url = std::env::var("CYEX_URL").unwrap_or_else(|_| "https://example.com/".into());
+            assert!(plan.is_some_and(|l| launch(&l, &url)));
+        }
+    }
 }
