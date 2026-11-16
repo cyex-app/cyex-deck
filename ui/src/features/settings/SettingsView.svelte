@@ -7,6 +7,7 @@
 
   import Icon from '../../components/Icon.svelte';
   import { ACTIONS } from '../../lib/hotkeys.svelte';
+  import { has } from '../../lib/platform';
   import { quietScroll } from '../../lib/quietScroll';
   import { settings } from '../../lib/settings.svelte';
   import { ENTRIES, GROUPS, hotkeyEntries, PAGES, type PageId } from './registry/index';
@@ -110,7 +111,8 @@
   });
   onDestroy(() => void settings.pruneBlank());
 
-  const docs = buildIndex([...ENTRIES, ...hotkeyEntries(ACTIONS)], PAGES);
+  // L4 What this system can't do isn't listed, so search never leads to a hidden row.
+  const docs = buildIndex([...ENTRIES.filter((e) => has(e.needs)), ...hotkeyEntries(ACTIONS)], PAGES);
   // V107-Mo Coming back to Settings brings the search back (place.svelte.ts).
   let query = $state(settingsPlace.query);
   $effect(() => {

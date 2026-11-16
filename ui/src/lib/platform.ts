@@ -1,0 +1,40 @@
+// L4 What this system can do (`platform_info`): loaded once at start, before any view
+// mounts. Settings rows and menus for a feature that's `false` are not shown. Until it has
+// loaded (and in tests) it reads as Windows with everything on.
+
+import { systemIpc } from '../ipc/system.ts';
+import type { Platform } from '../ipc/bindings/Platform';
+
+export type { Platform };
+
+/** Feature flags a view may ask for (`Row needs="tray"`). */
+export type PlatformFlag = Exclude<keyof Platform, 'os' | 'wayland'>;
+
+export const WINDOWS: Platform = {
+  os: 'windows',
+  wayland: false,
+  tray: true,
+  globalHotkeys: true,
+  taskbarRoom: true,
+  outputDevices: true,
+  audioSessionNames: true,
+  toastButtons: true,
+  thumbnails: true,
+  lowMemory: true,
+};
+
+export const platform: Platform = { ...WINDOWS };
+
+/** Reads the flags from Rust into `platform`. A failed call keeps the Windows defaults. */
+export async function loadPlatform(): Promise<void> {
+  try {
+    Object.assign(platform, await systemIpc.platform());
+  } catch {
+    // Keep the defaults: every row shows, as on Windows.
+  }
+}
+
+/** Whether the feature `flag` is there; no flag means always. */
+export function has(flag: PlatformFlag | undefined): boolean {
+  return flag === undefined || platform[flag];
+}

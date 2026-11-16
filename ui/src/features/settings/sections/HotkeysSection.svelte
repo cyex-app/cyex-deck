@@ -15,6 +15,7 @@
   } from '../../../lib/hotkeys.svelte';
   import { HOTKEY_GROUPS, hotkeyGroup, keyLabel } from '../../../lib/hotkeyActions';
   import { modesIpc } from '../../../ipc/modes';
+  import { platform } from '../../../lib/platform';
   import { toast } from '../../../lib/toast.svelte';
   import ResetSection from '../ResetSection.svelte';
   import SectionHead from '../SectionHead.svelte';
@@ -118,8 +119,11 @@
   {#each local.filter((id) => hotkeyGroup(id) === heading) as id (id)}{@render binding(id)}{/each}
 {/each}
 
-<SectionHead title="Work everywhere">These work even while a game or another app is in front.</SectionHead>
-{#each everywhere as id (id)}{@render binding(id)}{/each}
+<!-- L4 Hidden where the system has no keys that work in other apps (Wayland). -->
+{#if platform.globalHotkeys}
+  <SectionHead title="Work everywhere">These work even while a game or another app is in front.</SectionHead>
+  {#each everywhere as id (id)}{@render binding(id)}{/each}
+{/if}
 
 <ResetSection partition="hotkeys" />
 

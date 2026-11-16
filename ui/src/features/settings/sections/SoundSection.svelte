@@ -68,6 +68,7 @@
 
 <Row
   setting="general.sound.separateStreams"
+  needs="audioSessionNames"
   label="Streams on their own"
   hint="Windows’ volume mixer shows “cyex deck - streams” next to “cyex deck”. Off: one entry."
 >
@@ -76,6 +77,7 @@
 
 <Row
   setting="general.sound.streamsDevice"
+  needs="outputDevices"
   label="Streams play on"
   hint="Streams, VODs, clips and stories. Pick it here so it sticks after updates."
   stacked
@@ -87,7 +89,7 @@
   </span>
 </Row>
 
-<Row setting="general.sound.soundsDevice" label="Other sounds play on" hint="Mentions, highlights, live alerts and whispers." stacked>
+<Row setting="general.sound.soundsDevice" needs="outputDevices" label="Other sounds play on" hint="Mentions, highlights, live alerts and whispers." stacked>
   <span class="pair">
     {@render picker('Other sounds play on', s.soundsDevice, (d) => patch({ soundsDevice: d }))}
     <IconButton icon="play" label="Play a test sound" onclick={() => void soundIpc.play(null).catch(() => toast.error('Couldn’t play the sound.'))} />

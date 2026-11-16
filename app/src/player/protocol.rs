@@ -14,13 +14,9 @@ use super::Kind;
 
 pub const SCHEME: &str = "cyexhls";
 
-/// Where the webview finds the scheme: Windows maps custom schemes to `http://<scheme>.localhost`.
+/// L3 Where the webview finds the scheme (`scheme.rs`).
 pub fn base() -> String {
-    if cfg!(windows) {
-        format!("http://{SCHEME}.localhost/")
-    } else {
-        format!("{SCHEME}://localhost/")
-    }
+    crate::scheme::scheme_base(SCHEME)
 }
 
 pub fn handle(ctx: UriSchemeContext<'_, Wry>, req: Request<Vec<u8>>, responder: UriSchemeResponder) {

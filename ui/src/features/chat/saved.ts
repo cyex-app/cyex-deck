@@ -2,13 +2,15 @@
 // replay works offline. Keys match what Rust saved: `emote:<provider>:<id>`,
 // `badge:<set>/<version>`, `gif:<id>`.
 
-const HOST = 'http://cyexhls.localhost/rec/';
+import { schemeUrl } from '../../lib/scheme.ts';
 
 let base = '';
 let files: Record<string, string> = {};
 
+const host = (): string => schemeUrl('cyexhls', 'rec/');
+
 export function useSaved(recording: string, assets: Record<string, string>): void {
-  base = `${HOST}${encodeURIComponent(recording)}/`;
+  base = `${host()}${encodeURIComponent(recording)}/`;
   files = assets;
 }
 
@@ -20,7 +22,7 @@ export function saved(key: string): string | undefined {
 
 /** L1 The recording closed: its pictures are no longer used here (a later one sets its own). */
 export function dropSaved(recording: string): void {
-  if (base !== `${HOST}${encodeURIComponent(recording)}/`) return;
+  if (base !== `${host()}${encodeURIComponent(recording)}/`) return;
   base = '';
   files = {};
 }
