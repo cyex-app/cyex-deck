@@ -35,6 +35,7 @@ pub fn exe_name(link: Option<&str>, comm: &str) -> String {
 }
 
 /// WebKitGTK's helper processes (the name is cut at 15 characters in `comm`).
+#[cfg_attr(not(test), allow(dead_code))] // L48 See `webview_tree`.
 pub fn is_webkit_helper(exe: &str) -> bool {
     ["WebKitWebProces", "WebKitNetworkP", "WebKitGPUProces"]
         .iter()
