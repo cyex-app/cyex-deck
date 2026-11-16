@@ -48,6 +48,8 @@ zbus = "5.19"
 # L15 L16 The WebKitGTK webview calls; already in the build through wry, same features.
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
 javascriptcore-rs = "1.1"
+# L41 Thumbnails off Windows: the decoders for PNG, JPEG, WebP and GIF, nothing else.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification.workspace = true
@@ -82,6 +84,10 @@ windows = { workspace = true, features = [
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[dev-dependencies]
+# L41 The shared thumbnail code is tested on Windows too.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
 # The workspace lints, except that `unsafe` is denied instead of forbidden, so the one
 # Windows module (`src/sys`) can allow it (D28).

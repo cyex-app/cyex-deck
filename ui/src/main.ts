@@ -10,6 +10,7 @@ import { tabs } from './features/tabs/tabs.svelte';
 import { chatxIpc } from './ipc/chatx';
 import { accounts } from './lib/accounts.svelte';
 import { showCrashNote } from './lib/crashNote';
+import { showKeyringNote } from './lib/keyringNote';
 import { installFindBlock } from './lib/findKey';
 import { loadPlatform } from './lib/platform';
 import { settings } from './lib/settings.svelte';
@@ -36,6 +37,7 @@ async function start(): Promise<void> {
   // V107-R12 Once after a crash, in the main window.
   if (!panelRoute && currentWindow.isMain) {
     void showCrashNote();
+    void showKeyringNote();
     // V108-N21 And which tabs to bring back, before any tab mounts.
     await askResume();
   }

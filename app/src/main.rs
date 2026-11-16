@@ -22,6 +22,7 @@ mod feeds;
 mod hermes;
 mod hotkeys;
 mod icons;
+mod keyring_note;
 mod miner;
 #[cfg(feature = "mocks")]
 mod mock_url;
