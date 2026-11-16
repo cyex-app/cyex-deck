@@ -15,6 +15,9 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          # docs.test.ts reads older settings registries from git history.
+          fetch-depth: 0
       - name: System packages
         run: |
           sudo apt-get update
