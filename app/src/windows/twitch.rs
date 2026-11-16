@@ -67,6 +67,9 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
         .initialization_script(skin(&look))
         .on_navigation(move |u| {
             let ok = is_twitch(u) || is_payment(u) || u.scheme() == "about";
+            if super::frame_nav(u) {
+                return true;
+            }
             if !ok && u.scheme() == "https" {
                 let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
             }
@@ -116,10 +119,7 @@ pub async fn connect(app: &AppHandle, account: &str) -> Result<bool, String> {
         let Some(w) = app.get_webview_window(&label) else {
             return Ok(false);
         };
-        let params = r#"{"urls":["https://www.twitch.tv/"]}"#.to_owned();
-        let found = crate::sys::devtools::call(&w, "Network.getCookies", params)
-            .await
-            .and_then(|j| has_session(&j));
+        let found = super::cookies::for_url(&w, "https://www.twitch.tv/").await.and_then(|j| has_session(&j));
         if found == Some(true) {
             set_connected(app, account, true);
             let _ = w.close();
@@ -192,13 +192,9 @@ pub async fn adopt(app: &AppHandle, account: &str, all_cookies: &str) -> bool {
             }
         }
     };
-    let set = crate::sys::devtools::call(&window, "Network.setCookies", params).await.is_some();
-    let params = r#"{"urls":["https://www.twitch.tv/"]}"#.to_owned();
+    let set = super::cookies::set(&window, params).await;
     let kept = set
-        && crate::sys::devtools::call(&window, "Network.getCookies", params)
-            .await
-            .and_then(|j| has_session(&j))
-            == Some(true);
+        && super::cookies::for_url(&window, "https://www.twitch.tv/").await.and_then(|j| has_session(&j)) == Some(true);
     if temp {
         let _ = window.destroy();
     }
@@ -242,7 +238,7 @@ fn twitch_cookies(json: &str) -> Option<String> {
 }
 
 /// Whether `Network.getCookies`' answer holds twitch.tv's login (`auth-token`).
-fn has_session(json: &str) -> Option<bool> {
+pub(super) fn has_session(json: &str) -> Option<bool> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     Some(v.get("cookies")?.as_array()?.iter().any(|c| {
         let s = |k: &str| c.get(k).and_then(|x| x.as_str()).unwrap_or_default();

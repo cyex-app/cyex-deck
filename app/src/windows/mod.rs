@@ -1,5 +1,6 @@
 //! Window framework (1.51, 3.9, U2): main window, panel pop-outs, pin, geometry, layouts.
 
+mod cookies;
 mod geometry;
 mod layouts;
 mod login;
@@ -323,6 +324,14 @@ fn hide_on_close(app: &AppHandle, window: &tauri::Window) {
     );
 }
 
+/// L44 WebKitGTK hands `on_navigation` every frame's navigation, iframes included (WebView2:
+/// the top frame only), and wry doesn't say which one it is. Remote pages' own iframes (captcha,
+/// payment, embeds) must load, so on Linux the remote windows let any https address pass after
+/// their own check. A link that leaves in the same window then stays in the window.
+fn frame_nav(url: &tauri::Url) -> bool {
+    !cfg!(windows) && url.scheme() == "https"
+}
+
 /// V110-F85 Whether an app window (main, pop-outs, overlay, usercard) may navigate to `url`:
 /// only its own pages, `tauri://` or `tauri.localhost`, the Vite dev server in a debug build,
 /// and `about:blank`. A stray link, `location` change or form post to anywhere else is refused.
@@ -341,10 +350,17 @@ fn own_page(url: &tauri::Url, debug: bool) -> bool {
 
 #[cfg(test)]
 mod nav_tests {
-    use super::own_page;
+    use super::{frame_nav, own_page};
 
     fn ok(url: &str, debug: bool) -> bool {
         own_page(&url.parse().unwrap(), debug)
+    }
+
+    #[test]
+    fn l44_only_https_frames_pass_off_windows() {
+        let u = |s: &str| s.parse::<tauri::Url>().unwrap();
+        assert_eq!(frame_nav(&u("https://client-api.arkoselabs.com/x")), !cfg!(windows));
+        assert!(!frame_nav(&u("http://example.com/")) && !frame_nav(&u("file:///etc/passwd")));
     }
 
     #[test]

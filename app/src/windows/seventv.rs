@@ -268,7 +268,7 @@ pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: 
             if ok && let Some(c) = callback(u, nav_mock.as_deref()) {
                 let _ = nav_tx.send(Event::Callback(c));
             }
-            ok
+            ok || super::frame_nav(u)
         })
         .on_page_load(move |_, p| {
             if p.event() == PageLoadEvent::Finished {
@@ -394,14 +394,18 @@ async fn wait(
 /// Clears 7TV's origins (all storage types, cookies too) in a shared profile and checks that
 /// no 7TV cookie or localStorage key is left. `false`: it couldn't be done or checked.
 async fn clean(window: &WebviewWindow, mock: Option<&str>) -> bool {
-    for o in origins(mock) {
-        let params = serde_json::json!({ "origin": o, "storageTypes": "all" }).to_string();
-        if crate::sys::devtools::call(window, "Storage.clearDataForOrigin", params).await.is_none() {
-            return false;
+    // L44 Without the protocol, the cookies below go one by one and 7TV's localStorage is
+    // cleared while the page is on 7TV (the token key is removed on capture anyway).
+    if cfg!(windows) {
+        for o in origins(mock) {
+            let params = serde_json::json!({ "origin": o, "storageTypes": "all" }).to_string();
+            if crate::sys::devtools::call(window, "Storage.clearDataForOrigin", params).await.is_none() {
+                return false;
+            }
         }
     }
     for _ in 0..2 {
-        let Some(left) = crate::sys::devtools::call(window, "Storage.getCookies", "{}".into()).await.and_then(|j| leftover(&j, mock)) else {
+        let Some(left) = super::cookies::stored(window).await.and_then(|j| leftover(&j, mock)) else {
             return false;
         };
         // The page may still be on 7TV and write again; its own view of localStorage must be empty.
@@ -411,8 +415,7 @@ async fn clean(window: &WebviewWindow, mock: Option<&str>) -> bool {
             return true;
         }
         for (name, domain, path) in left {
-            let params = serde_json::json!({ "name": name, "domain": domain, "path": path }).to_string();
-            let _ = crate::sys::devtools::call(window, "Network.deleteCookies", params).await;
+            super::cookies::delete(window, name, domain, path).await;
         }
         if on_7tv(window, mock) {
             let _ = crate::sys::run_script(window, "localStorage.clear()").await;

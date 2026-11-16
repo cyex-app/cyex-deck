@@ -50,6 +50,9 @@ pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
         .background_color(theme::background(app))
         .on_navigation(move |u| {
             let ok = allowed(u);
+            if super::frame_nav(u) {
+                return true;
+            }
             if !ok && u.scheme() == "https" {
                 let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
             }
@@ -82,7 +85,7 @@ pub async fn keep_login(app: &AppHandle, account: &str) {
     let Some(w) = current().clone().and_then(|l| app.get_webview_window(&l)) else {
         return;
     };
-    let Some(all) = crate::sys::devtools::call(&w, "Network.getAllCookies", "{}".to_owned()).await else {
+    let Some(all) = super::cookies::all(&w).await else {
         eprintln!("sign-in: couldn't read the window's Twitch login");
         return;
     };
