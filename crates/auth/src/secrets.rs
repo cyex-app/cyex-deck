@@ -100,15 +100,31 @@ trait Backend: Send + Sync {
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 /// L5 A store that falls back to memory the first time the real one has no backend. L7 One
-/// retry on the first call 30 s later; if that fails too, memory for good.
+/// retry on the first call 30 s later; if that fails too, memory for good. L52 A retry that
+/// finds the store back first replays, in order, what was saved and deleted in memory, then
+/// drops memory; one that can't replay it all stays in memory. Only that one call asks the
+/// real store while the retry runs; the others answer from memory.
 struct Guarded<B: Backend> {
     real: B,
-    memory: MemoryStore,
+    kept: Mutex<Kept>,
     down: AtomicBool,
     said: AtomicBool,
     down_since: Mutex<Option<Instant>>,
     retried: AtomicBool,
     retry_after: Duration,
+}
+
+/// L52 What the session keeps while the store is down, and the changes the store missed.
+#[derive(Default)]
+struct Kept {
+    memory: HashMap<String, String>,
+    missed: Vec<Change>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Change {
+    Save(String, String),
+    Delete(String),
 }
 
 impl<B: Backend> Guarded<B> {
@@ -119,7 +135,7 @@ impl<B: Backend> Guarded<B> {
     fn with_retry(real: B, retry_after: Duration) -> Self {
         Guarded {
             real,
-            memory: MemoryStore::default(),
+            kept: Mutex::default(),
             down: AtomicBool::new(false),
             said: AtomicBool::new(false),
             down_since: Mutex::new(None),
@@ -128,53 +144,97 @@ impl<B: Backend> Guarded<B> {
         }
     }
 
+    fn kept(&self) -> std::sync::MutexGuard<'_, Kept> {
+        self.kept.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
     /// L7 True once, for the first call after the wait: the real store is asked again.
     fn time_to_retry(&self) -> bool {
         let since = *self.down_since.lock().unwrap_or_else(|p| p.into_inner());
         since.is_some_and(|t| t.elapsed() >= self.retry_after) && !self.retried.swap(true, Ordering::Relaxed)
     }
 
-    /// Runs on the real store; a "no backend" failure switches to memory (said once) and
-    /// `mem` answers instead.
-    fn run<T>(
-        &self,
-        real: impl FnOnce(&B) -> Result<T, Failure>,
-        mem: impl FnOnce(&MemoryStore) -> Result<T, String>,
-    ) -> Result<T, String> {
-        if self.down.load(Ordering::Relaxed) && self.time_to_retry() {
-            self.down.store(false, Ordering::Relaxed);
-        }
-        if !self.down.load(Ordering::Relaxed) {
-            match real(&self.real) {
-                Ok(v) => return Ok(v),
-                Err(f) if f.no_backend => {
-                    self.down.store(true, Ordering::Relaxed);
-                    self.down_since.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(Instant::now);
-                    if !self.said.swap(true, Ordering::Relaxed) {
-                        eprintln!(
-                            "secrets: no Secret Service ({}). Sign-ins stay in memory until the app closes.",
-                            f.text
-                        );
-                    }
+    /// L52 The retry: the missed changes go to the real store in order (outside the lock, so
+    /// the other calls keep answering from memory), then, with none left, memory goes and the
+    /// real store answers again. A failed change and those after it stay for memory.
+    fn recover(&self) {
+        loop {
+            let batch = std::mem::take(&mut self.kept().missed);
+            for (i, change) in batch.iter().enumerate() {
+                let done = match change {
+                    Change::Save(k, v) => self.real.save(k, v),
+                    Change::Delete(k) => self.real.delete(k),
+                };
+                if let Err(f) = done {
+                    let mut kept = self.kept();
+                    let mut rest = batch[i..].to_vec();
+                    rest.append(&mut kept.missed);
+                    kept.missed = rest;
+                    eprintln!("secrets: the Secret Service is still out ({}). Sign-ins stay in memory.", f.text);
+                    return;
                 }
-                Err(f) => return Err(f.text),
+            }
+            let mut kept = self.kept();
+            if kept.missed.is_empty() {
+                *kept = Kept::default();
+                self.down.store(false, Ordering::Relaxed);
+                eprintln!("secrets: the Secret Service is back; sign-ins are kept again.");
+                return;
             }
         }
-        mem(&self.memory)
+    }
+
+    /// Runs on the real store; a "no backend" failure switches to memory (said once) and
+    /// `mem` answers instead.
+    fn run<T>(&self, real: impl FnOnce(&B) -> Result<T, Failure>, mem: impl FnOnce(&mut Kept) -> T) -> Result<T, String> {
+        if self.down.load(Ordering::Relaxed) {
+            if self.time_to_retry() {
+                self.recover();
+            }
+            let mut kept = self.kept();
+            if self.down.load(Ordering::Relaxed) {
+                return Ok(mem(&mut kept));
+            }
+        }
+        match real(&self.real) {
+            Ok(v) => Ok(v),
+            Err(f) if f.no_backend => {
+                let mut kept = self.kept();
+                self.down.store(true, Ordering::Relaxed);
+                self.down_since.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(Instant::now);
+                if !self.said.swap(true, Ordering::Relaxed) {
+                    eprintln!("secrets: no Secret Service ({}). Sign-ins stay in memory until the app closes.", f.text);
+                }
+                Ok(mem(&mut kept))
+            }
+            Err(f) => Err(f.text),
+        }
     }
 }
 
 impl<B: Backend> SecretStore for Guarded<B> {
     fn load(&self, key: &str) -> Result<Option<String>, String> {
-        self.run(|r| r.load(key), |m| m.load(key))
+        self.run(|r| r.load(key), |k| k.memory.get(key).cloned())
     }
 
     fn save(&self, key: &str, value: &str) -> Result<(), String> {
-        self.run(|r| r.save(key, value), |m| m.save(key, value))
+        self.run(
+            |r| r.save(key, value),
+            |k| {
+                k.memory.insert(key.to_owned(), value.to_owned());
+                k.missed.push(Change::Save(key.to_owned(), value.to_owned()));
+            },
+        )
     }
 
     fn delete(&self, key: &str) -> Result<(), String> {
-        self.run(|r| r.delete(key), |m| m.delete(key))
+        self.run(
+            |r| r.delete(key),
+            |k| {
+                k.memory.remove(key);
+                k.missed.push(Change::Delete(key.to_owned()));
+            },
+        )
     }
 }
 
@@ -365,6 +425,111 @@ mod tests {
         g.save("a", "b").unwrap();
         g.load("a").unwrap();
         assert_eq!(*g.real.calls.lock().unwrap(), 1);
+    }
+
+    /// A store that is down until `up` is set, then keeps entries; every call is logged.
+    #[derive(Default)]
+    struct Flaky {
+        up: AtomicBool,
+        fail_saves_of: Option<&'static str>,
+        entries: Mutex<HashMap<String, String>>,
+        log: Mutex<Vec<String>>,
+    }
+
+    impl Flaky {
+        fn gate(&self, what: String) -> Result<(), Failure> {
+            self.log.lock().unwrap().push(what);
+            if self.up.load(Ordering::Relaxed) {
+                Ok(())
+            } else {
+                Err(Failure { text: "no bus".into(), no_backend: true })
+            }
+        }
+    }
+
+    impl Backend for Flaky {
+        fn load(&self, k: &str) -> Result<Option<String>, Failure> {
+            self.gate(format!("load {k}"))?;
+            Ok(self.entries.lock().unwrap().get(k).cloned())
+        }
+        fn save(&self, k: &str, v: &str) -> Result<(), Failure> {
+            self.gate(format!("save {k}"))?;
+            if self.fail_saves_of == Some(k) {
+                return Err(Failure { text: "locked".into(), no_backend: true });
+            }
+            self.entries.lock().unwrap().insert(k.into(), v.into());
+            Ok(())
+        }
+        fn delete(&self, k: &str) -> Result<(), Failure> {
+            self.gate(format!("delete {k}"))?;
+            self.entries.lock().unwrap().remove(k);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn l52_a_recovered_store_gets_what_happened_while_it_was_down() {
+        let real = Flaky::default();
+        // A token from before the outage, signed out during it.
+        real.entries.lock().unwrap().insert("old.helix".into(), "gone".into());
+        let mut g = Guarded::new(real);
+        g.save("1.helix", "first").unwrap();
+        assert!(g.down.load(Ordering::Relaxed));
+        g.delete("old.helix").unwrap();
+        g.save("1.helix", "refreshed").unwrap();
+        g.save("tmp", "x").unwrap();
+        g.delete("tmp").unwrap();
+        g.real.up.store(true, Ordering::Relaxed);
+        g.real.log.lock().unwrap().clear();
+        g.retry_after = Duration::ZERO;
+        // The next call is the retry: the changes go over in order, then it reads the store.
+        assert_eq!(g.load("1.helix").unwrap().as_deref(), Some("refreshed"));
+        assert_eq!(
+            *g.real.log.lock().unwrap(),
+            ["save 1.helix", "delete old.helix", "save 1.helix", "save tmp", "delete tmp", "load 1.helix"]
+        );
+        assert!(!g.down.load(Ordering::Relaxed));
+        assert!(g.kept().memory.is_empty() && g.kept().missed.is_empty());
+        let entries = g.real.entries.lock().unwrap().clone();
+        assert_eq!(entries, HashMap::from([("1.helix".to_owned(), "refreshed".to_owned())]));
+        // From now on the real store answers.
+        g.save("2.gql", "t").unwrap();
+        assert_eq!(g.real.entries.lock().unwrap().get("2.gql").map(String::as_str), Some("t"));
+    }
+
+    #[test]
+    fn l52_a_replay_that_fails_stays_in_memory() {
+        let real = Flaky { fail_saves_of: Some("b"), ..Flaky::default() };
+        let mut g = Guarded::new(real);
+        g.save("a", "1").unwrap();
+        g.save("b", "2").unwrap();
+        g.save("c", "3").unwrap();
+        g.real.up.store(true, Ordering::Relaxed);
+        g.retry_after = Duration::ZERO;
+        // "a" goes over, "b" fails: memory answers, with all three, for good.
+        assert_eq!(g.load("c").unwrap().as_deref(), Some("3"));
+        assert!(g.down.load(Ordering::Relaxed));
+        assert_eq!(g.kept().missed, [Change::Save("b".into(), "2".into()), Change::Save("c".into(), "3".into())]);
+        assert_eq!(g.load("a").unwrap().as_deref(), Some("1"));
+        assert_eq!(g.load("b").unwrap().as_deref(), Some("2"));
+        assert_eq!(*g.real.log.lock().unwrap().last().unwrap(), "save b");
+    }
+
+    #[test]
+    fn l52_one_call_retries_the_others_answer_from_memory() {
+        let g = std::sync::Arc::new(Guarded::with_retry(Fake { no_backend: true, calls: Mutex::new(0) }, Duration::ZERO));
+        g.save("a", "b").unwrap();
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                let g = g.clone();
+                std::thread::spawn(move || g.load("a").unwrap())
+            })
+            .collect();
+        for t in threads {
+            assert_eq!(t.join().unwrap().as_deref(), Some("b"));
+        }
+        // The first save, then the retry's one replayed save; no thread raced past it.
+        assert_eq!(*g.real.calls.lock().unwrap(), 2);
     }
 
     #[test]
