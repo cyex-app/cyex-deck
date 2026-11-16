@@ -108,11 +108,12 @@ pub(crate) fn color(argb: &str) -> String {
     }
 }
 
-/// A `file:///` URL to a Windows path, or empty when it isn't a sound file.
+/// A `file:///` URL to a local path, or empty when it isn't a sound file. L54 `file:////server/…`
+/// names a share; Linux would read it as a local `/server/…`, so it's refused on both systems.
 pub(crate) fn sound_file(url: &str) -> String {
     let Some(path) = url::Url::parse(url)
         .ok()
-        .filter(|u| u.scheme() == "file")
+        .filter(|u| u.scheme() == "file" && !u.path().starts_with("//"))
         .and_then(|u| u.to_file_path().ok())
         .map(|p| p.to_string_lossy().into_owned())
     else {
