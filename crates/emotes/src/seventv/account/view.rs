@@ -211,6 +211,8 @@ mod tests {
         let v = CosmeticsView::from_inventory(&inv, Status::Ready, None);
         assert_eq!(v.paints.len(), 2000);
         assert_eq!(v.badges.len(), 300);
-        assert!(t.elapsed().as_millis() < 100, "{:?}", t.elapsed());
+        // L54 Shared CI machines (2 slow cores, debug build) get more room; the guard stays.
+        let limit = if std::env::var_os("CI").is_some() { 400 } else { 100 };
+        assert!(t.elapsed().as_millis() < limit, "{:?}", t.elapsed());
     }
 }
