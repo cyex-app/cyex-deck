@@ -1,11 +1,25 @@
-//! The Linux side of `process` (L1).
+//! The Linux side of `process` (L1, L11): /proc.
 
-// L1 stub: scan /proc for (pid, ppid, comm).
+use std::fs;
+
+use super::proc::{exe_name, is_webkit_helper, parse_stat};
+
+/// Every running process as (pid, parent pid, program name). Empty if /proc is unreadable.
+/// Uses: `std::fs::{read_dir, read_to_string, read_link}`.
 pub fn processes() -> Vec<(u32, u32, String)> {
-    Vec::new()
+    let Ok(dir) = fs::read_dir("/proc") else { return Vec::new() };
+    dir.filter_map(Result::ok)
+        .filter_map(|e| {
+            let pid: u32 = e.file_name().to_str()?.parse().ok()?;
+            let (ppid, comm) = parse_stat(&fs::read_to_string(e.path().join("stat")).ok()?)?;
+            let link = fs::read_link(e.path().join("exe")).ok();
+            let link = link.as_ref().and_then(|p| p.to_str());
+            Some((pid, ppid, exe_name(link, &comm)))
+        })
+        .collect()
 }
 
-// L1 stub: WebKitGTK's helper processes (WebKitWebProcess, WebKitNetworkProcess).
-pub fn is_webview_exe(_exe: &str) -> bool {
-    false
+/// WebKitGTK's helper processes.
+pub fn is_webview_exe(exe: &str) -> bool {
+    is_webkit_helper(exe)
 }
