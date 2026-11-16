@@ -1,6 +1,6 @@
 //! The Linux side of `thumb` (L1).
 
-// L1 stub: decode with the image crate (png, jpeg, gif, webp) and scale down to `max`.
+// L1 stub; L14 logic is ready in `image_impl.rs` (PNG only, image crate), waiting for its Cargo line.
 pub fn thumbnail(_bytes: Vec<u8>, _max: u32) -> Option<Vec<u8>> {
     None
 }

@@ -3,6 +3,10 @@
 
 use std::collections::HashSet;
 
+#[cfg(any(not(windows), test))]
+mod apps;
+#[cfg(any(target_os = "linux", test))]
+mod proc;
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
@@ -15,6 +19,12 @@ pub fn processes() -> Vec<(u32, u32, String)> {
 /// Lowercased exe names of the running processes. Empty if the OS won't say.
 pub fn running_exes() -> Vec<String> {
     processes().into_iter().map(|(_, _, exe)| exe.to_lowercase()).collect()
+}
+
+/// L12 The start time of process `pid` (clock ticks since boot), for the browser pick.
+#[cfg(target_os = "linux")]
+pub(super) fn start_time(stat: &str) -> Option<u64> {
+    proc::start_time(stat)
 }
 
 /// V1051-01 `root` and the web engine's processes started below it. Only the engine's: a
@@ -49,8 +59,19 @@ pub fn any_running(apps: &[String]) -> bool {
         return false;
     }
     let running = running_exes();
-    apps.iter()
-        .any(|a| running.iter().any(|r| r.eq_ignore_ascii_case(a.trim())))
+    apps.iter().any(|a| running.iter().any(|r| is_app(a, r)))
+}
+
+/// Windows: the exe name, any case. Elsewhere `obs64.exe` and `obs` are the same app (L11).
+fn is_app(setting: &str, running: &str) -> bool {
+    #[cfg(windows)]
+    {
+        running.eq_ignore_ascii_case(setting.trim())
+    }
+    #[cfg(not(windows))]
+    {
+        apps::same_app(setting, running)
+    }
 }
 
 #[cfg(test)]

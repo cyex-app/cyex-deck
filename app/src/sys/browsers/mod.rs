@@ -4,6 +4,8 @@
 //! browser (the caller).
 
 mod args;
+#[cfg(any(target_os = "linux", test))]
+mod xdg;
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
