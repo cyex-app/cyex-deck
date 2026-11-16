@@ -1,3 +1,4 @@
+//! The Windows side of `thumb` (L1); the API and docs are in `mod.rs`.
 //! V1051-05 A small PNG of an image, made by Windows' own image codecs (WIC), so no
 //! decoder crate is needed. Decodes PNG, JPG and GIF (first frame), and WebP where Windows
 //! has its codec.

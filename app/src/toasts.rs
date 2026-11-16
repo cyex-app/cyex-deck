@@ -9,14 +9,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_winrt_notification::{IconCrop, Toast};
 use ts_rs::TS;
 
+use crate::sys::notify::{self, Click, Toast};
 use crate::windows::{self, MAIN};
 
-/// The installer gives the Start menu shortcut this id (tauri.conf `identifier`), which
-/// Windows needs to show an app's toasts.
-const APP_ID: &str = cyex_core::app::ID;
 const OPEN_EVENT: &str = "notify:open";
 const AVATAR_MAX: usize = 512 * 1024;
 
@@ -74,9 +71,6 @@ pub struct Pop {
     pub action: Option<(String, Open)>,
 }
 
-/// What the Windows pop-up's button is called when it comes back as the activation argument.
-const ACTION: &str = "action";
-
 /// V108-C39 The live alert's tab button: "Go to tab" when the channel has one, else "Open tab".
 pub fn tab_action(login: &str, has_tab: bool) -> (String, Open) {
     let login = login.to_owned();
@@ -103,31 +97,24 @@ pub fn show(app: &AppHandle, pop: Pop) {
             let click_app = app.clone();
             let open = pop.open.clone();
             let action = pop.action.clone();
-            let mut toast = Toast::new(app_id())
-                .title(&pop.title)
-                .sound(None)
-                .on_activated(move |arg| {
-                    // The body gives no argument; the button gives `ACTION`.
-                    let what = match (arg.as_deref(), &action) {
-                        (Some(ACTION), Some((_, o))) => o.clone(),
-                        _ => open.clone(),
-                    };
-                    if what.raises() {
-                        windows::show_main(&click_app);
-                    }
-                    let _ = click_app.emit_to(MAIN, OPEN_EVENT, what);
-                    Ok(())
-                });
-            if let Some((label, _)) = &pop.action {
-                toast = toast.add_button(label, ACTION);
-            }
-            if !pop.text.is_empty() {
-                toast = toast.text1(&pop.text);
-            }
-            if let Some(path) = &avatar {
-                toast = toast.icon(path, IconCrop::Circular, "");
-            }
-            if let Err(e) = toast.show() {
+            let toast = Toast {
+                title: &pop.title,
+                body: &pop.text,
+                image: avatar.as_deref(),
+                button: pop.action.as_ref().map(|(label, _)| label.as_str()),
+            };
+            let shown = notify::show(&toast, move |click| {
+                // The body gives no button; a button press opens the action's target.
+                let what = match (click, &action) {
+                    (Click::Button, Some((_, o))) => o.clone(),
+                    _ => open.clone(),
+                };
+                if what.raises() {
+                    windows::show_main(&click_app);
+                }
+                let _ = click_app.emit_to(MAIN, OPEN_EVENT, what);
+            });
+            if let Err(e) = shown {
                 eprintln!("toasts: {e}");
             }
         })
@@ -173,15 +160,6 @@ pub fn app_in_front(app: &AppHandle) -> bool {
     app.webview_windows()
         .values()
         .any(|w| w.is_focused().unwrap_or(false))
-}
-
-/// A build run from `target\` has no Start menu shortcut, so Windows wouldn't know the
-/// app's id; borrow PowerShell's, as Tauri's own notification plugin does.
-fn app_id() -> &'static str {
-    let dev = std::env::current_exe()
-        .ok()
-        .is_some_and(|p| p.components().any(|c| c.as_os_str() == "target"));
-    if dev { Toast::POWERSHELL_APP_ID } else { APP_ID }
 }
 
 /// V108-F56i Most avatar files kept in the toast cache.

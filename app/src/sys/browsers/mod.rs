@@ -4,8 +4,9 @@
 //! browser (the caller).
 
 mod args;
-#[cfg(windows)]
-mod win32;
+#[cfg_attr(windows, path = "windows.rs")]
+#[cfg_attr(not(windows), path = "linux.rs")]
+mod imp;
 
 use std::path::PathBuf;
 
@@ -114,26 +115,7 @@ fn plan_for(exe: PathBuf, command_line: Option<&str>) -> Launch {
     Launch { exe, args }
 }
 
-/// The launch for the browser used last, if one is open.
-#[cfg(windows)]
-pub fn last_browser() -> Option<Launch> {
-    let installed = win32::installed();
-    let names: Vec<String> = installed.iter().map(|(n, _)| n.clone()).collect();
-    let windows = win32::top_level();
-    let own = std::process::id();
-    candidates(&windows, own, &names).into_iter().find_map(|pid| {
-        let exe = win32::exe_path(pid).or_else(|| {
-            let name = stem(&windows.iter().find(|w| w.pid == pid)?.exe);
-            installed.iter().find(|(n, _)| *n == name).map(|(_, p)| p.clone())
-        })?;
-        Some(plan_for(exe, win32::command_line(pid).as_deref()))
-    })
-}
-
-#[cfg(not(windows))]
-pub fn last_browser() -> Option<Launch> {
-    None
-}
+pub use imp::last_browser;
 
 /// Opens `url` in the browser (and profile) used last. `false`: none found or it wouldn't
 /// start.
@@ -280,41 +262,5 @@ mod tests {
                 .args
                 .is_empty()
         );
-    }
-
-    /// Live check, prints what a sign-in would open; with CYEX_LAUNCH=1 it also opens
-    /// https://example.com (or CYEX_URL) there. `cargo test -p cyex-deck live_last_browser -- --ignored --nocapture`
-    #[test]
-    #[ignore]
-    #[cfg(windows)]
-    fn live_last_browser() {
-        let installed = win32::installed();
-        println!(
-            "installed: {:?}",
-            installed.iter().map(|(n, _)| n).collect::<Vec<_>>()
-        );
-        let windows = win32::top_level();
-        let names: Vec<String> = installed.iter().map(|(n, _)| n.clone()).collect();
-        for pid in candidates(&windows, std::process::id(), &names) {
-            let line = win32::command_line(pid);
-            println!(
-                "candidate {pid}: exe {:?}, command line read: {}",
-                win32::exe_path(pid),
-                line.is_some()
-            );
-            if let Some(exe) = win32::exe_path(pid) {
-                println!("  flags: {:?}", plan_for(exe, line.as_deref()).args);
-            }
-        }
-        // CYEX_PID: that browser process instead of the top one.
-        let plan = match std::env::var("CYEX_PID").ok().and_then(|p| p.parse::<u32>().ok()) {
-            Some(pid) => win32::exe_path(pid).map(|exe| plan_for(exe, win32::command_line(pid).as_deref())),
-            None => last_browser(),
-        };
-        println!("plan: {plan:?}");
-        if std::env::var("CYEX_LAUNCH").is_ok_and(|v| v == "1") {
-            let url = std::env::var("CYEX_URL").unwrap_or_else(|_| "https://example.com/".into());
-            assert!(plan.is_some_and(|l| launch(&l, &url)));
-        }
     }
 }

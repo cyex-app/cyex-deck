@@ -1,36 +1,25 @@
-//! V1052-02 How much disk the picture cache (WebView2's HTTP cache) takes.
+//! The Windows side of `cache` (L1): WebView2's folders.
 
-use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Folders `clear_picture_cache` empties, inside a profile's `Default` folder.
 const CACHE_DIRS: &[&str] = &["Cache", "Code Cache"];
 
-/// Bytes in the cache folders under a WebView2 data folder (the app's own, with or without
-/// the `EBWebView` level). Missing folders count as 0.
-pub fn picture_cache_size(data_dir: &Path) -> u64 {
+/// The cache folders under a WebView2 data folder (the app's own, with or without the
+/// `EBWebView` level).
+pub fn cache_dirs(data_dir: &Path) -> Vec<PathBuf> {
     [data_dir.join("EBWebView"), data_dir.to_path_buf()]
         .iter()
         .flat_map(|root| CACHE_DIRS.iter().map(move |d| root.join("Default").join(d)))
-        .map(|dir| dir_size(&dir))
-        .sum()
-}
-
-fn dir_size(dir: &Path) -> u64 {
-    let Ok(entries) = fs::read_dir(dir) else { return 0 };
-    entries
-        .filter_map(Result::ok)
-        .map(|e| match e.file_type() {
-            Ok(t) if t.is_dir() => dir_size(&e.path()),
-            Ok(t) if t.is_file() => e.metadata().map_or(0, |m| m.len()),
-            _ => 0,
-        })
-        .sum()
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
+    use crate::sys::cache::picture_cache_size;
 
     fn put(path: &Path, bytes: usize) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
