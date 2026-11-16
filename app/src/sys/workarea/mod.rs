@@ -1,6 +1,6 @@
 //! V110-B10 Theatre is fullscreen, which covers the taskbar. At the bottom edge the taskbar
 //! shows, and the window covers the whole monitor again after. tao keeps its fullscreen state
-//! throughout, so the app still counts as fullscreen.
+//! throughout, so the app still counts as fullscreen. L17 Linux does this on X11 only.
 //! V110-N10 Windows hides the taskbar only for a window that covers the whole monitor, so the
 //! window gives up 1 px on the taskbar's side and the taskbar (always on top) shows over it.
 //! Shrinking to the work area made the picture jump by the taskbar's height.
@@ -35,6 +35,23 @@ pub fn target(monitor: Rect, work: Rect, taskbar: bool) -> Rect {
     r
 }
 
+/// L17 A rect from a position and a size, in physical px. A size past `i32` is cut.
+#[cfg(any(target_os = "linux", test))]
+pub fn rect_at((x, y): (i32, i32), (w, h): (u32, u32)) -> Rect {
+    let side = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
+    Rect { left: x, top: y, right: x.saturating_add(side(w)), bottom: y.saturating_add(side(h)) }
+}
+
+/// L17 Whether windows can't be placed (a Wayland session, unless GTK was told to use X11
+/// through XWayland): from `WAYLAND_DISPLAY`, `XDG_SESSION_TYPE` and `GDK_BACKEND`.
+#[cfg(any(target_os = "linux", test))]
+pub fn wayland(display: Option<&str>, session_type: Option<&str>, gdk_backend: Option<&str>) -> bool {
+    if gdk_backend.is_some_and(|b| b.split(',').next().is_some_and(|first| first.trim() == "x11")) {
+        return false;
+    }
+    display.is_some_and(|d| !d.is_empty()) || session_type.is_some_and(|t| t.eq_ignore_ascii_case("wayland"))
+}
+
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
@@ -56,6 +73,23 @@ mod tests {
         assert_eq!(target(MON, left, true), Rect { left: 1, ..MON });
         // A hidden-away taskbar leaves the work area whole: the bottom gives.
         assert_eq!(target(MON, MON, true), Rect { bottom: 2159, ..MON });
+    }
+
+    #[test]
+    fn l17_wayland_is_told_apart_from_x11() {
+        assert!(wayland(Some("wayland-0"), None, None));
+        assert!(wayland(None, Some("Wayland"), None));
+        assert!(!wayland(None, Some("x11"), None));
+        assert!(!wayland(Some(""), None, None));
+        // GTK on XWayland places windows.
+        assert!(!wayland(Some("wayland-0"), Some("wayland"), Some("x11")));
+        assert!(wayland(Some("wayland-0"), None, Some("wayland,x11")));
+    }
+
+    #[test]
+    fn l17_rect_from_position_and_size() {
+        assert_eq!(rect_at((-1920, 0), (1920, 1080)), Rect { left: -1920, top: 0, right: 0, bottom: 1080 });
+        assert_eq!(rect_at((0, 0), (u32::MAX, 5)).right, i32::MAX);
     }
 
     #[test]

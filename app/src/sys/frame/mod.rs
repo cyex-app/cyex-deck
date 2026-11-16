@@ -57,13 +57,21 @@ fn unpack(data: usize) -> Centi {
 type SessionEnd = Box<dyn Fn(bool) + Send + Sync>;
 
 /// V108-N21 Runs when Windows ends the session (true) or calls the end off (false).
-#[cfg_attr(not(windows), allow(dead_code))]
 static SESSION_END: std::sync::OnceLock<SessionEnd> = std::sync::OnceLock::new();
 
 /// V108-N21 Shut down, restart or log off may end the app without `RunEvent::Exit`; `f` runs
 /// on the main thread from any subclassed window, so it may run more than once. Set once.
 pub fn on_session_end(f: impl Fn(bool) + Send + Sync + 'static) {
     let _ = SESSION_END.set(Box::new(f));
+}
+
+/// L18 Linux: logind's `PrepareForShutdown` (the thread in `paint`) lands here, on that
+/// thread, not the main one; the callback only has to be thread safe (it is `Send + Sync`).
+#[cfg(not(windows))]
+pub fn session_ending(ending: bool) {
+    if let Some(f) = SESSION_END.get() {
+        f(ending);
+    }
 }
 
 #[cfg_attr(windows, path = "windows.rs")]

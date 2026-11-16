@@ -1,24 +1,128 @@
-//! The Linux side of `paint` (L1).
+//! The Linux side of `paint` (L1, L16); the API and docs are in `mod.rs`.
+//! Never compiled on Windows. WebKitGTK has no frame clock to nudge, so the watchdog
+//! here is the web process signals plus logind's sleep, lock and shutdown notices.
 
-use super::Failure;
+use std::collections::HashMap;
+use std::sync::Once;
 
-// L1 stub: WebKitGTK's web-process-terminated signal mapped to `Failure`.
-pub fn on_process_failed(_webview: &tauri::Webview, _f: impl Fn(Failure, i32, i32) + Send + 'static) {}
+use webkit2gtk::{WebProcessTerminationReason, WebViewExt};
+use zbus::blocking::{Connection, MessageIterator};
+use zbus::message::Type;
+use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::{MatchRule, Message};
 
-// L1 stub: queue a redraw of the web view.
+use super::{Failure, Logind, failure_for_reason, logind_event, notify, session_path};
+
+/// L16 Calls `f` for each WebKit `web-process-terminated` of this webview (reason 0 crashed,
+/// 1 memory limit, 2 ended by us; exit code -1, WebKit gives none), and when the web process
+/// stops answering (`is-web-process-responsive` turns false: `Unresponsive`). `f` runs on the
+/// GTK thread.
+pub fn on_process_failed(webview: &tauri::Webview, f: impl Fn(Failure, i32, i32) + Send + 'static) {
+    let f = std::sync::Arc::new(f);
+    let _ = webview.with_webview(move |w| {
+        let view = w.inner();
+        let on_end = f.clone();
+        view.connect_web_process_terminated(move |_, reason| {
+            let code = match reason {
+                WebProcessTerminationReason::Crashed => 0,
+                WebProcessTerminationReason::ExceededMemoryLimit => 1,
+                WebProcessTerminationReason::TerminatedByApi => 2,
+                _ => -1,
+            };
+            on_end(failure_for_reason(code), code, -1);
+        });
+        view.connect_is_web_process_responsive_notify(move |v| {
+            if !v.is_web_process_responsive() {
+                f(Failure::Unresponsive, -1, -1);
+            }
+        });
+    });
+}
+
+/// L16 No nudge: WebKitGTK draws through GTK, which takes a new surface on its own after a
+/// monitor or session change, so there is nothing to push.
 pub fn nudge(_webview: &tauri::Webview, done: impl FnOnce(Result<(), String>) + Send + 'static) {
     done(Ok(()));
 }
 
-// L1 stub: tao's visible and not minimized.
+/// Shown, not minimized: tao's own state.
 pub fn shown(window: &tauri::Window) -> bool {
     window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
 }
 
-// L1 stub: tao's focus state.
+/// The window the user works in now.
 pub fn foreground(window: &tauri::Window) -> bool {
     window.is_focused().unwrap_or(false)
 }
 
-// L1 stub: feed `Notice`s from monitor, suspend and screen-lock signals.
-pub fn watch_display(_window: &tauri::WebviewWindow) {}
+/// L16 Starts the one logind thread (once): sleep and resume, lock and unlock of this
+/// session, and the session ending (`frame`). There is no monitor-off notice on Linux (no
+/// portable signal), so `MonitorOn` and `MonitorOff` never come.
+pub fn watch_display(_window: &tauri::WebviewWindow) {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let spawned = std::thread::Builder::new().name("logind".into()).spawn(|| {
+            if let Err(e) = run() {
+                eprintln!("paint: logind notices: {e}");
+            }
+        });
+        if let Err(e) = spawned {
+            eprintln!("paint: logind thread: {e}");
+        }
+    });
+}
+
+/// This process's session on the bus: logind's answer for our pid, else the path built from
+/// `XDG_SESSION_ID`.
+fn our_session(conn: &Connection) -> Option<String> {
+    let asked = conn
+        .call_method(
+            Some("org.freedesktop.login1"),
+            "/org/freedesktop/login1",
+            Some("org.freedesktop.login1.Manager"),
+            "GetSessionByPID",
+            &std::process::id(),
+        )
+        .ok()
+        .and_then(|m| m.body().deserialize::<OwnedObjectPath>().ok());
+    asked
+        .map(|p| p.as_str().to_owned())
+        .or_else(|| std::env::var("XDG_SESSION_ID").ok().map(|id| session_path(&id)))
+}
+
+fn run() -> zbus::Result<()> {
+    let conn = Connection::system()?;
+    let session = our_session(&conn);
+    // Every logind signal; `handle` picks. PropertiesChanged of the session carries LockedHint.
+    let rule = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .path_namespace("/org/freedesktop/login1")?
+        .build();
+    for msg in MessageIterator::for_match_rule(rule, &conn, None)? {
+        let Ok(msg) = msg else { continue };
+        match handle(&msg, session.as_deref()) {
+            Some(Logind::Notice(n)) => notify(n),
+            Some(Logind::SessionEnd(ending)) => crate::sys::frame::session_ending(ending),
+            None => {}
+        }
+    }
+    Ok(())
+}
+
+/// The signal's interface, member and path with its boolean, to the pure mapping.
+fn handle(msg: &Message, session: Option<&str>) -> Option<Logind> {
+    let header = msg.header();
+    let iface = header.interface()?.as_str();
+    let member = header.member()?.as_str();
+    let path = header.path()?.as_str();
+    if iface == "org.freedesktop.DBus.Properties" && member == "PropertiesChanged" {
+        let (changed_iface, changed, _): (String, HashMap<String, OwnedValue>, Vec<String>) =
+            msg.body().deserialize().ok()?;
+        let Some(Value::Bool(b)) = changed.get("LockedHint").map(|v| &**v) else {
+            return None;
+        };
+        return logind_event(&changed_iface, "LockedHint", path, session, Some(*b));
+    }
+    let flag = msg.body().deserialize::<bool>().ok();
+    logind_event(iface, member, path, session, flag)
+}
