@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use cyex_settings::schema::OutputDevice;
@@ -23,14 +23,28 @@ static FILE_ID: AtomicUsize = AtomicUsize::new(0);
 /// The player that last worked. Only a found one is kept, so a later try can still find one (L39).
 static PLAYER: Mutex<Option<&'static str>> = Mutex::new(None);
 
+/// L52 Set once `name_streams` put `PULSE_PROP` in place (not when it is the user's own).
+static OURS: AtomicBool = AtomicBool::new(false);
+
 /// L45 Names the web processes' audio streams: PipeWire and PulseAudio name a stream after
 /// its process, which here would read "WebKitWebProcess". Called first in `main`, while the
-/// app has one thread, so the web processes inherit it.
+/// app has one thread, so the web processes inherit it (WebKit has no other way to give them
+/// an environment).
 pub fn name_streams() {
     if let Some(v) = wav::pulse_prop_to_set(std::env::var_os("PULSE_PROP").as_deref()) {
         // SAFETY: called at the top of main, before any other thread exists.
         unsafe { std::env::set_var("PULSE_PROP", v) };
+        OURS.store(true, Ordering::Relaxed);
     }
+}
+
+/// L52 `PULSE_PROP` is for the web processes only: what the app starts itself (a browser, a
+/// sound player, a dialog, the updated app) runs without it, unless the user set it.
+pub fn without_stream_name(cmd: &mut Command) -> &mut Command {
+    if OURS.load(Ordering::Relaxed) {
+        cmd.env_remove("PULSE_PROP");
+    }
+    cmd
 }
 
 pub struct Watcher;
@@ -52,7 +66,7 @@ fn player() -> Option<&'static str> {
     let mut cached = PLAYER.lock().unwrap_or_else(|e| e.into_inner());
     if cached.is_none() {
         *cached = wav::PLAYERS.into_iter().find(|p| {
-            Command::new(p)
+            without_stream_name(&mut Command::new(p))
                 .arg("--version")
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -110,7 +124,7 @@ fn run(pcm: &[f32]) -> std::io::Result<()> {
         std::io::Write::write_all(&mut f, &wav::encode(pcm, RATE, 2))
     });
     let result = written.and_then(|()| {
-        let mut child = Command::new(player)
+        let mut child = without_stream_name(&mut Command::new(player))
             .args(wav::args(player, &file))
             .stdin(Stdio::null())
             .stdout(Stdio::null())

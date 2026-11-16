@@ -5,8 +5,6 @@
 //! notification buttons, L34 tray watcher, L43 GlobalShortcuts portal) on their own thread.
 
 use std::time::Duration;
-#[cfg(not(windows))]
-use std::sync::OnceLock;
 
 use serde::Serialize;
 use ts_rs::TS;
@@ -124,43 +122,65 @@ pub struct Probes {
 #[cfg(not(windows))]
 mod linux;
 
+/// L52 The tray and toast-button answers come first and the portal's after, each in its own
+/// slot: a slow portal (D-Bus activation at login) can't hold up the tray or the toasts.
 #[cfg(not(windows))]
 fn probes(wait: Duration) -> Option<Probes> {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Condvar, Mutex};
-
-    #[derive(Default)]
-    struct Slot {
-        done: Mutex<Option<Probes>>,
-        ready: Condvar,
-    }
-    static SLOT: OnceLock<Arc<Slot>> = OnceLock::new();
-    let slot = SLOT.get_or_init(|| {
-        let slot = Arc::new(Slot::default());
-        let mine = slot.clone();
-        let started = std::thread::Builder::new().name("platform-probes".into()).spawn(move || {
-            let found = linux::probe();
-            *mine.done.lock().unwrap_or_else(|p| p.into_inner()) = Some(found);
-            mine.ready.notify_all();
+    static BASIC: Slot<(bool, bool)> = Slot::new();
+    static PORTAL: Slot<bool> = Slot::new();
+    static START: std::sync::Once = std::sync::Once::new();
+    START.call_once(|| {
+        let started = std::thread::Builder::new().name("platform-probes".into()).spawn(|| {
+            BASIC.put(linux::basic());
+            PORTAL.put(linux::portal());
         });
         if started.is_err() {
-            // No thread, no answer: both read as off.
-            *slot.done.lock().unwrap_or_else(|p| p.into_inner()) = Some(Probes::default());
+            // No thread, no answer: all read as off.
+            BASIC.put((false, false));
+            PORTAL.put(false);
         }
-        slot
     });
-    // L9 One wait for the whole start: once a wait ran out, later asks only look.
-    static TIMED_OUT: AtomicBool = AtomicBool::new(false);
-    let wait = if TIMED_OUT.load(Ordering::Relaxed) { Duration::ZERO } else { wait };
-    let guard = slot.done.lock().unwrap_or_else(|p| p.into_inner());
-    let (guard, _) = slot
-        .ready
-        .wait_timeout_while(guard, wait, |d| d.is_none())
-        .unwrap_or_else(|p| p.into_inner());
-    if guard.is_none() && !wait.is_zero() {
-        TIMED_OUT.store(true, Ordering::Relaxed);
+    let until = std::time::Instant::now() + wait;
+    let (tray, toast_buttons) = BASIC.get(wait)?;
+    let global_shortcuts = PORTAL.get(until.saturating_duration_since(std::time::Instant::now())).unwrap_or(false);
+    Some(Probes { tray, toast_buttons, global_shortcuts })
+}
+
+/// L52 One answer a probe thread fills in once; an ask waits for it up to its limit. L9 One
+/// wait per slot for the whole start: once a wait ran out, later asks only look (and still
+/// see a late answer).
+#[cfg(any(not(windows), test))]
+struct Slot<T> {
+    done: std::sync::Mutex<Option<T>>,
+    ready: std::sync::Condvar,
+    timed_out: std::sync::atomic::AtomicBool,
+}
+
+#[cfg(any(not(windows), test))]
+impl<T: Copy> Slot<T> {
+    const fn new() -> Self {
+        Slot {
+            done: std::sync::Mutex::new(None),
+            ready: std::sync::Condvar::new(),
+            timed_out: std::sync::atomic::AtomicBool::new(false),
+        }
     }
-    *guard
+
+    fn put(&self, v: T) {
+        *self.done.lock().unwrap_or_else(|p| p.into_inner()) = Some(v);
+        self.ready.notify_all();
+    }
+
+    fn get(&self, wait: Duration) -> Option<T> {
+        use std::sync::atomic::Ordering;
+        let wait = if self.timed_out.load(Ordering::Relaxed) { Duration::ZERO } else { wait };
+        let guard = self.done.lock().unwrap_or_else(|p| p.into_inner());
+        let (guard, _) = self.ready.wait_timeout_while(guard, wait, |d| d.is_none()).unwrap_or_else(|p| p.into_inner());
+        if guard.is_none() && !wait.is_zero() {
+            self.timed_out.store(true, Ordering::Relaxed);
+        }
+        *guard
+    }
 }
 
 /// L34 Whether the app may hide into the tray: the setting is on and the icon is really up.
@@ -276,6 +296,31 @@ mod tests {
         let x11 = Platform::linux(Some("x11"), None, None);
         assert!(x11.clone().with_probes(None).global_hotkeys);
         assert!(x11.with_probes(Some(portal)).global_hotkeys);
+    }
+
+    #[test]
+    fn l52_a_slot_waits_once_then_only_looks() {
+        let s: Slot<bool> = Slot::new();
+        // Nothing yet, no wait: no answer, and that isn't a timeout.
+        assert_eq!(s.get(Duration::ZERO), None);
+        assert!(!s.timed_out.load(std::sync::atomic::Ordering::Relaxed));
+        assert_eq!(s.get(Duration::from_millis(5)), None);
+        assert!(s.timed_out.load(std::sync::atomic::Ordering::Relaxed));
+        // After a timeout a long wait returns at once, and a late answer still shows.
+        let t = std::time::Instant::now();
+        assert_eq!(s.get(Duration::from_secs(30)), None);
+        assert!(t.elapsed() < Duration::from_secs(5));
+        s.put(true);
+        assert_eq!(s.get(Duration::ZERO), Some(true));
+    }
+
+    #[test]
+    fn l52_a_slot_answer_wakes_the_waiter() {
+        let s: &'static Slot<(bool, bool)> = Box::leak(Box::new(Slot::new()));
+        let t = std::thread::spawn(move || s.get(Duration::from_secs(30)));
+        std::thread::sleep(Duration::from_millis(20));
+        s.put((true, false));
+        assert_eq!(t.join().unwrap(), Some((true, false)));
     }
 
     #[test]

@@ -13,7 +13,6 @@ use cyex_core::color::Theme;
 use cyex_core::palette;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_opener::OpenerExt;
 
 use crate::theme::{self, ThemeLook};
 
@@ -54,7 +53,7 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
     let dir = profile_dir(app, profile).ok_or("Couldn’t find the app data folder.")?;
     let nav_app = app.clone();
     let pop_app = app.clone();
-    WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(title)
         .inner_size(1100.0, 820.0)
         .min_inner_size(480.0, 420.0)
@@ -71,13 +70,18 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
                 return true;
             }
             if !ok && u.scheme() == "https" {
-                let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
+                let _ = crate::sys::browsers::open_url(&nav_app, u.as_str());
             }
             ok
         })
-        .on_new_window(move |u, features| popup(&pop_app, u, features))
-        .build()
-        .map_err(|e| e.to_string())?;
+        .on_new_window(move |u, features| popup(&pop_app, u, features));
+    // L52 The top frame stays on Twitch and its payment pages (`frame_nav` lets iframes through).
+    #[cfg(not(windows))]
+    let builder = {
+        let top = super::TopGuard::new(|u: &Url| is_twitch(u) || is_payment(u) || u.scheme() == "about", true);
+        builder.on_page_load(move |w, p| top.seen(&w, &p))
+    };
+    builder.build().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -260,7 +264,7 @@ pub(crate) fn profile_dir(app: &AppHandle, account: &str) -> Option<PathBuf> {
 pub(crate) fn popup(app: &AppHandle, url: Url, features: NewWindowFeatures) -> NewWindowResponse<tauri::Wry> {
     if !(is_twitch(&url) || is_payment(&url) || url.scheme() == "about") {
         if url.scheme() == "https" {
-            let _ = app.opener().open_url(url.as_str(), None::<&str>);
+            let _ = crate::sys::browsers::open_url(app, url.as_str());
         }
         return NewWindowResponse::Deny;
     }
@@ -576,6 +580,31 @@ mod tests {
         assert!(c[0].get("size").is_none() && c[0].get("session").is_none());
         assert!(c[1].get("expires").is_none() && c[1]["httpOnly"] == true);
         assert_eq!(twitch_cookies(r#"{"cookies":[{"name":"sid","value":"s","domain":"id.twitch.tv"}]}"#), None);
+    }
+
+    /// L52 The Linux capture as it runs: a dotted cookie read from WebKit's jar, through the
+    /// protocol shape and the Twitch filter, goes back in dotted, so it reaches every twitch.tv
+    /// host (a bare `twitch.tv` would be that host's alone).
+    #[test]
+    fn l52_a_jar_login_goes_back_in_dotted() {
+        use super::super::cookies::{from_cdp, tests::jar, to_cdp};
+        let covers = |domain: &str, host: &str| match domain.strip_prefix('.') {
+            Some(bare) => host == bare || host.ends_with(&format!(".{bare}")),
+            None => host == domain,
+        };
+        let read = vec![jar("auth-token", "t", ".twitch.tv"), jar("sid", "s", "id.twitch.tv"), jar("x", "y", ".evil.example")];
+        let jar_json = to_cdp(&read);
+        assert_eq!(has_session(&jar_json), Some(true));
+        let written = from_cdp(&twitch_cookies(&jar_json).expect("kept"));
+        assert_eq!(written.len(), 2);
+        assert_eq!(written[0], read[0]);
+        for host in ["twitch.tv", "www.twitch.tv", "clips.twitch.tv", "player.twitch.tv"] {
+            assert!(covers(&written[0].domain, host), "{host}");
+        }
+        assert!(!covers(&written[0].domain, "twitch.tv.evil.example"));
+        // What the old path wrote: the dot gone, the cookie only for twitch.tv itself.
+        assert!(!covers("twitch.tv", "www.twitch.tv"));
+        assert_eq!(written[1].domain, "id.twitch.tv");
     }
 
     #[test]

@@ -326,9 +326,7 @@ pub fn open_link(app: &AppHandle, url: &str) -> Result<(), String> {
     if !may_open(url, &session, &logged) {
         return Err("That link can’t be opened.".into());
     }
-    tauri_plugin_opener::OpenerExt::opener(app)
-        .open_url(url, None::<&str>)
-        .map_err(|e| e.to_string())
+    crate::sys::browsers::open_url(app, url)
 }
 
 fn now_s() -> u64 {

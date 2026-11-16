@@ -217,7 +217,8 @@ mod linux {
         std::fs::set_permissions(part, std::fs::Permissions::from_mode(0o755))?;
         std::fs::rename(part, target)?;
         let pid = std::process::id().to_string();
-        Command::new("sh")
+        // L52 The new run sets its own PULSE_PROP; ours would read as the user's there.
+        crate::sys::audio::without_stream_name(&mut Command::new("sh"))
             .args(["-c", RESTART, &target.to_string_lossy(), &pid])
             .env_remove("APPIMAGE")
             .env_remove("APPDIR")

@@ -8,7 +8,6 @@ use std::sync::{Mutex, MutexGuard};
 
 use cyex_core::color::Theme;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WindowEvent};
-use tauri_plugin_opener::OpenerExt;
 
 use crate::theme;
 
@@ -37,7 +36,7 @@ pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
     let look = theme::look(app);
     let nav_app = app.clone();
     let pop_app = app.clone();
-    let window = super::private::builder(app, &label, WebviewUrl::External(url))
+    let builder = super::private::builder(app, &label, WebviewUrl::External(url))
         .title("Sign in to Twitch")
         .inner_size(520.0, 760.0)
         .min_inner_size(360.0, 300.0)
@@ -54,13 +53,18 @@ pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
                 return true;
             }
             if !ok && u.scheme() == "https" {
-                let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
+                let _ = crate::sys::browsers::open_url(&nav_app, u.as_str());
             }
             ok
         })
-        .on_new_window(move |u, features| super::twitch::popup(&pop_app, u, features))
-        .build()
-        .map_err(|e| e.to_string())?;
+        .on_new_window(move |u, features| super::twitch::popup(&pop_app, u, features));
+    // L52 The top frame stays on Twitch and the redirect (`frame_nav` lets iframes through).
+    #[cfg(not(windows))]
+    let builder = {
+        let top = super::TopGuard::new(allowed, true);
+        builder.on_page_load(move |w, p| top.seen(&w, &p))
+    };
+    let window = builder.build().map_err(|e| e.to_string())?;
     *current() = Some(label.clone());
     super::login::follow(app, label.clone(), (520.0, 760.0), std::time::Duration::from_secs(3600));
     let app = app.clone();

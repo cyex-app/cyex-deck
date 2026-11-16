@@ -10,7 +10,7 @@
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
 
-pub use imp::{Watcher, name_streams, outputs, play, prime};
+pub use imp::{Watcher, name_streams, outputs, play, prime, without_stream_name};
 
 #[cfg(any(target_os = "linux", test))]
 mod wav;

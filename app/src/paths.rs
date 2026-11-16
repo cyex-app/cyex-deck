@@ -231,10 +231,8 @@ fn os_text(text: &str) -> String {
 
 /// V107-N9b Opens `dir` in Explorer, making it first. One text for every "Open folder".
 pub fn open_folder(app: &AppHandle, dir: &Path) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
     std::fs::create_dir_all(dir).map_err(|e| why(dir, &e))?;
-    app.opener()
-        .open_path(dir.to_string_lossy(), None::<&str>)
+    crate::sys::browsers::open_path(app, &dir.to_string_lossy())
         .map_err(|e| {
             eprintln!("paths: couldn't open {}: {e}", dir.display());
             "Couldn’t open the folder.".to_owned()

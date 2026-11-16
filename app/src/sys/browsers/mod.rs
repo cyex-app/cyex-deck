@@ -133,13 +133,67 @@ pub fn open_in_last_browser(url: &str) -> bool {
 /// profile flags if it won't start with them.
 fn launch(l: &Launch, url: &str) -> bool {
     let start = |args: &[String]| {
-        std::process::Command::new(&l.exe)
+        crate::sys::audio::without_stream_name(&mut std::process::Command::new(&l.exe))
             .args(args)
             .arg(url)
             .spawn()
             .is_ok()
     };
     start(&l.args) || (!l.args.is_empty() && start(&[]))
+}
+
+/// L52 Opens `url` with the system's default browser: the opener plugin on Windows, as
+/// before; on Linux the opener's own launchers (`open_with_system`).
+pub fn open_url(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        open_with_system(url.as_ref())
+    }
+}
+
+/// L52 Opens a file or folder with the system's default app; like `open_url`.
+pub fn open_path(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        std::fs::metadata(path).map_err(|e| e.to_string())?;
+        open_with_system(path.as_ref())
+    }
+}
+
+/// L52 The opener's launchers in its order (xdg-open, gio, gnome-open, kde-open…), the first
+/// that starts wins, each without the app's `PULSE_PROP`: a browser started here would name its
+/// audio "cyex deck" with the video role otherwise. The plugin can't take an environment.
+#[cfg(not(windows))]
+fn open_with_system(target: &std::ffi::OsStr) -> Result<(), String> {
+    use std::process::Stdio;
+    let mut last = "nothing to open it with".to_owned();
+    for mut cmd in open::commands(target) {
+        crate::sys::audio::without_stream_name(&mut cmd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        match cmd.spawn() {
+            Ok(mut child) => {
+                // xdg-open hands over and ends; this only collects it.
+                let _ = std::thread::Builder::new().name("open-wait".into()).spawn(move || child.wait());
+                return Ok(());
+            }
+            Err(e) => last = e.to_string(),
+        }
+    }
+    Err(last)
 }
 
 #[cfg(test)]

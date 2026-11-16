@@ -327,9 +327,79 @@ fn hide_on_close(app: &AppHandle, window: &tauri::Window) {
 /// L44 WebKitGTK hands `on_navigation` every frame's navigation, iframes included (WebView2:
 /// the top frame only), and wry doesn't say which one it is. Remote pages' own iframes (captcha,
 /// payment, embeds) must load, so on Linux the remote windows let any https address pass after
-/// their own check. A link that leaves in the same window then stays in the window.
+/// their own check. L52 The top frame is caught later, by `TopGuard`.
 fn frame_nav(url: &tauri::Url) -> bool {
     !cfg!(windows) && url.scheme() == "https"
+}
+
+/// L52 What `frame_nav` lets through is checked again for the top frame: `on_page_load` is
+/// top-level only, so when the window itself starts or ends up on a page its list doesn't
+/// allow, it goes back to the last allowed page it showed and (with `opens`) an https page
+/// opens in the browser, as each window's `on_navigation` does on Windows. Linux only (sign-in,
+/// Twitch and 7TV windows).
+#[cfg(not(windows))]
+pub(crate) struct TopGuard<F> {
+    allow: F,
+    opens: bool,
+    state: std::sync::Mutex<TopFrame>,
+}
+
+#[cfg(not(windows))]
+impl<F: Fn(&tauri::Url) -> bool> TopGuard<F> {
+    pub(crate) fn new(allow: F, opens: bool) -> Self {
+        TopGuard { allow, opens, state: std::sync::Mutex::default() }
+    }
+
+    pub(crate) fn seen(&self, w: &tauri::WebviewWindow, p: &PageLoadPayload<'_>) {
+        let url = p.url();
+        let finished = p.event() == PageLoadEvent::Finished;
+        let step = self.state.lock().unwrap_or_else(|e| e.into_inner()).step(url, finished, (self.allow)(url));
+        let TopStep::Leave { back, open } = step else { return };
+        if let Some(u) = open.filter(|_| self.opens) {
+            let _ = crate::sys::browsers::open_url(w.app_handle(), u.as_str());
+        }
+        // Not from inside WebKit's load signal.
+        let w = w.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = w.navigate(back);
+        });
+    }
+}
+
+/// L52 The top frame's last allowed page and the last address sent to the browser.
+#[cfg(any(not(windows), test))]
+#[derive(Default)]
+struct TopFrame {
+    shown: Option<tauri::Url>,
+    sent: Option<tauri::Url>,
+}
+
+#[cfg(any(not(windows), test))]
+#[derive(Debug, PartialEq)]
+enum TopStep {
+    Stay,
+    Leave { back: tauri::Url, open: Option<tauri::Url> },
+}
+
+#[cfg(any(not(windows), test))]
+impl TopFrame {
+    /// `ok`: the window allows `url`. Only a finished allowed page is one to go back to, so a
+    /// Twitch address that redirects away can't loop. The same address opens once in a row.
+    fn step(&mut self, url: &tauri::Url, finished: bool, ok: bool) -> TopStep {
+        if ok {
+            if finished {
+                self.shown = Some(url.clone());
+                self.sent = None;
+            }
+            return TopStep::Stay;
+        }
+        let open = (url.scheme() == "https" && self.sent.as_ref() != Some(url)).then(|| url.clone());
+        if open.is_some() {
+            self.sent.clone_from(&open);
+        }
+        let back = self.shown.clone().unwrap_or_else(|| "about:blank".parse().expect("valid"));
+        TopStep::Leave { back, open }
+    }
 }
 
 /// V110-F85 Whether an app window (main, pop-outs, overlay, usercard) may navigate to `url`:
@@ -350,7 +420,47 @@ fn own_page(url: &tauri::Url, debug: bool) -> bool {
 
 #[cfg(test)]
 mod nav_tests {
-    use super::{frame_nav, own_page};
+    use super::{TopFrame, TopStep, frame_nav, own_page};
+
+    #[test]
+    fn l52_the_top_frame_leaves_a_page_the_window_doesnt_allow() {
+        let u = |s: &str| s.parse::<tauri::Url>().unwrap();
+        let allow = |x: &tauri::Url| x.host_str().is_some_and(|h| h == "twitch.tv" || h.ends_with(".twitch.tv"));
+        let mut t = TopFrame::default();
+        let mut go = |s: &str, finished: bool| {
+            let x = u(s);
+            t.step(&x, finished, allow(&x))
+        };
+        // Nothing shown yet: back to a blank page.
+        assert_eq!(
+            go("https://evil.example/login", false),
+            TopStep::Leave { back: u("about:blank"), open: Some(u("https://evil.example/login")) }
+        );
+        assert_eq!(go("https://www.twitch.tv/login", false), TopStep::Stay);
+        assert_eq!(go("https://www.twitch.tv/login", true), TopStep::Stay);
+        // A link away: back to the login, the link in the browser, once.
+        let away = TopStep::Leave { back: u("https://www.twitch.tv/login"), open: Some(u("https://evil.example/x")) };
+        assert_eq!(go("https://evil.example/x", false), away);
+        assert_eq!(
+            go("https://evil.example/x", true),
+            TopStep::Leave { back: u("https://www.twitch.tv/login"), open: None }
+        );
+        // A Twitch address that redirects away: started on Twitch, ended elsewhere; back to
+        // the last finished page, not the redirect.
+        assert_eq!(go("https://www.twitch.tv/out?u=x", false), TopStep::Stay);
+        assert_eq!(
+            go("https://ads.example/", true),
+            TopStep::Leave { back: u("https://www.twitch.tv/login"), open: Some(u("https://ads.example/")) }
+        );
+        // Not https: back, but nothing to open.
+        assert_eq!(go("data:text/html,hi", false), TopStep::Leave { back: u("https://www.twitch.tv/login"), open: None });
+        // After an allowed page the same link may open again.
+        assert_eq!(go("https://www.twitch.tv/", true), TopStep::Stay);
+        assert_eq!(
+            go("https://evil.example/x", false),
+            TopStep::Leave { back: u("https://www.twitch.tv/"), open: Some(u("https://evil.example/x")) }
+        );
+    }
 
     fn ok(url: &str, debug: bool) -> bool {
         own_page(&url.parse().unwrap(), debug)
