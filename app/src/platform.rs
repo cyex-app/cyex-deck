@@ -122,6 +122,7 @@ mod linux;
 
 #[cfg(not(windows))]
 fn probes(wait: Duration) -> Option<Probes> {
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Condvar, Mutex};
 
     #[derive(Default)]
@@ -144,11 +145,17 @@ fn probes(wait: Duration) -> Option<Probes> {
         }
         slot
     });
+    // L9 One wait for the whole start: once a wait ran out, later asks only look.
+    static TIMED_OUT: AtomicBool = AtomicBool::new(false);
+    let wait = if TIMED_OUT.load(Ordering::Relaxed) { Duration::ZERO } else { wait };
     let guard = slot.done.lock().unwrap_or_else(|p| p.into_inner());
     let (guard, _) = slot
         .ready
         .wait_timeout_while(guard, wait, |d| d.is_none())
         .unwrap_or_else(|p| p.into_inner());
+    if guard.is_none() && !wait.is_zero() {
+        TIMED_OUT.store(true, Ordering::Relaxed);
+    }
     *guard
 }
 
@@ -167,11 +174,25 @@ pub fn tray_possible() -> bool {
     Platform::current(PROBE_WAIT).tray
 }
 
+/// L1 The tray rows show only when the icon is really up, not when the probe merely said yes
+/// (the icon can fail to build). Windows: unchanged.
+fn shown_tray(p: Platform) -> Platform {
+    #[cfg(windows)]
+    {
+        p
+    }
+    #[cfg(not(windows))]
+    {
+        Platform { tray: p.tray && crate::tray::is_up(), ..p }
+    }
+}
+
 /// Off the main thread: the probes may wait on D-Bus.
 #[tauri::command]
 pub async fn platform_info() -> Platform {
     let fallback = Platform::current(Duration::ZERO);
-    tauri::async_runtime::spawn_blocking(|| Platform::current(PROBE_WAIT)).await.unwrap_or(fallback)
+    let found = tauri::async_runtime::spawn_blocking(|| Platform::current(PROBE_WAIT)).await.unwrap_or(fallback);
+    shown_tray(found)
 }
 
 #[cfg(test)]

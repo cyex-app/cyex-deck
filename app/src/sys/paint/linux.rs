@@ -12,6 +12,9 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{MatchRule, Message};
 
 use super::{Failure, Logind, failure_for_reason, logind_event, notify, session_path};
+use crate::sys::notify::{from_owner, name_owner};
+
+const LOGIND: &str = "org.freedesktop.login1";
 
 /// L16 Calls `f` for each WebKit `web-process-terminated` of this webview (reason 0 crashed,
 /// 1 memory limit, 2 ended by us; exit code -1, WebKit gives none), and when the web process
@@ -99,8 +102,17 @@ fn run() -> zbus::Result<()> {
         .msg_type(Type::Signal)
         .path_namespace("/org/freedesktop/login1")?
         .build();
+    // L8 Only logind itself counts: other clients on the system bus can send the same names.
+    let mut owner = name_owner(&conn, LOGIND);
     for msg in MessageIterator::for_match_rule(rule, &conn, None)? {
         let Ok(msg) = msg else { continue };
+        let sender = msg.header().sender().map(|s| s.as_str().to_owned());
+        if !from_owner(sender.as_deref(), owner.as_deref()) {
+            owner = name_owner(&conn, LOGIND);
+            if !from_owner(sender.as_deref(), owner.as_deref()) {
+                continue;
+            }
+        }
         match handle(&msg, session.as_deref()) {
             Some(Logind::Notice(n)) => notify(n),
             Some(Logind::SessionEnd(ending)) => crate::sys::frame::session_ending(ending),

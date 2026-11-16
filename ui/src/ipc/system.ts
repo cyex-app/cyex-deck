@@ -5,6 +5,8 @@ import type { Platform } from './bindings/Platform';
 export const systemIpc = {
   /** L4 What this system can do. */
   platform: () => invoke<Platform>('platform_info'),
+  /** L47 The clipboard's text through the system (Linux, where the page's own read can be refused). */
+  clipboardText: () => invoke<string | null>('clipboard_read_text'),
   /** Opens a twitch.tv, 7TV, … or cyex.app link in the default browser. Other hosts are refused. */
   openLink: (url: string) => invoke<void>('system_open_link', { url }),
   /** Opens a link someone posted in chat. Only http and https. */

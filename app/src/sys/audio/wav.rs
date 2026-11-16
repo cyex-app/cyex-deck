@@ -32,11 +32,40 @@ pub fn encode(pcm: &[f32], rate: u32, channels: u16) -> Vec<u8> {
     out
 }
 
-/// The arguments that play `file` quietly with `player`.
+/// L45 The name the mixer shows for the app's streams and sounds, and its icon.
+const APP_NAME: &str = "cyex deck";
+const ICON_NAME: &str = "cyex-deck";
+
+/// L45 `PULSE_PROP` for the web processes: libpulse (and pipewire-pulse behind it) reads
+/// space-separated `key='value'` pairs from it, so the mixer says "cyex deck", not
+/// "WebKitWebProcess".
+pub fn pulse_prop() -> String {
+    format!("application.name='{APP_NAME}' application.icon_name='{ICON_NAME}' media.role='video'")
+}
+
+/// L45 What to set `PULSE_PROP` to, given what it holds now: only when the user has not set it.
+pub fn pulse_prop_to_set(current: Option<&OsStr>) -> Option<String> {
+    match current {
+        Some(v) if !v.is_empty() => None,
+        _ => Some(pulse_prop()),
+    }
+}
+
+/// The arguments that play `file` quietly with `player`, under the app's name (L45; `aplay`
+/// talks to ALSA and has no name to give).
 pub fn args(player: &str, file: &Path) -> Vec<std::ffi::OsString> {
     let mut a: Vec<std::ffi::OsString> = Vec::new();
-    if player == "aplay" {
-        a.push("-q".into());
+    match player {
+        "aplay" => a.push("-q".into()),
+        "pw-play" => {
+            a.push("--properties".into());
+            a.push(format!("{{ application.name = \"{APP_NAME}\" application.icon-name = \"{ICON_NAME}\" }}").into());
+        }
+        "paplay" => {
+            a.push(format!("--client-name={APP_NAME}").into());
+            a.push(format!("--property=application.icon_name={ICON_NAME}").into());
+        }
+        _ => {}
     }
     a.push(file.as_os_str().to_owned());
     a
@@ -106,7 +135,27 @@ mod tests {
     #[test]
     fn aplay_is_quiet() {
         let f = Path::new("/tmp/a.wav");
-        assert_eq!(args("aplay", f).len(), 2);
-        assert_eq!(args("pw-play", f), vec![f.as_os_str().to_owned()]);
+        assert_eq!(args("aplay", f), vec![OsStr::new("-q").to_owned(), f.as_os_str().to_owned()]);
+    }
+
+    #[test]
+    fn l45_players_get_the_app_name() {
+        let f = Path::new("/tmp/a.wav");
+        let pw = args("pw-play", f);
+        assert_eq!(pw[0], "--properties");
+        assert!(pw[1].to_string_lossy().contains("application.name = \"cyex deck\""));
+        assert_eq!(pw.last().unwrap(), f.as_os_str());
+        let pa = args("paplay", f);
+        assert_eq!(pa[0], "--client-name=cyex deck");
+        assert_eq!(pa.last().unwrap(), f.as_os_str());
+    }
+
+    #[test]
+    fn l45_pulse_prop_names_the_app_unless_set() {
+        let p = pulse_prop();
+        assert!(p.contains("application.name='cyex deck'") && p.contains("media.role='video'"));
+        assert_eq!(pulse_prop_to_set(None), Some(p.clone()));
+        assert_eq!(pulse_prop_to_set(Some(OsStr::new(""))), Some(p));
+        assert_eq!(pulse_prop_to_set(Some(OsStr::new("media.role=game"))), None);
     }
 }

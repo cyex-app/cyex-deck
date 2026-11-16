@@ -806,6 +806,7 @@ dependencies = [
  "cyex-plugins",
  "cyex-settings",
  "cyex-twitch",
+ "gtk",
  "image",
  "javascriptcore-rs",
  "minisign-verify",

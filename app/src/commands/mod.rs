@@ -411,6 +411,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::crash::crash_open_folder,
         crate::keyring_note::keyring_take_note,
         crate::platform::platform_info,
+        system::clipboard_read_text,
         system::system_open_link,
         system::system_open_chat_link,
         system::system_clear_picture_cache,
