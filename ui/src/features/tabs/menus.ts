@@ -148,7 +148,7 @@ function lookEntry(tab: Tab): MenuEntry {
     icon: 'chat',
     items: [
       { label: 'Text size', icon: 'wholeWord', hint: chatSize != null ? `${chatSize}px` : undefined, items: pick(chatSize, CHAT_SIZES, 'px', 'chatSize') },
-      { label: 'Emote size', icon: 'smile', hint: emoteSize != null ? `${emoteSize}%` : undefined, items: pick(emoteSize, EMOTE_SIZES, '%', 'emoteSize') },
+      { label: 'Emote size', icon: 'emote', hint: emoteSize != null ? `${emoteSize}%` : undefined, items: pick(emoteSize, EMOTE_SIZES, '%', 'emoteSize') },
       'separator',
       {
         label: 'Reset to default',

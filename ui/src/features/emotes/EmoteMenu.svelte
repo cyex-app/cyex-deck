@@ -338,7 +338,7 @@
           class:on
           use:tooltip={label(t)}
           onclick={() => choose(t)}
-          onfocus={reveal}><Icon name={t === 'favorites' ? 'star' : 'smile'} size={14} /></button
+          onfocus={reveal}><Icon name={t === 'favorites' ? 'star' : 'emote'} size={14} /></button
         >
       {:else}
         <button role="tab" aria-selected={on} class:on onclick={() => choose(t)} onfocus={reveal}><span class="cap-text">{label(t)}</span></button>

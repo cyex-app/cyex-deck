@@ -23,7 +23,7 @@ export const MODES_DEF: MenuDef<ModesCtx> = {
   items: [
     // V112-31 (user) Checkboxes that keep the menu open, so several modes can be set in a row.
     // Only slow and followers-only, when off, close it for their length dialog.
-    row('emote', 'Emote only', 'smile', (c) => toggle('Emote only', c.state.emoteOnly, (on) => c.set({ kind: 'emote', on })), { renamable: false }),
+    row('emote', 'Emote only', 'emote', (c) => toggle('Emote only', c.state.emoteOnly, (on) => c.set({ kind: 'emote', on })), { renamable: false }),
     row('subs', 'Subscribers only', 'star', (c) => toggle('Subscribers only', c.state.subsOnly, (on) => c.set({ kind: 'subs', on })), { renamable: false }),
     row('unique', 'Unique chat', 'copy', (c) => toggle('Unique chat', c.state.unique, (on) => c.set({ kind: 'unique', on })), { renamable: false }),
     row(

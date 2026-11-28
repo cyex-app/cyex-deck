@@ -30,7 +30,7 @@ export const GROUPS = [
     label: 'Chat',
     pages: [
       { id: 'chat', label: 'Chat', icon: 'chat', hint: 'How chat looks, loads and behaves.' },
-      { id: 'emotes', label: 'Emotes and badges', icon: 'smile', hint: 'Which emotes and badges show, and from where.' },
+      { id: 'emotes', label: 'Emotes and badges', icon: 'emote', hint: 'Which emotes and badges show, and from where.' },
       { id: 'highlights', label: 'Highlights', icon: 'star', hint: 'Make messages stand out, ping you, or copy them to the Mentions tab or a feed. For a feed, type its name.' },
       { id: 'ignores', label: 'Ignores', icon: 'eyeOff', hint: 'Hide messages and people you don’t want to see.' },
       // V111-04 Everything for channels you moderate; one page, so it joins Chat instead of a group of its own.
