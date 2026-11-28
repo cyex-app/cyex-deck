@@ -405,3 +405,13 @@ test('V110-A-idea cut: the pill knows the lines lost under a paused reader', () 
   dropped = 1000;
   assert.equal(s.cut, 1000);
 });
+
+test('V113-02 starting a reply from a line jumped to goes back to live', () => {
+  const { s } = setup();
+  s.landed();
+  s.jumped();
+  assert.equal(s.following, false);
+  s.toNewest();
+  assert.equal(s.following, true);
+  assert.equal(s.pill, false);
+});

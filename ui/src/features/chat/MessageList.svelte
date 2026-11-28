@@ -25,6 +25,7 @@
   import { EASE_OUT_CUBIC } from '../../lib/scrollMath';
   import { settings } from '../../lib/settings.svelte';
   import { stopScroll } from '../../lib/smoothScroll';
+  import { slideMs, stepShare } from './jumpSlide';
   import { streamer } from '../../lib/streamer.svelte';
   import { toast } from '../../lib/toast.svelte';
   import EmoteCard from '../emotes/EmoteCard.svelte';
@@ -537,6 +538,8 @@
   onDestroy(() => pickHot(owner, null));
 
   function onpointerdown(e: PointerEvent) {
+    // V113-03 A press ends a jump's slide.
+    letGo();
     // The pointer takes over from the keyboard.
     if (picked !== null && !(e.target as HTMLElement).closest('.acts')) clearPick();
     const tick = e.button === 0 ? marks?.pick(e.clientX, e.clientY) : null;
@@ -578,6 +581,12 @@
     endPress = stop;
   }
   onDestroy(() => endPress?.());
+
+  /** V113-02 Starting a reply brings the chat back to live, as the pill does. */
+  function reply(id: string) {
+    jumpDown();
+    onreply(id);
+  }
 
   function jumpDown() {
     scroll.toNewest();
@@ -711,7 +720,7 @@
       del: canMod || canDelete,
       run: command,
       act: {
-        reply: () => onreply(m.id),
+        reply: () => reply(m.id),
         translate: () => chatxIpc.translate(room.view, m.id).catch((err) => toast.error(errorText(err))),
         search: () => onaction?.({ type: 'search', query: `from:${login}` }),
         logs: () => openInLogs(room.login, login, m.source?.roomId),
@@ -763,7 +772,7 @@
     if (m && canReply && shiftReply(e.shiftKey, m, canSend ? canSend() : true)) {
       e.preventDefault();
       hideTip();
-      onreply(m.id);
+      reply(m.id);
       return;
     }
     const name = target.closest<HTMLElement>('[data-user]');
@@ -798,7 +807,7 @@
     if (act === 'usercard') return false;
     e.preventDefault();
     hideTip();
-    if (act === 'reply') onreply(m!.id);
+    if (act === 'reply') reply(m!.id);
     else if (act === 'mention') onmention?.(login);
     else if (act === 'copy') void copy(login, 'Name');
     else if (act === 'timeout') void command(`/timeout ${login} ${defaultTimeout(c.timeoutPresets)}`);
@@ -843,12 +852,12 @@
     } else if (d.whisper) {
       whispers.show(d.whisper);
     } else if (d.reply) {
-      onreply(d.reply);
+      reply(d.reply);
     } else if (d.thread && !e.shiftKey && !thread) {
       // V109-C01 The reply row opens the thread; Shift+click jumps to the parent.
       windowsIpc.openPanel(threadRoute(room.login, d.thread), `Thread · #${room.login}`, 380, 520).catch((err) => toast.error(errorText(err)));
     } else if (d.jump) {
-      jump(d.jump);
+      jump(d.jump, true);
     }
   }
 
@@ -857,25 +866,57 @@
     jump(id);
   }
 
-  function jump(id: string) {
+  function jump(id: string, smooth = false) {
     stopGlide();
     if (list) stopScroll(list);
     const target = list?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
     if (!target) {
       // V107-M6 Not drawn yet: draw down from a little above it, then go there.
-      if (scroll.drawAround(id)) void tick().then(() => jump(id));
+      if (scroll.drawAround(id)) void tick().then(() => jump(id, smooth));
       // V110-F93 The parent is no longer in the chat: say so instead of doing nothing.
       else if (!room.messages.some((x) => x.id === id)) toast.info('That message left the chat.');
       return;
     }
     scroll.jumped();
-    scrollWithin(target, 'center');
-    holdCentred(target);
-    // Reduce motion: lit, then off, without the fade.
-    target?.animate([{ background: 'var(--accent-wash)' }, { background: 'transparent' }], {
-      duration: 1200,
-      easing: reduced() ? 'steps(1, end)' : 'ease-out',
-    });
+    const lit = () => {
+      holdCentred(target);
+      // Reduce motion: lit, then off, without the fade.
+      target.animate([{ background: 'var(--accent-wash)' }, { background: 'transparent' }], {
+        duration: 1200,
+        easing: reduced() ? 'steps(1, end)' : 'ease-out',
+      });
+    };
+    const ms = smooth && list ? slideMs(centreShift(viewBox(list), target.getBoundingClientRect()), reduced()) : 0;
+    if (!ms) {
+      scrollWithin(target, 'center');
+      lit();
+    } else slideTo(target, ms, lit);
+  }
+
+  const viewBox = (l: HTMLElement) => {
+    const v = l.getBoundingClientRect();
+    return { top: v.top + l.clientTop, height: l.clientHeight };
+  };
+
+  /** V113-03 Scrolls the list so `el` sits in the middle, easing out over `ms`. Aims at the line
+   *  each frame, so lines sizing in meanwhile don't throw it. The wheel, keys, a press or the
+   *  pill end it where it is (letGo). */
+  let sliding = 0;
+  function slideTo(el: HTMLElement, ms: number, done: () => void) {
+    letGo();
+    const start = performance.now();
+    let prev = 0;
+    const step = () => {
+      if (!list || !el.isConnected) return void (sliding = 0);
+      const p = Math.min(1, (performance.now() - start) / ms);
+      const by = centreShift(viewBox(list), el.getBoundingClientRect());
+      list.scrollTop += by * stepShare(prev, p);
+      prev = p;
+      if (p < 1) return void (sliding = requestAnimationFrame(step));
+      sliding = 0;
+      done();
+    };
+    sliding = requestAnimationFrame(step);
   }
 
   /** V110-F43 The line a jump went to stays in the middle while the layout settles (jumpHold.ts):
@@ -903,6 +944,8 @@
   function letGo() {
     cancelAnimationFrame(held);
     held = 0;
+    cancelAnimationFrame(sliding);
+    sliding = 0;
   }
   onDestroy(letGo);
 
@@ -1049,7 +1092,8 @@
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 4px 0;
+    /* V113-01 No padding under the last line: it sits as close to the box as the line spacing allows. */
+    padding: 4px 0 0;
   }
   /* The picked line shows the focus (the hover look and its buttons), not the list. */
   .list:focus {

@@ -247,7 +247,7 @@ impl Default for Chat {
             history_lines: 500,
             scrollback: 1000,
             deleted: DeletedStyle::Strike,
-            alternate_lines: false,
+            alternate_lines: true,
             separators: false,
             names: NameStyle::DisplayLogin,
             pause_on_hover: true,
@@ -841,6 +841,13 @@ mod tests {
         assert_eq!(c.ad_presets, [30, 90]);
         assert_eq!(c.ad_length, 30);
         assert!(Chat::default().read_while_banned);
+    }
+
+    #[test]
+    fn alternate_lines_start_on() {
+        // V113-04
+        assert!(Chat::default().alternate_lines);
+        assert!(!Chat::default().separators);
     }
 
     #[test]
