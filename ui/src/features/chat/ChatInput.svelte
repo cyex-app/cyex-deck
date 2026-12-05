@@ -61,6 +61,7 @@
   import ChatLock from './ChatLock.svelte';
   import { lockedWhy, refocusBox } from './chatLock';
   import { Standing } from './standing.svelte';
+  import type { SendOverride } from './sendOverride';
 
   interface Props {
     room: ChatRoom;
@@ -68,9 +69,11 @@
     onsignin: () => void;
     /** What a command asked the window to do (S1). */
     onaction?: (a: UiAction) => void;
+    /** V113-07 Something above the box (the resub share) takes the send for a while. */
+    override?: SendOverride | null;
   }
 
-  let { room, replyTo = $bindable(), onsignin, onaction }: Props = $props();
+  let { room, replyTo = $bindable(), onsignin, onaction, override = null }: Props = $props();
 
   /** The counter shows from here on. */
   const SHOW_COUNT = 400;
@@ -249,6 +252,39 @@
   $effect(() => {
     if (replyTo) void tick().then(() => box?.focus());
   });
+
+  // V113-07 Taking over the send drops a reply and puts the caret in the box; a reply started
+  // while it is on ends it (a share can't be a reply).
+  $effect(() => {
+    if (!override) return;
+    untrack(() => {
+      replyTo = null;
+      void tick().then(() => box?.focus());
+    });
+  });
+  $effect(() => {
+    if (replyTo) untrack(() => override?.cancel());
+  });
+  let overBusy = $state(false);
+
+  /** V113-07 The box's text goes to the override, empty included; what was typed while it ran stays. */
+  async function sendOver(o: SendOverride) {
+    if (overBusy || !canChat || lock || out) return;
+    const raw = text;
+    const value = raw.trim();
+    if ([...value].length > MAX_CHARS) return flash(`Too long: ${formatNumber(MAX_CHARS)} characters at most.`);
+    overBusy = true;
+    try {
+      await o.run(expandShortcodes(value, await emojiShortcodes()));
+      error = '';
+      needs = null;
+      text = leftOver(text, raw, value);
+    } catch (e) {
+      failWith(e);
+    } finally {
+      overBusy = false;
+    }
+  }
 
   // V1051-05 An emptied box drops the error it had.
   $effect(() => {
@@ -628,7 +664,10 @@
       void tabComplete(e.shiftKey);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      void send(e.ctrlKey, e.repeat);
+      if (override) void sendOver(override);
+      else void send(e.ctrlKey, e.repeat);
+    } else if (e.key === 'Escape' && override) {
+      override.cancel();
     } else if (e.key === 'Escape' && replyTo) {
       replyTo = null;
     } else if (e.key === 'Escape' && !askCheer) {
@@ -695,9 +734,9 @@
         bind:this={box}
         bind:value={text}
         rows="1"
-        aria-label={replyTo ? 'Reply' : `Message #${room.login}`}
+        aria-label={override ? override.placeholder : replyTo ? 'Reply' : `Message #${room.login}`}
         maxlength={MAX_CHARS * 2}
-        placeholder={out ? 'Not in this chat' : replyTo ? (side.folded ? 'Reply' : 'Write a reply') : side.folded ? 'Message' : `Message #${room.login}`}
+        placeholder={out ? 'Not in this chat' : override ? override.placeholder : replyTo ? (side.folded ? 'Reply' : 'Write a reply') : side.folded ? 'Message' : `Message #${room.login}`}
         disabled={out}
         spellcheck={settings.v.chat.spellCheck}
         data-native-menu={settings.v.chat.spellCheck ? '' : undefined}
@@ -727,7 +766,19 @@
       <!-- 1.43 GIFs are a tab in the emote menu. -->
       {#if !side.folded}{@render quickBtn()}{@render identityBtn()}{@render emoteBtn()}{/if}
       </div>
-      {#if settings.v.chat.sendButton}
+      {#if override}
+        <!-- V113-07 Shown even with the send button off: Enter does something else now. -->
+        <IconButton
+          icon={override.icon}
+          label={override.label}
+          hint="Enter"
+          disabled={overBusy || !!lock || out}
+          onclick={() => {
+            if (override) void sendOver(override);
+            box?.focus();
+          }}
+        />
+      {:else if settings.v.chat.sendButton}
         <IconButton
           icon="send"
           label="Send"

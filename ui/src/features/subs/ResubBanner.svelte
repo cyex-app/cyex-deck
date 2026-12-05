@@ -1,68 +1,266 @@
-<!-- 1.28 Above the message box when Twitch lets you announce a resub here, like twitch.tv. -->
+<!-- 1.28, V113-07 Above the message box when Twitch lets you announce a resub here, like
+     twitch.tv: "It's your 24-month sub anniversary!" with Share and ⋮. Share turns the
+     message box into the share box (`share`, a send override): Enter or the send button
+     shares what's typed, empty is fine. Esc or × goes back to chat. -->
 <script lang="ts">
-  import IconButton from '../../components/IconButton.svelte';
+  import Checkbox from '../../components/Checkbox.svelte';
   import Icon from '../../components/Icon.svelte';
+  import { openMenuAt, type MenuEntry } from '../../components/menu.svelte';
+  import { tooltip } from '../../components/tooltip.svelte';
   import type { ResubShare as Resub } from '../../ipc/bindings/ResubShare';
   import { subsIpc } from '../../ipc/subs';
   import { accounts } from '../../lib/accounts.svelte';
-  import ResubShare from './ResubShare.svelte';
+  import { formatNumber } from '../../lib/format';
+  import { toast } from '../../lib/toast.svelte';
+  import type { SendOverride } from '../chat/sendOverride';
+  import { alertKey, anniversaryText, resubSkips, shareText, showsAlert, streakLabel } from './resubAlert';
 
-  let { account, login }: { account: string | null; login: string } = $props();
+  interface Props {
+    account: string | null;
+    login: string;
+    /** Set while sharing: the message box sends to the share instead of chat. */
+    share?: SendOverride | null;
+  }
+
+  let { account, login, share = $bindable(null) }: Props = $props();
 
   let resub = $state<Resub | null>(null);
-  let open = $state(false);
-  let dismissed = $state(false);
+  /** The channel's display name, from the same read. */
+  let name = $state('');
+  let sharing = $state(false);
+  let withStreak = $state(true);
+  /** "Hide until next visit": the chat it was hidden in, while it stays open. */
+  let laterKey = $state('');
+  /** Bumped when a skip is saved, so the stored one is read again. */
+  let skips = $state(0);
+  let row = $state<HTMLElement>();
+
+  const key = $derived(account ? alertKey(account, login) : '');
+  const skipped = $derived((void skips, key ? resubSkips.get(key) : null));
+  const shown = $derived(account && resub && showsAlert(resub.id, skipped, laterKey === key) ? resub : null);
+  /** Without a chat sign-in there is no message box to type in. */
+  const canType = $derived(account !== null && accounts.can('sendChat', account));
 
   $effect(() => {
     const [a, l] = [account, login];
     resub = null;
+    sharing = false;
     if (!a || !accounts.can('subs', a)) return;
     subsIpc
       .channel(a, l)
       .then((c) => {
-        if (a === account && l === login) resub = c?.resub ?? null;
+        if (a === account && l === login) {
+          resub = c?.resub ?? null;
+          name = c?.channel.name || l;
+        }
       })
       .catch(() => {});
   });
+
+  $effect(() => {
+    const r = shown;
+    const [a, l] = [account, login];
+    if (!sharing || !r || !a) {
+      share = null;
+      return;
+    }
+    share = {
+      label: 'Share',
+      icon: 'star',
+      placeholder: 'Add a message (optional)',
+      run: (text) => send(a, l, r, text),
+      cancel: () => (sharing = false),
+    };
+    return () => (share = null);
+  });
+
+  /** Errors go back to the message box, which shows them and keeps the text. */
+  async function send(a: string, l: string, r: Resub, text: string) {
+    await subsIpc.shareResub(a, l, r.id, text, withStreak && r.streak !== null);
+    toast.success('Shared in chat.');
+    if (a === account && l === login && resub?.id === r.id) {
+      resub = null;
+      sharing = false;
+    }
+  }
+
+  function menu(): MenuEntry[] {
+    const k = key;
+    const r = shown;
+    if (!r) return [];
+    return [
+      {
+        label: 'Hide until next visit',
+        icon: 'eyeOff',
+        note: 'Comes back when you open this chat again.',
+        run: () => handBack(() => (laterKey = k)),
+      },
+      {
+        label: 'Skip this month',
+        icon: 'bellOff',
+        note: 'Comes back with your next resub.',
+        run: () =>
+          handBack(() => {
+            resubSkips.set(k, r.id);
+            skips++;
+          }),
+      },
+    ];
+  }
+
+  /** Hides the banner; focus inside it goes to the message box, not the page. */
+  function handBack(hide: () => void) {
+    const box = row?.contains(document.activeElement) ? messageBox() : null;
+    hide();
+    box?.focus();
+  }
+
+  function messageBox() {
+    return row?.parentElement?.querySelector<HTMLTextAreaElement>('.input textarea') ?? null;
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && sharing) {
+      e.preventDefault();
+      e.stopPropagation();
+      sharing = false;
+      messageBox()?.focus();
+    }
+  }
 </script>
 
-{#if resub && account && !dismissed}
-  <div class="banner">
-    {#if open}
-      <ResubShare {account} {login} {resub} onshared={() => (resub = null)} />
+{#if shown}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <div class="banner" class:sharing role="group" aria-label="Sub anniversary" bind:this={row} {onkeydown}>
+    <span class="star"><Icon name="star" size={14} /></span>
+    {#if sharing}
+      <div class="body">
+        <b>Share your sub anniversary in chat!</b>
+        <span class="sub">{shareText(name || login, shown.months, formatNumber)}</span>
+        {#if shown.streak}
+          <Checkbox checked={withStreak} label={streakLabel(shown.streak, formatNumber)} onchange={(v) => (withStreak = v)} />
+        {/if}
+      </div>
+      <button
+        class="icon"
+        aria-label="Stop sharing"
+        use:tooltip={{ label: 'Close', hint: 'Esc' }}
+        onclick={() => {
+          sharing = false;
+          messageBox()?.focus();
+        }}><Icon name="x" size={13} /></button
+      >
     {:else}
-      <button class="ask" onclick={() => (open = true)}>
-        <Icon name="star" size={14} />Share your resub
-      </button>
+      <span class="text">{anniversaryText(shown.months, shown.gift, formatNumber)}</span>
+      {#if canType}
+        <button class="share" use:tooltip={{ label: 'Share in chat', hint: 'Type a message, then Enter.' }} onclick={() => (sharing = true)}
+          >Share</button
+        >
+      {/if}
+      <button class="icon" aria-label="Anniversary options" aria-haspopup="menu" use:tooltip={{ label: 'More' }} onclick={(e) => openMenuAt(e, menu())}
+        ><Icon name="moreV" size={13} /></button
+      >
     {/if}
-    <IconButton icon="x" label="Not now" size={14} onclick={() => (dismissed = true)} />
   </div>
 {/if}
 
 <style>
   .banner {
     display: flex;
-    align-items: flex-start;
-    gap: 6px;
+    align-items: center;
+    gap: 8px;
     margin: 0 10px 6px;
-    padding: 8px 8px 8px 10px;
+    padding: 6px 6px 6px 10px;
     border-left: 3px solid var(--twitch);
     background: color-mix(in srgb, var(--twitch) 8%, var(--surface));
     border-radius: var(--radius);
+    font-size: 0.8rem;
+    animation: in var(--base) ease-out;
   }
-  .banner > :global(.share) {
-    flex: 1;
+  .banner.sharing {
+    align-items: flex-start;
   }
-  .ask {
+  .star {
+    display: grid;
+    flex: none;
+    color: var(--twitch);
+  }
+  .sharing .star {
+    padding-top: 2px;
+  }
+  .text {
     flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 0;
-    background: none;
-    border: 0;
+    min-width: 0;
+    overflow: hidden;
     color: var(--text);
     font-weight: 600;
-    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    color: var(--text);
+  }
+  .sub {
+    color: var(--muted);
+  }
+  .body > :global(.check) {
+    margin-top: 2px;
+  }
+  .share {
+    flex: none;
+    height: 22px;
+    padding: 0 8px;
+    background: none;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    transition:
+      background var(--fast),
+      border-color var(--fast);
+  }
+  .share:hover {
+    background: var(--surface);
+    border-color: var(--accent-border);
+  }
+  .share:active {
+    opacity: 0.6;
+    transition: none;
+  }
+  .icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: var(--radius);
+    color: var(--dim);
+  }
+  .icon:hover {
+    color: var(--text);
+  }
+  .icon:active {
+    opacity: 0.6;
+    transition: none;
+  }
+  @keyframes in {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .banner {
+      animation: none;
+    }
   }
 </style>

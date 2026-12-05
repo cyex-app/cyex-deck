@@ -17,6 +17,9 @@ use ts_rs::TS;
 
 use crate::whispers::GqlCall;
 
+#[cfg(feature = "mocks")]
+mod resub_mock;
+
 const NO_GQL: &str = crate::needs::NEEDS_GQL;
 
 fn call(app: &AppHandle, account: &str) -> Result<GqlCall, String> {
@@ -42,7 +45,10 @@ pub async fn mine(app: &AppHandle, account: &str) -> Result<Subs, String> {
 
 pub async fn channel(app: &AppHandle, account: &str, login: &str) -> Result<Option<ChannelSub>, String> {
     let c = call(app, account)?;
-    api::channel(&c.http, c.auth(), login).await.map_err(failed)
+    let read = api::channel(&c.http, c.auth(), login).await.map_err(failed)?;
+    #[cfg(feature = "mocks")]
+    let read = read.map(|s| resub_mock::patch(app, s));
+    Ok(read)
 }
 
 pub async fn share_resub(
@@ -55,6 +61,10 @@ pub async fn share_resub(
 ) -> Result<(), String> {
     if message.chars().count() > 500 {
         return Err("The message can be 500 characters at most.".into());
+    }
+    #[cfg(feature = "mocks")]
+    if let Some(answer) = resub_mock::share(app, token_id, message, streak).await {
+        return answer;
     }
     let c = call(app, account)?;
     api::share_resub(&c.http, c.auth(), login, token_id, message.trim(), streak)

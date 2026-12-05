@@ -80,6 +80,7 @@
   import { plugins } from '../plugins/plugins.svelte';
   import { pluginsIpc } from '../../ipc/plugins';
   import ResubBanner from '../subs/ResubBanner.svelte';
+  import type { SendOverride } from './sendOverride';
   import SubDialog from '../subs/SubDialog.svelte';
   import type { TabLook } from '../../ipc/bindings/TabLook';
   import { lookVars } from '../tabs/look';
@@ -182,6 +183,8 @@
   let chartOpen = $state(false);
   let input = $state<ChatInput>();
   let replyTo = $state<ChatMessage | null>(null);
+  /** V113-07 The resub share takes over the message box's send while it is open. */
+  let sendOverride = $state<SendOverride | null>(null);
   /** V111-33 The search is a window of its own (one per chat) showing the chat as it was when it opened. */
   function search(query = '', all?: boolean) {
     openSearch({ view: room.view, channel: login, account: account ?? null, query, all, lines: () => room.messages });
@@ -716,8 +719,8 @@
     {/if}
     {#if cosmeticsOpen && account}<CosmeticsPopup {account} onclose={closeCosmetics} />{/if}
   </div>
-  <ResubBanner {account} {login} />
-  <ChatInput bind:this={input} {room} bind:replyTo {onsignin} {onaction} />
+  <ResubBanner {account} {login} bind:share={sendOverride} />
+  <ChatInput bind:this={input} {room} bind:replyTo {onsignin} {onaction} override={sendOverride} />
   {#if askLength}
     <ModeLengthDialog
       kind={askLength.kind}
