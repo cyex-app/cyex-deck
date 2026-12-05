@@ -104,10 +104,8 @@ test('the other menus keep their size', () => {
     'Mine first',
     'View',
     'Group',
+    'Lock tabs',
     'Close',
-    'Close other tabs',
-    'Close tabs after this',
-    'Reopen closed tab',
   ]);
   assert.deepEqual(names('tabs.tile', 'viewer'), ['Theatre', 'Sound here', 'Edit', 'Move to its own tab', 'View', 'Close']);
   assert.deepEqual(names('tabs.bar', 'viewer'), ['Add a tab', 'Only live tabs', 'Lock tabs', 'Tab bar position', 'Reopen closed tab', 'Close all pop-outs']);

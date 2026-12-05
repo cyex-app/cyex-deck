@@ -7,7 +7,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
 
-  import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import { openMenu } from '../../components/menu.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
@@ -281,16 +280,6 @@
       {hidden.size} offline
     </button>
   {/if}
-  {#if settings.v.appearance.tabLock}
-    <button
-      class="locked"
-      aria-label="Tabs locked"
-      use:tooltip={{ label: 'Tabs locked', hint: 'Click to unlock.' }}
-      onclick={() => void settings.patch('appearance', { tabLock: false })}
-    >
-      <Icon name="lock" size={12} />
-    </button>
-  {/if}
   <div class="add" bind:this={addEl}>
     <IconButton icon="plus" label="Add a tab" hint="Any channel, by name, user id or link." size={15} onclick={() => openAdd()} />
   </div>
@@ -352,36 +341,10 @@
   .add :global(.icon-btn) {
     height: var(--tab-h);
   }
-  .vertical .add,
-  .vertical .locked {
+  .vertical .add {
     align-self: flex-start;
   }
   /* F17 How many tabs "Only live tabs" leaves out; a click shows them again. */
-  .locked {
-    flex: none;
-    display: grid;
-    place-items: center;
-    /* V109-F85 The size and vertical centre of the plus, on every side. */
-    align-self: center;
-    width: 30px;
-    height: var(--tab-h);
-    margin: 0 2px;
-    padding: 0;
-    background: none;
-    border: 0;
-    border-radius: var(--radius);
-    color: var(--dim);
-    cursor: pointer;
-  }
-  .locked:hover {
-    color: var(--text);
-    background: var(--surface-hover);
-  }
-  .locked:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-
   .offline {
     flex: none;
     align-self: center;
