@@ -84,7 +84,8 @@
   import type { TabLook } from '../../ipc/bindings/TabLook';
   import { lookVars } from '../tabs/look';
   import { tabs } from '../tabs/tabs.svelte';
-  import { uptime } from '../player/time';
+  import { knownLastStream, loadLastStream } from '../channel/channelInfo.svelte';
+  import { liveTip, offlineTip } from '../channel/channelTip';
 
   interface Props {
     login: string;
@@ -418,10 +419,8 @@
     // By id once the room knows it (a renamed channel keeps its id); by login until then.
     const id = room.state.channelId;
     const stream = (id ? tabs.live[id] : Object.values(tabs.live).find((c) => c.login === login))?.stream;
-    if (!stream) return { label: 'Channel info', hint: 'Followers, roles and when they joined.' };
-    const up = uptime(stream.startedAt, hoverAt || Date.now());
-    const line = [`${stream.rerun ? 'Rerun' : 'Live'}${up ? ` ${up}` : ''}`, `${formatNumber(stream.viewers)} watching`, stream.game];
-    return { label: stream.title || 'Live', hint: line.filter(Boolean).join(' · ') };
+    const now = hoverAt || Date.now();
+    return stream ? liveTip(stream, now) : offlineTip(name ?? login, knownLastStream(login), now);
   });
 
   const modes = $derived(activeModes(room.state));
@@ -539,7 +538,10 @@
   <!-- The header drags a tile in a tiled tab (U3); its buttons stay clickable. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <header onpointerdown={onheaderdown}>
-    <button class="channel" onclick={openChannelCard} onpointerenter={() => (hoverAt = Date.now())} use:tooltip={channelTip}>{name ?? login}</button>
+    <button class="channel" onclick={openChannelCard} onpointerenter={() => {
+        hoverAt = Date.now();
+        loadLastStream(login);
+      }} use:tooltip={channelTip}>{name ?? login}</button>
     <!-- V110-B3 Outside .modes (which clips): never cut; a dot when the chat is narrow. -->
     {#if recording}
       <span class="mode rec" role="img" aria-label="Recording this chat" use:tooltip={'Recording this chat'}><span class="rec-dot"></span><span class="rec-t">REC</span></span>
