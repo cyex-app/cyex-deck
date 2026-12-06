@@ -288,7 +288,7 @@
     padding: 2px 10px;
     /* Text rows are normal height; a row with an emote grows to fit it (the emote sits on
        the text's middle, margins off; V111-43 below). */
-    font: var(--chat-size) / 1.45 var(--chat-font);
+    font: var(--chat-size) / var(--lh) var(--chat-font);
     overflow-wrap: anywhere;
     -webkit-user-select: text;
     user-select: text;
@@ -412,7 +412,7 @@
     padding: 0 0 0 10px;
     list-style: none;
     color: var(--dim);
-    line-height: 1.3;
+    line-height: calc(1.3 + var(--lh-add));
   }
   .recipients li {
     overflow-wrap: anywhere;

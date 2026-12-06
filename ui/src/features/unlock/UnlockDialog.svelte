@@ -186,7 +186,7 @@
   .what {
     margin: 10px 0;
     color: var(--muted);
-    line-height: 1.5;
+    line-height: calc(1.5 + var(--lh-add));
   }
   .run {
     display: flex;
@@ -248,12 +248,12 @@
   }
   .lead {
     font-weight: 600;
-    line-height: 1.4;
+    line-height: calc(1.4 + var(--lh-add));
   }
   .detail {
     color: var(--muted);
     font-size: var(--text-sub);
-    line-height: 1.45;
+    line-height: calc(1.45 + var(--lh-add));
   }
   .code-row {
     display: flex;

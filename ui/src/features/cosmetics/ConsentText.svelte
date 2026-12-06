@@ -14,7 +14,7 @@
   p {
     margin: 0 0 10px;
     color: var(--muted);
-    line-height: 1.5;
+    line-height: calc(1.5 + var(--lh-add));
     text-wrap: pretty;
   }
 </style>

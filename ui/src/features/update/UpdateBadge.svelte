@@ -129,7 +129,7 @@
     min-width: 0;
     font-size: 0.95rem;
     font-weight: 700;
-    line-height: 1.3;
+    line-height: calc(1.3 + var(--lh-add));
     overflow-wrap: anywhere;
   }
   .chip {
@@ -142,7 +142,7 @@
     font-size: 0.62rem;
     font-weight: 700;
     letter-spacing: 0.06em;
-    line-height: 1.3;
+    line-height: calc(1.3 + var(--lh-add));
     text-transform: uppercase;
   }
   .sub {

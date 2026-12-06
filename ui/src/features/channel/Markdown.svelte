@@ -43,7 +43,7 @@
 <style>
   .md {
     font-size: 0.85rem;
-    line-height: 1.5;
+    line-height: calc(1.5 + var(--lh-add));
     overflow-wrap: anywhere;
   }
   p,

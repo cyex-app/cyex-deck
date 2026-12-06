@@ -574,7 +574,7 @@
     margin: 0;
     font-size: 1.05rem;
     font-weight: 600;
-    line-height: 1.2;
+    line-height: calc(1.2 + var(--lh-add));
     letter-spacing: -0.01em;
     overflow-wrap: anywhere;
   }
@@ -663,7 +663,7 @@
   .details {
     min-height: 1.4em;
     margin: 12px 0 0;
-    line-height: 1.4;
+    line-height: calc(1.4 + var(--lh-add));
   }
   dl {
     display: grid;

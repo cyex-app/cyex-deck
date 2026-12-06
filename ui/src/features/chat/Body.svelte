@@ -230,7 +230,7 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
     font-weight: 600;
-    line-height: 1.5;
+    line-height: calc(1.5 + var(--lh-add));
   }
   .button:hover {
     background: var(--surface-hover);

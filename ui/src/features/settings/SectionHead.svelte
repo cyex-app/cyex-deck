@@ -92,7 +92,7 @@
     max-width: 64ch;
     color: var(--muted);
     font-size: var(--text-sub);
-    line-height: 1.45;
+    line-height: var(--lh);
   }
   .docs {
     color: var(--muted);

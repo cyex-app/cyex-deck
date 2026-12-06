@@ -38,6 +38,6 @@
   p {
     margin: 0;
     color: var(--muted);
-    line-height: 1.5;
+    line-height: calc(1.5 + var(--lh-add));
   }
 </style>

@@ -12,7 +12,7 @@ import { accounts } from './lib/accounts.svelte';
 import { showCrashNote } from './lib/crashNote';
 import { showKeyringNote } from './lib/keyringNote';
 import { installFindBlock } from './lib/findKey';
-import { loadPlatform } from './lib/platform';
+import { loadPlatform, platform } from './lib/platform';
 import { settings } from './lib/settings.svelte';
 import { currentWindow } from './lib/window.svelte';
 
@@ -29,6 +29,8 @@ const mainView = panelRoute ? null : import('./app/App.svelte');
 async function start(): Promise<void> {
   // L4 The flags first: rows and URLs read them as soon as a view mounts.
   await Promise.all([loadPlatform(), settings.load(), currentWindow.init(), accounts.load(), tabs.load()]);
+  // L90 CSS asks the system by attribute (WebKitGTK floors line heights; see --lh in tokens.css).
+  document.documentElement.dataset.os = platform.os;
 
   const target = document.getElementById('app')!;
 
