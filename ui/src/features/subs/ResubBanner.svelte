@@ -12,6 +12,7 @@
   import type { ResubShare as Resub } from '../../ipc/bindings/ResubShare';
   import { subsIpc } from '../../ipc/subs';
   import { accounts } from '../../lib/accounts.svelte';
+  import { everyShown } from '../../lib/awake';
   import { formatNumber } from '../../lib/format';
   import { toast } from '../../lib/toast.svelte';
   import type { SendOverride } from '../chat/sendOverride';
@@ -90,13 +91,13 @@
     if (!running) return;
     const k = key;
     let last = performance.now();
-    const t = setInterval(() => {
+    // A tick never counts more than a second, so a late one (a busy or hidden page) can't skip ahead.
+    return everyShown(() => {
       const now = performance.now();
-      elapsed += now - last;
+      elapsed += Math.min(now - last, 1000);
       last = now;
       if (elapsed >= AUTO_HIDE_MS) hideLater(k);
     }, 200);
-    return () => clearInterval(t);
   });
 
   /** Hidden until the channel's next stream, kept on this PC. */
