@@ -24,9 +24,16 @@ pub fn is_up() -> bool {
 }
 
 /// L34 Without a tray watcher (GNOME) no icon is made. On Linux a failed icon isn't fatal
-/// either; the app just has no tray that run. Windows as before.
+/// either; the app just has no tray that run. Windows as before. L72 Linux: a watcher that
+/// comes later (GNOME's tray host after login or an unlock) still gets the icon.
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
     if !crate::platform::tray_possible() {
+        #[cfg(not(windows))]
+        crate::platform::when_tray_comes(app, |app| {
+            let up = is_up() || build(app).is_ok();
+            UP.store(up, Ordering::Relaxed);
+            up
+        });
         return Ok(());
     }
     let built = build(app);

@@ -31,7 +31,11 @@ export async function loadPlatform(): Promise<void> {
     Object.assign(platform, await systemIpc.platform());
   } catch {
     // Keep the defaults: every row shows, as on Windows.
+    return;
   }
+  // L72 Linux: the tray can come up after start (GNOME's tray host starts late or comes
+  // back after an unlock); rows read the flags when they mount.
+  if (platform.os === 'linux') systemIpc.onPlatform((p) => Object.assign(platform, p)).catch(() => {});
 }
 
 /** L56 Text that names the system: the Windows words, or the Linux ones. */

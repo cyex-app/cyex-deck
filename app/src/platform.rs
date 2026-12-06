@@ -142,8 +142,45 @@ fn probes(wait: Duration) -> Option<Probes> {
     });
     let until = std::time::Instant::now() + wait;
     let (tray, toast_buttons) = BASIC.get(wait)?;
+    let tray = tray || TRAY_LATE.load(std::sync::atomic::Ordering::Relaxed);
     let global_shortcuts = PORTAL.get(until.saturating_duration_since(std::time::Instant::now())).unwrap_or(false);
     Some(Probes { tray, toast_buttons, global_shortcuts })
+}
+
+/// L72 The tray watcher came after the probe said no.
+#[cfg(not(windows))]
+static TRAY_LATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// L72 Linux with no tray at start: waits for a tray watcher, then runs `up` on the main
+/// thread (it builds the icon; true = up, no more waiting). The flags then read tray = yes
+/// and every page hears `platform:changed`.
+#[cfg(not(windows))]
+pub fn when_tray_comes(app: &tauri::AppHandle, up: fn(&tauri::AppHandle) -> bool) {
+    use tauri::Emitter;
+    let app = app.clone();
+    linux::on_watcher(move || {
+        TRAY_LATE.store(true, std::sync::atomic::Ordering::Relaxed);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let main = app.clone();
+        let queued = app.run_on_main_thread(move || {
+            let _ = tx.send(up(&main));
+        });
+        if queued.is_err() {
+            return true;
+        }
+        // No answer: the app is closing.
+        let built = rx.recv().unwrap_or(true);
+        if built {
+            let _ = app.emit("platform:changed", shown_tray(Platform::current(Duration::ZERO)));
+        }
+        built
+    });
+}
+
+/// L72 A NameOwnerChanged that hands the tray watcher name to someone.
+#[cfg(any(not(windows), test))]
+fn watcher_appeared(name: &str, new_owner: &str) -> bool {
+    name == "org.kde.StatusNotifierWatcher" && !new_owner.is_empty()
 }
 
 /// L52 One answer a probe thread fills in once; an ask waits for it up to its limit. L9 One
@@ -321,6 +358,14 @@ mod tests {
         std::thread::sleep(Duration::from_millis(20));
         s.put((true, false));
         assert_eq!(t.join().unwrap(), Some((true, false)));
+    }
+
+    #[test]
+    fn l72_only_a_new_watcher_owner_counts() {
+        assert!(watcher_appeared("org.kde.StatusNotifierWatcher", ":1.80"));
+        // The watcher went away (screen locked).
+        assert!(!watcher_appeared("org.kde.StatusNotifierWatcher", ""));
+        assert!(!watcher_appeared("org.kde.StatusNotifierItem-1-1", ":1.80"));
     }
 
     #[test]

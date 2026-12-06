@@ -1,10 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 import type { Platform } from './bindings/Platform';
 
 export const systemIpc = {
   /** L4 What this system can do. */
   platform: () => invoke<Platform>('platform_info'),
+  /** L72 Linux: the flags changed after start (the tray came up late). */
+  onPlatform: (handler: (p: Platform) => void): Promise<UnlistenFn> =>
+    listen<Platform>('platform:changed', (e) => handler(e.payload)),
   /** L47 The clipboard's text through the system (Linux, where the page's own read can be refused). */
   clipboardText: () => invoke<string | null>('clipboard_read_text'),
   /** Opens a twitch.tv, 7TV, … or cyex.app link in the default browser. Other hosts are refused. */
