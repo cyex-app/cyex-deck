@@ -33,8 +33,8 @@ pub enum Changes {
     /// A Twitch action.
     Twitch,
     SevenTv,
-    /// V112-17 cyex.tv's emotes.
-    /// V112-23 Unused while cyex.tv is coming soon (the emote commands are documented as 7TV's).
+    /// V112-17 cyex.tv's emotes. V113-23 The emote commands, which edit either service, keep
+    /// `SevenTv` with a line naming both.
     #[allow(dead_code)]
     Cyextv,
     Settings,
