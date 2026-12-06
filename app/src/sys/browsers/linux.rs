@@ -19,10 +19,25 @@ fn app_dirs() -> Vec<PathBuf> {
         .or_else(|| home.as_ref().map(|h| h.join(".local/share")));
     let mut dirs: Vec<PathBuf> = data.iter().map(|d| d.join("applications")).collect();
     dirs.extend(home.iter().map(|h| h.join(".local/share/flatpak/exports/share/applications")));
+    // L64 The desktop's own list too (`XDG_DATA_DIRS`), and snap's folder even without it:
+    // Ubuntu's Firefox and Chromium are snaps.
+    let listed = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
+    dirs.extend(listed.split(':').filter(|d| d.starts_with('/')).map(|d| PathBuf::from(d).join("applications")));
     dirs.extend(
-        ["/usr/local/share/applications", "/usr/share/applications", "/var/lib/flatpak/exports/share/applications"]
-            .map(PathBuf::from),
+        [
+            "/usr/local/share/applications",
+            "/usr/share/applications",
+            "/var/lib/flatpak/exports/share/applications",
+            "/var/lib/snapd/desktop/applications",
+        ]
+        .map(PathBuf::from),
     );
+    let mut seen = Vec::new();
+    dirs.retain(|d| {
+        let new = !seen.contains(d);
+        seen.push(d.clone());
+        new
+    });
     dirs
 }
 

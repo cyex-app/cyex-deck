@@ -51,6 +51,16 @@ pub fn is_activation(url: &str) -> bool {
     })
 }
 
+/// L59 L64 Where a sign-in really opens: with no browser on the system (WSL, a bare install) it's
+/// the app's window, and then it is one in full (the login is kept for the account, V113-11).
+pub fn effective(place: Place) -> Place {
+    if place == Place::Browser && !crate::sys::browsers::has_browser() {
+        Place::App
+    } else {
+        place
+    }
+}
+
 pub fn open(app: &AppHandle, page: &Page) -> Result<(), String> {
     let url = page.url.as_str();
     if !allowed(url) {
@@ -58,8 +68,6 @@ pub fn open(app: &AppHandle, page: &Page) -> Result<(), String> {
     }
     match page.place {
         Place::App => crate::windows::sign_in::open(app, url, page.account.as_deref()),
-        // L59 No browser on this system (WSL, a bare install): the app's own window instead.
-        Place::Browser if !crate::sys::browsers::has_browser() => crate::windows::sign_in::open(app, url, page.account.as_deref()),
         Place::Browser => {
             if crate::sys::browsers::open_in_last_browser(url) {
                 return Ok(());

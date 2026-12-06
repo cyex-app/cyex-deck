@@ -43,6 +43,7 @@ pub async fn sign_in_device(
     place: Place,
     on_code: impl FnOnce(DeviceStart),
 ) -> Result<SignedIn, AuthError> {
+    let place = open::effective(place);
     let auth = app.state::<Auth>();
     let client_id = device::client_for(kind);
     let cancel = auth.begin_sign_in();
@@ -81,6 +82,7 @@ pub async fn sign_in_browser(
     place: Place,
     on_start: impl FnOnce(),
 ) -> Result<SignedIn, AuthError> {
+    let place = open::effective(place);
     let auth = app.state::<Auth>();
     let cancel = auth.begin_sign_in();
     let mine = cancel.clone();
