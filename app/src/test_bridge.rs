@@ -72,10 +72,7 @@ fn handle(app: &AppHandle, mut s: TcpStream, token: &str, port: u16) -> std::io:
             reply(&mut s, 200, &json!({"ok": true, "windows": labels}))
         }
         ("GET", p) if p == "/rect" || p.starts_with("/rect?") => {
-            let label = p.split_once("window=").map_or("main", |(_, r)| r.split('&').next().unwrap_or("main"));
-            if label.is_empty() {
-                label = "main";
-            }
+            let label = p.split_once("window=").and_then(|(_, r)| r.split('&').next()).filter(|l| !l.is_empty()).unwrap_or("main");
             reply(&mut s, 200, &rect(app, label))
         }
         ("POST", "/eval") => {
