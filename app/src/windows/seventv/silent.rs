@@ -18,13 +18,22 @@ pub(super) enum Seen<'a> {
 
 #[derive(Debug, Default)]
 pub(super) struct Silent {
+    /// V113-14 The Twitch login mock's `127.0.0.1:<port>` (mocks builds), read like Twitch.
+    twitch_mock: Option<String>,
     shown: bool,
     called_back: bool,
     /// When Twitch's authorize page finished loading, while it's still there.
     consent_at: Option<Duration>,
 }
 
-fn is_login(url: &Url) -> bool {
+fn on_mock(url: &Url, mock: Option<&str>) -> bool {
+    crate::windows::twitch::on_mock(url, mock)
+}
+
+fn is_login(url: &Url, mock: Option<&str>) -> bool {
+    if on_mock(url, mock) {
+        return url.path().starts_with("/login");
+    }
     match url.host_str() {
         Some("passport.twitch.tv") => true,
         Some("www.twitch.tv" | "twitch.tv") => url.path().starts_with("/login"),
@@ -32,18 +41,27 @@ fn is_login(url: &Url) -> bool {
     }
 }
 
-fn is_authorize(url: &Url) -> bool {
-    url.host_str() == Some("id.twitch.tv") && url.path().starts_with("/oauth2/authorize")
+fn is_authorize(url: &Url, mock: Option<&str>) -> bool {
+    (url.host_str() == Some("id.twitch.tv") || on_mock(url, mock)) && url.path().starts_with("/oauth2/authorize")
 }
 
 impl Silent {
+    pub(super) fn new(twitch_mock: Option<String>) -> Self {
+        Self {
+            twitch_mock,
+            ..Self::default()
+        }
+    }
+
     /// `true`: show the window now.
     pub(super) fn seen(&mut self, e: Seen<'_>, t: Duration) -> bool {
+        let mock = self.twitch_mock.clone();
+        let mock = mock.as_deref();
         match e {
             Seen::CalledBack => self.called_back = true,
-            Seen::Went(u) if is_login(u) => return self.show(),
-            Seen::Went(u) if !is_authorize(u) => self.consent_at = None,
-            Seen::Loaded(u) if is_authorize(u) => {
+            Seen::Went(u) if is_login(u, mock) => return self.show(),
+            Seen::Went(u) if !is_authorize(u, mock) => self.consent_at = None,
+            Seen::Loaded(u) if is_authorize(u, mock) => {
                 self.consent_at.get_or_insert(t);
             }
             _ => {}
@@ -106,6 +124,16 @@ mod tests {
         assert!(!q.seen(Seen::Went(&u("https://7tv.app/login/callback?code=x")), MS(1_500)));
         assert!(!q.seen(Seen::CalledBack, MS(1_500)));
         assert!(!q.tick(MS(4_000)));
+    }
+
+    #[test]
+    fn v113_14_the_login_mock_reads_like_twitch() {
+        let mut s = Silent::new(Some("127.0.0.1:5310".into()));
+        assert!(!s.seen(Seen::Went(&u("http://127.0.0.1:5310/oauth2/authorize?x=1")), MS(100)));
+        assert!(s.seen(Seen::Went(&u("http://127.0.0.1:5310/login?next=x")), MS(200)));
+        // Another port, or no mock: not a login page.
+        assert!(!Silent::new(Some("127.0.0.1:5310".into())).seen(Seen::Went(&u("http://127.0.0.1:5311/login")), MS(1)));
+        assert!(!Silent::default().seen(Seen::Went(&u("http://127.0.0.1:5310/login")), MS(1)));
     }
 
     #[test]

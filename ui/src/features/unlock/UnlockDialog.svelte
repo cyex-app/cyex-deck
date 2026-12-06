@@ -12,7 +12,8 @@
   import { signIn } from '../accounts/signIn.svelte';
   import SevenTvPaste from '../accounts/SevenTvPaste.svelte';
   import ConsentText from '../cosmetics/ConsentText.svelte';
-  import { asksConsent, chosen, PART_NAME, type Part } from './choice';
+  import { asksConsent, chosen, PART_NAME, sessionLine, type Part } from './choice';
+  import { twitchPages } from '../accounts/twitchPages.svelte';
   import { doneLead, statusOf } from './status';
   import { unlock } from './unlock.svelte';
   import { copy } from '../../lib/clipboard';
@@ -25,6 +26,9 @@
   const parts = $derived<Part[]>(asked?.items ? chosen(items, ticks) : (asked?.parts ?? []));
   const consent = $derived(!!asked && asksConsent(parts, !asked.consent));
   const account = $derived(asked ? accounts.list.find((a) => a.userId === asked.account) : undefined);
+  // V113-14 One Twitch login for every part: said once, where it matters.
+  twitchPages.watch();
+  const line = $derived(asked ? sessionLine(signIn.place, parts, twitchPages.has(asked.account)) : null);
 
   // A new question starts on what its entry implies.
   $effect(() => {
@@ -165,6 +169,7 @@
       {:else}
         <p class="what">{parts.map((p) => WHAT[p]).join(' ')}</p>
       {/if}
+      {#if line}<p class="line">{line}</p>{/if}
       {#if consent}<ConsentText name={asked.name} />{/if}
     {/if}
   </Dialog>
@@ -187,6 +192,12 @@
     margin: 10px 0;
     color: var(--muted);
     line-height: 1.5;
+  }
+  .line {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: var(--text-sub);
+    line-height: 1.45;
   }
   .run {
     display: flex;

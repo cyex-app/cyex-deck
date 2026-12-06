@@ -6,12 +6,17 @@
 //! before it closes. 7TV can't hand its session back from a real browser (its callbacks only
 //! go to 7tv.app), so this is the closest to "your browser".
 //! V108-7S In that profile it runs hidden first (see `silent`).
+//! V113-14 It borrows the profile whenever that holds a Twitch login (`session`), whatever
+//! "Open in" says; a login typed in the private window is handed back (`Captured::twitch`) so
+//! the account's profile keeps it once 7TV confirms the account.
 //! V108-7U The dialog in the app follows it (`STAGE_EVENT`) and can close it (`cancel`). Twitch's
 //! pages in it get the login skin (only what signing in needs) and the window fits the login
 //! card; 7TV's own landing page shows a plain "Connecting" line instead of its site.
 
 mod silent;
 
+use std::collections::HashSet;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use cyex_auth::SevenTvToken;
@@ -184,6 +189,16 @@ fn origins(mock: Option<&str>) -> Vec<String> {
     }
 }
 
+/// What the clear covers per origin. V113-14 With the 7TV mock its cookies are left to the
+/// cookie pass below: the Twitch login mock's cookie is on the same host (127.0.0.1, any
+/// port) and must stay.
+fn storage_types(mock: Option<&str>) -> &'static str {
+    match mock {
+        Some(_) => "file_systems,indexeddb,local_storage,shader_cache,websql,service_workers,cache_storage",
+        None => "all",
+    }
+}
+
 /// A 7TV cookie: on 7tv.app or below it (or the mock's host).
 fn is_7tv_domain(domain: &str, mock: Option<&str>) -> bool {
     let d = domain.trim_start_matches('.');
@@ -200,16 +215,43 @@ fn leftover(json: &str, mock: Option<&str>) -> Option<Vec<(String, String, Strin
             .as_array()?
             .iter()
             .filter(|c| is_7tv_domain(&field(c, "domain"), mock))
+            // V113-14 The Twitch login mock's own cookie, on the same host as the 7TV mock.
+            .filter(|c| mock.is_none() || field(c, "name") != "auth-token")
             .map(|c| (field(c, "name"), field(c, "domain"), field(c, "path")))
             .collect(),
     )
 }
 
-/// V108-7T 7TV's window uses the account's Twitch pages profile when that profile is signed
-/// in (V108-K1: also after a sign-in in the app's window, whatever "Open in" says); else it's
-/// private and signed out.
-pub fn borrows_pages(pages_connected: bool) -> bool {
-    pages_connected
+/// V113-14 Accounts whose 7TV window runs in their Twitch pages profile right now: signing out
+/// of the Twitch pages clears it too.
+static IN_PROFILE: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+fn mark_in_profile(account: &str, on: bool) {
+    let mut set = IN_PROFILE.lock().unwrap_or_else(|p| p.into_inner());
+    let set = set.get_or_insert_with(HashSet::new);
+    if on {
+        set.insert(account.to_owned());
+    } else {
+        set.remove(account);
+    }
+}
+
+/// V113-14 7TV's open window in `account`'s Twitch pages profile, if any.
+pub fn in_profile(app: &AppHandle, account: &str) -> Option<WebviewWindow> {
+    let here = IN_PROFILE
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .as_ref()
+        .is_some_and(|s| s.contains(account));
+    here.then(|| app.get_webview_window(&label_of(account))).flatten()
+}
+
+/// What a sign-in that went through hands back.
+pub struct Captured {
+    pub token: SevenTvToken,
+    /// V113-14 The private window's cookies (`twitch::login_cookies`), for `twitch::adopt`
+    /// once 7TV confirms the account. `None` in the profile (its login is there already).
+    pub twitch: Option<String>,
 }
 
 fn label_of(account: &str) -> String {
@@ -219,7 +261,7 @@ fn label_of(account: &str) -> String {
 
 /// Opens the sign-in window and returns 7TV's session once the user is through, or why not.
 /// `shared`: in the account's Twitch web profile (one Twitch login for both), else private.
-pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: bool) -> Result<SevenTvToken, SignIn> {
+pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: bool) -> Result<Captured, SignIn> {
     let label = label_of(account);
     if super::private::is_closing(&label) {
         super::private::wait_gone(app, &label).await;
@@ -236,6 +278,9 @@ pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: 
     let nav_tx = tx.clone();
     let load_tx = tx.clone();
     let nav_mock = mock.clone();
+    // V113-14 The Twitch login mock, when there is one (mocks builds).
+    let twitch_mock = twitch::site(app).mock;
+    let nav_twitch = twitch_mock.clone();
     let pop_app = app.clone();
     let look = theme::look(app);
     let profile = if shared { twitch::profile_dir(app, account) } else { None };
@@ -261,7 +306,7 @@ pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: 
         .background_color(theme::background(app))
         .visible(profile.is_none())
         .on_navigation(move |u| {
-            let ok = allowed(u, nav_mock.as_deref());
+            let ok = allowed(u, nav_mock.as_deref()) || twitch::on_mock(u, nav_twitch.as_deref());
             if ok {
                 let _ = nav_tx.send(Event::Went(u.clone()));
             }
@@ -304,7 +349,10 @@ pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: 
         _ => {}
     });
 
-    let hidden = profile.is_some().then(silent::Silent::default);
+    if profile.is_some() {
+        mark_in_profile(account, true);
+    }
+    let hidden = profile.is_some().then(|| silent::Silent::new(twitch_mock.clone()));
     tell(app, account, if hidden.is_some() { SevenTvStage::Hidden } else { SevenTvStage::Window });
     super::login::follow(app, label.clone(), SIZE, FIT_FOR);
     let stage = |s: SevenTvStage| tell(app, account, s);
@@ -312,6 +360,12 @@ pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: 
     if result.is_ok() {
         tell(app, account, SevenTvStage::Connecting);
     }
+    // V113-14 The private window's Twitch login, read before the window goes.
+    let login = if result.is_ok() && profile.is_none() {
+        twitch::login_cookies(&window).await
+    } else {
+        None
+    };
     let _ = window.hide();
     if profile.is_some() && !clean(&window, mock.as_deref()).await {
         // Not sure 7TV is gone: the whole profile goes, Twitch's login with it.
@@ -320,7 +374,10 @@ pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: 
     }
     // V108-CX Blank page first, then destroyed (frees the label even when the page is gone).
     super::private::close(window).await;
-    result
+    if profile.is_some() {
+        mark_in_profile(account, false);
+    }
+    result.map(|token| Captured { token, twitch: login })
 }
 
 /// Waits for 7TV's callback, then looks for the session for up to `POLL_FOR`. Closing the
@@ -395,7 +452,7 @@ async fn wait(
 /// no 7TV cookie or localStorage key is left. `false`: it couldn't be done or checked.
 async fn clean(window: &WebviewWindow, mock: Option<&str>) -> bool {
     for o in origins(mock) {
-        let params = serde_json::json!({ "origin": o, "storageTypes": "all" }).to_string();
+        let params = serde_json::json!({ "origin": o, "storageTypes": storage_types(mock) }).to_string();
         if crate::sys::devtools::call(window, "Storage.clearDataForOrigin", params).await.is_none() {
             return false;
         }
@@ -469,9 +526,12 @@ mod tests {
     }
 
     #[test]
-    fn pages_only_when_asked_and_connected() {
-        assert!(borrows_pages(true));
-        assert!(!borrows_pages(false));
+    fn v113_14_the_mock_clear_leaves_the_twitch_login_mock() {
+        assert_eq!(storage_types(None), "all");
+        assert!(!storage_types(Some("127.0.0.1:5199")).contains("cookies"));
+        let json = r#"{"cookies":[{"name":"auth-token","domain":"127.0.0.1","path":"/"},{"name":"s","domain":"127.0.0.1","path":"/"}]}"#;
+        let left = leftover(json, Some("127.0.0.1:5199")).unwrap();
+        assert_eq!(left.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["s"]);
     }
 
     #[test]

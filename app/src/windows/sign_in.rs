@@ -29,9 +29,13 @@ enum Profile {
 
 /// `account`: the account the sign-in is for, if any; `known`: whether it's here (with a
 /// profile folder). Only an account already here gets its profile: adding one starts signed out.
+/// V113-14 The rule is `session::runs` (an app window: the profile for an account that's here).
 fn profile_for(account: Option<&str>, known: impl Fn(&str) -> bool) -> Profile {
+    use super::session::{Runs, Step, runs};
     match account {
-        Some(id) if known(id) => Profile::Account(id.to_owned()),
+        Some(id) if runs(Step::SignIn, crate::auth::open::Place::App, known(id), false) == Runs::Profile => {
+            Profile::Account(id.to_owned())
+        }
         _ => Profile::Private,
     }
 }
@@ -170,7 +174,7 @@ pub async fn keep_login(app: &AppHandle, account: &str) {
         }
         return;
     }
-    let Some(all) = crate::sys::devtools::call(&w, "Network.getAllCookies", "{}".to_owned()).await else {
+    let Some(all) = super::twitch::login_cookies(&w).await else {
         eprintln!("sign-in: couldn't read the window's Twitch login");
         return;
     };

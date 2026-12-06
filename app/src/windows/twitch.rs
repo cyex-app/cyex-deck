@@ -5,6 +5,8 @@
 //! open in the browser; payment pop-ups (PayPal, card checks) open as small windows.
 //! V108-02 Sign-ins no longer run here (`windows::sign_in`, the browser); "Connect Twitch
 //! pages" signs the account in to twitch.tv here instead.
+//! V113-14 The profile is the account's one Twitch session in the app (`session`): logins typed
+//! in other app windows are adopted into it, and `holds_login` checks it for 7TV.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -20,7 +22,10 @@ use crate::theme::{self, ThemeLook};
 const PREFIX: &str = "twitch-";
 /// Opens `url` (a twitch.tv page) in the account's Twitch window, reusing it when open.
 pub async fn open(app: &AppHandle, account: &str, url: &str) -> Result<(), String> {
-    let url = twitch_url(url)?;
+    open_url(app, account, twitch_url(url)?)
+}
+
+fn open_url(app: &AppHandle, account: &str, url: Url) -> Result<(), String> {
     let accounts = crate::auth::accounts(app);
     let acc = accounts
         .get(account)
@@ -54,6 +59,7 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
     let dir = profile_dir(app, profile).ok_or("Couldn’t find the app data folder.")?;
     let nav_app = app.clone();
     let pop_app = app.clone();
+    let mock = site(app).mock;
     WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(title)
         .inner_size(1100.0, 820.0)
@@ -66,7 +72,7 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
         .data_directory(dir)
         .initialization_script(skin(&look))
         .on_navigation(move |u| {
-            let ok = is_twitch(u) || is_payment(u) || u.scheme() == "about";
+            let ok = is_twitch(u) || is_payment(u) || u.scheme() == "about" || on_mock(u, mock.as_deref());
             if !ok && u.scheme() == "https" {
                 let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
             }
@@ -84,12 +90,33 @@ pub fn sign_out(app: &AppHandle, account: &str) -> Result<(), String> {
     set_connected(app, account, false);
     let open = app
         .get_webview_window(&format!("{PREFIX}{account}"))
-        .or_else(|| super::sign_in::in_profile(app, account));
+        .or_else(|| super::sign_in::in_profile(app, account))
+        .or_else(|| super::seventv::in_profile(app, account));
     if let Some(w) = open {
         return w.clear_all_browsing_data().map_err(|e| e.to_string());
     }
-    forget(app, account);
+    // V113-14 No window: the login is cleared in the profile for sure before its folder goes
+    // (a folder still held by a closing window would keep it, and `holds_login` would find it).
+    let (app, account) = (app.clone(), account.to_owned());
+    tauri::async_runtime::spawn(async move { wipe(&app, &account).await });
     Ok(())
+}
+
+/// The profile's Twitch login goes (cleared in it, awaited), then its folder (best effort).
+async fn wipe(app: &AppHandle, account: &str) {
+    let Some(dir) = profile_dir(app, account).filter(|d| d.exists()) else {
+        return;
+    };
+    if let Some((w, temp)) = profile_window(app, account, "out") {
+        if !clear_login(&w).await {
+            eprintln!("twitch window: couldn't clear the login; the folder goes anyway");
+        }
+        if temp {
+            let _ = w.destroy();
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+    set_connected(app, account, false);
 }
 
 /// An account was removed: its profile folder goes too (once its window is closed).
@@ -101,10 +128,14 @@ pub fn forget(app: &AppHandle, account: &str) {
     if let Some(w) = super::sign_in::in_profile(app, account) {
         let _ = w.clear_all_browsing_data();
     }
-    if let Some(dir) = profile_dir(app, account) {
-        let _ = std::fs::remove_dir_all(dir);
+    // V113-14 7TV's window borrowing it too: cleared, then closed (its sign-in ends cancelled).
+    if let Some(w) = super::seventv::in_profile(app, account) {
+        let _ = w.clear_all_browsing_data();
+        super::seventv::cancel(app, account);
     }
     set_connected(app, account, false);
+    let (app, account) = (app.clone(), account.to_owned());
+    tauri::async_runtime::spawn(async move { wipe(&app, &account).await });
 }
 
 /// V108-04 How long "Connect Twitch pages" waits for the login.
@@ -115,7 +146,9 @@ pub const PAGES_CHANGED: &str = "twitch-pages:changed";
 /// twitch.tv's session cookie is there (the window then closes); `false` when the window
 /// was closed first or it took too long.
 pub async fn connect(app: &AppHandle, account: &str) -> Result<bool, String> {
-    open(app, account, "https://www.twitch.tv/login").await?;
+    let site = site(app);
+    let login: Url = site.login.parse().map_err(|_| "That isn’t a Twitch page.")?;
+    open_url(app, account, login)?;
     let label = format!("{PREFIX}{account}");
     super::login::follow(app, label.clone(), (1100.0, 820.0), CONNECT_FOR);
     let until = std::time::Instant::now() + CONNECT_FOR;
@@ -124,7 +157,7 @@ pub async fn connect(app: &AppHandle, account: &str) -> Result<bool, String> {
         let Some(w) = app.get_webview_window(&label) else {
             return Ok(false);
         };
-        if signed_in(&w).await {
+        if login_state(&w, &site).await == Some(true) {
             set_connected(app, account, true);
             let _ = w.close();
             return Ok(true);
@@ -164,40 +197,20 @@ fn marker(app: &AppHandle, account: &str) -> Option<PathBuf> {
 }
 
 /// V108-K1 A sign-in in the app's window (`windows::sign_in`) leaves its Twitch login with
-/// the account: twitch.tv's cookies from that window (`all_cookies`, `Network.getAllCookies`)
-/// go into the account's profile, so its Twitch pages and 7TV's sign-in find Twitch signed in.
-/// `true` once the profile holds the session (it then counts as connected).
+/// the account: twitch.tv's cookies from that window (`login_cookies`) go into the account's
+/// profile, so its Twitch pages and 7TV's sign-in find Twitch signed in. V113-14 7TV's private
+/// window too (`cosmetics::sign_in`). `true` once the profile holds the session (it then
+/// counts as connected).
 pub async fn adopt(app: &AppHandle, account: &str, all_cookies: &str) -> bool {
-    let Some(params) = twitch_cookies(all_cookies) else {
+    let site = site(app);
+    let Some(params) = twitch_cookies(all_cookies, &site.domain) else {
         return false;
     };
-    let Some(dir) = profile_dir(app, account) else {
+    let Some((window, temp)) = profile_window(app, account, "keep") else {
         return false;
-    };
-    // The account's own window, or a hidden one in its profile for the moment.
-    let (window, temp) = match app.get_webview_window(&format!("{PREFIX}{account}")) {
-        Some(w) => (w, false),
-        None => {
-            let safe: String = account.chars().filter(char::is_ascii_alphanumeric).collect();
-            let built = WebviewWindowBuilder::new(
-                app,
-                format!("{PREFIX}keep-{safe}"),
-                WebviewUrl::External("about:blank".parse().expect("valid")),
-            )
-            .data_directory(dir)
-            .visible(false)
-            .build();
-            match built {
-                Ok(w) => (w, true),
-                Err(e) => {
-                    eprintln!("twitch window: keeping the login: {e}");
-                    return false;
-                }
-            }
-        }
     };
     let set = crate::sys::devtools::call(&window, "Network.setCookies", params).await.is_some();
-    let kept = set && signed_in(&window).await;
+    let kept = set && login_state(&window, &site).await == Some(true);
     if temp {
         let _ = window.destroy();
     }
@@ -207,29 +220,140 @@ pub async fn adopt(app: &AppHandle, account: &str, all_cookies: &str) -> bool {
     kept
 }
 
+/// V113-14 Every cookie of `window`'s profile (`Network.getAllCookies`), for `adopt`. The one
+/// place a login is read out of a window.
+pub(crate) async fn login_cookies(window: &tauri::WebviewWindow) -> Option<String> {
+    crate::sys::devtools::call(window, "Network.getAllCookies", "{}".to_owned()).await
+}
+
+/// V113-14 Clears every cookie of `window`'s profile (`Network.clearBrowserCookies`, awaited,
+/// unlike `clear_all_browsing_data`). `true` when it went through.
+async fn clear_login(window: &tauri::WebviewWindow) -> bool {
+    crate::sys::devtools::call(window, "Network.clearBrowserCookies", "{}".to_owned()).await.is_some()
+}
+
+/// V113-14 Whether the account's profile holds Twitch's login (`auth-token`), checked in it,
+/// not by the marker; the marker follows what's found. No folder yet: no login, no window.
+pub async fn holds_login(app: &AppHandle, account: &str) -> bool {
+    if !profile_dir(app, account).is_some_and(|d| d.exists()) {
+        return false;
+    }
+    let Some((window, temp)) = profile_window(app, account, "probe") else {
+        return false;
+    };
+    let state = login_state(&window, &site(app)).await;
+    if temp {
+        let _ = window.destroy();
+    }
+    if let Some(held) = state {
+        set_connected(app, account, held);
+    }
+    state == Some(true)
+}
+
+/// A window in the account's profile: its Twitch window, else a hidden blank one made for now
+/// (`true`: destroy it after). `what` keeps two at once apart.
+fn profile_window(app: &AppHandle, account: &str, what: &str) -> Option<(tauri::WebviewWindow, bool)> {
+    if let Some(w) = app.get_webview_window(&format!("{PREFIX}{account}")) {
+        return Some((w, false));
+    }
+    let dir = profile_dir(app, account)?;
+    let safe: String = account.chars().filter(char::is_ascii_alphanumeric).collect();
+    let built = WebviewWindowBuilder::new(
+        app,
+        format!("{PREFIX}{what}-{safe}"),
+        WebviewUrl::External("about:blank".parse().expect("valid")),
+    )
+    .data_directory(dir)
+    .visible(false)
+    .build();
+    match built {
+        Ok(w) => Some((w, true)),
+        Err(e) => {
+            eprintln!("twitch window: the account's profile: {e}");
+            None
+        }
+    }
+}
+
 /// V113-11 A sign-in ran in the account's own profile (`window` is in it): it counts as
 /// Twitch pages connected once twitch.tv's login is there. `true` when it is.
 pub async fn confirm(app: &AppHandle, account: &str, window: &tauri::WebviewWindow) -> bool {
-    let kept = signed_in(window).await;
+    let kept = login_state(window, &site(app)).await == Some(true);
     if kept {
         set_connected(app, account, true);
     }
     kept
 }
 
-/// Whether `window`'s profile holds twitch.tv's login (`auth-token`).
-async fn signed_in(window: &tauri::WebviewWindow) -> bool {
-    let params = r#"{"urls":["https://www.twitch.tv/"]}"#.to_owned();
+/// Whether `window`'s profile holds twitch.tv's login (`auth-token`); `None`: couldn't tell.
+async fn login_state(window: &tauri::WebviewWindow, site: &Site) -> Option<bool> {
+    let params = serde_json::json!({ "urls": [site.page] }).to_string();
     crate::sys::devtools::call(window, "Network.getCookies", params)
         .await
-        .and_then(|j| has_session(&j))
-        == Some(true)
+        .and_then(|j| has_session(&j, &site.domain))
+}
+
+/// V113-14 Where Twitch's login lives: twitch.tv, or the local login mock in a mocks build
+/// (`CYEX_TWITCH_LOGIN_MOCK`, test data folder only; refused = nowhere, never Twitch).
+pub(crate) struct Site {
+    /// The page whose cookies hold the login.
+    page: String,
+    /// The cookie domain of the login.
+    domain: String,
+    /// "Connect Twitch pages" opens here.
+    login: String,
+    /// The mock's `127.0.0.1:<port>`, if it's one.
+    pub(crate) mock: Option<String>,
+}
+
+pub(crate) fn site(app: &AppHandle) -> Site {
+    site_of(login_mock(app))
+}
+
+fn site_of(mock: Option<String>) -> Site {
+    match mock {
+        Some(base) => Site {
+            page: format!("{base}/"),
+            domain: "127.0.0.1".into(),
+            login: format!("{base}/login"),
+            mock: base.strip_prefix("http://").map(str::to_owned),
+        },
+        None => Site {
+            page: "https://www.twitch.tv/".into(),
+            domain: "twitch.tv".into(),
+            login: "https://www.twitch.tv/login".into(),
+            mock: None,
+        },
+    }
+}
+
+#[cfg(feature = "mocks")]
+fn login_mock(app: &AppHandle) -> Option<String> {
+    crate::mock_url::gated(app, &["CYEX_TWITCH_LOGIN_MOCK"], "Twitch login").unwrap_or_else(|_| Some("http://127.0.0.1:0".into()))
+}
+
+/// R10 No mock outside a mocks build.
+#[cfg(not(feature = "mocks"))]
+fn login_mock(_: &AppHandle) -> Option<String> {
+    None
+}
+
+/// On the login mock (`host:port`), if there is one.
+pub(crate) fn on_mock(url: &Url, mock: Option<&str>) -> bool {
+    mock.is_some_and(|m| url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && url.port().is_some_and(|p| format!("127.0.0.1:{p}") == m))
+}
+
+/// A cookie of the login's site: `domain` or below it.
+fn on_domain(cookie_domain: &str, domain: &str) -> bool {
+    let d = cookie_domain.trim_start_matches('.');
+    d == domain || d.ends_with(&format!(".{domain}"))
 }
 
 /// `Network.setCookies`' params with the twitch.tv cookies of `Network.getAllCookies`'
 /// answer, or `None` without Twitch's login among them. Session cookies stay session ones.
-fn twitch_cookies(json: &str) -> Option<String> {
-    if has_session(json) != Some(true) {
+fn twitch_cookies(json: &str, site: &str) -> Option<String> {
+    if has_session(json, site) != Some(true) {
         return None;
     }
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
@@ -237,10 +361,7 @@ fn twitch_cookies(json: &str) -> Option<String> {
         .get("cookies")?
         .as_array()?
         .iter()
-        .filter(|c| {
-            let domain = c.get("domain").and_then(|x| x.as_str()).unwrap_or_default().trim_start_matches('.');
-            domain == "twitch.tv" || domain.ends_with(".twitch.tv")
-        })
+        .filter(|c| on_domain(c.get("domain").and_then(|x| x.as_str()).unwrap_or_default(), site))
         .map(|c| {
             let mut out = serde_json::Map::new();
             for key in ["name", "value", "domain", "path", "secure", "httpOnly", "sameSite"] {
@@ -260,12 +381,11 @@ fn twitch_cookies(json: &str) -> Option<String> {
 }
 
 /// Whether `Network.getCookies`' answer holds twitch.tv's login (`auth-token`).
-fn has_session(json: &str) -> Option<bool> {
+fn has_session(json: &str, site: &str) -> Option<bool> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     Some(v.get("cookies")?.as_array()?.iter().any(|c| {
         let s = |k: &str| c.get(k).and_then(|x| x.as_str()).unwrap_or_default();
-        let domain = s("domain").trim_start_matches('.');
-        s("name") == "auth-token" && !s("value").is_empty() && (domain == "twitch.tv" || domain.ends_with(".twitch.tv"))
+        s("name") == "auth-token" && !s("value").is_empty() && on_domain(s("domain"), site)
     }))
 }
 
@@ -578,10 +698,30 @@ mod tests {
     #[test]
     fn session_cookie_is_found() {
         let yes = r#"{"cookies":[{"name":"unique_id","domain":".twitch.tv","value":"x"},{"name":"auth-token","domain":".twitch.tv","value":"abc"}]}"#;
-        assert_eq!(has_session(yes), Some(true));
-        assert_eq!(has_session(r#"{"cookies":[{"name":"auth-token","domain":".twitch.tv","value":""}]}"#), Some(false));
-        assert_eq!(has_session(r#"{"cookies":[{"name":"auth-token","domain":"evil.example","value":"a"}]}"#), Some(false));
-        assert_eq!(has_session("nope"), None);
+        assert_eq!(has_session(yes, "twitch.tv"), Some(true));
+        assert_eq!(has_session(r#"{"cookies":[{"name":"auth-token","domain":".twitch.tv","value":""}]}"#, "twitch.tv"), Some(false));
+        assert_eq!(has_session(r#"{"cookies":[{"name":"auth-token","domain":"evil.example","value":"a"}]}"#, "twitch.tv"), Some(false));
+        assert_eq!(has_session(r#"{"cookies":[{"name":"auth-token","domain":"nottwitch.tv","value":"a"}]}"#, "twitch.tv"), Some(false));
+        assert_eq!(has_session("nope", "twitch.tv"), None);
+        // V113-14 The login mock's cookie counts only for the mock's site.
+        let mock = r#"{"cookies":[{"name":"auth-token","domain":"127.0.0.1","value":"m"}]}"#;
+        assert_eq!(has_session(mock, "127.0.0.1"), Some(true));
+        assert_eq!(has_session(mock, "twitch.tv"), Some(false));
+    }
+
+    #[test]
+    fn v113_14_the_site_is_twitch_unless_a_mock_is_named() {
+        let real = site_of(None);
+        assert_eq!((real.page.as_str(), real.domain.as_str(), real.login.as_str()), ("https://www.twitch.tv/", "twitch.tv", "https://www.twitch.tv/login"));
+        assert_eq!(real.mock, None);
+        let m = site_of(Some("http://127.0.0.1:5310".into()));
+        assert_eq!((m.page.as_str(), m.domain.as_str(), m.login.as_str()), ("http://127.0.0.1:5310/", "127.0.0.1", "http://127.0.0.1:5310/login"));
+        assert_eq!(m.mock.as_deref(), Some("127.0.0.1:5310"));
+        let u = |s: &str| s.parse::<Url>().unwrap();
+        assert!(on_mock(&u("http://127.0.0.1:5310/login"), m.mock.as_deref()));
+        assert!(!on_mock(&u("http://127.0.0.1:5311/login"), m.mock.as_deref()));
+        assert!(!on_mock(&u("https://127.0.0.1:5310/login"), m.mock.as_deref()));
+        assert!(!on_mock(&u("http://127.0.0.1:5310/login"), None));
     }
 
     #[test]
@@ -591,13 +731,13 @@ mod tests {
             {"name":"sid","value":"s","domain":"id.twitch.tv","path":"/","expires":-1,"httpOnly":true,"secure":true,"session":true},
             {"name":"x","value":"y","domain":".evil.example","path":"/","expires":-1,"session":true}
         ]}"#;
-        let v: serde_json::Value = serde_json::from_str(&twitch_cookies(all).expect("kept")).expect("json");
+        let v: serde_json::Value = serde_json::from_str(&twitch_cookies(all, "twitch.tv").expect("kept")).expect("json");
         let c = v["cookies"].as_array().expect("list");
         assert_eq!(c.len(), 2);
         assert_eq!(c[0]["expires"], 2e9);
         assert!(c[0].get("size").is_none() && c[0].get("session").is_none());
         assert!(c[1].get("expires").is_none() && c[1]["httpOnly"] == true);
-        assert_eq!(twitch_cookies(r#"{"cookies":[{"name":"sid","value":"s","domain":"id.twitch.tv"}]}"#), None);
+        assert_eq!(twitch_cookies(r#"{"cookies":[{"name":"sid","value":"s","domain":"id.twitch.tv"}]}"#, "twitch.tv"), None);
     }
 
     #[test]

@@ -63,11 +63,7 @@ pub async fn sign_in_device(
         finish(app, kind, user_id, secret, TokenSource::Device).await
     }
     .await;
-    if place == Place::App
-        && let Ok(s) = &result
-    {
-        crate::windows::sign_in::keep_login(app, &s.user_id).await;
-    }
+    after_app_window(app, place, user_id, &result).await;
     ended(app, &mine);
     result
 }
@@ -106,13 +102,26 @@ pub async fn sign_in_browser(
         finish(app, TokenKind::Helix, user_id, secret, TokenSource::Browser).await
     }
     .await;
-    if place == Place::App
-        && let Ok(s) = &result
-    {
-        crate::windows::sign_in::keep_login(app, &s.user_id).await;
-    }
+    after_app_window(app, place, user_id, &result).await;
     ended(app, &mine);
     result
+}
+
+/// V108-K1 An app-window sign-in that went through keeps its Twitch login with the account.
+/// V113-14 One approved by another Twitch user in the account's profile leaves that user's login
+/// there: it goes (`session::clears_on_other_user`), so the next try starts signed out.
+async fn after_app_window(app: &AppHandle, place: Place, user_id: Option<&str>, result: &Result<SignedIn, AuthError>) {
+    if place != Place::App {
+        return;
+    }
+    match (result, user_id) {
+        (Ok(s), _) => crate::windows::sign_in::keep_login(app, &s.user_id).await,
+        // The window ran in the profile (`Runs::Profile`).
+        (Err(AuthError::OtherUser(_)), Some(id)) if crate::windows::sign_in::in_profile(app, id).is_some() => {
+            let _ = crate::windows::twitch::sign_out(app, id);
+        }
+        _ => {}
+    }
 }
 
 /// V108-02 The page to show again ("Open again"), where the running sign-in opened it.
