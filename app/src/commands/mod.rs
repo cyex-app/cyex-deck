@@ -434,6 +434,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         system::system_frame,
         #[cfg(feature = "mocks")]
         system::dev_paint,
+        #[cfg(feature = "mocks")]
+        system::dev_toast,
         tabs::tabs_apply,
         tabs::tabs_reopen,
         tabs::tabs_reopenable,
