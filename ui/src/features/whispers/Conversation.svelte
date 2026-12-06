@@ -349,7 +349,6 @@
     gap: 8px;
     margin: 8px 10px 0;
     padding: 10px;
-    border-left: 3px solid var(--yellow);
     background: color-mix(in srgb, var(--yellow) 10%, transparent);
     color: var(--text);
     font-size: 13px;

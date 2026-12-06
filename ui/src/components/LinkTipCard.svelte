@@ -103,9 +103,6 @@
     font-size: 0.78rem;
     color: var(--muted);
   }
-  .card.live {
-    box-shadow: inset 2px 0 0 var(--live);
-  }
   .bar {
     display: block;
     height: 0.7em;

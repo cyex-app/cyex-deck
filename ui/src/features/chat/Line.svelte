@@ -387,7 +387,6 @@
     height: 1.15em;
   }
   .whisper {
-    border-left: 3px solid var(--cyan);
     background: color-mix(in srgb, var(--cyan) 7%, transparent);
   }
   .reward {
@@ -462,20 +461,9 @@
   .kind-bits,
   .kind-milestone,
   .kind-redemption {
-    /* V110-A35 One colour for the event lines: the highlight setting's (--hl) when set, else the Twitch purple. */
-    border-left: 3px solid var(--hl, var(--twitch));
+    /* V110-A35 One colour for the event lines: the highlight setting's (--hl) when set, else the Twitch purple.
+       V113-09 A tint only, no side bar (user: no coloured left bars anywhere). */
     background: color-mix(in srgb, var(--hl, var(--twitch)) 7%, transparent);
-  }
-  /* The border is the rail: the highlight's own inset rail would sit beside it as a second stripe. */
-  .hl.kind-sub,
-  .hl.kind-gift,
-  .hl.kind-raid,
-  .hl.kind-announcement,
-  .hl.kind-bits,
-  .hl.kind-milestone,
-  .hl.kind-redemption {
-    box-shadow: none;
-    background: color-mix(in srgb, var(--hl) 18%, transparent);
   }
   .kind-sub .notice-text,
   .kind-gift .notice-text,
@@ -492,13 +480,12 @@
     color: var(--text);
     overflow-wrap: anywhere;
   }
-  /* 2.6 Highlights: a rule's own color, or the kind's. */
+  /* 2.6 Highlights: a rule's own color, or the kind's. V113-09 A tint only, no side rail. */
   .hl {
     background: color-mix(in srgb, var(--hl) 18%, transparent);
-    box-shadow: inset 3px 0 var(--hl);
   }
-  /* V110-F93 Windows contrast themes drop the tint and the inset rail: a real border keeps a
-     highlighted chat line apart (3px less padding, so the text stays where it is). Event lines have their own border. */
+  /* V110-F93 Windows contrast themes drop the tint: a real border keeps a highlighted chat line
+     apart (3px less padding, so the text stays where it is). The only side bar left, for contrast themes. */
   @media (forced-colors: active) {
     .hl.kind-chat {
       border-left: 3px solid Highlight;

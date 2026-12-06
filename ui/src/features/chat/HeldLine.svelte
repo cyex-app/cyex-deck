@@ -77,11 +77,13 @@
 
 <style>
   .held {
+    /* V113-09 A yellow tint, no side bar (user: no coloured left bars anywhere). */
     padding: 2px 0 2px 8px;
-    border-left: 2px solid var(--yellow);
+    background: color-mix(in srgb, var(--yellow) 8%, transparent);
+    border-radius: var(--radius);
   }
   .held.decided {
-    border-left-color: var(--border);
+    background: none;
     opacity: 0.7;
   }
   .ts {

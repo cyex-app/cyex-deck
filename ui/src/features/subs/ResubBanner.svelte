@@ -171,7 +171,6 @@
     gap: 8px;
     margin: 0 10px 6px;
     padding: 6px 6px 6px 10px;
-    border-left: 3px solid var(--twitch);
     background: color-mix(in srgb, var(--twitch) 8%, var(--surface));
     border-radius: var(--radius);
     font-size: 0.8rem;
