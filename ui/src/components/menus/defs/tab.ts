@@ -103,11 +103,9 @@ export const TAB_DEF: MenuDef<TabCtx> = {
     SEP,
     group('view', 'View', [item('hideChat'), item('hideStream'), item('panels'), item('reset'), item('look')], 'layout'),
     item('group'),
+    item('lock'),
     SEP,
     item('close'),
-    item('closeOthers'),
-    item('closeAfter'),
-    item('reopen'),
   ],
 };
 

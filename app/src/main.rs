@@ -17,6 +17,7 @@ mod cosmetics;
 mod connections;
 mod crash;
 mod cyex;
+mod cyextv;
 mod emotes;
 mod feeds;
 mod hermes;
@@ -27,6 +28,7 @@ mod miner;
 #[cfg(feature = "mocks")]
 mod mock_url;
 mod moderation;
+mod needs;
 mod paths;
 #[cfg(feature = "mocks")]
 mod perf_probe;
@@ -105,6 +107,7 @@ fn main() {
             streamer::init(handle);
             auth::init(handle)?;
             cyex::init(handle);
+    cyextv::init(handle);
             hermes::init(handle);
             emotes::init(handle);
             cosmetics::init(handle);

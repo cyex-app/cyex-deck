@@ -18,6 +18,8 @@
   import type { ChatMessage } from '../../ipc/bindings/ChatMessage';
   import type { UiAction } from '../../ipc/bindings/UiAction';
   import { accounts } from '../../lib/accounts.svelte';
+  import { missingSignIn, needsKind } from '../../lib/gate';
+  import NeedsSignIn from '../../components/NeedsSignIn.svelte';
   import { settings } from '../../lib/settings.svelte';
   import { commaStart, commaStep, commaValue, insert, keepExact, startsMessage, wordAt, type CommaPlan, type Word } from './completion';
   import { formatNumber } from '../../lib/format';
@@ -54,11 +56,13 @@
   import { tabNames } from './people';
   import { pinText } from './pinSend';
   import { plainText } from './text';
-  import { errorText } from '../../lib/errors';
+  import { errorText, rawError } from '../../lib/errors';
+  import type { TokenKind } from '../../ipc/bindings/TokenKind';
   import { standingIpc } from '../../ipc/standing';
   import ChatLock from './ChatLock.svelte';
   import { lockedWhy, refocusBox } from './chatLock';
   import { Standing } from './standing.svelte';
+  import type { SendOverride } from './sendOverride';
 
   interface Props {
     room: ChatRoom;
@@ -66,9 +70,11 @@
     onsignin: () => void;
     /** What a command asked the window to do (S1). */
     onaction?: (a: UiAction) => void;
+    /** V113-07 Something above the box (the resub share) takes the send for a while. */
+    override?: SendOverride | null;
   }
 
-  let { room, replyTo = $bindable(), onsignin, onaction }: Props = $props();
+  let { room, replyTo = $bindable(), onsignin, onaction, override = null }: Props = $props();
 
   /** The counter shows from here on. */
   const SHOW_COUNT = 400;
@@ -139,6 +145,10 @@
   });
 
   const canChat = $derived(room.account !== null && accounts.can('sendChat', room.account));
+  const cantChat = $derived.by(() => {
+    const a = accounts.list.find((x) => x.userId === room.account);
+    return a ? { kind: missingSignIn(a), account: a.userId } : null;
+  });
   // V109-F81 Sends can't go out from a chat that isn't in: the box says so instead of taking a
   // line that only gets "Not connected yet." (the header names why and offers Reconnect).
   const out = $derived(['banned', 'noAnswer', 'refused', 'unavailable', 'authFailed'].includes(room.status));
@@ -244,6 +254,39 @@
     if (replyTo) void tick().then(() => box?.focus());
   });
 
+  // V113-07 Taking over the send drops a reply and puts the caret in the box; a reply started
+  // while it is on ends it (a share can't be a reply).
+  $effect(() => {
+    if (!override) return;
+    untrack(() => {
+      replyTo = null;
+      void tick().then(() => box?.focus());
+    });
+  });
+  $effect(() => {
+    if (replyTo) untrack(() => override?.cancel());
+  });
+  let overBusy = $state(false);
+
+  /** V113-07 The box's text goes to the override, empty included; what was typed while it ran stays. */
+  async function sendOver(o: SendOverride) {
+    if (overBusy || !canChat || lock || out) return;
+    const raw = text;
+    const value = raw.trim();
+    if ([...value].length > MAX_CHARS) return flash(`Too long: ${formatNumber(MAX_CHARS)} characters at most.`);
+    overBusy = true;
+    try {
+      await o.run(expandShortcodes(value, await emojiShortcodes()));
+      error = '';
+      needs = null;
+      text = leftOver(text, raw, value);
+    } catch (e) {
+      failWith(e);
+    } finally {
+      overBusy = false;
+    }
+  }
+
   // V1051-05 An emptied box drops the error it had.
   $effect(() => {
     if (!text) error = '';
@@ -252,10 +295,26 @@
   // V107-N2d An error shows 4 s; a newer one gets its own 4 s (an older timer can't clear it).
   let errorTimer: ReturnType<typeof setTimeout> | undefined;
   function flash(m: string) {
+    needs = null;
     error = m;
     clearTimeout(errorTimer);
     errorTimer = setTimeout(() => (error = ''), 4000);
   }
+
+  /** V111-47 A command that needs a sign-in the account lacks shows the Add line, not a 4 s note:
+   *  it stays until the text changes or a send works. */
+  let needs = $state<TokenKind | null>(null);
+  function failWith(e: unknown) {
+    const kind = needsKind(rawError(e));
+    if (!kind) return flash(errorText(e));
+    clearTimeout(errorTimer);
+    error = '';
+    needs = kind;
+  }
+  $effect(() => {
+    void text;
+    needs = null;
+  });
 
   /** Newest argument lookup; an older answer is dropped. */
   let argSeq = 0;
@@ -336,6 +395,11 @@
   /** V110-C01 Whether a send would go out now: signed in, allowed, in the chat and not locked. */
   export function canSend() {
     return canChat && !lock && !out;
+  }
+
+  /** V111-59 The box's text, for a menu entry's `$(input-text)` (Chatterino's {input.text}). */
+  export function currentText(): string {
+    return text;
   }
 
   /** Back to the box, e.g. after a pop-up closes. */
@@ -487,8 +551,8 @@
       const login = room.login;
       void cheers.load().then((fresh) => fresh && cheers.info && remember(login, { bits: cheers.info.enabled }));
     },
-    ok: () => (error = ''),
-    fail: (e) => flash(errorText(e)),
+    ok: () => ((error = ''), (needs = null)),
+    fail: failWith,
   });
 
   async function send(keep: boolean, repeat = false) {
@@ -546,7 +610,7 @@
       recall = -1;
       text = '';
     } catch (e) {
-      flash(errorText(e));
+      failWith(e);
     }
   }
 
@@ -601,7 +665,10 @@
       void tabComplete(e.shiftKey);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      void send(e.ctrlKey, e.repeat);
+      if (override) void sendOver(override);
+      else void send(e.ctrlKey, e.repeat);
+    } else if (e.key === 'Escape' && override) {
+      override.cancel();
     } else if (e.key === 'Escape' && replyTo) {
       replyTo = null;
     } else if (e.key === 'Escape' && !askCheer) {
@@ -669,9 +736,9 @@
         bind:value={text}
         use:autosize={text}
         rows="1"
-        aria-label={replyTo ? 'Reply' : `Message #${room.login}`}
+        aria-label={override ? override.placeholder : replyTo ? 'Reply' : `Message #${room.login}`}
         maxlength={MAX_CHARS * 2}
-        placeholder={out ? 'Not in this chat' : replyTo ? (side.folded ? 'Reply' : 'Write a reply') : side.folded ? 'Message' : `Message #${room.login}`}
+        placeholder={out ? 'Not in this chat' : override ? override.placeholder : replyTo ? (side.folded ? 'Reply' : 'Write a reply') : side.folded ? 'Message' : `Message #${room.login}`}
         disabled={out}
         spellcheck={settings.v.chat.spellCheck}
         data-native-menu={settings.v.chat.spellCheck ? '' : undefined}
@@ -701,7 +768,19 @@
       <!-- 1.43 GIFs are a tab in the emote menu. -->
       {#if !side.folded}{@render quickBtn()}{@render identityBtn()}{@render emoteBtn()}{/if}
       </div>
-      {#if settings.v.chat.sendButton}
+      {#if override}
+        <!-- V113-07 Shown even with the send button off: Enter does something else now. -->
+        <IconButton
+          icon={override.icon}
+          label={override.label}
+          hint="Enter"
+          disabled={overBusy || !!lock || out}
+          onclick={() => {
+            if (override) void sendOver(override);
+            box?.focus();
+          }}
+        />
+      {:else if settings.v.chat.sendButton}
         <IconButton
           icon="send"
           label="Send"
@@ -713,15 +792,19 @@
           }}
         />
       {/if}
+    {:else if room.account && cantChat}
+      <!-- V111-47 The sign-in it lacks is one click away. -->
+      <div class="cant"><span>This account can’t chat yet.</span><NeedsSignIn kind={cantChat.kind} account={cantChat.account} /></div>
     {:else}
       <button class="signin" onclick={onsignin}>
-        {room.account ? 'This account can’t chat yet. Check Settings → Accounts.' : accounts.list.length ? 'Pick an account to chat' : 'Sign in to chat'}
+        {accounts.list.length ? 'Pick an account to chat' : 'Sign in to chat'}
       </button>
     {/if}
   </div>
   <!-- V1051-05 Over the box, so the box never moves. -->
   {#if up.upload.status}<p class="note uploading" role="status">{up.upload.status}</p>{/if}
   {#if error}<p class="note error" role="alert">{error}</p>{/if}
+  {#if needs}<p class="note act"><NeedsSignIn kind={needs} account={room.account} /></p>{/if}
   {#if askCheer}
     <CheerConfirm
       bits={askCheer.bits}
@@ -909,6 +992,21 @@
   .count.over {
     color: var(--red);
   }
+  .cant {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 10px;
+    min-height: 34px;
+    padding: 2px 8px;
+    background: var(--surface);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-size: var(--text-sub);
+  }
   .signin {
     flex: 1;
     height: 34px;
@@ -970,6 +1068,9 @@
     box-shadow: var(--shadow-pop);
     font-size: 0.8rem;
     pointer-events: none;
+  }
+  .act {
+    pointer-events: auto;
   }
   .uploading {
     color: var(--muted);

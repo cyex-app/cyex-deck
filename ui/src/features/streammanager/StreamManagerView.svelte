@@ -237,7 +237,7 @@
   {#if m}
     {#if id === 'stream'}<StreamCard />
     {:else if id === 'info'}<InfoCard />
-    {:else if id === 'activity'}<ActivityCard />
+    {:else if id === 'activity'}<ActivityCard login={m.login} />
     {:else if id === 'actions' && failed}
       <Card title="Mod actions" flush>
         <p class="bad">Couldn’t load the mod actions. <Button small variant="link" onclick={() => retry++}>Retry</Button></p>
@@ -268,7 +268,7 @@
     <!-- Reading what Rust has. -->
   {:else if !m}
     <div class="empty">
-      <EmptyState icon="radio" text="Sign in with Twitch for your own channel to run your stream from here." />
+      <EmptyState icon="radio" text="Running your stream from here needs the Twitch sign-in for your own channel." />
       {#if onsignin}<Button small onclick={onsignin}>Sign in</Button>{/if}
     </div>
   {:else}

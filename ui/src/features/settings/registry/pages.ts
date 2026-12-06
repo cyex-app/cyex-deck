@@ -16,6 +16,8 @@ export const GROUPS = [
       { id: 'menus', label: 'Menus', icon: 'list', hint: 'Right-click menus. Open one to rearrange it, rename or hide rows, and add groups or entries of your own.' },
       { id: 'plugins', label: 'Plugins', icon: 'puzzle', hint: 'Lua scripts that add commands, change chat lines and more. Each one only gets the permissions you agree to.' },
       { id: 'data', label: 'Backup and sharing', icon: 'archive', hint: 'Move your settings to another PC, share them, or go back to an earlier copy.' },
+      // V111-60 Everything from Chatterino in one place.
+      { id: 'import', label: 'Import', icon: 'download', hint: 'Bring your tabs, highlights, commands and more over from Chatterino. Nothing there changes.' },
     ],
   },
   {
@@ -28,7 +30,7 @@ export const GROUPS = [
     label: 'Chat',
     pages: [
       { id: 'chat', label: 'Chat', icon: 'chat', hint: 'How chat looks, loads and behaves.' },
-      { id: 'emotes', label: 'Emotes and badges', icon: 'smile', hint: 'Which emotes and badges show, and from where.' },
+      { id: 'emotes', label: 'Emotes and badges', icon: 'emote', hint: 'Which emotes and badges show, and from where.' },
       { id: 'highlights', label: 'Highlights', icon: 'star', hint: 'Make messages stand out, ping you, or copy them to the Mentions tab or a feed. For a feed, type its name.' },
       { id: 'ignores', label: 'Ignores', icon: 'eyeOff', hint: 'Hide messages and people you don’t want to see.' },
       // V111-04 Everything for channels you moderate; one page, so it joins Chat instead of a group of its own.

@@ -658,3 +658,50 @@ fn v111_15_late_sets_update_lines_already_shown() {
     assert!(message.body.iter().any(|f| matches!(f, crate::model::Fragment::Emote { id, .. } if id == "01H")));
     assert!(r.retokenize_all(&Late).is_empty(), "nothing new the second time");
 }
+
+// V111-48 Names typed without `@`: known from who chatted or joined, off unless the rule is on.
+#[test]
+fn v111_48_bare_names_follow_chatters_and_joins() {
+    use crate::model::Fragment;
+    use crate::rules::Rules;
+    use cyex_settings::schema::Highlights;
+    let mut r = room();
+    let mut rules = Rules::new(&Highlights::default());
+    rules.plain_names = true;
+    r.set_rules(Arc::new(rules));
+    let mention = |evs: &[RoomEvent]| {
+        evs.iter().any(|e| {
+            matches!(e, RoomEvent::Message { message }
+                if message.body.iter().any(|f| matches!(f, Fragment::Mention { login, .. } if login == "u777")))
+        })
+    };
+    feed(&mut r, &msg("1", "777"));
+    let evs = feed(&mut r, "@id=2;user-id=8;tmi-sent-ts=5 :u8!u@u PRIVMSG #chan :hello U777 and joiner");
+    assert!(mention(&evs));
+    // Joined later: lines already tokenized aren't redone, new ones link.
+    r.presence("joiner".into(), true, 2_000);
+    let evs = feed(&mut r, "@id=3;user-id=8;tmi-sent-ts=5 :u8!u@u PRIVMSG #chan :hi joiner");
+    assert!(evs.iter().any(|e| matches!(e, RoomEvent::Message { message }
+        if message.body.iter().any(|f| matches!(f, Fragment::Mention { login, .. } if login == "joiner")))));
+    // Setting off: plain text.
+    r.set_rules(Arc::new(Rules::new(&Highlights::default())));
+    let evs = feed(&mut r, "@id=4;user-id=8;tmi-sent-ts=5 :u8!u@u PRIVMSG #chan :hello u777");
+    assert!(!mention(&evs));
+}
+
+#[test]
+fn v111_59_latest_from_is_their_newest_chat_line_here() {
+    let mut r = room();
+    feed(&mut r, "@id=a1;user-id=7;tmi-sent-ts=5 :bob!bob@bob PRIVMSG #chan :first");
+    feed(&mut r, "@id=a2;user-id=7;tmi-sent-ts=6 :bob!bob@bob PRIVMSG #chan :second");
+    feed(&mut r, "@id=x1;user-id=8;tmi-sent-ts=7 :eve!eve@eve PRIVMSG #chan :other");
+    // Shared chat: bob in another channel doesn't count.
+    feed(&mut r, "@id=s1;user-id=7;room-id=1;source-room-id=2;tmi-sent-ts=8 :bob!bob@bob PRIVMSG #chan :elsewhere");
+    let got = r.latest_from("BOB").unwrap();
+    assert_eq!((got.id.as_str(), plain(&got.body).as_str()), ("a2", "second"));
+    // A deleted line is skipped.
+    feed(&mut r, "@target-msg-id=a2;login=bob :tmi.twitch.tv CLEARMSG #chan :second");
+    assert_eq!(r.latest_from("bob").unwrap().id, "a1");
+    assert!(r.latest_from("nobody").is_none());
+    assert_eq!(r.latest_from("eve").unwrap().id, "x1");
+}

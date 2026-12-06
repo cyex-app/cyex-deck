@@ -6,6 +6,7 @@
   import Toggle from '../../../components/Toggle.svelte';
   import type { DeletedStyle } from '../../../ipc/bindings/DeletedStyle';
   import type { GifMode } from '../../../ipc/bindings/GifMode';
+  import type { LinkResolver } from '../../../ipc/bindings/LinkResolver';
   import type { LinkThumbs } from '../../../ipc/bindings/LinkThumbs';
   import type { NameClick } from '../../../ipc/bindings/NameClick';
   import type { NameClicks } from '../../../ipc/bindings/NameClicks';
@@ -90,6 +91,11 @@
     { value: 'small', label: 'Small' },
     { value: 'medium', label: 'Medium' },
     { value: 'large', label: 'Large' },
+  ];
+  /** V111-54 Who builds link previews. */
+  const RESOLVERS: { value: LinkResolver; label: string }[] = [
+    { value: 'cyex', label: 'cyex' },
+    { value: 'chatterino', label: 'Chatterino' },
   ];
   // V107-B "Every cheer" is 1.
   const CHEER_ASK = [1, 100, 500, 1000, 5000, 10000].map((n) => ({ value: n, label: n === 1 ? 'Every cheer' : `${formatNumber(n)} Bits` }));
@@ -233,6 +239,9 @@
 <Row setting="chat.hypeTrainBar" label="Show hype trains" hint="A bar over the chat with the level, progress and time left while a hype train runs.">
   <Toggle label="Show hype trains" checked={c.hypeTrainBar} onchange={(v) => settings.patch('chat', { hypeTrainBar: v })} />
 </Row>
+<Row setting="chat.plainNames" label="Clickable names without @" hint="A name typed without @ opens the usercard when that person is in the chat.">
+  <Toggle label="Clickable names without @" checked={c.plainNames} onchange={(v) => settings.patch('chat', { plainNames: v })} />
+</Row>
 <Row setting="chat.showClient" label="Show where it was sent from" hint="An icon for messages from the website or the phone apps.">
   <Toggle label="Show where it was sent from" checked={c.showClient} onchange={(v) => settings.patch('chat', { showClient: v })} />
 </Row>
@@ -342,6 +351,18 @@
   hint="Shows a card below the message for links from trusted sites. Needs Previews."
 >
   <Toggle label="Cards under messages" disabled={!c.linkPreviews} checked={c.linkCards} onchange={(v) => settings.patch('chat', { linkCards: v })} />
+</Row>
+<Row
+  setting="chat.linkResolver"
+  label="Link previews from"
+  hint="cyex uses its own server for trusted sites and Chatterino’s for the rest. Twitch links always use their own lookups."
+>
+  <Segmented
+    label="Link previews from"
+    options={RESOLVERS}
+    value={c.linkResolver}
+    onchange={(v) => settings.patch('chat', { linkResolver: v })}
+  />
 </Row>
 
 <SectionHead title="GIFs and effects">Moving emotes and message effects.</SectionHead>

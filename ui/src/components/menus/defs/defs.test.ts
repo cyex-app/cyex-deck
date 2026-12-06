@@ -12,9 +12,9 @@ const names = (id: string, who: PreviewAs, patch: object = {}) => {
   return top(resolveMenu(m.def, undefined, { ...m.sample(who), ...patch }));
 };
 
-test('14 menus, each with a unique id', () => {
-  assert.equal(MENU_DEFS.length, 14);
-  assert.equal(new Set(MENU_DEFS.map((d) => d.id)).size, 14);
+test('15 menus, each with a unique id', () => {
+  assert.equal(MENU_DEFS.length, 15);
+  assert.equal(new Set(MENU_DEFS.map((d) => d.id)).size, 15);
 });
 
 for (const { def, sample } of MENUS) {
@@ -104,10 +104,8 @@ test('the other menus keep their size', () => {
     'Mine first',
     'View',
     'Group',
+    'Lock tabs',
     'Close',
-    'Close other tabs',
-    'Close tabs after this',
-    'Reopen closed tab',
   ]);
   assert.deepEqual(names('tabs.tile', 'viewer'), ['Theatre', 'Sound here', 'Edit', 'Move to its own tab', 'View', 'Close']);
   assert.deepEqual(names('tabs.bar', 'viewer'), ['Add a tab', 'Only live tabs', 'Lock tabs', 'Tab bar position', 'Reopen closed tab', 'Close all pop-outs']);
@@ -128,7 +126,7 @@ test('the other menus keep their size', () => {
   ]);
   assert.deepEqual(names('browse.card', 'viewer'), ['Open', 'Open in the background', 'Open as', 'Favorite', 'Pick to watch side by side']);
   assert.deepEqual(names('feed.name', 'viewer'), ['Open usercard', 'Whisper', 'Open chat', 'Copy name']);
-  assert.deepEqual(names('feed.message', 'viewer'), ['Copy message', 'Copy full message', 'Open chat', 'Show message in logs']);
+  assert.deepEqual(names('feed.message', 'viewer'), ['Copy message', 'Copy full message', 'Open chat', 'Show in chat', 'Show message in logs']);
   assert.deepEqual(names('whispers.thread', 'viewer'), ['Archive', 'Mute alerts', 'Block on Twitch']);
   assert.deepEqual(names('clips.clip', 'viewer'), ['Play', 'Save as MP4', 'Copy link', 'Rename', 'Edit on Twitch', 'Delete clip']);
 });
@@ -247,11 +245,11 @@ test('V110-B8 two rows of one menu never share a name', () => {
   }
 });
 
-test('V110-N9 the manager groups the 14 menus under four headings with short names', () => {
+test('V110-N9 the manager groups the 15 menus under four headings with short names', () => {
   assert.deepEqual(
     MENUS_BY_GROUP.map((g) => [g.group, g.menus.map((m) => m.short)]),
     [
-      ['Chat', ['Names', 'Messages', 'Emotes', 'Chat header', 'Whispers']],
+      ['Chat', ['Names', 'Messages', 'Emotes', 'Chat header', 'Chat modes', 'Whispers']],
       ['Feeds', ['Names', 'Messages']],
       ['Tabs', ['Tabs', 'Tab groups', 'Tab bar', 'Tiles']],
       ['Watching', ['Players', 'Channel cards', 'Clips']],
@@ -303,4 +301,71 @@ test('V111-10 a layout saved before the new defaults still resolves, with every 
   const emote = pick('chat.emote');
   const oldEmote = { nodes: [item('card'), group('seventv', '7TV', [item('edits')], 'seventv'), item('hide')], known: emote.def.items.map((i) => i.id) };
   assert.deepEqual(top(resolveMenu(emote.def, oldEmote, emote.sample('viewer'))), ['Open emote card', 'Add to 7TV channel', 'Hide emote']);
+});
+
+// V112-27 The chat modes menu.
+const modesState = { slow: 0, followersOnly: null as number | null, subsOnly: false, emoteOnly: false, unique: false };
+const modesMenu = (patch: Partial<typeof modesState> = {}, set: (c: unknown) => void = () => {}, ask: (k: string) => void = () => {}) => {
+  const m = MENUS.find((x) => x.def.id === 'chat.modes')!;
+  return resolveMenu(m.def, undefined, { state: { ...modesState, ...patch }, set, ask }) as { label: string; checked?: boolean; hint?: string; items?: unknown; field?: unknown; run?: () => void }[];
+};
+
+test('chat.modes: five rows, each unchecked with nothing on', () => {
+  const list = modesMenu().filter((e) => (e as unknown) !== 'separator');
+  assert.deepEqual(list.map((e) => e.label), ['Emote only', 'Subscribers only', 'Unique chat', 'Slow mode', 'Followers only']);
+  assert.deepEqual(list.map((e) => !!e.checked), [false, false, false, false, false]);
+});
+
+test('chat.modes: checks follow ROOMSTATE', () => {
+  const list = modesMenu({ emoteOnly: true, subsOnly: true, unique: true, slow: 30, followersOnly: 10 }).filter((e) => (e as unknown) !== 'separator');
+  assert.deepEqual(list.map((e) => !!e.checked), [true, true, true, true, true]);
+  assert.equal(list[3].hint, '30s');
+  assert.equal(list[4].hint, '10m');
+  // Any follower is 0 minutes and still on.
+  assert.equal(modesMenu({ followersOnly: 0 }).find((e) => e.label === 'Followers only')!.hint, 'Any');
+});
+
+test('chat.modes: slow and followers open the length dialog when off, turn off when on', () => {
+  const got: unknown[] = [];
+  const asked: unknown[] = [];
+  const off = modesMenu({}, (c) => got.push(c), (k) => asked.push(k));
+  const slow = off.find((e) => e.label === 'Slow mode')!;
+  const fol = off.find((e) => e.label === 'Followers only')!;
+  // Plain items: no submenu, no field.
+  assert.equal(slow.items, undefined);
+  assert.equal(fol.items, undefined);
+  assert.equal(slow.field, undefined);
+  slow.run!();
+  fol.run!();
+  assert.deepEqual(asked, ['slow', 'followers']);
+  assert.deepEqual(got, []);
+  const on = modesMenu({ slow: 5, followersOnly: 30 }, (c) => got.push(c));
+  on.find((e) => e.label === 'Slow mode')!.run!();
+  on.find((e) => e.label === 'Followers only')!.run!();
+  assert.deepEqual(got, [{ kind: 'slow', secs: null }, { kind: 'followers', mins: null }]);
+  assert.equal(on.find((e) => e.label === 'Slow mode')!.items, undefined);
+});
+
+test('chat.modes: toggling a row hands over the change', () => {
+  const got: unknown[] = [];
+  const m = modesMenu({ subsOnly: true }, (c) => got.push(c));
+  m.find((e) => e.label === 'Subscribers only')!.run!();
+  m.find((e) => e.label === 'Emote only')!.run!();
+  assert.deepEqual(got, [{ kind: 'subs', on: false }, { kind: 'emote', on: true }]);
+});
+
+test('chat.modes: V112-31 every row is a checkbox that keeps the menu open, and repeat picks alternate', () => {
+  const got: unknown[] = [];
+  const asked: unknown[] = [];
+  const m = modesMenu({ slow: 10 }, (c) => got.push(c), (k) => asked.push(k)) as { label: string; stay?: boolean; run?: () => void }[];
+  assert.deepEqual(m.map((e) => e.stay), [true, true, true, true, true]);
+  const emote = m.find((e) => e.label === 'Emote only')!;
+  emote.run!();
+  emote.run!();
+  // Slow is on: the first pick turns it off in place, the next asks for a length.
+  const slow = m.find((e) => e.label === 'Slow mode')!;
+  slow.run!();
+  slow.run!();
+  assert.deepEqual(got, [{ kind: 'emote', on: true }, { kind: 'emote', on: false }, { kind: 'slow', secs: null }]);
+  assert.deepEqual(asked, ['slow']);
 });

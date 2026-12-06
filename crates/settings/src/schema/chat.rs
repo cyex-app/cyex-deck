@@ -60,6 +60,10 @@ pub struct Chat {
     pub bttv_emotes: bool,
     /// V110-E13 FFZ emotes, as `seventv_emotes`.
     pub ffz_emotes: bool,
+    /// V112-01 cyex.tv emotes, as `seventv_emotes`.
+    pub cyextv_emotes: bool,
+    /// V112-12 cyex.tv paints and badges on other people's names. Off: they aren't looked up.
+    pub cyextv_cosmetics: bool,
     /// V110-E13 The one switch from before for all three: read once, then the three take over.
     /// Never written back.
     #[serde(rename = "thirdPartyEmotes", skip_serializing)]
@@ -161,12 +165,17 @@ pub struct Chat {
     pub rate_meter: bool,
     /// V108-N04 The hype train bar over the chat while a train runs.
     pub hype_train_bar: bool,
+    /// V111-48 A name typed without `@` opens the usercard when that user is in the chat.
+    pub plain_names: bool,
     /// 1.52 Hover a link for a preview.
     pub link_previews: bool,
     /// 1.52
     pub link_thumbnails: LinkThumbs,
     /// C30 Link cards under messages too. Setting, off.
     pub link_cards: bool,
+    /// V111-54 Who builds link previews: our own resolver (Chatterino's as its fallback) or
+    /// Chatterino's alone. Twitch links use our own lookups either way.
+    pub link_resolver: LinkResolver,
     /// C17 Language to translate into. Empty: the app's language.
     pub translate_to: String,
     /// C17 Chats (logins) whose messages are translated as they arrive.
@@ -208,6 +217,8 @@ impl Default for Chat {
             seventv_emotes: true,
             bttv_emotes: true,
             ffz_emotes: true,
+            cyextv_emotes: true,
+            cyextv_cosmetics: true,
             old_third_party_emotes: None,
             unlisted_emotes: UnlistedEmotes::Blur,
             unlisted_chosen: false,
@@ -236,7 +247,7 @@ impl Default for Chat {
             history_lines: 500,
             scrollback: 1000,
             deleted: DeletedStyle::Strike,
-            alternate_lines: false,
+            alternate_lines: true,
             separators: false,
             names: NameStyle::DisplayLogin,
             pause_on_hover: true,
@@ -252,9 +263,11 @@ impl Default for Chat {
             show_client: false,
             rate_meter: false,
             hype_train_bar: true,
+            plain_names: true,
             link_previews: true,
             link_thumbnails: LinkThumbs::Medium,
             link_cards: false,
+            link_resolver: LinkResolver::Cyex,
             translate_to: String::new(),
             translate_chats: Vec::new(),
             mod_mode: Vec::new(),
@@ -599,6 +612,18 @@ pub enum LinkThumbs {
     Large,
 }
 
+/// V111-54 Where link previews come from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum LinkResolver {
+    /// embed.cyex.app for trusted sites, Chatterino's resolver for the rest and as fallback.
+    #[default]
+    Cyex,
+    /// Chatterino's resolver for every link that isn't Twitch's.
+    Chatterino,
+}
+
 /// V108-N09 How `:` suggestions are laid out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -725,6 +750,16 @@ mod tests {
     }
 
     #[test]
+    fn v111_54_link_resolver_starts_on_ours_and_keeps_chatterino() {
+        let old: Chat = serde_json::from_str(r#"{"linkPreviews":true}"#).unwrap();
+        assert_eq!(old.link_resolver, LinkResolver::Cyex);
+        let c: Chat = serde_json::from_str(r#"{"linkResolver":"chatterino"}"#).unwrap();
+        assert_eq!(c.link_resolver, LinkResolver::Chatterino);
+        assert_eq!(serde_json::to_value(&c).unwrap()["linkResolver"], "chatterino");
+        assert!(serde_json::from_str::<Chat>(r#"{"linkResolver":"other"}"#).is_err());
+    }
+
+    #[test]
     fn v110_u43_old_raid_join_key_is_ignored() {
         let c: Chat = serde_json::from_str(r#"{"raidJoin":true,"rateMeter":true}"#).unwrap();
         assert!(c.rate_meter, "the rest of the file still loads");
@@ -737,6 +772,14 @@ mod tests {
         assert!(b.cyex && !b.seventv);
         let off: BadgeToggles = serde_json::from_str(r#"{"cyex":false}"#).unwrap();
         assert!(!off.cyex && off.twitch);
+    }
+
+    #[test]
+    fn v112_12_cyextv_cosmetics_start_on_for_old_files() {
+        let c: Chat = serde_json::from_str(r#"{"seventvEmotes":false}"#).unwrap();
+        assert!(c.cyextv_cosmetics && !c.seventv_emotes);
+        let off: Chat = serde_json::from_str(r#"{"cyextvCosmetics":false}"#).unwrap();
+        assert!(!off.cyextv_cosmetics);
     }
 
     #[test]
@@ -801,6 +844,13 @@ mod tests {
     }
 
     #[test]
+    fn alternate_lines_start_on() {
+        // V113-04
+        assert!(Chat::default().alternate_lines);
+        assert!(!Chat::default().separators);
+    }
+
+    #[test]
     fn sanitize_completes_the_emote_priority() {
         let mut c = Chat {
             emote_priority: vec![EmoteSource::Ffz, EmoteSource::Twitch, EmoteSource::Ffz],
@@ -810,7 +860,7 @@ mod tests {
         c.sanitize();
         assert_eq!(
             c.emote_priority,
-            [EmoteSource::Ffz, EmoteSource::Twitch, EmoteSource::Seventv, EmoteSource::Bttv]
+            [EmoteSource::Ffz, EmoteSource::Twitch, EmoteSource::Seventv, EmoteSource::Bttv, EmoteSource::Cyextv]
         );
         assert_eq!(c.emote_size, 50);
     }
@@ -824,7 +874,7 @@ mod tests {
         c.sanitize();
         assert_eq!(
             c.emote_priority,
-            [EmoteSource::Twitch, EmoteSource::Bttv, EmoteSource::Seventv, EmoteSource::Ffz]
+            [EmoteSource::Twitch, EmoteSource::Bttv, EmoteSource::Seventv, EmoteSource::Ffz, EmoteSource::Cyextv]
         );
         assert_eq!(Chat::default().emote_priority, EmoteSource::RANKED);
     }

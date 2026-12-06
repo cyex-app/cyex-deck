@@ -250,7 +250,7 @@
   reorder={{ key: 'highlights.badges', label: (r, i) => r.badge || `Rule ${i + 1}` }}
   onchange={(badges) => save({ badges })}
   empty="No badges yet."
-  emptyIcon="badge"
+  emptyIcon="chatBadge"
 />
 
 <SectionHead title="Sent from">Highlight messages sent from these apps.</SectionHead>

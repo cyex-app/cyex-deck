@@ -15,8 +15,13 @@
   import type { TokenKind } from '../../ipc/bindings/TokenKind';
   import type { TokenView } from '../../ipc/bindings/TokenView';
   import { accounts } from '../../lib/accounts.svelte';
+  import { gate } from '../../lib/gate.svelte';
   import { toast } from '../../lib/toast.svelte';
   import { alsoSevenTv } from './alsoSevenTv.svelte';
+  import { tvSignIn } from './cyextvSignIn.svelte';
+  import { cyextvIpc } from '../../ipc/cyextv';
+  import SoonTag from '../../components/SoonTag.svelte';
+  import { CYEXTV_READY } from '../../lib/cyextv';
   import GqlUnlock from './GqlUnlock.svelte';
   import SevenTvPaste from './SevenTvPaste.svelte';
   import ProfileEditor from './ProfileEditor.svelte';
@@ -39,8 +44,8 @@
   twitchPages.watch();
 
   const TOKENS: { kind: TokenKind; title: string; none: string; tip?: string }[] = [
-    { kind: 'helix', title: 'Twitch', none: 'Needed for payment methods, subscriptions and mod tools.' },
-    { kind: 'gql', title: 'Extra Twitch features', tip: 'The miner, following, channel points, GIFs, power-ups, votes, raids, badge picking and profile edits.', none: 'Not added. Unlocks the miner, following, channel points, GIFs and power-ups.' },
+    { kind: 'helix', title: 'Twitch sign-in', none: 'Needed for payment methods, subscriptions, blocked terms and chat-mode commands.' },
+    { kind: 'gql', title: 'Extra Twitch features', tip: 'The miner, following, channel points, GIFs, power-ups, votes, raids, badge picking and profile edits.', none: 'Not added. Unlocks the miner, following, channel points, GIFs, power-ups, votes and raids.' },
   ];
 
   const conn = $derived(accounts.connectionsOf(account.userId));
@@ -110,7 +115,7 @@
   }
 </script>
 
-<section class="card">
+<section class="card" data-account={account.userId}>
   <header>
     <Avatar src={account.avatar} name={account.displayName} size={36} />
     <div class="who">
@@ -126,7 +131,7 @@
 
   {#each TOKENS as t (t.kind)}
     {@const token = tokenOf(t.kind)}
-    <div class="line">
+    <div class="line" data-row={t.kind} class:lit={gate.lit?.userId === account.userId && gate.lit.kind === t.kind}>
       <span class="name" use:tooltip={{ label: t.title, hint: t.tip }}>{t.title}</span>
       {#if token}
         {@const status = tokenStatus(token)}
@@ -169,6 +174,27 @@
     {/if}
     {#if account.seventv.consent}
       <ConfirmButton label="Withdraw" confirm="Click to withdraw" variant="ghost" onconfirm={withdraw} />
+    {/if}
+  </div>
+
+  <!-- V112-14 cyex.tv's own sign-in, in the browser. -->
+  <div class="line" data-row="cyextv">
+    <span class="name">cyex.tv</span>
+    <!-- V112-23 Coming soon: shown, not usable. -->
+    {#if !CYEXTV_READY}
+      <span class="status"><SoonTag hint="cyex.tv isn’t open yet." /></span>
+      <Button small disabled>Sign in</Button>
+    {:else}
+    <span class="status" class:muted={!account.cyextv.signedIn && !account.cyextv.ended} class:bad={account.cyextv.ended}>
+      {#if account.cyextv.signedIn}{account.cyextv.name ? `Signed in as ${account.cyextv.name}` : 'Signed in'}{:else if tvSignIn.waiting === account.userId}Finish in your browser{:else if account.cyextv.ended}Sign-in ran out{:else}Not signed in{/if}
+    </span>
+    {#if account.cyextv.signedIn}
+      <Button small variant="ghost" onclick={() => attempt(() => cyextvIpc.signOut(account.userId))}>Sign out</Button>
+    {:else if tvSignIn.waiting === account.userId}
+      <Button small variant="ghost" onclick={() => tvSignIn.cancel()}>Cancel</Button>
+    {:else}
+      <Button small onclick={() => void tvSignIn.start(account.userId)}>{account.cyextv.ended ? 'Sign in again' : 'Sign in'}</Button>
+    {/if}
     {/if}
   </div>
 
@@ -238,7 +264,7 @@
       </Button>
     {:else}
       <!-- V102-20 -->
-      <span class="locked"><Button small variant="ghost" icon="pencil" disabled>Twitch profile</Button><GateFlag kind="gql" /></span>
+      <span class="locked"><Button small variant="ghost" icon="pencil" disabled>Twitch profile</Button><GateFlag kind="gql" account={account.userId} /></span>
     {/if}
     <ConfirmButton label="Remove account" confirm="Click to remove" icon="trash" variant="ghost" onconfirm={removeAccount} />
   </footer>
@@ -305,6 +331,10 @@
     gap: 10px;
     min-height: 34px;
     border-top: 1px solid var(--border);
+    transition: background var(--fast);
+  }
+  .line.lit {
+    background: var(--accent-dim);
   }
   .name {
     flex: none;

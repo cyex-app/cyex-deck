@@ -55,7 +55,7 @@
       <span class="ends" use:tooltip={'Last day to earn it'}>{endDate(b.endsAt)}</span>
     </div>
   {:else}
-    <div class="none"><EmptyState icon="badge" text="No badges to earn right now. The miner looks again every half hour." /></div>
+    <div class="none"><EmptyState icon="chatBadge" text="No badges to earn right now. The miner looks again every half hour." /></div>
   {/each}
 
   {#if earned.length}

@@ -1,5 +1,7 @@
 //! I106-3 The 7TV emote commands: `/add`, `/remove`, `/rename`. V111-03 `#channel` on each,
 //! several names for `/remove`, `/steal` (`/yoink`) and `/whoadded`.
+//! V112-24 The same commands edit cyex.tv when the emote word is its (`emote_route.rs`); written
+//! as 7TV's while cyex.tv is coming soon (V112-23).
 
 use super::Changes::SevenTv;
 use super::{Cmd, ex, opt, req};

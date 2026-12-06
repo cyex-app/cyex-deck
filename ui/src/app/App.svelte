@@ -78,6 +78,7 @@
   import { lazy } from '../lib/lazy';
   import { toast } from '../lib/toast.svelte';
   import { currentWindow } from '../lib/window.svelte';
+  import { chatJump } from '../features/chat/chatJump.svelte';
   import DuplicatesDialog from '../features/settings/highlights/DuplicatesDialog.svelte';
   import { focusTabChat, inOtherField } from '../features/tabs/focusChat';
   import { popOut } from './panels';
@@ -244,6 +245,14 @@
   $effect(() => {
     if (!hasGlobalTab && over === 'mentions') untrack(() => (over = null));
   });
+  // V111-53 A feed tab's "Show in chat": the tab with that chat comes up first, over any sheet.
+  $effect(() => {
+    const a = chatJump.ask;
+    if (!a || !currentWindow.isMain) return;
+    untrack(() => {
+      if (a.tab !== current || fixed || over || sheetPage || settingsOpen) open(a.tab);
+    });
+  });
 
   // Follow the active tab when an edit moves it, e.g. closing the shown tab.
   // V111-36 A tab opened from outside the bar (Add a tab) becomes active here, after the old one drew:
@@ -373,9 +382,9 @@
 
   // V102-20 A greyed-out tool's flag, in any window: Settings → Accounts on that sign-in.
   $effect(() => {
-    const off = accountsIpc.onShowSignIn((kind) => {
+    const off = accountsIpc.onShowSignIn((kind, userId) => {
       manageAccounts();
-      gate.shown(kind);
+      gate.shown(kind, userId);
     });
     return () => void off.then((f) => f());
   });

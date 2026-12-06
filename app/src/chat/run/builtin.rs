@@ -5,13 +5,14 @@
 
 use cyex_chat::commands::chain::{split_chain, split_foreach};
 use cyex_chat::commands::taint;
-use cyex_chat::model::{ModRole, NoticeKind};
+use cyex_chat::model::{ModRole, NoticeKind, Provider};
 use cyex_moderation::command::Need;
 use cyex_settings::Partition;
 use cyex_settings::schema::{Commands, HiddenUser, Highlights};
 use cyex_twitch::{gql, helix};
 use tauri::{AppHandle, Manager};
 
+use super::emote_route::Service;
 use super::{Place, UiAction, fill, guard, line, local, params, send};
 use crate::settings::Settings;
 
@@ -80,11 +81,13 @@ pub async fn run(
         }
         // V1051-04
         "combo" | "paint" | "badge" => super::cosmetics::run(app, place, name, args).await,
-        // I106-3
-        // V111-03 /steal (/yoink), /whoadded
-        "add" | "remove" | "rename" | "steal" | "yoink" | "whoadded" => {
-            super::seventv_edit::run(app, place, name, args).await
-        }
+        // I106-3 V111-03 V112-24 The emote commands, for 7TV and cyex.tv: the emote word decides.
+        _ if super::emote_route::VERBS.contains(&name) => match emote_route(app, place, name, args)? {
+            Service::SevenTv => super::seventv_edit::run(app, place, name, args).await,
+            // V112-23 Coming soon: one line, nothing asked.
+            Service::Cyextv if !cyex_core::CYEXTV_READY => Err(crate::cyextv::SOON.into()),
+            Service::Cyextv => super::cyextv_edit::run(app, place, name, args).await,
+        },
         "set" => set_var(app, args).map(|()| None),
         // V110-C69 The same line up to 100 times, as fast as Twitch takes it.
         // V110-F99 A guarded line hands the text over with its marks (`guard::args`): the count and
@@ -147,6 +150,7 @@ pub async fn run(
                 ui: false,
                 plugins: place.plugins.clone(),
                 taint: place.taint,
+                menu: place.menu.clone(),
             };
             line(app, &there, command, None, true, depth + 1).await
         }
@@ -155,6 +159,37 @@ pub async fn run(
             let login = login_arg(args)?;
             crate::windows::open_usercard(app, place.channel(), &login).map_err(|e| e.to_string())?;
             done
+        }
+        // V111-56 Chatterino's /follow, /unfollow, /namehistory and /copy, so its commands run here.
+        "follow" | "unfollow" => {
+            let login = login_arg(args)?;
+            let account = place.account().ok_or("Sign in to follow.")?.to_owned();
+            let id = user_id(app, &login).await?;
+            let on = name == "follow";
+            crate::tabs::follow::set(app, &id, &account, on)
+                .await
+                .map_err(|e| format!("Couldn’t {name}: {e}"))?;
+            let text = if on { format!("You follow {login} now.") } else { format!("You unfollowed {login}.") };
+            local(app, &place.key, NoticeKind::Info, &text);
+            done
+        }
+        "namehistory" => {
+            let login = login_arg(args)?;
+            let id = user_id(app, &login).await?;
+            let names = crate::chat::usercard::name_history(app, &id).await?;
+            local(app, &place.key, NoticeKind::Info, &names_line(&login, &names));
+            done
+        }
+        "copy" => {
+            let text = args.trim();
+            if text.is_empty() {
+                return Err("Nothing to copy.".into());
+            }
+            // The chat view copies it; a usercard button or a timer has no window to ask.
+            if !place.ui {
+                return Err("/copy only works in a chat.".into());
+            }
+            Ok(Some(UiAction::Copy { text: text.to_owned() }))
         }
         "logs" => {
             // V108-N17 Also the "Open in logs" menu entry; the page needs a user, so no name says who.
@@ -342,6 +377,8 @@ pub(super) const OWN: &[&str] = &[
     "spam",
     // V110-N13
     "poll", "prediction",
+    // V111-56
+    "follow", "unfollow", "namehistory", "copy",
 ];
 
 /// V107-Mb The app’s commands that never write to Twitch or 7TV: they show, open or change
@@ -352,8 +389,10 @@ const LOCAL: &[&str] = &[
     "unhideuser", "mutepings", "translate", "search", "popout", "cosmetics", "mods", "vips", "roles",
     // V110-N13
     "poll", "prediction",
-    // V111-03 Reads 7TV only.
+    // V111-03 Reads the set only.
     "whoadded",
+    // V111-56 Reads the logs; copies here.
+    "namehistory", "copy",
 ];
 
 /// V107-Mb A built-in that writes to Twitch (or 7TV) as the account: anything not [`LOCAL`],
@@ -391,7 +430,22 @@ pub(super) const SIGNED_IN: &[&str] = &["me", "tl", "vote", "color", "cosmetics"
     "steal", "yoink",
     // V110-C69
     "spam",
+    // V111-56
+    "follow", "unfollow",
 ];
+
+/// V112-24 Which service an emote command goes to: by the id or link, else by whose set in that
+/// chat.s channel has the name (the sets open chats hold; no network).
+fn emote_route(app: &AppHandle, place: &Place, name: &str, args: &str) -> Result<Service, String> {
+    super::emote_route::route(name, args, place.channel(), cyex_core::CYEXTV_READY, |s, login, word| {
+        let provider = match s {
+            Service::SevenTv => Provider::Seventv,
+            Service::Cyextv => Provider::Cyextv,
+        };
+        crate::emotes::edit::loaded_channel_set(app, login, provider)
+            .is_some_and(|set| set.iter().any(|e| e.name.eq_ignore_ascii_case(word)))
+    })
+}
 
 /// V1041-01 Who may run a built-in (1.57): Twitch's mod commands as they parse, `/nuke` any
 /// mod, the rest anyone.
@@ -421,10 +475,30 @@ async fn run_mod(app: &AppHandle, place: &Place, name: &str, args: &str) -> Resu
         return Err(format!("/{name} isn’t supported yet."));
     };
     let cmd = parsed?;
-    if let Some(line) = crate::moderation::run::command(app, &account, place.channel(), cmd).await? {
-        local(app, &place.key, NoticeKind::Info, &line);
+    // V111-16 The person the reply names opens their usercard.
+    let named = cmd.clone();
+    match crate::moderation::run::command(app, &account, place.channel(), cmd).await {
+        Ok(Some(line)) => crate::chat::local_linked(app, &place.key, NoticeKind::Info, &line, named.named_in(&line)),
+        Ok(None) => {}
+        Err(e) => {
+            // V111-49 The input still flashes the error; a grey line in the room keeps it.
+            if let Some(links) = error_links(&named, &e) {
+                crate::chat::local_linked(app, &place.key, NoticeKind::Error, &e, links);
+            }
+            return Err(e);
+        }
     }
     Ok(None)
+}
+
+/// V111-49 Whether a failed mod command also gets a local line, and the names in it that
+/// open a usercard. None for the two missing-sign-in texts: those stay in the input
+/// (V111-47, it shows the Add button).
+fn error_links(cmd: &cyex_moderation::command::ModCommand, err: &str) -> Option<Vec<cyex_chat::model::NoticeUser>> {
+    if err == crate::needs::NEEDS_HELIX || err == crate::needs::NEEDS_GQL {
+        return None;
+    }
+    Some(cmd.named_in(err))
 }
 
 /// The name after `/user`, `/logs`, `/block` and the like: `@Name`, `name` or `name,`,
@@ -463,6 +537,21 @@ fn set_var(app: &AppHandle, args: &str) -> Result<(), String> {
         })
 }
 
+/// V111-56 `/namehistory`'s line: "Names of bob: rob (2021/03/04), bob (2023/01/02)."
+fn names_line(login: &str, names: &[cyex_twitch::logs::NameChange]) -> String {
+    if names.is_empty() {
+        return format!("No past names known for {login}.");
+    }
+    let list: Vec<String> = names
+        .iter()
+        .map(|n| match n.first_seen.get(..10) {
+            Some(day) if day.as_bytes().get(4) == Some(&b'-') => format!("{} ({})", n.login, day.replace('-', "/")),
+            _ => n.login.clone(),
+        })
+        .collect();
+    format!("Names of {login}: {}.", list.join(", "))
+}
+
 async fn user_id(app: &AppHandle, login: &str) -> Result<String, String> {
     let http = app.state::<crate::auth::Auth>().http.clone();
     gql::profile(&http, Some(login), None)
@@ -483,24 +572,39 @@ pub async fn block_user(app: &AppHandle, account: &str, login: &str, on: bool) -
     let account = account.to_owned();
     let target = user_id(app, login).await?;
     let http = app.state::<crate::auth::Auth>().http.clone();
-    let result = if let Some((token, client_id)) =
+    // V111-47 Helix first; GQL tries the same when there is no Helix sign-in or Helix refused
+    // the token (needs::use_gql), not on any other Helix error.
+    let helix_res = if let Some((token, client_id)) =
         crate::auth::helix_scoped(app, &account, "user:manage:blocked_users")
     {
         let auth = crate::auth::helix_auth(&token, &client_id);
-        if on {
+        Some(if on {
             helix::blocks::block(&http, auth, &target).await
         } else {
             helix::blocks::unblock(&http, auth, &target).await
-        }
-    } else if let Some((token, client_id)) = crate::auth::gql_token(app, &account) {
-        let auth = crate::auth::gql_auth(&token, &client_id);
-        if on {
-            gql::blocks::block(&http, auth, &target).await
-        } else {
-            gql::blocks::unblock(&http, auth, &target).await
-        }
+        })
     } else {
-        return Err("This account can’t block people. Sign in again in Settings → Accounts.".into());
+        None
+    };
+    let result = match helix_res {
+        Some(Ok(())) => Ok(()),
+        failed => {
+            let err = failed.and_then(Result::err);
+            let gql = crate::auth::gql_token(app, &account)
+                .filter(|_| crate::needs::use_gql(err.as_ref().map(|e| e.status())));
+            match (gql, err) {
+                (Some((token, client_id)), _) => {
+                    let auth = crate::auth::gql_auth(&token, &client_id);
+                    if on {
+                        gql::blocks::block(&http, auth, &target).await
+                    } else {
+                        gql::blocks::unblock(&http, auth, &target).await
+                    }
+                }
+                (None, Some(e)) => Err(e),
+                (None, None) => return Err("This account can’t block people. Sign in again in Settings → Accounts.".into()),
+            }
+        }
     };
     result.map_err(|e| e.to_string())?;
     super::super::rules::note_block(app, &account, &target, on);
@@ -572,6 +676,32 @@ fn roles_channel(args: &str) -> Result<Option<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v111_56_name_history_line() {
+        let n = |login: &str, at: &str| cyex_twitch::logs::NameChange {
+            login: login.into(),
+            first_seen: at.into(),
+            last_seen: at.into(),
+        };
+        assert_eq!(names_line("bob", &[]), "No past names known for bob.");
+        assert_eq!(
+            names_line("bob", &[n("rob", "2021-03-04T10:00:00Z"), n("bob", "x")]),
+            "Names of bob: rob (2021/03/04), bob."
+        );
+    }
+
+    #[test]
+    fn v111_49_failed_mod_commands_get_a_line_naming_the_target() {
+        let ban = cyex_moderation::command::parse("ban", "@Spammer spam").unwrap().unwrap();
+        let links = error_links(&ban, "Spammer is already banned.").expect("a line");
+        assert_eq!((links.len(), links[0].login.as_str()), (1, "spammer"));
+        // No name in the text: still a line, nothing to click.
+        assert!(error_links(&ban, "You can’t do that here.").unwrap().is_empty());
+        // The sign-in texts stay in the input.
+        assert!(error_links(&ban, crate::needs::NEEDS_HELIX).is_none());
+        assert!(error_links(&ban, crate::needs::NEEDS_GQL).is_none());
+    }
 
     #[test]
     fn roles_takes_an_optional_channel() {
@@ -668,6 +798,8 @@ mod tests {
         assert!(none(&m, &["mod", "unmod", "vip", "unvip", "raid", "commercial"]));
         let lead = usable(Some(ModRole::LeadModerator), true);
         assert!(has(&lead, &["mod", "unvip"]) && none(&lead, &["raid", "marker"]));
+        // V112-21 Everything a mod gets, too.
+        assert!(m.iter().all(|c| lead.contains(c)), "a lead mod misses a mod command");
         let owner = usable(Some(ModRole::Broadcaster), true);
         assert!(has(&owner, &["raid", "unraid", "mods", "vips", "commercial", "marker", "ban"]));
         // V1051-04 The 7TV commands are offered signed in, never anonymous.
@@ -676,10 +808,22 @@ mod tests {
         // I106-3 Same for the 7TV emote commands.
         assert!(has(&viewer, &["add", "remove", "rename"]) && none(&anon, &["add", "remove", "rename"]));
         assert!(super::super::seventv_edit::NAMES.iter().all(|n| OWN.contains(n)));
+        assert!(super::super::cyextv_edit::NAMES.iter().all(|n| OWN.contains(n)));
+        assert!(super::super::emote_route::VERBS.iter().all(|n| OWN.contains(n)));
         // V111-03 /steal writes as you; /whoadded only reads, so anyone may.
         assert!(has(&viewer, &["steal", "yoink"]) && none(&anon, &["steal", "yoink"]));
         assert!(has(&anon, &["whoadded"]) && !writes("whoadded") && writes("steal"));
         // Sorted, once each.
         assert!(owner.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    /// V112-24 One set of emote commands for both services: the 7 ones (never shipped) are gone.
+    #[test]
+    fn emote_commands_are_one_set() {
+        for verb in super::super::emote_route::VERBS {
+            let seven = format!("7{verb}");
+            assert!(OWN.contains(&verb) && !OWN.contains(&seven.as_str()), "{verb}");
+            assert!(!SIGNED_IN.contains(&seven.as_str()) && !LOCAL.contains(&seven.as_str()), "{seven}");
+        }
     }
 }

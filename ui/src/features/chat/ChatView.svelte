@@ -15,7 +15,8 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy, type Snippet } from 'svelte';
+  import { onDestroy, tick, untrack, type Snippet } from 'svelte';
+  import { chatJump } from './chatJump.svelte';
 
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -23,8 +24,11 @@
   import IconButton from '../../components/IconButton.svelte';
   import Popover from '../../components/Popover.svelte';
   import ViewerChart from '../channel/ViewerChart.svelte';
-  import { openMenu } from '../../components/menu.svelte';
+  import { closeMenu, openMenu } from '../../components/menu.svelte';
   import { MORE_DEF, type MoreCtx } from '../../components/menus/defs/more';
+  import { MODES_DEF } from '../../components/menus/defs/modes';
+  import ModeLengthDialog from './ModeLengthDialog.svelte';
+  import { activeModes, canSetModes, lastModes, lengthStart, modeCommand, rememberMode, withChange, type LengthKind, type ModeChange } from './roomModes';
   import type { TileCtx } from '../../components/menus/defs/tile';
   import { menuEntries } from '../../components/menus/use';
   import { copy } from '../../lib/clipboard';
@@ -38,7 +42,7 @@
   import { chatIpc } from '../../ipc/chat';
   import { chatxIpc } from '../../ipc/chatx';
   import { errorText } from '../../lib/errors';
-  import { formatDuration, formatNumber } from '../../lib/format';
+  import { formatNumber } from '../../lib/format';
   import { lockFor } from '../../lib/gate';
   import { bindingOf, useHotkeys } from '../../lib/hotkeys.svelte';
   import { settings } from '../../lib/settings.svelte';
@@ -64,7 +68,7 @@
   import { hiddenCount, inSharedSession, listNames } from './sharedChat';
   import type { SharedParticipant } from '../../ipc/bindings/SharedParticipant';
   import { ChatRoom } from './room.svelte';
-  import { closeSearch, openSearch } from './searchWindows.svelte';
+  import { closeSearch, openSearch, searchAway } from './searchWindows.svelte';
   import ViewerList from './ViewerList.svelte';
   import { votes } from './votes.svelte';
   import VotesBanner from './VotesBanner.svelte';
@@ -78,11 +82,13 @@
   import { plugins } from '../plugins/plugins.svelte';
   import { pluginsIpc } from '../../ipc/plugins';
   import ResubBanner from '../subs/ResubBanner.svelte';
+  import type { SendOverride } from './sendOverride';
   import SubDialog from '../subs/SubDialog.svelte';
   import type { TabLook } from '../../ipc/bindings/TabLook';
   import { lookVars } from '../tabs/look';
   import { tabs } from '../tabs/tabs.svelte';
-  import { uptime } from '../player/time';
+  import { knownLastStream, loadLastStream } from '../channel/channelInfo.svelte';
+  import { liveTip, offlineTip } from '../channel/channelTip';
 
   interface Props {
     login: string;
@@ -179,10 +185,27 @@
   let chartOpen = $state(false);
   let input = $state<ChatInput>();
   let replyTo = $state<ChatMessage | null>(null);
+  /** V113-07 The resub share takes over the message box's send while it is open. */
+  let sendOverride = $state<SendOverride | null>(null);
   /** V111-33 The search is a window of its own (one per chat) showing the chat as it was when it opened. */
-  function search(query = '', all = false) {
+  function search(query = '', all?: boolean) {
     openSearch({ view: room.view, channel: login, account: account ?? null, query, all, lines: () => room.messages });
   }
+  // V111-33 Its search window hides while this chat's tab is not shown.
+  $effect(() => {
+    if (!el) return;
+    const me = el;
+    const view = room.view;
+    const sync = () => searchAway(view, !me.checkVisibility({ visibilityProperty: true }));
+    const ro = new ResizeObserver(sync);
+    const io = new IntersectionObserver(sync);
+    ro.observe(me);
+    io.observe(me);
+    return () => {
+      ro.disconnect();
+      io.disconnect();
+    };
+  });
   let recording = $state(false);
   /** 1.28 The subscribe dialog is open. */
   let subscribing = $state(false);
@@ -272,6 +295,8 @@
     else if (a.type === 'poll' || a.type === 'prediction') {
       if (account) openVote(a.type, login, account, a.question);
     }
+    // V111-56 /copy (Chatterino's), typed or from a menu entry.
+    else if (a.type === 'copy') void copy(a.text, 'Text');
     else if (a.type === 'popout') {
       if (onpopout) onpopout();
       else toast.info('Only a chat next to a stream pops out.');
@@ -385,6 +410,13 @@
   // svelte-ignore state_referenced_locally
   if (tile) onDestroy(chatReloads.add({ tile, run: reloadChat }));
 
+  // V111-53 A feed tab's "Show in chat" for this tile: once the lines are in, go to the line.
+  $effect(() => {
+    if (!chatJump.ask || !room.view || !msgs) return;
+    const a = untrack(() => chatJump.take(tile));
+    if (a) void tick().then(() => requestAnimationFrame(() => msgs?.jumpTo(a.id)));
+  });
+
   /** Hovering the name shows the stream, if the last live check found one (user, 2026/11/01):
    *  a chat-only tile still lights its tab's dot, and this says why. */
   let hoverAt = $state(0);
@@ -392,26 +424,41 @@
     // By id once the room knows it (a renamed channel keeps its id); by login until then.
     const id = room.state.channelId;
     const stream = (id ? tabs.live[id] : Object.values(tabs.live).find((c) => c.login === login))?.stream;
-    if (!stream) return { label: 'Channel info', hint: 'Followers, roles and when they joined.' };
-    const up = uptime(stream.startedAt, hoverAt || Date.now());
-    const line = [`${stream.rerun ? 'Rerun' : 'Live'}${up ? ` ${up}` : ''}`, `${formatNumber(stream.viewers)} watching`, stream.game];
-    return { label: stream.title || 'Live', hint: line.filter(Boolean).join(' · ') };
+    const now = hoverAt || Date.now();
+    return stream ? liveTip(stream, now) : offlineTip(name ?? login, knownLastStream(login), now);
   });
 
-  const modes = $derived.by(() => {
-    const s = room.state;
-    const list: { label: string; hint: string }[] = [];
-    if (s.slow) list.push({ label: `Slow ${formatDuration(s.slow)}`, hint: 'One message per this long.' });
-    if (s.followersOnly !== null)
-      list.push({
-        label: s.followersOnly ? `Followers ${formatDuration(s.followersOnly * 60)}` : 'Followers',
-        hint: 'Only followers can chat.',
-      });
-    if (s.subsOnly) list.push({ label: 'Sub', hint: 'Only subscribers can chat.' });
-    if (s.emoteOnly) list.push({ label: 'Emotes', hint: 'Emotes only.' });
-    if (s.unique) list.push({ label: 'Unique', hint: 'Messages must be unique.' });
-    return list;
-  });
+  const modes = $derived(activeModes(room.state));
+  // V112-27 Mods and up change the modes from the chip; everyone else reads it.
+  const canModes = $derived(canSetModes(caps));
+
+  /** V112-27 Shows the change at once (like other mod actions); Twitch's ROOMSTATE sets the
+   *  real state, and a refusal puts the old one back. */
+  function setMode(change: ModeChange) {
+    rememberMode(change);
+    const before = room.state;
+    const shown = withChange(before, change);
+    room.state = shown;
+    chatIpc.send(room.view, modeCommand(change)).catch((e) => {
+      if (room.state === shown) room.state = before;
+      toast.error(errorText(e));
+    });
+  }
+
+  /** V112-30 The length dialog, open over this chat only. */
+  let askLength = $state<{ kind: LengthKind; start: string } | null>(null);
+
+  function modesMenu(e: MouseEvent) {
+    const ctx = { login, userId: null, display: name ?? login, msgId: null, msg: null, msgTime: null };
+    openMenu(
+      e.currentTarget as HTMLElement,
+      menuEntries(MODES_DEF, { state: room.state, set: setMode, ask: (kind) => {
+        closeMenu();
+        askLength = { kind, start: lengthStart(kind, lastModes()) };
+      } }, { view: room.view, context: ctx, onaction, values: { chan: login } }),
+      'start',
+    );
+  }
 
   function reply(id: string) {
     replyTo = room.find(id) ?? null;
@@ -496,7 +543,10 @@
   <!-- The header drags a tile in a tiled tab (U3); its buttons stay clickable. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <header onpointerdown={onheaderdown}>
-    <button class="channel" onclick={openChannelCard} onpointerenter={() => (hoverAt = Date.now())} use:tooltip={channelTip}>{name ?? login}</button>
+    <button class="channel" onclick={openChannelCard} onpointerenter={() => {
+        hoverAt = Date.now();
+        loadLastStream(login);
+      }} use:tooltip={channelTip}>{name ?? login}</button>
     <!-- V110-B3 Outside .modes (which clips): never cut; a dot when the chat is narrow. -->
     {#if recording}
       <span class="mode rec" role="img" aria-label="Recording this chat" use:tooltip={'Recording this chat'}><span class="rec-dot"></span><span class="rec-t">REC</span></span>
@@ -504,13 +554,28 @@
     <div class="modes">
       {#if filters.length}<span class="mode" use:tooltip={{ label: 'Shown through filters', hint: 'Change them in ⋯ → Filters.' }}>Filtered</span>{/if}
       {#each modes as m (m.label)}
-        <span class="mode room" use:tooltip={{ label: m.label, hint: m.hint }}>{m.label}</span>
+        {#if canModes}
+          <button class="mode room act" aria-haspopup="menu" onclick={modesMenu} use:tooltip={{ label: m.label, hint: m.hint }}>{m.label}</button>
+        {:else}
+          <span class="mode room" use:tooltip={{ label: m.label, hint: m.hint }}>{m.label}</span>
+        {/if}
       {/each}
       <!-- A narrow chat: one short chip, the full list in its tooltip. -->
       {#if modes.length}
-        <span class="mode compact" use:tooltip={{ label: modes.map((m) => m.label).join(' · '), hint: 'Chat modes' }}>
-          <Icon name="lock" size={11} />{modes.length > 1 ? modes.length : ''}
-        </span>
+        {#if canModes}
+          <button class="mode compact act" aria-haspopup="menu" aria-label="Chat modes" onclick={modesMenu} use:tooltip={{ label: modes.map((m) => m.label).join(' · '), hint: 'Change chat modes' }}>
+            <Icon name="lock" size={11} />{modes.length > 1 ? modes.length : ''}
+          </button>
+        {:else}
+          <span class="mode compact" use:tooltip={{ label: modes.map((m) => m.label).join(' · '), hint: 'Chat modes' }}>
+            <Icon name="lock" size={11} />{modes.length > 1 ? modes.length : ''}
+          </span>
+        {/if}
+      {:else if canModes}
+        <!-- V112-27 Nothing on: a quiet way in for mods. -->
+        <button class="mode quiet act" aria-haspopup="menu" aria-label="Chat modes" onclick={modesMenu} use:tooltip={{ label: 'Chat modes', hint: 'Slow, followers-only, subscribers-only and more.' }}>
+          <Icon name="sliders" size={11} /><span class="q-t">Modes</span>
+        </button>
       {/if}
     </div>
     {#if settings.v.chat.rateMeter}<RateMeter {login} />{/if}
@@ -621,7 +686,7 @@
         raiding={!!raids.of(room.state.channelId)}
       />
     {/if}
-    <VotesBanner channel={login} view={() => room.view} signedIn={room.account !== null} />
+    <VotesBanner channel={login} view={() => room.view} signedIn={room.account !== null} account={room.account} />
     <LiveChatBar channel={login} />
   </div>
   <div class="body">
@@ -638,6 +703,7 @@
       oninsert={(t) => input?.insertText(t)}
       {onaction}
       onleave={() => input?.focus()}
+      inputText={() => input?.currentText() ?? ''}
     />
     <!-- V108-C35 Over the bottom of the messages, above the message box. -->
     <HypeUnlock account={room.account} channelId={room.state.channelId} oninsert={(t) => input?.insertText(t)} onclosed={() => input?.focus()} />
@@ -655,8 +721,19 @@
     {/if}
     {#if cosmeticsOpen && account}<CosmeticsPopup {account} onclose={closeCosmetics} />{/if}
   </div>
-  <ResubBanner {account} {login} />
-  <ChatInput bind:this={input} {room} bind:replyTo {onsignin} {onaction} />
+  <ResubBanner {account} {login} bind:share={sendOverride} />
+  <ChatInput bind:this={input} {room} bind:replyTo {onsignin} {onaction} override={sendOverride} />
+  {#if askLength}
+    <ModeLengthDialog
+      kind={askLength.kind}
+      start={askLength.start}
+      onok={(c) => {
+        askLength = null;
+        setMode(c);
+      }}
+      oncancel={() => (askLength = null)}
+    />
+  {/if}
   {#if subscribing && account}<SubDialog {account} {login} onclose={() => (subscribing = false)} />{/if}
 </section>
 
@@ -745,6 +822,27 @@
   .mode.compact {
     display: none;
   }
+  /* V112-27 A mod's chip is a button: same look, hover and a focus ring. */
+  button.mode {
+    font-family: inherit;
+    cursor: pointer;
+  }
+  button.mode.act:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+  button.mode.act:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+  .mode.quiet {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: none;
+    border-color: transparent;
+    color: var(--dim);
+  }
   /* V108-F60n Narrow: the buttons slim down and the chips give way before the name does. */
   @container chat (max-width: 280px) {
     header :global(.icon-btn) {
@@ -762,6 +860,9 @@
       display: inline-flex;
       align-items: center;
       gap: 3px;
+    }
+    .q-t {
+      display: none;
     }
   }
   .mode.rec {

@@ -214,14 +214,25 @@
     gap: 2px;
     padding: 6px 8px;
     background: var(--bg);
-    border-left: 3px solid var(--border-strong);
     border-radius: var(--radius);
   }
+  /* V113-09 The outcome colour is a dot before the name, not a side bar. */
   .outcomes li.blue {
-    border-left-color: var(--cyan);
+    --dot: var(--cyan);
   }
   .outcomes li.pink {
-    border-left-color: var(--twitch);
+    --dot: var(--twitch);
+  }
+  .outcomes li.blue .name::before,
+  .outcomes li.pink .name::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    vertical-align: 0.1em;
+    border-radius: 50%;
+    background: var(--dot);
   }
   .top {
     display: flex;

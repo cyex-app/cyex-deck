@@ -21,7 +21,7 @@
     use:tooltip={{ label: 'Badge and color', hint: 'Badge, name color and smileys.' }}
     onclick={() => (open = !open)}
   >
-    <Icon name="badge" size={16} />
+    <Icon name="chatBadge" size={16} />
   </button>
   <Popover bind:open align="end" side="above" flush label="Badge and color">
     <IdentityPanel {account} {login} />

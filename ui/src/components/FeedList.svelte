@@ -74,7 +74,17 @@
     column-gap: 8px;
     padding: 4px 10px;
     font-size: 0.82rem;
-    border-left: 2px solid transparent;
+  }
+  /* V113-09 The kind is a small dot before the text, not a side bar (user: no coloured left bars). */
+  .text::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin: 0 6px 0 0;
+    vertical-align: 0.12em;
+    border-radius: 50%;
+    background: var(--kind, transparent);
   }
   /* V107-R30 No date or time: the text takes the whole line. */
   .wide {
@@ -99,43 +109,43 @@
   /* Activity */
   li.kind-sub,
   li.kind-gift {
-    border-left-color: var(--twitch);
+    --kind: var(--twitch);
   }
   li.kind-cheer,
   li.kind-powerup,
   li.kind-hype,
   li.kind-suspicious {
-    border-left-color: var(--yellow);
+    --kind: var(--yellow);
   }
   li.kind-raid {
-    border-left-color: var(--red);
+    --kind: var(--red);
   }
   li.kind-redemption,
   li.kind-goal {
-    border-left-color: var(--cyan);
+    --kind: var(--cyan);
   }
   li.kind-follow {
-    border-left-color: var(--green);
+    --kind: var(--green);
   }
   /* Mod actions */
   li.kind-ban {
-    border-left-color: var(--red);
+    --kind: var(--red);
   }
   li.kind-timeout,
   li.kind-warn {
-    border-left-color: var(--yellow);
+    --kind: var(--yellow);
   }
   li.kind-delete {
-    border-left-color: var(--border-strong);
+    --kind: var(--border-strong);
   }
   li.kind-mode {
-    border-left-color: var(--cyan);
+    --kind: var(--cyan);
   }
   li.kind-role {
-    border-left-color: var(--green);
+    --kind: var(--green);
   }
   li.kind-automod {
-    border-left-color: var(--twitch);
+    --kind: var(--twitch);
   }
   .t {
     flex-shrink: 0;

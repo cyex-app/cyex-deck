@@ -24,10 +24,10 @@ const USAGE_RENAME: &str = "Say which emote: /rename <name> [new name] [#channel
 const USAGE_STEAL: &str = "Say which emote and where from: /steal <name> [new name] #channel.";
 const USAGE_WHO: &str = "Say which emote: /whoadded <name> [#channel].";
 const STEAL_HERE: &str = "That’s this chat’s channel. Say where from: /steal <name> #channel.";
-const ONE_CHANNEL: &str = "Name one channel with #.";
-const TOO_MANY: &str = "At most 20 at a time.";
-const MAX_REMOVE: usize = 20;
-const SPACES: &str = "Emote names have no spaces.";
+pub(super) const ONE_CHANNEL: &str = "Name one channel with #.";
+pub(super) const TOO_MANY: &str = "At most 20 at a time.";
+pub(super) const MAX_REMOVE: usize = 20;
+pub(super) const SPACES: &str = "Emote names have no spaces.";
 const NOT_LINK: &str = "That isn’t a 7TV emote link or id.";
 const NO_EMOTE: &str = "No 7TV emote with that id.";
 const ALREADY: &str = "Already in {channel}’s 7TV emotes.";
@@ -89,7 +89,7 @@ fn emote_id(word: &str) -> Option<String> {
 
 /// V111-03 The words without the `#channel` one (anywhere, at most one), and that channel's
 /// login in lower case.
-fn split_channel(args: &str) -> Result<(Vec<&str>, Option<String>), String> {
+pub(super) fn split_channel(args: &str) -> Result<(Vec<&str>, Option<String>), String> {
     let mut words = Vec::new();
     let mut channel = None;
     for w in args.split_whitespace() {
@@ -159,14 +159,14 @@ fn parse(command: &str, args: &str) -> Result<(Parsed, Option<String>), String> 
 
 /// V111-03 Why `pick` found nothing.
 #[derive(Debug, PartialEq, Eq)]
-enum Pick {
+pub(super) enum Pick {
     Missing,
     /// The names that match up to case.
     Ambiguous(Vec<String>),
 }
 
 /// V111-03 The emote named `name`: the exact name, else the only one that matches up to case.
-fn pick<'a>(emotes: &'a [Emote], name: &str) -> Result<&'a Emote, Pick> {
+pub(super) fn pick<'a>(emotes: &'a [Emote], name: &str) -> Result<&'a Emote, Pick> {
     if let Some(e) = emotes.iter().find(|e| e.name == name) {
         return Ok(e);
     }
@@ -178,7 +178,7 @@ fn pick<'a>(emotes: &'a [Emote], name: &str) -> Result<&'a Emote, Pick> {
     }
 }
 
-fn pick_line(p: Pick, channel: &str, name: &str) -> String {
+pub(super) fn pick_line(p: Pick, channel: &str, name: &str) -> String {
     match p {
         Pick::Missing => NO_SUCH.replace("{channel}", channel).replace("{name}", name),
         Pick::Ambiguous(names) => {
@@ -198,7 +198,7 @@ fn source_line(f: SourceFail, channel: &str) -> String {
 }
 
 /// V111-03 "a", "a and b", "a, b and c" (`last` = "and" or "or").
-fn joined(names: &[String], last: &str) -> String {
+pub(super) fn joined(names: &[String], last: &str) -> String {
     match names {
         [] => String::new(),
         [one] => one.clone(),
@@ -488,7 +488,7 @@ async fn remove_many(
     }
 }
 
-fn add_fail(failed: &mut Vec<(String, Vec<String>)>, reason: String, name: String) {
+pub(super) fn add_fail(failed: &mut Vec<(String, Vec<String>)>, reason: String, name: String) {
     match failed.iter_mut().find(|(r, _)| *r == reason) {
         Some((_, names)) => names.push(name),
         None => failed.push((reason, vec![name])),

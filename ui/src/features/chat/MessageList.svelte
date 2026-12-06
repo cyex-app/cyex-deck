@@ -25,6 +25,7 @@
   import { EASE_OUT_CUBIC } from '../../lib/scrollMath';
   import { settings } from '../../lib/settings.svelte';
   import { stopScroll } from '../../lib/smoothScroll';
+  import { slideMs, stepShare } from './jumpSlide';
   import { streamer } from '../../lib/streamer.svelte';
   import { toast } from '../../lib/toast.svelte';
   import EmoteCard from '../emotes/EmoteCard.svelte';
@@ -59,6 +60,7 @@
   import DateRow from '../../components/DateRow.svelte';
   import WarnBox from './WarnBox.svelte';
   import { runEntry, toItems, userMenus } from './menus.svelte';
+  import { copyTextAt } from './copyText';
   import { emoteMenu, enterClicks, lineTips, notEmote, openPart, PARTS, type LineHost } from './lineEvents';
   import { fullMessage } from './fullMessage';
   import { plainText } from './text';
@@ -90,11 +92,13 @@
     onaction?: (a: UiAction) => void;
     /** V108-F54 The keyboard selection ended without an action: focus goes back to the box. */
     onleave?: () => void;
+    /** V111-59 The message box's text, for a menu entry's `$(input-text)`. */
+    inputText?: () => string;
     /** V109-C01 The id of the thread this list shows (the thread window): a reply row jumps in the list instead of opening it, and replies to the first line don't repeat it. */
     thread?: string;
   }
 
-  let { room, readKey, canReply, canSend, onreply, onlink, onmention, onprefill, oninsert, onaction, onleave, thread }: Props = $props();
+  let { room, readKey, canReply, canSend, onreply, onlink, onmention, onprefill, oninsert, onaction, onleave, inputText, thread }: Props = $props();
   const hideFor = $derived(thread && room.messages.some((x) => x.id === thread) ? thread : undefined);
 
   const c = $derived(settings.v.chat);
@@ -255,23 +259,12 @@
   // V108-C05 The list's own height changed: the message box grew with a long message or a
   // reply bar, or shrank again. At the bottom it stays there; scrolled up, the lines over the
   // box stay over it instead of going under it.
-  const PILL_STRIP = 40; // 8 below + 26 pill + 6 above; keep in step with `.reserve` and `.more`
   let boxHeight = 0;
-  // V110-F06 The strip under the list that the pill sits in (px); see `.reserve`.
-  let reserved = 0;
   const box = new ResizeObserver(() => {
     if (!list) return;
     const was = boxHeight;
     boxHeight = list.clientHeight;
-    const strip = scroll.pill ? PILL_STRIP : 0;
-    const stripDelta = strip - reserved;
-    reserved = strip;
     if (!was || was === boxHeight) return;
-    // Only the pill's strip came or went: the lines stay where they are on screen.
-    if (stripDelta && Math.abs(was - boxHeight - stripDelta) < 1) {
-      measure();
-      return;
-    }
     const top = scroll.resized(metrics(list), was);
     if (Math.abs(top - list.scrollTop) >= 1) {
       stopScroll(list);
@@ -545,6 +538,8 @@
   onDestroy(() => pickHot(owner, null));
 
   function onpointerdown(e: PointerEvent) {
+    // V113-03 A press ends a jump's slide.
+    letGo();
     // The pointer takes over from the keyboard.
     if (picked !== null && !(e.target as HTMLElement).closest('.acts')) clearPick();
     const tick = e.button === 0 ? marks?.pick(e.clientX, e.clientY) : null;
@@ -586,6 +581,12 @@
     endPress = stop;
   }
   onDestroy(() => endPress?.());
+
+  /** V113-02 Starting a reply brings the chat back to live, as the pill does. */
+  function reply(id: string) {
+    jumpDown();
+    onreply(id);
+  }
 
   function jumpDown() {
     scroll.toNewest();
@@ -679,7 +680,8 @@
    * V110-U66 What shows and where comes from the message menu's layout (Settings › Menus). */
   function messageMenu(e: MouseEvent, m: ChatMessage) {
     const login = m.sender?.login ?? '';
-    const ctx = context(m, login);
+    // V111-59 Chatterino's {input.text} and {element.copytext}, for your entries.
+    const ctx = { ...context(m, login), input: inputText?.() || null, copy: copyTextAt(e) };
     const own = userMenus.current.message;
     // V107-R14 Rust's answer for this line (may.rs): user actions on everyone but the
     // broadcaster, who can still be pinned (V101-34) and deleted when Twitch allows it.
@@ -718,7 +720,7 @@
       del: canMod || canDelete,
       run: command,
       act: {
-        reply: () => onreply(m.id),
+        reply: () => reply(m.id),
         translate: () => chatxIpc.translate(room.view, m.id).catch((err) => toast.error(errorText(err))),
         search: () => onaction?.({ type: 'search', query: `from:${login}` }),
         logs: () => openInLogs(room.login, login, m.source?.roomId),
@@ -770,7 +772,7 @@
     if (m && canReply && shiftReply(e.shiftKey, m, canSend ? canSend() : true)) {
       e.preventDefault();
       hideTip();
-      onreply(m.id);
+      reply(m.id);
       return;
     }
     const name = target.closest<HTMLElement>('[data-user]');
@@ -805,7 +807,7 @@
     if (act === 'usercard') return false;
     e.preventDefault();
     hideTip();
-    if (act === 'reply') onreply(m!.id);
+    if (act === 'reply') reply(m!.id);
     else if (act === 'mention') onmention?.(login);
     else if (act === 'copy') void copy(login, 'Name');
     else if (act === 'timeout') void command(`/timeout ${login} ${defaultTimeout(c.timeoutPresets)}`);
@@ -850,34 +852,71 @@
     } else if (d.whisper) {
       whispers.show(d.whisper);
     } else if (d.reply) {
-      onreply(d.reply);
+      reply(d.reply);
     } else if (d.thread && !e.shiftKey && !thread) {
       // V109-C01 The reply row opens the thread; Shift+click jumps to the parent.
       windowsIpc.openPanel(threadRoute(room.login, d.thread), `Thread · #${room.login}`, 380, 520).catch((err) => toast.error(errorText(err)));
     } else if (d.jump) {
-      jump(d.jump);
+      jump(d.jump, true);
     }
   }
 
-  function jump(id: string) {
+  /** V111-53 "Show in chat" from a feed tab: the same jump as a reply's. */
+  export function jumpTo(id: string) {
+    jump(id);
+  }
+
+  function jump(id: string, smooth = false) {
     stopGlide();
     if (list) stopScroll(list);
     const target = list?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
     if (!target) {
       // V107-M6 Not drawn yet: draw down from a little above it, then go there.
-      if (scroll.drawAround(id)) void tick().then(() => jump(id));
+      if (scroll.drawAround(id)) void tick().then(() => jump(id, smooth));
       // V110-F93 The parent is no longer in the chat: say so instead of doing nothing.
       else if (!room.messages.some((x) => x.id === id)) toast.info('That message left the chat.');
       return;
     }
     scroll.jumped();
-    scrollWithin(target, 'center');
-    holdCentred(target);
-    // Reduce motion: lit, then off, without the fade.
-    target?.animate([{ background: 'var(--accent-wash)' }, { background: 'transparent' }], {
-      duration: 1200,
-      easing: reduced() ? 'steps(1, end)' : 'ease-out',
-    });
+    const lit = () => {
+      holdCentred(target);
+      // Reduce motion: lit, then off, without the fade.
+      target.animate([{ background: 'var(--accent-wash)' }, { background: 'transparent' }], {
+        duration: 1200,
+        easing: reduced() ? 'steps(1, end)' : 'ease-out',
+      });
+    };
+    const ms = smooth && list ? slideMs(centreShift(viewBox(list), target.getBoundingClientRect()), reduced()) : 0;
+    if (!ms) {
+      scrollWithin(target, 'center');
+      lit();
+    } else slideTo(target, ms, lit);
+  }
+
+  const viewBox = (l: HTMLElement) => {
+    const v = l.getBoundingClientRect();
+    return { top: v.top + l.clientTop, height: l.clientHeight };
+  };
+
+  /** V113-03 Scrolls the list so `el` sits in the middle, easing out over `ms`. Aims at the line
+   *  each frame, so lines sizing in meanwhile don't throw it. The wheel, keys, a press or the
+   *  pill end it where it is (letGo). */
+  let sliding = 0;
+  function slideTo(el: HTMLElement, ms: number, done: () => void) {
+    letGo();
+    const start = performance.now();
+    let prev = 0;
+    const step = () => {
+      if (!list || !el.isConnected) return void (sliding = 0);
+      const p = Math.min(1, (performance.now() - start) / ms);
+      const by = centreShift(viewBox(list), el.getBoundingClientRect());
+      list.scrollTop += by * stepShare(prev, p);
+      prev = p;
+      if (p < 1) return void (sliding = requestAnimationFrame(step));
+      sliding = 0;
+      done();
+    };
+    sliding = requestAnimationFrame(step);
   }
 
   /** V110-F43 The line a jump went to stays in the middle while the layout settles (jumpHold.ts):
@@ -905,6 +944,8 @@
   function letGo() {
     cancelAnimationFrame(held);
     held = 0;
+    cancelAnimationFrame(sliding);
+    sliding = 0;
   }
   onDestroy(letGo);
 
@@ -914,7 +955,9 @@
     const u = id ? room.find(id)?.notice?.unsent : undefined;
     if (!u) return;
     if (!retry) return void copy(u.text, 'Text');
-    chatIpc.retry(room.view, u.text, u.replyTo).catch((err) => toast.error(errorText(err)));
+    // The line goes once taken, and comes back if the send can't be queued; no second click.
+    if (el instanceof HTMLButtonElement) el.disabled = true;
+    chatIpc.retry(room.view, id!).catch((err) => toast.error(errorText(err)));
   }
 
   /** S7 A plugin's piece was clicked. Links go through the link path instead. */
@@ -1049,7 +1092,8 @@
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 4px 0;
+    /* V113-01 No padding under the last line: it sits as close to the box as the line spacing allows. */
+    padding: 4px 0 0;
   }
   /* The picked line shows the focus (the hover look and its buttons), not the list. */
   .list:focus {
@@ -1064,15 +1108,20 @@
     border-top: 2px solid var(--red);
     opacity: 0.7;
   }
-  /* V110-F06 While the pill shows, the list ends above it (8px under + 26px pill + 6px above =
-     PILL_STRIP in the script), so the pill never covers a line or its buttons. The scroll
-     position is kept when the strip comes or goes, so no line moves on screen. */
+  /* V112-26 (user) While the pill shows, the lines run on under it and only the pill's strip
+     (8px under + 26px pill + 6px above) fades them, to a quarter: they stay readable there and
+     the solid pill stands out. The list keeps its height, so no line moves when the pill comes.
+     A mask, not a colour, so it fades to whatever is behind (theme or wallpaper). */
   .reserve {
-    margin-bottom: 40px;
-    /* V111-45 (user) The last lines fade out into the pill's strip instead of a hard edge. A mask,
-       not a colour, so it fades to whatever is behind (theme or wallpaper). */
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+    /* The scrollbar's 11px (design/tokens.css) is a second, solid layer, so it isn't faded. */
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), rgb(0 0 0 / 0.25)), linear-gradient(#000, #000);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), rgb(0 0 0 / 0.25)), linear-gradient(#000, #000);
+    -webkit-mask-size: calc(100% - 11px) 100%, 11px 100%;
+    mask-size: calc(100% - 11px) 100%, 11px 100%;
+    -webkit-mask-position: left top, right top;
+    mask-position: left top, right top;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
   }
   /* V110-A-idea The row that stands in for a line that failed to draw. */
   .broke {

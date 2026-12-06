@@ -4,6 +4,7 @@ import type { DeletedStyle } from "./DeletedStyle";
 import type { EmoteKey } from "./EmoteKey";
 import type { EmoteSource } from "./EmoteSource";
 import type { GifMode } from "./GifMode";
+import type { LinkResolver } from "./LinkResolver";
 import type { LinkThumbs } from "./LinkThumbs";
 import type { ModButtons } from "./ModButtons";
 import type { NameClicks } from "./NameClicks";
@@ -42,6 +43,14 @@ bttvEmotes: boolean,
  * V110-E13 FFZ emotes, as `seventv_emotes`.
  */
 ffzEmotes: boolean, 
+/**
+ * V112-01 cyex.tv emotes, as `seventv_emotes`.
+ */
+cyextvEmotes: boolean, 
+/**
+ * V112-12 cyex.tv paints and badges on other people's names. Off: they aren't looked up.
+ */
+cyextvCosmetics: boolean, 
 /**
  * 2.4
  */
@@ -217,6 +226,10 @@ rateMeter: boolean,
  */
 hypeTrainBar: boolean, 
 /**
+ * V111-48 A name typed without `@` opens the usercard when that user is in the chat.
+ */
+plainNames: boolean, 
+/**
  * 1.52 Hover a link for a preview.
  */
 linkPreviews: boolean, 
@@ -228,6 +241,11 @@ linkThumbnails: LinkThumbs,
  * C30 Link cards under messages too. Setting, off.
  */
 linkCards: boolean, 
+/**
+ * V111-54 Who builds link previews: our own resolver (Chatterino's as its fallback) or
+ * Chatterino's alone. Twitch links use our own lookups either way.
+ */
+linkResolver: LinkResolver, 
 /**
  * C17 Language to translate into. Empty: the app's language.
  */

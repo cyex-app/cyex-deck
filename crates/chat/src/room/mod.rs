@@ -134,6 +134,8 @@ pub struct Room {
     stream: Option<(bool, Option<String>)>,
     /// V110-C59 Senders' recent message times, while a rule counts bursts.
     bursts: crate::rules::when::Bursts,
+    /// V111-48 Who chatted or joined here, for names typed without `@`.
+    roster: crate::tokenize::roster::Roster,
 }
 
 impl Room {
@@ -168,6 +170,7 @@ impl Room {
             followed: HashSet::new(),
             stream: None,
             bursts: crate::rules::when::Bursts::default(),
+            roster: crate::tokenize::roster::Roster::new(),
         };
         room.state.own = room.initial_own();
         room
@@ -181,6 +184,25 @@ impl Room {
     /// A message still in the buffer.
     pub fn message(&self, id: &str) -> Option<Arc<ChatMessage>> {
         self.buffer.iter().rev().find(|m| m.id == id).cloned()
+    }
+
+    /// V111-59 Chatterino's `{user.last_message.*}`: `login`'s newest chat line still in the
+    /// buffer. No notices, whispers or deleted lines, none with a local id, and in shared chat
+    /// only the ones sent in this channel.
+    pub fn latest_from(&self, login: &str) -> Option<Arc<ChatMessage>> {
+        self.buffer
+            .iter()
+            .rev()
+            .find(|m| {
+                m.notice.is_none()
+                    && m.source.is_none()
+                    && !m.id.is_empty()
+                    && !m.id.starts_with("local-")
+                    && !m.has(Flag::Whisper)
+                    && !m.has(Flag::Deleted)
+                    && m.sender.as_ref().is_some_and(|s| s.login.eq_ignore_ascii_case(login))
+            })
+            .cloned()
     }
 
     pub fn me(&self) -> Option<&Me> {
@@ -506,6 +528,7 @@ impl Room {
         let incoming = {
             let mut ctx = Ctx::new(self.me.as_ref(), &mut self.colors, now_ms);
             ctx.emotes = emotes;
+            ctx.roster = self.rules.plain_names.then_some(&self.roster);
             build::build(line, &mut ctx)
         };
         if let Some(i) = incoming {
@@ -518,6 +541,9 @@ impl Room {
         let mut events = Vec::new();
         match incoming {
             Incoming::Message(m) => {
+                if let Some(s) = &m.sender {
+                    self.roster.add(&s.login);
+                }
                 // V111-08 A live line from the channel: the room still hears it.
                 if !m.has(Flag::History) && m.sender.is_some() {
                     if m.has(Flag::Own) {
@@ -689,6 +715,7 @@ impl Room {
             let incoming = {
                 let mut ctx = Ctx::new(self.me.as_ref(), &mut self.colors, now_ms);
                 ctx.emotes = emotes;
+                ctx.roster = self.rules.plain_names.then_some(&self.roster);
                 build::build(&line, &mut ctx)
             };
             match incoming {

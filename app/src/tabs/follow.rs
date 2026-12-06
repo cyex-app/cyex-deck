@@ -19,7 +19,7 @@ pub async fn following(app: &AppHandle, channel_id: &str, account: &str) -> Resu
 
 pub async fn set(app: &AppHandle, channel_id: &str, account: &str, follow: bool) -> Result<(), String> {
     let (token, client_id) =
-        gql_token(app, account).ok_or("It needs a GQL sign-in. Add it in Settings → Accounts.")?;
+        gql_token(app, account).ok_or(crate::needs::NEEDS_GQL)?;
     let http = app.state::<Auth>().http.clone();
     let auth = crate::auth::gql_auth(&token, &client_id);
     let done = if follow {
@@ -30,13 +30,15 @@ pub async fn set(app: &AppHandle, channel_id: &str, account: &str, follow: bool)
     done.map_err(|e| error_text(&e))
 }
 
+const REFUSED_SIGN_IN: &str = "Twitch didn’t accept the sign-in. Sign in again in Settings → Accounts.";
+
 /// V105-07 A sentence that reads after "Couldn't follow: ".
 fn error_text(e: &cyex_twitch::Error) -> String {
     match e.api_message() {
         None => "Twitch didn’t answer.".into(),
-        Some(_) if e.is_integrity() => {
-            "Twitch wants a fresh GQL sign-in. Sign in again in Settings → Accounts.".into()
-        }
+        // V111-47 The account has Extra Twitch features; Twitch turned the token away, so the
+        // answer is a new sign-in, not the "Needs Extra Twitch features." line (it has an Add button).
+        Some(_) if e.is_integrity() => REFUSED_SIGN_IN.into(),
         Some("TOO_MANY_FOLLOWS") => "You follow too many channels.".into(),
         Some("FORBIDDEN") | Some("FOLLOW_BLOCKED") => "Twitch didn’t allow it.".into(),
         Some(code) => format!("Twitch said {code}."),
@@ -62,7 +64,8 @@ mod tests {
         );
         assert_eq!(error_text(&api("FOLLOW_BLOCKED")), "Twitch didn’t allow it.");
         assert_eq!(error_text(&api("FORBIDDEN")), "Twitch didn’t allow it.");
-        assert!(error_text(&api("integrity check failed")).starts_with("Twitch wants a fresh GQL sign-in."));
+        let refused = error_text(&api("integrity check failed"));
+        assert!(refused.contains("Sign in again") && refused != crate::needs::NEEDS_GQL);
         assert_eq!(error_text(&api("WHATEVER")), "Twitch said WHATEVER.");
     }
 

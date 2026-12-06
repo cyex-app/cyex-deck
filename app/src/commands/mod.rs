@@ -4,12 +4,14 @@ mod accounts;
 mod browse;
 mod chat;
 mod chat_extra;
+mod chatterino_all;
 mod chatterino_commands;
 mod clips;
 mod community;
 mod content;
 mod cosmetics;
 mod cyex;
+mod cyextv;
 mod emotes;
 pub mod feeds;
 pub mod highlights;
@@ -175,6 +177,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         chat_extra::chat_record,
         chat_extra::chat_recording_state,
         chat_extra::chat_shared_state,
+        chat_extra::chat_has_line,
         chat_extra::recordings_list,
         chat_extra::recording_load,
         chat_extra::recording_delete,
@@ -326,6 +329,13 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         cyex::cyex_badge_history,
         cyex::cyex_badge_restore,
         cyex::cyex_badge_preview,
+        cyextv::cyextv_sign_in,
+        cyextv::cyextv_sign_in_cancel,
+        cyextv::cyextv_sign_out,
+        cyextv::cyextv_cosmetics,
+        cyextv::cyextv_select,
+        cyextv::cyextv_emote_options,
+        cyextv::cyextv_emote_add,
         cosmetics::cosmetics_view,
         cosmetics::cosmetics_allow,
         cosmetics::cosmetics_select,
@@ -382,6 +392,10 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         chatterino_commands::commands_chatterino_preview,
         chatterino_commands::commands_chatterino_import,
         chatterino_commands::commands_chatterino_cancel,
+        chatterino_all::chatterino_folder,
+        chatterino_all::chatterino_pick_folder,
+        chatterino_all::chatterino_scan,
+        chatterino_all::chatterino_extras_import,
         settings::settings_all,
         settings::settings_patch,
         settings::settings_prune_blank,

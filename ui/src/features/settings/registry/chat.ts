@@ -2,6 +2,10 @@
 // V106-33), Ignores, Filters, Commands, Automations, Recordings.
 
 import type { Entry } from './entry';
+import { CYEXTV_READY } from '../../../lib/cyextv.ts';
+
+/** V112-23 A cyex.tv row's hint: "Coming soon." first while cyex.tv isn't open. */
+const tv = (hint: string): string => (CYEXTV_READY ? hint : `Coming soon. ${hint}`);
 
 /** A built-in highlight's row: one entry for its switch, color, sound, sound file, flash, Mentions tab, pop-up and feed. */
 function builtIn(key: string, label: string, description: string, keywords: string[] = []): Entry {
@@ -122,6 +126,13 @@ export const CHAT: Entry[] = [
     keywords: ['hype', 'train', 'level', 'bar', 'bits', 'subs'],
   },
   {
+    id: 'chat.plainNames',
+    page: 'chat',
+    label: 'Clickable names without @',
+    description: 'A name typed without @ opens the usercard when that person is in the chat.',
+    keywords: ['mention', 'username', 'usercard', 'click', 'at', 'names'],
+  },
+  {
     id: 'chat.showClient',
     page: 'chat',
     label: 'Show where it was sent from',
@@ -229,6 +240,13 @@ export const CHAT: Entry[] = [
     label: 'Link cards under messages',
     description: 'Shows a card below the message for links from trusted sites. Needs Link previews.',
     keywords: ['embed', 'inline', 'trusted'],
+  },
+  {
+    id: 'chat.linkResolver',
+    page: 'chat',
+    label: 'Link previews from',
+    description: 'cyex uses its own server for trusted sites and Chatterino’s for the rest. Twitch links always use their own lookups.',
+    keywords: ['resolver', 'chatterino', 'embed', 'cards', 'source', 'server'],
   },
   {
     id: 'chat.gifs',
@@ -374,6 +392,22 @@ export const CHAT: Entry[] = [
   { id: 'chat.seventvEmotes', page: 'emotes', label: '7TV emotes', keywords: ['third-party', 'seventv', '7tv'] },
   { id: 'chat.bttvEmotes', page: 'emotes', label: 'BTTV emotes', keywords: ['third-party', 'betterttv', 'bttv'] },
   { id: 'chat.ffzEmotes', page: 'emotes', label: 'FFZ emotes', keywords: ['third-party', 'frankerfacez', 'ffz'] },
+  // V112-01 cyex.tv emotes.
+  {
+    id: 'chat.cyextvEmotes',
+    page: 'emotes',
+    label: 'cyex.tv emotes',
+    description: tv('Emotes from cyex.tv channels and sets.'),
+    keywords: ['third-party', 'cyex.tv', 'cyextv'],
+  },
+  // V112-12 cyex.tv name paints and badges, one switch.
+  {
+    id: 'chat.cyextvCosmetics',
+    page: 'emotes',
+    label: 'cyex.tv paints and badges',
+    description: tv('Colorful names and badges from cyex.tv. A name with a 7TV paint too shows the cyex.tv one.'),
+    keywords: ['paint', 'badge', 'name color', 'gradient', 'cosmetics', 'cyex.tv', 'cyextv'],
+  },
   {
     id: 'chat.unlistedEmotes',
     page: 'emotes',

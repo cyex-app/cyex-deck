@@ -22,7 +22,7 @@ export const EMOTE_DEF: MenuDef<EmoteCtx> = {
   label: 'Emotes',
   where: 'Right-click an emote in chat',
   items: [
-    row('card', 'Open emote card', 'smile', (c) => ({ label: 'Open emote card', icon: 'smile', run: c.act.card })),
+    row('card', 'Open emote card', 'emote', (c) => ({ label: 'Open emote card', icon: 'emote', run: c.act.card })),
     row('copy', 'Copy emote name', 'copy', (c) => ({ label: 'Copy emote name', icon: 'copy', run: c.act.copyName })),
     row('hide', 'Hide emote', 'eyeOff', (c) => ({ label: 'Hide emote', icon: 'eyeOff', run: c.act.hide }), { renamable: false }),
     slot('edits', '7TV edits', (c) => c.edits),

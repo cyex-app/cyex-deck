@@ -46,6 +46,7 @@ pub fn rebuild(app: &AppHandle) {
         threshold: f32::from(c.repeat_similarity) / 100.0,
         min: 2,
     });
+    rules.plain_names = c.plain_names;
     let state = app.state::<RuleState>();
     let blocked: HashSet<String> = state
         .blocked
@@ -87,16 +88,31 @@ pub fn load_blocked(app: AppHandle) {
         let http = app.state::<crate::auth::Auth>().http.clone();
         let mut lists = Vec::new();
         for id in crate::auth::accounts(&app).list.iter().map(|a| a.user_id.clone()) {
-            let ids = if let Some((token, client_id)) =
+            // V111-47 Helix first; the list comes over GQL when there is no Helix sign-in or
+            // Helix refused the token (needs::use_gql), not on any other Helix error.
+            let helix_ids = if let Some((token, client_id)) =
                 crate::auth::helix_scoped(&app, &id, "user:read:blocked_users")
             {
                 let auth = crate::auth::helix_auth(&token, &client_id);
-                helix::blocks::blocked_ids(&http, auth, &id).await
-            } else if let Some((token, client_id)) = crate::auth::gql_token(&app, &id) {
-                let auth = crate::auth::gql_auth(&token, &client_id);
-                gql::blocks::blocked_ids(&http, auth).await
+                Some(helix::blocks::blocked_ids(&http, auth, &id).await)
             } else {
-                continue;
+                None
+            };
+            let ids = match helix_ids {
+                Some(Ok(ids)) => Ok(ids),
+                failed => {
+                    let err = failed.and_then(Result::err);
+                    let gql = crate::auth::gql_token(&app, &id)
+                        .filter(|_| crate::needs::use_gql(err.as_ref().map(|e| e.status())));
+                    match (gql, err) {
+                        (Some((token, client_id)), _) => {
+                            let auth = crate::auth::gql_auth(&token, &client_id);
+                            gql::blocks::blocked_ids(&http, auth).await
+                        }
+                        (None, Some(e)) => Err(e),
+                        (None, None) => continue,
+                    }
+                }
             };
             match ids {
                 Ok(ids) => lists.push((id, ids.into_iter().collect())),

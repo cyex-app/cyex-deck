@@ -12,6 +12,8 @@
   import type { Tile } from '../../ipc/bindings/Tile';
   import { nowSecond } from '../../lib/clock.svelte';
   import { formatNumber } from '../../lib/format';
+  import { liveTip, offlineTip } from './channelTip';
+  import { knownLastStream, loadLastStream } from './channelInfo.svelte';
   import type { Page } from '../player/players.svelte';
   import StoryRing from '../player/StoryRing.svelte';
   import { uptime } from '../player/time';
@@ -30,6 +32,11 @@
   let { tile, info, page, onpage, onstories, actions, onheaderdown }: Props = $props();
 
   const stream = $derived(info?.stream);
+  // V113-06 Hovering the name says what's on, or what was.
+  let hoverAt = $state(0);
+  const nameTip = $derived(
+    stream ? liveTip(stream, hoverAt || Date.now()) : offlineTip(tile.channel.name, knownLastStream(tile.channel.login), hoverAt || Date.now()),
+  );
   /** "Stream" isn't the stream manager's `radio`, which looked like the same button (V101-28). */
   const PAGES: { kind: 'stream' | 'about' | 'clips' | 'videos'; label: string; icon: IconName }[] = [
     { kind: 'stream', label: 'Stream', icon: 'tv' },
@@ -59,7 +66,7 @@
   <div class="what">
     {#if stream}
       {@const up = uptime(stream.startedAt, nowSecond())}
-      <span class="title" use:tooltip={{ label: stream.title, hint: stream.game ?? undefined }}>
+      <span class="title" onpointerenter={() => (hoverAt = Date.now())} use:tooltip={nameTip}>
         <span class="dot" class:rerun={stream.rerun}></span><span class="text">{stream.title || tile.channel.name}</span>
       </span>
       <span class="meta">
@@ -71,7 +78,13 @@
       </span>
     {:else}
       <!-- V110-F84 In its own span: ellipsis doesn't reach text straight inside a flex box. -->
-      <span class="title"><span class="text">{tile.channel.name}</span></span>
+      <span
+        class="title"
+        onpointerenter={() => {
+          hoverAt = Date.now();
+          loadLastStream(tile.channel.login);
+        }}
+        use:tooltip={nameTip}><span class="text">{tile.channel.name}</span></span>
       <span class="meta">Offline</span>
     {/if}
   </div>

@@ -28,12 +28,17 @@ export interface MenuItem {
   /** A short explanation, shown on hover. */
   note?: string;
   checked?: boolean;
+  /** V112-31 A checkbox row that keeps the menu open: picking runs it and flips its tick, so
+   * several can be set in a row. Drawn as a box on the left. */
+  stay?: boolean;
   danger?: boolean;
   /** A warning sign at the end, e.g. an account that needs signing in again. */
   warn?: boolean;
   disabled?: boolean;
   /** V102-20 Greyed out with the sign-in flag; picking it goes to that sign-in. */
   lock?: TokenKind | null;
+  /** V111-47 With lock: the account that lacks the sign-in (the default one if left out). */
+  lockAccount?: string | null;
   /** With `lock`: what picking it does instead of going to Settings, e.g. the sign-in choice. */
   unlock?: () => void;
   run?: () => void;
