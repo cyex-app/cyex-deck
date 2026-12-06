@@ -449,10 +449,22 @@ fn cooldowns_from_slow_mode_and_timeouts() {
         &mut r,
         "@msg-id=msg_timedout :tmi.twitch.tv NOTICE #chan :You are timed out for 600 more seconds.",
     );
-    assert_eq!(r.state.wait_until, Some(601_000));
-    feed(&mut r, "@ban-duration=60;target-user-id=42 :tmi.twitch.tv CLEARCHAT #chan :me");
-    assert_eq!(r.state.wait_until, Some(601_000), "never moves back");
+    // V113-12 A timeout is the lock's clock, not the wait's: a lifted one left "1209423s" behind.
+    assert_eq!(r.state.wait_until, Some(11_000), "a timeout NOTICE is no wait");
+    feed(&mut r, "@ban-duration=1209600;target-user-id=42 :tmi.twitch.tv CLEARCHAT #chan :me");
+    assert_eq!(r.state.wait_until, Some(11_000), "nor is our own CLEARCHAT");
     assert_eq!(seconds_in("You will be able to talk again in 3 seconds."), Some(3));
+}
+
+#[test]
+fn a_lifted_timeout_leaves_no_wait_to_block_a_send() {
+    // V113-12 send.rs refuses while `wait_until` is ahead; a 2-week timeout lifted early
+    // used to leave it there (and its countdown in the box).
+    let mut r = room();
+    feed(&mut r, "@ban-duration=1209600;target-user-id=42 :tmi.twitch.tv CLEARCHAT #chan :me");
+    feed(&mut r, "@msg-id=msg_timedout :tmi.twitch.tv NOTICE #chan :You are timed out for 1209423 more seconds.");
+    let now = 5_000;
+    assert!(r.state.wait_until.filter(|u| *u > now).is_none(), "{:?}", r.state.wait_until);
 }
 
 #[test]
@@ -460,10 +472,12 @@ fn huge_durations_hold_instead_of_wrapping() {
     // V110-F80
     let mut r = room();
     feed(&mut r, "@ban-duration=18446744073709551615;target-user-id=42 :tmi.twitch.tv CLEARCHAT #chan :me");
-    assert!(r.state.wait_until.is_some_and(|w| w > 1_000_000_000_000), "{:?}", r.state.wait_until);
+    // V113-12 The lock (not the wait) holds it; the room still says it was restricted.
+    assert_eq!(r.state.wait_until, None);
     let mut r = room();
-    feed(&mut r, "@msg-id=msg_timedout :tmi.twitch.tv NOTICE #chan :You are timed out for 9223372036854775807 more seconds.");
-    assert!(r.state.wait_until.is_some_and(|w| w > 1_000_000_000_000), "{:?}", r.state.wait_until);
+    let ev = feed(&mut r, "@msg-id=msg_timedout :tmi.twitch.tv NOTICE #chan :You are timed out for 9223372036854775807 more seconds.");
+    assert_eq!(r.state.wait_until, None);
+    assert!(ev.iter().all(|e| !matches!(e, RoomEvent::State { .. })), "{ev:?}");
 }
 
 #[test]

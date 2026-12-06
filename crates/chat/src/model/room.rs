@@ -42,7 +42,7 @@ pub struct RoomState {
     pub unique: bool,
     /// `None` when reading anonymously.
     pub own: Option<SelfState>,
-    /// C6 Unix ms until we can talk again (slow mode, timeout).
+    /// C6 Unix ms until we can talk again (slow mode only; V113-12 a timeout is the chat lock's).
     #[ts(type = "number | null")]
     pub wait_until: Option<i64>,
 }
