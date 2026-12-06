@@ -36,6 +36,8 @@ pub fn open(app: &AppHandle, place: Place, url: &str) -> Result<(), String> {
     }
     match place {
         Place::App => crate::windows::sign_in::open(app, url),
+        // L59 No browser on this system (WSL, a bare install): the app's own window instead.
+        Place::Browser if !crate::sys::browsers::has_browser() => crate::windows::sign_in::open(app, url),
         Place::Browser => {
             if crate::sys::browsers::open_in_last_browser(url) {
                 return Ok(());

@@ -26,6 +26,12 @@ fn app_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+/// L59 Whether any browser is installed. WSL and bare systems have none, and `gio open` still
+/// exits 0 there, so a failed open can't be told from a good one afterwards.
+pub fn any_browser() -> bool {
+    !installed().is_empty()
+}
+
 /// The browsers installed, one per program name. Uses: `std::fs::{read_dir, read_to_string}`.
 fn installed() -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();

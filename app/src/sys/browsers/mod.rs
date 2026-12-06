@@ -123,6 +123,14 @@ fn plan_for(exe: PathBuf, command_line: Option<&str>) -> Launch {
 
 pub use imp::last_browser;
 
+/// L59 Whether a browser is there to open a sign-in page. Always on Windows.
+pub fn has_browser() -> bool {
+    #[cfg(windows)]
+    return true;
+    #[cfg(not(windows))]
+    return imp::any_browser();
+}
+
 /// Opens `url` in the browser (and profile) used last. `false`: none found or it wouldn't
 /// start.
 pub fn open_in_last_browser(url: &str) -> bool {
