@@ -1,9 +1,10 @@
 //! L40 Linux with no Secret Service: one short note per run, that sign-ins won't be kept.
+//! L110 A locked keyring that keeps the app waiting gets its own note.
 //! The window asks once it's up (`keyring_take_note`); Windows never has the note.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use cyex_auth::secrets::{KeyringStore, SecretStore};
+use cyex_auth::secrets;
 
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
@@ -12,18 +13,19 @@ fn due(memory_only: bool, already_shown: bool) -> bool {
     memory_only && !already_shown
 }
 
-/// Whether to show "no keyring" now. Once per run.
+/// Which note to show now, once per run: "locked" (L110, waiting on the unlock prompt) or
+/// "none" (no keyring). Nothing otherwise.
 #[tauri::command]
-pub async fn keyring_take_note() -> bool {
+pub async fn keyring_take_note() -> Option<&'static str> {
     if cfg!(windows) {
-        return false;
+        return None;
     }
     // A first read finds out whether there's a Secret Service, even before any sign-in.
-    let _ = KeyringStore.load("keyring-probe");
-    if !due(cyex_auth::secrets::memory_only(), SHOWN.load(Ordering::Relaxed)) {
-        return false;
+    let locked = secrets::waiting_on_keyring();
+    if !due(secrets::memory_only(), SHOWN.load(Ordering::Relaxed)) || SHOWN.swap(true, Ordering::Relaxed) {
+        return None;
     }
-    !SHOWN.swap(true, Ordering::Relaxed)
+    Some(if locked { "locked" } else { "none" })
 }
 
 #[cfg(test)]

@@ -75,6 +75,11 @@ fn main() {
         eprintln!("test build: set {} to a test data folder", paths::DATA_DIR_VAR);
         std::process::exit(2);
     }
+    // L111 A test copy on Linux keeps its sign-ins under its own keyring name, per data folder.
+    #[cfg(all(feature = "mocks", not(windows)))]
+    if let Some(dir) = std::env::var_os(paths::DATA_DIR_VAR) {
+        cyex_auth::secrets::use_service_name(cyex_auth::secrets::test_service_name(&dir.to_string_lossy()));
+    }
     let builder = tauri::Builder::default();
     // Must be the first plugin: a second launch focuses the running app instead.
     // Mocks builds only: CYEX_MULTI with CYEX_DATA_DIR lets test copies run side by side.

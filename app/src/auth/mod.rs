@@ -54,6 +54,22 @@ pub struct AuthSnapshot {
 /// V103-01 The sign-in's client ID is built in (`clients::SIGN_IN`); a `.env` left in the
 /// app's data folder from before isn't read, and is deleted on start (`paths::remove_old_env`).
 pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    // L110 Linux: a keyring that was locked at start hands over the tokens once it's unlocked.
+    if !cfg!(windows) {
+        let app = app.clone();
+        cyex_auth::secrets::on_back(move || {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                // Unlocked while the app was still starting: wait for the vault.
+                for _ in 0..150 {
+                    if app.try_state::<Auth>().is_some() {
+                        return reload(&app);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+            });
+        });
+    }
     let vault = Vault::new(Arc::new(KeyringStore));
     for e in vault.load(&accounts(app)) {
         eprintln!("auth: couldn't read a token: {e}");
