@@ -615,10 +615,8 @@ impl Room {
             Stacked::New => events.extend(self.add(notice, now_ms, emotes)),
             Stacked::Dup => {}
         }
-        if me && let Some(secs) = secs {
-            events.extend(self.wait(until(now_ms, secs)));
-        }
-        // V108-C40 Our own ban or timeout locks the chat box.
+        // V113-12 Our own ban or timeout locks the chat box. The lock (read from Twitch, so it
+        // also lifts) is the only clock for it; `wait_until` is slow mode's, which nothing lifts.
         if me {
             let how = secs.map_or(Restriction::Banned, |secs| Restriction::TimedOut { secs });
             events.push(RoomEvent::Restricted { how });
@@ -682,7 +680,8 @@ impl Room {
                 events.extend(self.set_status(status, now_ms));
             }
         }
-        if matches!(msg_id, "msg_slowmode" | "msg_timedout")
+        // V113-12 Not msg_timedout: a timeout is the lock's (see `clear_user`).
+        if msg_id == "msg_slowmode"
             && let Some(secs) = secs
         {
             events.extend(self.wait(until(now_ms, u64::try_from(secs).unwrap_or(0))));
