@@ -34,6 +34,11 @@ export async function loadPlatform(): Promise<void> {
   }
 }
 
+/** L56 Text that names the system: the Windows words, or the Linux ones. */
+export function sysWord(windows: string, linux: string): string {
+  return platform.os === 'linux' ? linux : windows;
+}
+
 /** Whether the feature `flag` is there; no flag means always. */
 export function has(flag: PlatformFlag | undefined): boolean {
   return flag === undefined || platform[flag];

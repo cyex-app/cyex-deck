@@ -2,6 +2,7 @@
 // (the tooltip). Spread into a Field with its key and kind.
 
 import type { IconName } from '../../../components/icons';
+import { sysWord } from '../../../lib/platform.ts';
 
 interface Option {
   label: string;
@@ -26,7 +27,13 @@ export const OPT = {
   soundFile: { label: 'Sound file', hint: 'Plays a file of your own instead of the chime.', icon: 'music' },
   flash: { label: 'Flash', hint: 'Flashes the taskbar button until you switch to cyex deck.', icon: 'zap' },
   show: { label: 'Mentions tab', hint: 'Also copies the message into the Mentions tab.', icon: 'at' },
-  notify: { label: 'Pop-up', hint: 'Shows a Windows notification while the app isn’t in front.', icon: 'bell' },
+  notify: {
+    label: 'Pop-up',
+    get hint() {
+      return `Shows a ${sysWord('Windows', 'desktop')} notification while the app isn’t in front.`;
+    },
+    icon: 'bell',
+  },
   route: { label: 'Custom feed', hint: 'Copies the message into the custom feed with this name.' },
   block: { label: 'Hide message', hint: 'Hides the whole message. Off: only the matching words are swapped.', icon: 'eyeOff' },
   swap: { label: 'Swap for', hint: 'What the matching words turn into. A regex can use \\1.' },

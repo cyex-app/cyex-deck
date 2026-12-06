@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sysWord } from '../../../lib/platform';
   import SectionHead from '../SectionHead.svelte';
   import NumberField from '../../../components/NumberField.svelte';
   import Row from '../../../components/Row.svelte';
@@ -110,7 +111,7 @@
     label: t === 0 ? 'Off' : `${(t / 10).toString().replace('.', ',')}s`,
   }));
   const LANGUAGES = [
-    { value: '', label: 'Same as Windows' },
+    { value: '', label: sysWord('Same as Windows', 'Same as the system') },
     { value: 'en', label: 'English' },
     { value: 'de', label: 'Deutsch' },
     { value: 'es', label: 'Español' },

@@ -9,7 +9,7 @@
   import type { OutputDevice } from '../../../ipc/bindings/OutputDevice';
   import type { Sound } from '../../../ipc/bindings/Sound';
   import { soundIpc } from '../../../ipc/sound';
-  import { platform } from '../../../lib/platform';
+  import { platform, sysWord } from '../../../lib/platform';
   import { settings } from '../../../lib/settings.svelte';
   import { toast } from '../../../lib/toast.svelte';
 
@@ -43,7 +43,8 @@
   }
   /** "Same as Windows · Speakers", the plugged-in devices, and the saved one that isn’t. */
   function choices(current: OutputDevice | null) {
-    const list = [{ value: '', label: defaultName ? `Same as Windows · ${defaultName}` : 'Same as Windows' }];
+    const same = sysWord('Same as Windows', 'Same as the system');
+    const list = [{ value: '', label: defaultName ? `${same} · ${defaultName}` : same }];
     for (const d of devices) list.push({ value: d.id, label: d.name });
     if (current && !devices.some((d) => d.id === current.id)) {
       list.push({ value: current.id, label: `${current.name}${listed ? ' (not connected)' : ''}` });
@@ -71,7 +72,7 @@
   setting="general.sound.separateStreams"
   needs="audioSessionNames"
   label="Streams on their own"
-  hint="Windows’ volume mixer shows “cyex deck - streams” next to “cyex deck”. Off: one entry."
+  hint={`${sysWord('Windows’ volume mixer', 'The sound mixer')} shows “cyex deck - streams” next to “cyex deck”. Off: one entry.`}
 >
   <Toggle label="Streams on their own" checked={s.separateStreams} onchange={(v) => patch({ separateStreams: v })} />
 </Row>

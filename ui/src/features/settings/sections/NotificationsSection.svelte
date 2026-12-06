@@ -20,7 +20,7 @@
   import { toast } from '../../../lib/toast.svelte';
   import { CHANNEL_STATES, countOn, group, PLATFORMS, sends, smart, type Category, type Group } from '../notify';
   import { errorText } from '../../../lib/errors';
-  import { platform } from '../../../lib/platform';
+  import { platform, sysWord } from '../../../lib/platform';
   import { settingsPlace } from '../place.svelte';
   import Select from '../../../components/Select.svelte';
 
@@ -200,7 +200,7 @@
 </Row>
 
 <SectionHead title="Twitch’s bell">The notifications from Twitch’s bell icon.</SectionHead>
-<Row setting="notifications.bell.toast" label="Pop-ups" hint="When Twitch marks a notification as a pop-up, show it as a Windows notification too.">
+<Row setting="notifications.bell.toast" label="Pop-ups" hint={`When Twitch marks a notification as a pop-up, show it as a ${sysWord('Windows', 'desktop')} notification too.`}>
   <Toggle label="Bell pop-ups" checked={n.bell.toast} onchange={(on) => patch({ bell: { toast: on } })} />
 </Row>
 
