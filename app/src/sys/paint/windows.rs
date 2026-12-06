@@ -108,6 +108,11 @@ pub fn shown(window: &tauri::Window) -> bool {
     unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() }
 }
 
+/// Whether the window should be sending frames now: shown (L74 Wayland narrows this).
+pub fn painting(window: &tauri::Window) -> bool {
+    shown(window)
+}
+
 /// The window the user works in now.
 pub fn foreground(window: &tauri::Window) -> bool {
     let Ok(hwnd) = window.hwnd() else { return false };

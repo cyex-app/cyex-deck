@@ -54,6 +54,14 @@ pub fn shown(window: &tauri::Window) -> bool {
     window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
 }
 
+/// Whether the window should be sending frames now. L74 Wayland never says a window was
+/// minimized, and the compositor stops a covered or minimized window's frames (the page still
+/// reads "visible"), so there only the window in front counts: the frame watch reloaded the
+/// page 6 s after every minimize.
+pub fn painting(window: &tauri::Window) -> bool {
+    shown(window) && (!crate::sys::workarea::on_wayland() || foreground(window))
+}
+
 /// The window the user works in now.
 pub fn foreground(window: &tauri::Window) -> bool {
     window.is_focused().unwrap_or(false)

@@ -296,7 +296,7 @@ fn gate(app: &AppHandle, state: &Paint, label: &str) -> Option<Gate> {
     let window = w.as_ref().window();
     let relaxed = |f: &AtomicBool| f.load(Ordering::Relaxed);
     Some(Gate {
-        minimized: !crate::sys::paint::shown(&window),
+        minimized: !crate::sys::paint::painting(&window),
         suspended: relaxed(&state.asleep) || relaxed(&state.monitor_off) || relaxed(&state.locked),
         dragging: relaxed(&state.dragging),
         foreground: crate::sys::paint::foreground(&window),
