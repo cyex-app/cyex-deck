@@ -6,5 +6,6 @@ Exec=cyex-deck
 Icon=cyex-deck
 StartupWMClass=cyex-deck
 Categories=AudioVideo;Video;
+Keywords=twitch;stream;chat;viewer;
 Terminal=false
 X-GNOME-UsesNotifications=true
