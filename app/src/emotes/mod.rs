@@ -9,6 +9,7 @@ mod card;
 mod card_flags;
 pub mod cyex;
 mod cyextv;
+mod cyextv_avatars;
 mod cyextv_live;
 pub mod edit;
 mod extra;
@@ -131,6 +132,8 @@ struct Channel {
     seventv_switch: u64,
     /// FFZ's pictures for the room's mods and VIPs.
     ffz_badges: cyex_emotes::ffz::api::RoomBadges,
+    /// V113-20 The channel turned cyex.tv's personal and event emotes off (`allow_personal_emotes`).
+    cyextv_personal_off: bool,
     lookup: Arc<Lookup>,
     /// `lookup` has the global sets in it too, so the shared one is skipped.
     whole: bool,
@@ -182,6 +185,7 @@ pub fn init(app: &AppHandle) {
     providers::spawn_bttv(app.clone(), bttv_rx);
     looks::spawn(app.clone());
     cyextv::spawn(app.clone());
+    cyextv_avatars::init(app);
     extra::init(app);
     cyex::init(app);
     ffz_watch::init(app);
@@ -371,6 +375,7 @@ pub fn room(app: &AppHandle, account: Option<&str>, login: &str) -> RoomEmotes {
         global: channel.filter(|c| !c.whole).map(|_| inner.global_lookup.clone()).unwrap_or_default(),
         personal: inner.personal.clone(),
         mine: account.and_then(|a| inner.mine.get(a).map(|l| (a.to_owned(), l.clone()))),
+        personal_off: channel.filter(|c| c.cyextv_personal_off).map(|_| Provider::Cyextv),
     }
 }
 
@@ -387,6 +392,7 @@ pub fn global(app: &AppHandle) -> RoomEmotes {
         global: inner.global_lookup.clone(),
         personal: inner.personal.clone(),
         mine: None,
+        personal_off: None,
     }
 }
 
@@ -422,6 +428,7 @@ fn join(app: &AppHandle, login: &str, channel_id: &str, generation: u64) {
                     sets: Vec::new(),
                     seventv_user: None,
                     seventv_switch: 0,
+                    cyextv_personal_off: false,
                     ffz_badges: Default::default(),
                     lookup: Arc::new(Lookup::default()),
                     whole: false,
@@ -656,6 +663,11 @@ pub async fn avatar(app: &AppHandle, login: &str) -> Option<cyex_emotes::seventv
     a
 }
 
+/// V113-21 A Twitch user's cyex.tv profile picture, if one shows now.
+pub async fn cyextv_avatar(app: &AppHandle, user_id: &str) -> Option<cyex_emotes::seventv::api::Avatar> {
+    cyextv_avatars::avatar(app, user_id).await
+}
+
 /// V108-C16 A Twitch user's 7TV user id, cached for the run. `None`: no 7TV account or no answer.
 pub async fn seventv_user(app: &AppHandle, twitch_id: &str) -> Option<String> {
     if let Some(a) = app.state::<Emotes>().lock().seventv_ids.get(twitch_id) {
@@ -765,6 +777,7 @@ mod tests {
             sets: Vec::new(),
             seventv_user: None,
             seventv_switch: 0,
+            cyextv_personal_off: false,
             ffz_badges: Default::default(),
             lookup: Arc::new(Lookup::default()),
             whole: false,

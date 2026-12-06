@@ -65,6 +65,9 @@ pub struct RoomEmotes {
     pub personal: Arc<HashMap<String, Arc<Lookup>>>,
     /// The reading account's id and its Twitch emotes.
     pub mine: Option<(String, Arc<Lookup>)>,
+    /// V113-20 A service whose personal emotes this channel turned off (cyex.tv's
+    /// `allow_personal_emotes`): its personal hits fall through to the channel and global sets.
+    pub personal_off: Option<Provider>,
 }
 
 impl Emotes for RoomEmotes {
@@ -76,7 +79,9 @@ impl Emotes for RoomEmotes {
             {
                 return Some(e.found());
             }
-            if let Some(e) = self.personal.get(sender).and_then(|l| l.get(word)) {
+            if let Some(e) = self.personal.get(sender).and_then(|l| l.get(word))
+                && self.personal_off != Some(e.provider)
+            {
                 return Some(e.found());
             }
         }
@@ -163,6 +168,7 @@ mod tests {
                     set(Provider::Twitch, Scope::Global, &["Kappa"]).as_ref()
                 ])),
             )),
+            personal_off: None,
         };
         assert!(room.find("p", "7").is_some());
         assert!(room.find("nope", "7").is_none());
@@ -170,5 +176,22 @@ mod tests {
         assert!(room.find("Kappa", "1").is_some());
         assert!(room.find("Kappa", "2").is_none());
         assert_eq!(room.find("x", "7").unwrap().id, "Seventv-x");
+    }
+
+    #[test]
+    fn v113_20_a_channel_can_turn_one_service_s_personal_emotes_off() {
+        let personal = Arc::new(HashMap::from([
+            ("7".to_owned(), Arc::new(Lookup::build([set(Provider::Cyextv, Scope::Personal, &["p", "x"]).as_ref()]))),
+            ("8".to_owned(), Arc::new(Lookup::build([set(Provider::Seventv, Scope::Personal, &["q"]).as_ref()]))),
+        ]));
+        let room = RoomEmotes {
+            lookup: Arc::new(Lookup::build([set(Provider::Bttv, Scope::Channel, &["x"]).as_ref()])),
+            personal,
+            personal_off: Some(Provider::Cyextv),
+            ..RoomEmotes::default()
+        };
+        assert!(room.find("p", "7").is_none(), "cyex.tv's personal emote is off here");
+        assert_eq!(room.find("x", "7").unwrap().id, "Bttv-x", "the channel's emote shows instead");
+        assert!(room.find("q", "8").is_some(), "7TV's stay");
     }
 }

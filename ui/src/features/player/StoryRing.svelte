@@ -5,14 +5,14 @@
   import { tooltip } from '../../components/tooltip.svelte';
   import type { StoryRing } from '../../ipc/bindings/StoryRing';
   import { channelIpc } from '../../ipc/player';
-  import { sevenTvPick } from '../emotes/avatarPick.svelte';
+  import { profilePick } from '../emotes/avatarPick.svelte';
 
   interface Props {
     channelId: string;
     account: string | null;
     avatar: string | null | undefined;
     name: string;
-    /** For the channel's 7TV picture (C23). */
+    /** For the channel's 7TV picture (C23); cyex.tv's goes by `channelId` (V113-21). */
     login?: string;
     size?: number;
     /** Opens the stories; without stories the avatar does `onplain`. */
@@ -22,7 +22,7 @@
 
   let { channelId, account, avatar: twitch, name, login, size = 24, onopen, onplain }: Props = $props();
 
-  const pick = sevenTvPick(() => login);
+  const pick = profilePick(() => login, () => channelId);
   const avatar = $derived(pick.url ?? twitch);
 
   let ring = $state<StoryRing | null>(null);

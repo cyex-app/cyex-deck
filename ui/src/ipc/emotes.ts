@@ -41,6 +41,8 @@ export const emotesIpc = {
   /** V108-C16 Their 7TV user id, or null without a 7TV account. */
   seventvUser: (twitchId: string) => invoke<string | null>('emotes_seventv_user', { twitchId }),
   avatar: (login: string) => invoke<Avatar | null>('emotes_avatar', { login }),
+  /** V113-21 cyex.tv's picture by Twitch user id. */
+  cyextvAvatar: (userId: string) => invoke<Avatar | null>('emotes_cyextv_avatar', { userId }),
   /** V106-31/32 Reads what the account can edit on 7TV. */
   editWarm: (account: string, fresh = false) => invoke<Reachability>('emotes_edit_warm', { account, fresh }),
   /** V106-31/32 What to offer for one emote. No network. */

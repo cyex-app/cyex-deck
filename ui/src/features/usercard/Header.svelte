@@ -21,7 +21,7 @@
   import EarnedBadges from './EarnedBadges.svelte';
   import { suspendedFlag } from './suspended';
   import { coverKey, covered } from './streamerCover';
-  import { sevenTvPick } from '../emotes/avatarPick.svelte';
+  import { profilePick } from '../emotes/avatarPick.svelte';
   import { looks } from '../emotes/looks.svelte';
   import { wornPaint } from '../emotes/wornPaint';
   import { toggleWatch, watched } from './watch';
@@ -60,16 +60,18 @@
     return n.toLowerCase() === profile.login.toLowerCase() ? '' : n;
   });
   // V111-22 A 7TV picture that errors or is slow gives way to Twitch's, and the logo follows.
-  const pick = sevenTvPick(() => profile.login);
-  const seventv = $derived(pick.url);
-  const picture = $derived((!twitchPic && seventv) || profile.avatar || '');
+  // V113-21 A cyex.tv picture comes before 7TV's.
+  const pick = profilePick(() => profile.login, () => profile.id);
+  const custom = $derived(pick.url);
+  const customName = $derived(pick.source === 'cyextv' ? 'cyex.tv' : '7TV');
+  const picture = $derived((!twitchPic && custom) || profile.avatar || '');
 
   // V108-C09 The reveal lives only here: a new opening, another user or the other picture
   // blurs it again.
   let opening = $state(0);
   let revealed = $state('');
   const shownKey = $derived(
-    coverKey({ user: profile.id, source: !twitchPic && seventv ? '7tv' : 'twitch', opening }),
+    coverKey({ user: profile.id, source: !twitchPic && custom ? (pick.source ?? '7tv') : 'twitch', opening }),
   );
   const blurred = $derived(covered(streamer.hides('hideAvatars'), !!picture, revealed, shownKey));
   $effect(() => {
@@ -138,17 +140,17 @@
     {/if}
     {#if pick.failed && profile.avatar}
       <span class="which" aria-label="Twitch picture"><Icon name="twitch" size={11} /></span>
-    {:else if seventv && profile.avatar}
+    {:else if custom && profile.avatar}
       <!-- V102-12 The logo of the picture shown; a click shows the other one. -->
       <button
         class="which"
-        aria-label={twitchPic ? 'Twitch picture' : '7TV picture'}
+        aria-label={twitchPic ? 'Twitch picture' : `${customName} picture`}
         onclick={() => {
           twitchPic = !twitchPic;
           revealed = '';
         }}
-        use:tooltip={twitchPic ? 'Show the 7TV picture' : 'Show the Twitch picture'}
-        ><Icon name={twitchPic ? 'twitch' : 'seventv'} size={11} /></button
+        use:tooltip={twitchPic ? `Show the ${customName} picture` : 'Show the Twitch picture'}
+        ><Icon name={twitchPic ? 'twitch' : pick.source === 'cyextv' ? 'cyex' : 'seventv'} size={11} /></button
       >
     {/if}
   </div>

@@ -204,6 +204,10 @@ fn put(c: &mut Channel, came: Which, got: Fetched) {
     }
     if came.cyextv {
         replace(&mut c.sets, Provider::Cyextv, Scope::Channel, got.cyextv);
+        // V113-20 Read with the set; an answer that failed keeps what was known.
+        if let Some(allowed) = got.cyextv_personal {
+            c.cyextv_personal_off = !allowed;
+        }
     }
     if let Some(b) = got.badges {
         c.ffz_badges = b;
@@ -394,6 +398,7 @@ mod tests {
             sets: vec![set(Provider::Bttv, Scope::Channel, "bttv-1")],
             seventv_user: None,
             seventv_switch: 0,
+            cyextv_personal_off: false,
             ffz_badges: Default::default(),
             lookup: Arc::default(),
             whole: false,
@@ -492,6 +497,7 @@ mod tests {
             sets: Vec::new(),
             seventv_user: None,
             seventv_switch: 0,
+            cyextv_personal_off: false,
             ffz_badges: Default::default(),
             lookup: Arc::default(),
             whole: false,

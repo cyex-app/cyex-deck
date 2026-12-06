@@ -58,6 +58,8 @@ fn base(app: &AppHandle) -> String {
     match crate::mock_url::gated(app, &[URL_VAR], "cyex.tv") {
         Ok(Some(b)) => {
             eprintln!("cyex.tv: mock at {b}");
+            // V113-24 The public reads (sets, cosmetics, pictures) go there too.
+            cyex_emotes::cyextv::api::use_mock(&format!("{b}/v1"));
             return format!("{b}/v1");
         }
         Ok(None) => {}
