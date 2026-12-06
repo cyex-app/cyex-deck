@@ -17,6 +17,8 @@
   let { account }: { account: AccountView } = $props();
 
   const SITE = 'https://cyex.tv';
+  /** V113-22 On owned cosmetics that need a running subscription. */
+  const LOCKED = 'Needs a cyex.tv subscription';
 
   let view = $state.raw<TvCosmetics | null>(null);
   let loading = $state(false);
@@ -111,7 +113,7 @@
           </button>
           {#each owned.badges as b (b.id)}
             {@const on = owned.badgeId === b.id}
-            <button class="cell" role="radio" aria-checked={on} class:on disabled={saving !== null} use:tooltip={{ label: b.tooltip || b.name }} onclick={() => void pick('badge', b.id)}>
+            <button class="cell" role="radio" aria-checked={on} class:on class:locked={b.locked} aria-disabled={b.locked} disabled={saving !== null} use:tooltip={{ label: b.locked ? `${b.tooltip || b.name} · ${LOCKED}` : b.tooltip || b.name }} onclick={() => !b.locked && void pick('badge', b.id)}>
               {#if b.picture}
                 <img class="pic" src={reduced() && b.picture.still ? b.picture.still : b.picture.src} srcset={reduced() && b.picture.still ? undefined : b.picture.srcset} width="18" height="18" alt="" decoding="async" />
               {:else}
@@ -130,7 +132,7 @@
           </button>
           {#each owned.paints as p (p.id)}
             {@const on = owned.paintId === p.id}
-            <button class="cell" role="radio" aria-checked={on} class:on disabled={saving !== null} use:tooltip={{ label: p.name }} onclick={() => void pick('paint', p.id)}>
+            <button class="cell" role="radio" aria-checked={on} class:on class:locked={p.locked} aria-disabled={p.locked} disabled={saving !== null} use:tooltip={{ label: p.locked ? `${p.name} · ${LOCKED}` : p.name }} onclick={() => !p.locked && void pick('paint', p.id)}>
               <span class="who {p.style ? `painted paint-${p.style.id}` : ''}">{account.displayName}</span><span class="nm">{p.name}</span>
             </button>
           {/each}
@@ -208,6 +210,11 @@
   }
   .cell:disabled {
     cursor: default;
+  }
+  /* V113-22 Owned, but it needs a running cyex.tv subscription. */
+  .cell.locked {
+    cursor: default;
+    opacity: 0.5;
   }
   .pic {
     flex: none;

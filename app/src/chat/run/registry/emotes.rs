@@ -1,27 +1,27 @@
 //! I106-3 The 7TV emote commands: `/add`, `/remove`, `/rename`. V111-03 `#channel` on each,
 //! several names for `/remove`, `/steal` (`/yoink`) and `/whoadded`.
-//! V112-24 The same commands edit cyex.tv when the emote word is its (`emote_route.rs`); written
-//! as 7TV's while cyex.tv is coming soon (V112-23).
+//! V112-24 The same commands edit cyex.tv when the emote word is its (`emote_route.rs`).
+//! V113-23 Documented for both now that cyex.tv is open.
 
 use super::Changes::SevenTv;
 use super::{Cmd, ex, opt, req};
 
-const NOTES: &str = "For channels you own or edit on 7TV. Add #channel to change that channel’s emotes instead of this one’s; Undo still shows here. Each change shows a line in that channel’s chat, like 7TV’s own; in the chat you typed it in, Undo shows for a few seconds too. Not in automations. Signed out of 7TV, the chat asks you to sign in, then runs it again. Nothing goes to the channel. Your own command with the same name runs instead.";
+const NOTES: &str = "For channels whose 7TV or cyex.tv emotes you own or edit. A link or id says which service; a name goes to the one whose set here has it (if both do, use the id or link). Add #channel to change that channel’s emotes instead of this one’s. Each change shows a line in that channel’s chat. 7TV: Undo shows for a few seconds in the chat you typed it in; signed out, the chat asks you to sign in, then runs it again. cyex.tv: sign in to cyex.tv in Accounts first. Not in automations. Nothing goes to the channel. Your own command with the same name runs instead.";
 
 pub(super) const CMDS: &[Cmd] = &[
     Cmd::new(
         "add",
         "/add link [name] [#channel]",
-        "Adds a 7TV emote to this chat’s channel, by its 7tv.app link or id.",
+        "Adds a 7TV or cyex.tv emote to this chat’s channel, by its link or id.",
         "I106-3",
     )
     .help("/add")
     .args(&[
-        req("link", "word").note("A 7tv.app/emotes link or the emote’s id."),
+        req("link", "word").note("A 7tv.app or cyex.tv emote link, or the emote’s id."),
         opt("name", "word").note("Its name here. Leave it out for the emote’s own name."),
-        opt("#channel", "channel").note("Another channel whose 7TV emotes you edit. Tab after # completes it."),
+        opt("#channel", "channel").note("Another channel whose 7TV or cyex.tv emotes you edit. Tab after # completes it."),
     ])
-    .changes(SevenTv, "Changes this channel’s 7TV emotes.")
+    .changes(SevenTv, "Changes this channel’s 7TV or cyex.tv emotes.")
     .ex(&[
         ex(
             "/add https://7tv.app/emotes/01HZX5V4Q9000A1B2C3D4E5F6G",
@@ -34,6 +34,10 @@ pub(super) const CMDS: &[Cmd] = &[
         ex(
             "/add 01HZX5V4Q9000A1B2C3D4E5F6G #forsen",
             "Added to forsen’s 7TV emotes; the line shows in forsen’s chat.",
+        ),
+        ex(
+            "/add https://cyex.tv/emotes/116410702368866311",
+            "The cyex.tv emote Hello was added.",
         ),
     ])
     .errs(&[
@@ -62,25 +66,40 @@ pub(super) const CMDS: &[Cmd] = &[
         "Couldn’t reach 7TV. Try again in a minute.",
         "7TV needs a short break. Try again in {seconds} s.",
         "7TV needs a short break. Try again in {minutes} min.",
+        "Say which emote: /add <cyex.tv link or id> [name] [#channel].",
+        "That isn’t a cyex.tv emote link or id.",
+        "No cyex.tv emote with that id.",
+        "Already in {channel}’s cyex.tv emotes.",
+        "{channel}’s cyex.tv emotes are full.",
+        "Sign in to cyex.tv in Accounts.",
+        "Your cyex.tv sign-in ran out. Sign in again in Accounts.",
+        "You can’t edit {channel}’s cyex.tv emotes.",
+        "That emote isn’t on cyex.tv anymore.",
+        "cyex.tv doesn’t allow that name.",
+        "cyex deck can’t change that. Use cyex.tv for it.",
+        "Couldn’t reach cyex.tv. Nothing changed.",
+        "cyex.tv needs a short break. Try again in a minute.",
+        "cyex.tv edits only go to the test mock here.",
     ])
     .notes(NOTES),
     Cmd::new(
         "remove",
         "/remove name [more names] [#channel]",
-        "Removes 7TV emotes from this chat’s channel, up to 20 at a time.",
+        "Removes 7TV or cyex.tv emotes from this chat’s channel, up to 20 at a time.",
         "I106-3",
     )
     .help("/remove")
     .args(&[
-        req("name", "word").note("Its name here. Tab completes them."),
+        req("name", "word").note("Its name here, or its id or link. Tab completes names."),
         opt("more names", "word").note("More to remove at once, with spaces between."),
-        opt("#channel", "channel").note("Another channel whose 7TV emotes you edit. Tab after # completes it."),
+        opt("#channel", "channel").note("Another channel whose 7TV or cyex.tv emotes you edit. Tab after # completes it."),
     ])
-    .changes(SevenTv, "Changes this channel’s 7TV emotes.")
+    .changes(SevenTv, "Changes this channel’s 7TV or cyex.tv emotes.")
     .ex(&[
         ex("/remove happy", "cyexbot removed the 7TV emote happy."),
         ex("/remove happy sad", "Removed happy and sad."),
         ex("/remove happy #forsen", "Removed from forsen’s 7TV emotes; the line shows in forsen’s chat."),
+        ex("/remove Hello", "The cyex.tv emote Hello was removed."),
     ])
     .errs(&[
         "Sign in to use /remove.",
@@ -105,21 +124,33 @@ pub(super) const CMDS: &[Cmd] = &[
         "Couldn’t reach 7TV. Try again in a minute.",
         "7TV needs a short break. Try again in {seconds} s.",
         "7TV needs a short break. Try again in {minutes} min.",
+        "7TV and cyex.tv both have {name} here. Use its id or link.",
+        "{channel} has no cyex.tv emotes called {names}.",
+        "{channel} has no cyex.tv emote called {name}.",
+        "Sign in to cyex.tv in Accounts.",
+        "Your cyex.tv sign-in ran out. Sign in again in Accounts.",
+        "You can’t edit {channel}’s cyex.tv emotes.",
+        "That emote isn’t on cyex.tv anymore.",
+        "cyex.tv doesn’t allow that name.",
+        "cyex deck can’t change that. Use cyex.tv for it.",
+        "Couldn’t reach cyex.tv. Nothing changed.",
+        "cyex.tv needs a short break. Try again in a minute.",
+        "cyex.tv edits only go to the test mock here.",
     ])
     .notes(NOTES),
     Cmd::new(
         "rename",
         "/rename name [new] [#channel]",
-        "Renames a 7TV emote in this chat’s channel.",
+        "Renames a 7TV or cyex.tv emote in this chat’s channel.",
         "I106-3",
     )
     .help("/rename")
     .args(&[
-        req("name", "word").note("Its name here. Tab completes them."),
+        req("name", "word").note("Its name here, or its id or link. Tab completes names."),
         opt("new", "word").note("Leave it out to go back to the emote’s own name."),
-        opt("#channel", "channel").note("Another channel whose 7TV emotes you edit. Tab after # completes it."),
+        opt("#channel", "channel").note("Another channel whose 7TV or cyex.tv emotes you edit. Tab after # completes it."),
     ])
-    .changes(SevenTv, "Changes this channel’s 7TV emotes.")
+    .changes(SevenTv, "Changes this channel’s 7TV or cyex.tv emotes.")
     .ex(&[
         ex(
             "/rename peepoHappy happy",
@@ -154,13 +185,24 @@ pub(super) const CMDS: &[Cmd] = &[
         "Couldn’t reach 7TV. Try again in a minute.",
         "7TV needs a short break. Try again in {seconds} s.",
         "7TV needs a short break. Try again in {minutes} min.",
+        "7TV and cyex.tv both have {name} here. Use its id or link.",
+        "{channel} has no cyex.tv emote called {name}.",
+        "Sign in to cyex.tv in Accounts.",
+        "Your cyex.tv sign-in ran out. Sign in again in Accounts.",
+        "You can’t edit {channel}’s cyex.tv emotes.",
+        "That emote isn’t on cyex.tv anymore.",
+        "cyex.tv doesn’t allow that name.",
+        "cyex deck can’t change that. Use cyex.tv for it.",
+        "Couldn’t reach cyex.tv. Nothing changed.",
+        "cyex.tv needs a short break. Try again in a minute.",
+        "cyex.tv edits only go to the test mock here.",
     ])
     .notes(NOTES),
     // V111-03
     Cmd::new(
         "steal",
         "/steal name [new] #channel",
-        "Takes a 7TV emote from another channel and adds it to this chat’s channel.",
+        "Takes a 7TV or cyex.tv emote from another channel and adds it to this chat’s channel.",
         "V111-03",
     )
     .alias(&["yoink"])
@@ -170,7 +212,7 @@ pub(super) const CMDS: &[Cmd] = &[
         opt("new", "word").note("Its name here. Leave it out to keep the name it has there."),
         req("#channel", "channel").note("Where it’s from. Tab after # completes it."),
     ])
-    .changes(SevenTv, "Changes this channel’s 7TV emotes.")
+    .changes(SevenTv, "Changes this channel’s 7TV or cyex.tv emotes.")
     .ex(&[
         ex("/steal peepoHappy #forsen", "cyexbot added the 7TV emote peepoHappy."),
         ex("/yoink peepohappy happy #forsen", "cyexbot added the 7TV emote happy."),
@@ -204,13 +246,27 @@ pub(super) const CMDS: &[Cmd] = &[
         "Couldn’t reach 7TV. Try again in a minute.",
         "7TV needs a short break. Try again in {seconds} s.",
         "7TV needs a short break. Try again in {minutes} min.",
+        "7TV and cyex.tv both have {name} here. Use its id or link.",
+        "{channel} has no cyex.tv emotes.",
+        "{channel} has no cyex.tv emote called {name}.",
+        "Already in {channel}’s cyex.tv emotes.",
+        "{channel}’s cyex.tv emotes are full.",
+        "Sign in to cyex.tv in Accounts.",
+        "Your cyex.tv sign-in ran out. Sign in again in Accounts.",
+        "You can’t edit {channel}’s cyex.tv emotes.",
+        "That emote isn’t on cyex.tv anymore.",
+        "cyex.tv doesn’t allow that name.",
+        "cyex deck can’t change that. Use cyex.tv for it.",
+        "Couldn’t reach cyex.tv. Nothing changed.",
+        "cyex.tv needs a short break. Try again in a minute.",
+        "cyex.tv edits only go to the test mock here.",
     ])
     .notes(NOTES),
     // V111-03
     Cmd::new(
         "whoadded",
         "/whoadded name [#channel]",
-        "Says who added a 7TV emote to this chat’s channel, and when.",
+        "Says who added a 7TV or cyex.tv emote to this chat’s channel, and when.",
         "V111-03",
     )
     .help("/whoadded")
@@ -233,6 +289,10 @@ pub(super) const CMDS: &[Cmd] = &[
         "{channel} has more than one: {names}. Type it exactly.",
         "Couldn’t reach 7TV. Try again in a minute.",
         "7TV doesn’t say who added {name}.",
+        "{channel} has no cyex.tv emotes.",
+        "{channel} has no cyex.tv emote called {name}.",
+        "Couldn’t reach cyex.tv. Try again in a minute.",
+        "7TV and cyex.tv both have {name} here. Use its id or link.",
     ])
-    .notes("Anyone can use it, signed in or not, also in automations. Reads 7TV’s set; nothing changes."),
+    .notes("Anyone can use it, signed in or not, also in automations. Reads the 7TV or cyex.tv set; nothing changes."),
 ];

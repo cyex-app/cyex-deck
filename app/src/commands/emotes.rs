@@ -63,6 +63,12 @@ pub async fn emotes_avatar(app: AppHandle, login: String) -> Option<cyex_emotes:
     emotes::avatar(&app, &login).await
 }
 
+/// V113-21 A Twitch user's cyex.tv profile picture, if one shows now.
+#[tauri::command]
+pub async fn emotes_cyextv_avatar(app: AppHandle, user_id: String) -> Option<cyex_emotes::seventv::api::Avatar> {
+    emotes::cyextv_avatar(&app, &user_id).await
+}
+
 /// V108-C16 A Twitch user's 7TV user id, for the usercard's 7TV profile button.
 #[tauri::command]
 pub async fn emotes_seventv_user(app: AppHandle, twitch_id: String) -> Option<String> {

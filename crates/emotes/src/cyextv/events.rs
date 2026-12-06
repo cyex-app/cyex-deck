@@ -66,6 +66,8 @@ pub enum Event {
     },
     /// V112-13 The catalog of paints and badges changed (created, updated or deleted).
     Cosmetics,
+    /// V113-20 Another global set is active now (`global.set_changed`); read it again.
+    GlobalSet,
     /// Read what you hold again.
     Resync,
 }
@@ -140,6 +142,7 @@ fn event(kind: &str, data: &Value) -> Option<Event> {
             paint_id: text("paint_id"),
         }),
         "cosmetic.created" | "cosmetic.updated" | "cosmetic.deleted" => Some(Event::Cosmetics),
+        "global.set_changed" => Some(Event::GlobalSet),
         "resync" => Some(Event::Resync),
         _ => None,
     }
@@ -314,6 +317,12 @@ mod tests {
             let d = dispatch("6", kind, r#"{"topic":"cosmetics","cosmetic_kind":"paint","cosmetic_id":"P"}"#);
             assert_eq!(parse(&d), Frame::Dispatch { id: Some(6), event: Some(Event::Cosmetics) }, "{kind}");
         }
+    }
+
+    #[test]
+    fn v113_20_a_new_global_set() {
+        let d = dispatch("8", "global.set_changed", r#"{"topic":"global","set_id":"116410702368866304"}"#);
+        assert_eq!(parse(&d), Frame::Dispatch { id: Some(8), event: Some(Event::GlobalSet) });
     }
 
     #[test]
