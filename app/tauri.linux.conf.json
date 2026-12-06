@@ -17,6 +17,10 @@
       },
       "deb": {
         "section": "video",
+        "desktopTemplate": "installer/linux/tauri-entry.desktop",
+        "files": {
+          "/usr/share/applications/app.cyex.deck.desktop": "installer/linux/app.cyex.deck.desktop"
+        },
         "depends": [
           "libwebkit2gtk-4.1-0",
           "libgtk-3-0",

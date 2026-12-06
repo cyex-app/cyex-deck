@@ -111,6 +111,9 @@ pub fn show(toast: &Toast<'_>, on_click: impl Fn(Click) + Send + 'static) -> Res
     let spec = build_spec(toast, bus.actions);
     let actions: Vec<&str> = spec.actions.iter().map(String::as_str).collect();
     let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
+    // L71 The installed desktop file (`app.cyex.deck.desktop`) gives the server our name and
+    // icon; without one the server guesses from the process (the binary's name).
+    hints.insert("desktop-entry", Value::from(cyex_core::app::ID));
     if let Some(path) = &spec.image_path {
         hints.insert("image-path", Value::from(path.as_str()));
     }
