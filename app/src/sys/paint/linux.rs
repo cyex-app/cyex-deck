@@ -77,26 +77,32 @@ pub fn watch_display(_window: &tauri::WebviewWindow) {
 }
 
 /// This process's session on the bus: logind's answer for our pid, else the path built from
-/// `XDG_SESSION_ID`.
+/// `XDG_SESSION_ID`, else L70 logind's "auto" session. GNOME starts apps in their own
+/// `app-gnome-*.scope` under the user's systemd, outside any session and without
+/// `XDG_SESSION_ID`; "auto" then is the user's display session, the one that locks.
 fn our_session(conn: &Connection) -> Option<String> {
-    let asked = conn
-        .call_method(
-            Some("org.freedesktop.login1"),
-            "/org/freedesktop/login1",
-            Some("org.freedesktop.login1.Manager"),
-            "GetSessionByPID",
-            &std::process::id(),
-        )
+    session_call(conn, "GetSessionByPID", &std::process::id())
+        .or_else(|| std::env::var("XDG_SESSION_ID").ok().filter(|id| !id.is_empty()).map(|id| session_path(&id)))
+        .or_else(|| session_call(conn, "GetSession", &"auto"))
+}
+
+/// One logind Manager call that answers with a session path.
+fn session_call<B>(conn: &Connection, method: &str, body: &B) -> Option<String>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
+    conn.call_method(Some(LOGIND), "/org/freedesktop/login1", Some("org.freedesktop.login1.Manager"), method, body)
         .ok()
-        .and_then(|m| m.body().deserialize::<OwnedObjectPath>().ok());
-    asked
+        .and_then(|m| m.body().deserialize::<OwnedObjectPath>().ok())
         .map(|p| p.as_str().to_owned())
-        .or_else(|| std::env::var("XDG_SESSION_ID").ok().map(|id| session_path(&id)))
 }
 
 fn run() -> zbus::Result<()> {
     let conn = Connection::system()?;
     let session = our_session(&conn);
+    if session.is_none() {
+        eprintln!("paint: no logind session; lock and unlock go unheard");
+    }
     // Every logind signal; `handle` picks. PropertiesChanged of the session carries LockedHint.
     let rule = MatchRule::builder()
         .msg_type(Type::Signal)
