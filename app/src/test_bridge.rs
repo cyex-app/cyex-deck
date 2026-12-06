@@ -3,6 +3,7 @@
 //!
 //!   POST /eval     {"window":"main","js":"<expression>"}  ->  {"ok":true,"value":<json>} | {"ok":false,"error":".."}
 //!   GET  /windows  ->  {"windows":["main",..]}
+//!   GET  /rect?window=main  ->  {"ok":true,"window":[l,t,r,b],"frame":[..],"client":[..],"zoomed":bool,"fullscreen":bool,"dpi":n}  (L100: the OS rectangles, physical px, for tools/ui/window-rect.mjs where there is no PowerShell; on Wayland the position is 0,0)
 //!
 //! Loopback peers only, bodies up to 1 MB, one request per connection. The app refuses to start the
 //! bridge without CYEX_TEST_BRIDGE_TOKEN; every request must carry it as `X-Bridge-Token`, have no
@@ -69,6 +70,10 @@ fn handle(app: &AppHandle, mut s: TcpStream, token: &str, port: u16) -> std::io:
             let mut labels: Vec<String> = app.webview_windows().keys().cloned().collect();
             labels.sort();
             reply(&mut s, 200, &json!({"ok": true, "windows": labels}))
+        }
+        ("GET", p) if p == "/rect" || p.starts_with("/rect?") => {
+            let label = p.split_once("window=").and_then(|(_, r)| r.split('&').next()).filter(|l| !l.is_empty()).unwrap_or("main");
+            reply(&mut s, 200, &rect(app, label))
         }
         ("POST", "/eval") => {
             let out = eval(app, &body);
@@ -163,6 +168,26 @@ fn reply(s: &mut TcpStream, code: u16, v: &Value) -> std::io::Result<()> {
         body.len()
     )?;
     s.flush()
+}
+
+/// L100 Outer (window and frame) and inner (client) rectangles of a window in physical pixels.
+fn rect(app: &AppHandle, label: &str) -> Value {
+    let Some(w) = app.get_webview_window(label) else {
+        return json!({"ok": false, "error": format!("no window {label}")});
+    };
+    let (Ok(op), Ok(os), Ok(ip), Ok(is)) = (w.outer_position(), w.outer_size(), w.inner_position(), w.inner_size()) else {
+        return json!({"ok": false, "error": "window geometry unavailable"});
+    };
+    let r = |x: i32, y: i32, wd: u32, ht: u32| json!([x, y, x + wd as i32, y + ht as i32]);
+    json!({
+        "ok": true,
+        "window": r(op.x, op.y, os.width, os.height),
+        "frame": r(op.x, op.y, os.width, os.height),
+        "client": r(ip.x, ip.y, is.width, is.height),
+        "zoomed": w.is_maximized().unwrap_or(false),
+        "fullscreen": w.is_fullscreen().unwrap_or(false),
+        "dpi": (w.scale_factor().unwrap_or(1.0) * 96.0).round() as u32,
+    })
 }
 
 fn eval(app: &AppHandle, body: &[u8]) -> Value {
