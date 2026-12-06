@@ -40,6 +40,8 @@ pub struct Auth {
     /// V108-02 Where the running sign-in's page opened, for "Open again" (V113-11: and for
     /// which account).
     page: Mutex<Option<open::Page>>,
+    /// V113-13 How often the activate page was sent back for its code in this sign-in.
+    again: std::sync::atomic::AtomicU8,
 }
 
 #[derive(Clone, Serialize, TS)]
@@ -68,6 +70,7 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         cyextv: CyextvSessions::new(store),
         sign_in: Mutex::default(),
         page: Mutex::default(),
+        again: Default::default(),
     });
     keeper::spawn(app.clone());
     Ok(())
@@ -91,6 +94,19 @@ impl Auth {
 
     fn set_page(&self, page: open::Page) {
         *lock(&self.page) = Some(page);
+        self.again.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// V113-13 The sign-in's own page to show again when `landed` is twitch.tv/activate without
+    /// the code (Twitch's login redirect drops it). At most twice per sign-in.
+    pub(crate) fn activate_again(&self, landed: &str) -> Option<String> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let page = self.page()?;
+        if !open::needs_code_again(landed, &page.url) || self.again.load(Relaxed) >= open::MAX_AGAIN {
+            return None;
+        }
+        self.again.fetch_add(1, Relaxed);
+        Some(page.url)
     }
 
     fn page(&self) -> Option<open::Page> {
