@@ -92,30 +92,52 @@ pub fn sign_out(app: &AppHandle, account: &str) -> Result<(), String> {
         .get_webview_window(&format!("{PREFIX}{account}"))
         .or_else(|| super::sign_in::in_profile(app, account))
         .or_else(|| super::seventv::in_profile(app, account));
-    if let Some(w) = open {
-        return w.clear_all_browsing_data().map_err(|e| e.to_string());
+    if let Some(w) = &open {
+        w.clear_all_browsing_data().map_err(|e| e.to_string())?;
     }
-    // V113-14 No window: the login is cleared in the profile for sure before its folder goes
-    // (a folder still held by a closing window would keep it, and `holds_login` would find it).
-    let (app, account) = (app.clone(), account.to_owned());
-    tauri::async_runtime::spawn(async move { wipe(&app, &account).await });
+    // V113-14 The login is cleared for sure (awaited, `clear_all_browsing_data` isn't) before
+    // anything checks the profile again; with no window, its folder goes after.
+    start_wipe(app, account, open);
     Ok(())
 }
 
-/// The profile's Twitch login goes (cleared in it, awaited), then its folder (best effort).
-async fn wipe(app: &AppHandle, account: &str) {
-    let Some(dir) = profile_dir(app, account).filter(|d| d.exists()) else {
-        return;
+/// V113-14 Accounts whose profile is being wiped: `holds_login` waits for them.
+static WIPING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn wiping(account: &str) -> bool {
+    WIPING.lock().unwrap_or_else(|p| p.into_inner()).iter().any(|a| a == account)
+}
+
+/// Marks the wipe at once (a check right after waits), then runs it in the background.
+fn start_wipe(app: &AppHandle, account: &str, open: Option<tauri::WebviewWindow>) {
+    WIPING.lock().unwrap_or_else(|p| p.into_inner()).push(account.to_owned());
+    let (app, account) = (app.clone(), account.to_owned());
+    tauri::async_runtime::spawn(async move {
+        wipe(&app, &account, open).await;
+        let mut w = WIPING.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(i) = w.iter().position(|a| *a == account) {
+            w.remove(i);
+        }
+    });
+}
+
+/// The profile's Twitch login goes (cleared in it, awaited): in `open`, a window of the profile
+/// that stays, else in a hidden one, and then its folder too (best effort).
+async fn wipe(app: &AppHandle, account: &str, open: Option<tauri::WebviewWindow>) {
+    // The cleared state must reach the disk: the profile's process stays a while (`keeper`).
+    let window = match open {
+        Some(w) => {
+            let _ = keeper(app, account);
+            Some(w)
+        }
+        None if profile_dir(app, account).is_some_and(|d| d.exists()) => keeper(app, account),
+        None => None,
     };
-    if let Some((w, temp)) = profile_window(app, account, "out") {
-        if !clear_login(&w).await {
-            eprintln!("twitch window: couldn't clear the login; the folder goes anyway");
-        }
-        if temp {
-            let _ = w.destroy();
-        }
+    if let Some(w) = window
+        && !clear_login(&w).await
+    {
+        eprintln!("twitch window: couldn't clear the login");
     }
-    let _ = std::fs::remove_dir_all(dir);
     set_connected(app, account, false);
 }
 
@@ -123,6 +145,8 @@ async fn wipe(app: &AppHandle, account: &str) {
 pub fn forget(app: &AppHandle, account: &str) {
     if let Some(w) = app.get_webview_window(&format!("{PREFIX}{account}")) {
         let _ = w.close();
+        // V113-14 Its cookies go here and now; the wipe below uses a hidden window.
+        let _ = w.clear_all_browsing_data();
     }
     // V113-11 A sign-in window still in the profile holds it open: its login goes now.
     if let Some(w) = super::sign_in::in_profile(app, account) {
@@ -134,8 +158,23 @@ pub fn forget(app: &AppHandle, account: &str) {
         super::seventv::cancel(app, account);
     }
     set_connected(app, account, false);
+    start_wipe(app, account, None);
+    // The folder goes once nothing holds it: right after the wipe, the keeper is let go.
     let (app, account) = (app.clone(), account.to_owned());
-    tauri::async_runtime::spawn(async move { wipe(&app, &account).await });
+    tauri::async_runtime::spawn(async move {
+        while wiping(&account) {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        release_keeper(&app, &account);
+        let Some(dir) = profile_dir(&app, &account) else { return };
+        for _ in 0..20 {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            if !dir.exists() || std::fs::remove_dir_all(&dir).is_ok() {
+                return;
+            }
+        }
+        eprintln!("twitch window: the removed account's profile folder is still held");
+    });
 }
 
 /// V108-04 How long "Connect Twitch pages" waits for the login.
@@ -158,12 +197,64 @@ pub async fn connect(app: &AppHandle, account: &str) -> Result<bool, String> {
             return Ok(false);
         };
         if login_state(&w, &site).await == Some(true) {
-            set_connected(app, account, true);
+            // V113-14 Only this account's login stays: another one is cleared, with the same
+            // line as a sign-in for the wrong user.
+            let other = match owner(app, &w, &site).await {
+                Some((id, login)) if id != account => Some(login),
+                Some(_) => None,
+                None => {
+                    eprintln!("twitch window: couldn't check whose login it is; kept");
+                    None
+                }
+            };
+            // V113-14 The profile's process outlives this window, so the change is written.
+            let _ = keeper(app, account);
+            if other.is_some() {
+                clear_login(&w).await;
+                let _ = w.clear_all_browsing_data();
+            } else {
+                set_connected(app, account, true);
+            }
             let _ = w.close();
-            return Ok(true);
+            // V113-14 Gone before this returns: the next check (7TV) won't hit a closing window.
+            gone(app, &label).await;
+            return match other {
+                Some(login) => Err(cyex_auth::AuthError::OtherUser(login).to_string()),
+                None => Ok(true),
+            };
         }
     }
     Ok(false)
+}
+
+/// Waits up to 3 s for the window `label` to be gone.
+async fn gone(app: &AppHandle, label: &str) {
+    for _ in 0..30 {
+        if app.get_webview_window(label).is_none() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
+
+/// V113-14 Whose Twitch login `window`'s profile holds: (user id, login), from Twitch's
+/// validate (the login mock: from its cookie). `None`: couldn't tell.
+async fn owner(app: &AppHandle, window: &tauri::WebviewWindow, site: &Site) -> Option<(String, String)> {
+    let params = serde_json::json!({ "urls": [site.page] }).to_string();
+    let json = crate::sys::devtools::call(window, "Network.getCookies", params).await?;
+    let token = session_token(&json, &site.domain)?;
+    if site.mock.is_some() {
+        return mock_owner(&token);
+    }
+    let http = &app.state::<crate::auth::Auth>().http;
+    let v = cyex_twitch::id::validate(http, &token).await.ok()?;
+    (!v.user_id.is_empty()).then_some((v.user_id, v.login))
+}
+
+/// The login mock's `auth-token` is `u<user id>.<n>`; its login is `mock<user id>`.
+fn mock_owner(token: &str) -> Option<(String, String)> {
+    let id = token.strip_prefix('u')?.split('.').next()?;
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())).then(|| (id.to_owned(), format!("mock{id}")))
 }
 
 /// V108-04 The accounts whose Twitch pages are signed in (as last seen by `connect`).
@@ -206,14 +297,11 @@ pub async fn adopt(app: &AppHandle, account: &str, all_cookies: &str) -> bool {
     let Some(params) = twitch_cookies(all_cookies, &site.domain) else {
         return false;
     };
-    let Some((window, temp)) = profile_window(app, account, "keep") else {
+    let Some(window) = profile_window(app, account) else {
         return false;
     };
     let set = crate::sys::devtools::call(&window, "Network.setCookies", params).await.is_some();
     let kept = set && login_state(&window, &site).await == Some(true);
-    if temp {
-        let _ = window.destroy();
-    }
     if kept {
         set_connected(app, account, true);
     }
@@ -229,21 +317,43 @@ pub(crate) async fn login_cookies(window: &tauri::WebviewWindow) -> Option<Strin
 /// V113-14 Clears every cookie of `window`'s profile (`Network.clearBrowserCookies`, awaited,
 /// unlike `clear_all_browsing_data`). `true` when it went through.
 async fn clear_login(window: &tauri::WebviewWindow) -> bool {
-    crate::sys::devtools::call(window, "Network.clearBrowserCookies", "{}".to_owned()).await.is_some()
+    for _ in 0..3 {
+        if crate::sys::devtools::call(window, "Network.clearBrowserCookies", "{}".to_owned()).await.is_some() {
+            return true;
+        }
+        // A window just made may not answer yet.
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    }
+    false
 }
 
 /// V113-14 Whether the account's profile holds Twitch's login (`auth-token`), checked in it,
 /// not by the marker; the marker follows what's found. No folder yet: no login, no window.
+/// A wipe running for it is waited for (up to 10 s); an open window that doesn't answer (one
+/// that is closing) is asked again in the profile's `keeper`.
 pub async fn holds_login(app: &AppHandle, account: &str) -> bool {
+    for _ in 0..100 {
+        if !wiping(account) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
     if !profile_dir(app, account).is_some_and(|d| d.exists()) {
         return false;
     }
-    let Some((window, temp)) = profile_window(app, account, "probe") else {
-        return false;
-    };
-    let state = login_state(&window, &site(app)).await;
-    if temp {
-        let _ = window.destroy();
+    let site = site(app);
+    let mut state = None;
+    if let Some(w) = app.get_webview_window(&format!("{PREFIX}{account}")) {
+        state = login_state(&w, &site).await;
+    }
+    if state.is_none()
+        && let Some(w) = keeper(app, account)
+    {
+        state = login_state(&w, &site).await;
+        if state.is_none() {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            state = login_state(&w, &site).await;
+        }
     }
     if let Some(held) = state {
         set_connected(app, account, held);
@@ -251,24 +361,66 @@ pub async fn holds_login(app: &AppHandle, account: &str) -> bool {
     state == Some(true)
 }
 
-/// A window in the account's profile: its Twitch window, else a hidden blank one made for now
-/// (`true`: destroy it after). `what` keeps two at once apart.
-fn profile_window(app: &AppHandle, account: &str, what: &str) -> Option<(tauri::WebviewWindow, bool)> {
+/// A window in the account's profile: its Twitch window, else its `keeper`.
+fn profile_window(app: &AppHandle, account: &str) -> Option<tauri::WebviewWindow> {
     if let Some(w) = app.get_webview_window(&format!("{PREFIX}{account}")) {
-        return Some((w, false));
+        let _ = keeper(app, account);
+        return Some(w);
+    }
+    keeper(app, account)
+}
+
+/// V113-14 How long the profile's hidden window stays after its last use. WebView2 keeps cookie
+/// changes in memory and writes them out within about 30 s; a profile whose last window closes
+/// sooner can lose a login just set, or keep one just cleared (seen in `session-check.mjs`).
+const KEEP_FOR: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Last use of each profile's keeper, by account.
+static KEEPERS: std::sync::Mutex<Vec<(String, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+
+fn keeper_label(account: &str) -> String {
+    let safe: String = account.chars().filter(char::is_ascii_alphanumeric).collect();
+    format!("{PREFIX}keep-{safe}")
+}
+
+/// V113-14 A hidden blank window in the account's profile that stays `KEEP_FOR` after its last
+/// use, so the profile's browser process (shared by every window in it) outlives a window that
+/// just closed and its cookie changes reach the disk. Every check, copy and clear runs in it.
+pub(crate) fn keeper(app: &AppHandle, account: &str) -> Option<tauri::WebviewWindow> {
+    let label = keeper_label(account);
+    {
+        let mut k = KEEPERS.lock().unwrap_or_else(|p| p.into_inner());
+        k.retain(|(a, _)| a != account);
+        k.push((account.to_owned(), std::time::Instant::now()));
+    }
+    if let Some(w) = app.get_webview_window(&label) {
+        return Some(w);
     }
     let dir = profile_dir(app, account)?;
-    let safe: String = account.chars().filter(char::is_ascii_alphanumeric).collect();
-    let built = WebviewWindowBuilder::new(
-        app,
-        format!("{PREFIX}{what}-{safe}"),
-        WebviewUrl::External("about:blank".parse().expect("valid")),
-    )
-    .data_directory(dir)
-    .visible(false)
-    .build();
+    let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::External("about:blank".parse().expect("valid")))
+        .data_directory(dir)
+        .visible(false)
+        .build();
     match built {
-        Ok(w) => Some((w, true)),
+        Ok(w) => {
+            let (app, account) = (app.clone(), account.to_owned());
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                    let last = KEEPERS
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .iter()
+                        .find(|(a, _)| *a == account)
+                        .map(|(_, t)| *t);
+                    if last.is_none_or(|t| t.elapsed() >= KEEP_FOR) {
+                        release_keeper(&app, &account);
+                        return;
+                    }
+                }
+            });
+            Some(w)
+        }
         Err(e) => {
             eprintln!("twitch window: the account's profile: {e}");
             None
@@ -276,9 +428,19 @@ fn profile_window(app: &AppHandle, account: &str, what: &str) -> Option<(tauri::
     }
 }
 
+/// The keeper goes now.
+fn release_keeper(app: &AppHandle, account: &str) {
+    KEEPERS.lock().unwrap_or_else(|p| p.into_inner()).retain(|(a, _)| a != account);
+    if let Some(w) = app.get_webview_window(&keeper_label(account)) {
+        let _ = w.destroy();
+    }
+}
+
 /// V113-11 A sign-in ran in the account's own profile (`window` is in it): it counts as
 /// Twitch pages connected once twitch.tv's login is there. `true` when it is.
 pub async fn confirm(app: &AppHandle, account: &str, window: &tauri::WebviewWindow) -> bool {
+    // V113-14 The sign-in window closes next: the profile's process stays so the login is written.
+    let _ = keeper(app, account);
     let kept = login_state(window, &site(app)).await == Some(true);
     if kept {
         set_connected(app, account, true);
@@ -383,10 +545,17 @@ fn twitch_cookies(json: &str, site: &str) -> Option<String> {
 /// Whether `Network.getCookies`' answer holds twitch.tv's login (`auth-token`).
 fn has_session(json: &str, site: &str) -> Option<bool> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
-    Some(v.get("cookies")?.as_array()?.iter().any(|c| {
+    v.get("cookies")?.as_array()?;
+    Some(session_token(json, site).is_some())
+}
+
+/// The login's `auth-token` value in `Network.getCookies`' answer, if it's there.
+fn session_token(json: &str, site: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    v.get("cookies")?.as_array()?.iter().find_map(|c| {
         let s = |k: &str| c.get(k).and_then(|x| x.as_str()).unwrap_or_default();
-        s("name") == "auth-token" && !s("value").is_empty() && on_domain(s("domain"), site)
-    }))
+        (s("name") == "auth-token" && !s("value").is_empty() && on_domain(s("domain"), site)).then(|| s("value").to_owned())
+    })
 }
 
 /// The account's Twitch web profile folder; 7TV's window borrows it for "both" (V1051-02).
@@ -707,6 +876,17 @@ mod tests {
         let mock = r#"{"cookies":[{"name":"auth-token","domain":"127.0.0.1","value":"m"}]}"#;
         assert_eq!(has_session(mock, "127.0.0.1"), Some(true));
         assert_eq!(has_session(mock, "twitch.tv"), Some(false));
+    }
+
+    #[test]
+    fn v113_14_whose_login_it_is() {
+        let json = r#"{"cookies":[{"name":"auth-token","domain":".twitch.tv","value":"abc"}]}"#;
+        assert_eq!(session_token(json, "twitch.tv").as_deref(), Some("abc"));
+        assert_eq!(session_token(json, "127.0.0.1"), None);
+        assert_eq!(mock_owner("u1294600497.3"), Some(("1294600497".into(), "mock1294600497".into())));
+        assert_eq!(mock_owner("mock-1"), None);
+        assert_eq!(mock_owner("u.1"), None);
+        assert_eq!(mock_owner("uabc.1"), None);
     }
 
     #[test]

@@ -367,6 +367,10 @@ pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: 
         None
     };
     let _ = window.hide();
+    // V113-14 The profile's process outlives this window, so the clean-up is written.
+    if profile.is_some() {
+        let _ = twitch::keeper(app, account);
+    }
     if profile.is_some() && !clean(&window, mock.as_deref()).await {
         // Not sure 7TV is gone: the whole profile goes, Twitch's login with it.
         eprintln!("seventv: couldn't clear 7TV from the Twitch profile; clearing all of it");
