@@ -14,6 +14,7 @@ import { Away, awayMs, outOfSight } from './away';
 import { GRAPH_EVENT, graphDelay } from './gain';
 import { behindLive, broadcastLatency, dvrConfig, addAhead, type Ahead, EDGE_SNAPS, EDGE_WINDOW_MS, edgeJump, liveConfig, liveGain, shiftAheads, liveState, maxLatency, needsLiveSeek, PAUSE_STOP_MS, pausedBehind, rangeEnd } from './liveEdge';
 import { MANIFEST_POLICY } from './recheck';
+import { failReason, networkFailure } from './failReason';
 import {
   askPause,
   begin,
@@ -742,7 +743,6 @@ export class Engine {
     if (this.skipGone(Hls, d)) return;
     if (!d.fatal) return;
     const code = d.response?.code ?? 0;
-    const body = String((d.networkDetails as XMLHttpRequest | undefined)?.responseText ?? '');
     if (d.type === Hls.ErrorTypes.NETWORK_ERROR && this.live && isPaused(this.st)) {
       // V1061-01 The session went away while paused (Rust sweeps unpolled ones): play reopens quietly.
       this.st = brokeWhilePaused(this.st);
@@ -753,11 +753,8 @@ export class Engine {
       this.note = 'That part isn’t available anymore. Back to live.';
       this.onreopen?.(null);
     } else if (d.type === Hls.ErrorTypes.NETWORK_ERROR) {
-      // usher's offline 404 says `content_geoblocked_or_offline`: offline. A geo block is `content_geoblocked` alone.
-      if (code === 404 && (body.includes('Can not find channel') || body.includes('_or_offline') || !this.live)) this.fail('offline');
-      else if (/geoblocked(?!_or_offline)/.test(body)) this.fail('geo');
-      else if (code === 403 && !this.live) this.fail('subs');
-      else this.fail('network');
+      // V113-17 Read from the XHR or (low latency) the fetch Response's header.
+      this.fail(networkFailure(code, failReason(d.networkDetails), this.live));
     } else if (d.type !== Hls.ErrorTypes.MEDIA_ERROR || !this.recoverMedia()) {
       this.fail('media');
     }
