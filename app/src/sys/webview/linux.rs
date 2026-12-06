@@ -211,3 +211,63 @@ fn to_soup(c: &JarCookie) -> Option<soup::Cookie> {
     }
     Some(s)
 }
+
+thread_local! {
+    /// L80 The main window's view, kept on the GTK thread: later app windows are created
+    /// related to it, so they run in its web process.
+    static SHARED: std::cell::RefCell<Option<webkit2gtk::WebView>> = const { std::cell::RefCell::new(None) };
+}
+
+/// L80 Remembers `window`'s view so later app windows share its web process. WebKitGTK gives
+/// every view its own process (~145 MB each, measured in WSL 2026/12/06); WebView2 keeps the
+/// app's windows in one renderer (`--process-per-site`), so this is the same model.
+/// `CYEX_OWN_WEB_PROCESSES` set: every window keeps a process of its own (to rule this out).
+pub fn share_process_of(window: &tauri::WebviewWindow) {
+    if std::env::var_os("CYEX_OWN_WEB_PROCESSES").is_some() {
+        return;
+    }
+    let _ = window.with_webview(|w| SHARED.with(|s| *s.borrow_mut() = Some(w.inner())));
+}
+
+/// L80 Relates the new window to the main window's view, so it joins that web process. Only
+/// on the GTK thread (where the view lives, see `for_shared_process`); elsewhere the window
+/// gets a process of its own, as before.
+pub fn in_shared_process(
+    builder: tauri::WebviewWindowBuilder<'_, tauri::Wry, tauri::AppHandle>,
+) -> tauri::WebviewWindowBuilder<'_, tauri::Wry, tauri::AppHandle> {
+    if !gtk::is_initialized_main_thread() {
+        return builder;
+    }
+    match SHARED.with(|s| s.borrow().clone()) {
+        Some(view) => builder.with_related_view(view),
+        None => builder,
+    }
+}
+
+/// L80 Runs `f` on the GTK thread and waits for its result, so a window it creates can join
+/// the shared web process. Runs `f` right here when already there, or when the GTK thread
+/// can't be reached (the app is shutting down).
+pub fn for_shared_process<R: Send + 'static>(
+    app: &tauri::AppHandle,
+    f: impl FnOnce(&tauri::AppHandle) -> R + Send + 'static,
+) -> R {
+    if gtk::is_initialized_main_thread() {
+        return f(app);
+    }
+    let job = std::sync::Arc::new(std::sync::Mutex::new(Some(f)));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (on_gtk, handle) = (job.clone(), app.clone());
+    let sent = app.run_on_main_thread(move || {
+        let f = on_gtk.lock().ok().and_then(|mut j| j.take());
+        if let Some(f) = f {
+            let _ = tx.send(f(&handle));
+        }
+    });
+    if sent.is_ok()
+        && let Ok(r) = rx.recv()
+    {
+        return r;
+    }
+    let f = job.lock().ok().and_then(|mut j| j.take()).expect("the GTK thread neither ran nor dropped the job");
+    f(app)
+}

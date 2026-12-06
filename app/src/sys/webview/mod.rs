@@ -2,12 +2,16 @@
 //! choice, a script run, the page's close request and the picture cache (V107-H1, V1051-01..03).
 //! L52 Linux also reads and writes cookies and website data through WebKit's own managers
 //! (`cookies`, `add_cookies`, `site_data`); Windows does that over the DevTools Protocol.
+//! L80 Later app windows share the main window's web process (`share_process_of`).
 
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
 
-pub use imp::{allow_speaker_choice, clear_picture_cache, low_memory, on_page_close, run_script};
+pub use imp::{
+    allow_speaker_choice, clear_picture_cache, for_shared_process, in_shared_process, low_memory, on_page_close, run_script,
+    share_process_of,
+};
 #[cfg(not(windows))]
 pub use imp::{add_cookies, cookies, site_data};
 
