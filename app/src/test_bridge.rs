@@ -181,10 +181,12 @@ fn eval(app: &AppHandle, body: &[u8]) -> Value {
     // run_script wants a 'static script; a test build can afford the few leaked bytes.
     let start: &'static str = Box::leak(start_script(id, js).into_boxed_str());
     let poll: &'static str = Box::leak(poll_script(id).into_boxed_str());
-    let inline: &'static str = Box::leak(inline_script(id, js).into_boxed_str());
+    let inline = inline_scripts(id, js).map(|s| &*Box::leak(s.into_boxed_str()));
     tauri::async_runtime::block_on(async {
-        // L55 Its own script, so a syntax error in `js` only loses the fallback.
-        let _ = crate::sys::run_script(&window, inline).await;
+        // L55 Scripts of their own, so a syntax error in `js` only loses that fallback.
+        for s in inline {
+            let _ = crate::sys::run_script(&window, s).await;
+        }
         if crate::sys::run_script(&window, start).await.is_none() {
             return fail("script did not run");
         }
@@ -208,11 +210,16 @@ fn eval(app: &AppHandle, body: &[u8]) -> Value {
     })
 }
 
-/// L55 `js` as a function that returns it, for pages whose CSP refuses eval: WebKitGTK applies the
-/// app's CSP (no 'unsafe-eval') to eval in injected scripts, WebView2 doesn't. Kept under
-/// `window.__brf[id]`; the start script calls it only when eval throws an EvalError.
-fn inline_script(id: u64, js: &str) -> String {
-    format!("(window.__brf||(window.__brf={{}}))[{id}]=()=>(\n{js}\n);")
+/// L55 `js` as a function, for pages whose CSP refuses eval: WebKitGTK applies the app's CSP (no
+/// 'unsafe-eval') to eval in injected scripts, WebView2 doesn't. Kept under `window.__brf[id]`; the
+/// start script calls it only when eval throws an EvalError. L57 Two tries in one go: as a function
+/// body first (statements; only an explicit `return` gives a value, unlike eval), then as an
+/// expression, which replaces it when `js` parses as one. A syntax error only loses that try.
+fn inline_scripts(id: u64, js: &str) -> [String; 2] {
+    [
+        format!("(window.__brf||(window.__brf={{}}))[{id}]=async()=>{{\n{js}\n}};"),
+        format!("(window.__brf||(window.__brf={{}}))[{id}]=()=>(\n{js}\n);"),
+    ]
 }
 
 /// Runs `js` as an expression (indirect eval, like CDP's Runtime.evaluate), awaits a promise and
@@ -225,7 +232,7 @@ fn start_script(id: u64, js: &str) -> String {
          Promise.resolve().then(()=>{{const g=f[{id}];delete f[{id}];try{{return (0,eval)({js})}}\
          catch(x){{if(x instanceof EvalError&&g)return g();throw x}}}}).then(\
          v=>{{try{{b[{id}]=JSON.stringify({{v:v===undefined?null:v}})}}catch(x){{b[{id}]=JSON.stringify({{e:'not serializable: '+x}})}}}},\
-         e=>{{b[{id}]=JSON.stringify({{e:String((e&&e.stack)||e)}})}});return 1}})()"
+         e=>{{const s=String((e&&e.stack)||e);b[{id}]=JSON.stringify({{e:e&&e.name&&!s.startsWith(e.name)?e.name+': '+e.message+'\\n'+s:s}})}});return 1}})()"
     )
 }
 
@@ -243,7 +250,9 @@ mod tests {
         assert!(s.contains("b[7]"));
         assert!(s.contains(r#"(0,eval)("1 + \"2\"")"#));
         assert!(poll_script(7).contains("b[7]"));
-        assert_eq!(inline_script(7, "1 + 2"), "(window.__brf||(window.__brf={}))[7]=()=>(\n1 + 2\n);");
+        let [body, expr] = inline_scripts(7, "1 + 2");
+        assert_eq!(body, "(window.__brf||(window.__brf={}))[7]=async()=>{\n1 + 2\n};");
+        assert_eq!(expr, "(window.__brf||(window.__brf={}))[7]=()=>(\n1 + 2\n);");
     }
 
     fn h(pairs: &[(&str, &str)]) -> Headers {
