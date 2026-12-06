@@ -229,6 +229,14 @@
   />
 </Row>
 
+<Row setting="appearance.offerTogether" label="Offer Stream Together streams" hint="When a channel you watch streams together, offer the others’ streams in the same tab.">
+  <Toggle
+    label="Offer Stream Together streams"
+    checked={a.offerTogether}
+    onchange={(v) => settings.patch('appearance', { offerTogether: v })}
+  />
+</Row>
+
 <Row setting="appearance.tabUnread" label="Light up tabs" hint="Background tabs light up on new chat, brighter for mentions.">
   <Segmented
     label="Light up tabs"

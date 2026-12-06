@@ -35,6 +35,16 @@ pub enum TabOp {
         show: TileShow,
         account: Option<String>,
     },
+    /// V113-15 Stream Together: several channels into the open tab `tab`, the grid filled the
+    /// way `AddMany` lays one out (new columns up to its width, then the shortest columns).
+    /// Channels already in the tab are skipped; they come in muted. The active tab and
+    /// `last_show` stay.
+    AddInto {
+        tab: String,
+        channels: Vec<TabChannel>,
+        show: TileShow,
+        account: Option<String>,
+    },
     /// 1.18 Another channel, stream/chat choice or account for a tile.
     Edit {
         tile: String,
@@ -269,6 +279,48 @@ impl Tabs {
                 });
                 self.active = Some(id.clone());
                 Ok(Some(id))
+            }
+            TabOp::AddInto {
+                tab,
+                channels,
+                show,
+                account,
+            } => {
+                let i = self.tab_index(&tab)?;
+                let room = MAX_MULTI.saturating_sub(tiles_in(&self.tabs[i]));
+                let mut fresh: Vec<TabChannel> = Vec::new();
+                for c in channels {
+                    let known = self.tabs[i].columns.iter().flat_map(|col| &col.tiles).any(|t| t.feed.is_none() && t.channel.id == c.id);
+                    if !known && !fresh.iter().any(|f| f.id == c.id) {
+                        fresh.push(c);
+                    }
+                }
+                fresh.truncate(room);
+                if fresh.is_empty() {
+                    return Err(NO_CHANNELS);
+                }
+                let made: Vec<Tile> = fresh
+                    .into_iter()
+                    .map(|channel| Tile {
+                        id: self.fresh(new_id),
+                        channel,
+                        show,
+                        account: account.clone(),
+                        ratio: self.last_ratio,
+                        size: 1.0,
+                        volume: self.last_volume,
+                        muted: true,
+                        boost: false,
+                        feed: None,
+                        feed_kind: FeedKind::Rules,
+                        filters: Vec::new(),
+                        chat_side: None,
+                        modview_share: None,
+                        layout: None,
+                    })
+                    .collect();
+                place_into(&mut self.tabs[i], made);
+                Ok(None)
             }
             TabOp::Edit {
                 tile,
@@ -639,6 +691,26 @@ fn grid_columns(count: usize) -> usize {
         count
     } else {
         (count as f64).sqrt().ceil() as usize
+    }
+}
+
+fn tiles_in(tab: &Tab) -> usize {
+    tab.columns.iter().map(|c| c.tiles.len()).sum()
+}
+
+/// V113-15 New tiles into a tab as a grid: new columns while the tab is narrower than a grid
+/// of all its tiles would be, then under the column with the fewest tiles (the leftmost of those).
+fn place_into(tab: &mut Tab, made: Vec<Tile>) {
+    let want = grid_columns(tiles_in(tab) + made.len()).max(tab.columns.len());
+    for tile in made {
+        if tab.columns.len() < want {
+            let size = average_width(tab);
+            tab.columns.push(Column::of(tile, size));
+            continue;
+        }
+        let Some(col) = tab.columns.iter_mut().min_by_key(|c| c.tiles.len()) else { return };
+        let size = col.tiles.iter().map(|t| t.size).sum::<f32>() / col.tiles.len().max(1) as f32;
+        col.tiles.push(Tile { size, ..tile });
     }
 }
 

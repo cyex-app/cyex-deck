@@ -61,6 +61,7 @@
   import MessageList from './MessageList.svelte';
   import PinnedBanner from './PinnedBanner.svelte';
   import RaidBanner from './RaidBanner.svelte';
+  import TogetherBar from '../tabs/TogetherBar.svelte';
   import { raids } from './raids.svelte';
   import RateMeter from './RateMeter.svelte';
   import { hiddenCount, inSharedSession, listNames } from './sharedChat';
@@ -509,7 +510,7 @@
       .then((u) => (gone ? u() : (stop = u)));
     chatxIpc
       .sharedState(channel)
-      .then((p) => !gone && sharedWith === null && (sharedWith = p))
+      .then((s) => !gone && sharedWith === null && (sharedWith = s.participants))
       .catch(() => {});
     return () => {
       gone = true;
@@ -686,6 +687,8 @@
     {/if}
     <VotesBanner channel={login} view={() => room.view} signedIn={room.account !== null} account={room.account} />
     <LiveChatBar channel={login} />
+    <!-- V113-15 -->
+    {#if tile}<TogetherBar {tile} {login} />{/if}
   </div>
   <div class="body">
     <MessageList
