@@ -1,5 +1,7 @@
 //! V108-02/03 Where a sign-in page opens: the browser used last (else the default one), or
 //! a fresh, signed-out app window. Only Twitch's sign-in page and its code page open here.
+//! V113-11 An app window for an account that's already here uses that account's Twitch
+//! profile, so it's signed in to Twitch once per account (`windows::sign_in`).
 
 use serde::Deserialize;
 use tauri::AppHandle;
@@ -13,8 +15,27 @@ use url::Url;
 pub enum Place {
     #[default]
     Browser,
-    /// A new signed-out profile, so another account can sign in.
+    /// A sign-in window: the account's own Twitch profile when it's already here (V113-11),
+    /// else a new signed-out one, so another account can sign in.
     App,
+}
+
+/// A sign-in page and where it opens. `account`: the account the sign-in is for, if known.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Page {
+    pub place: Place,
+    pub url: String,
+    pub account: Option<String>,
+}
+
+impl Page {
+    pub fn new(place: Place, url: &str, account: Option<&str>) -> Self {
+        Self {
+            place,
+            url: url.to_owned(),
+            account: account.map(str::to_owned),
+        }
+    }
 }
 
 /// Twitch's sign-in page for this app, or twitch.tv/activate (with the code filled in).
@@ -31,12 +52,13 @@ pub fn is_activation(url: &str) -> bool {
     })
 }
 
-pub fn open(app: &AppHandle, place: Place, url: &str) -> Result<(), String> {
+pub fn open(app: &AppHandle, page: &Page) -> Result<(), String> {
+    let url = page.url.as_str();
     if !allowed(url) {
         return Err("That isn’t Twitch’s sign-in page.".into());
     }
-    match place {
-        Place::App => crate::windows::sign_in::open(app, url),
+    match page.place {
+        Place::App => crate::windows::sign_in::open(app, url, page.account.as_deref()),
         Place::Browser => {
             if crate::sys::browsers::open_in_last_browser(url) {
                 return Ok(());

@@ -79,9 +79,13 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
 }
 
 /// Signs the account out of Twitch's pages: clears its profile.
+/// V113-11 A sign-in window open in the profile counts as its window here.
 pub fn sign_out(app: &AppHandle, account: &str) -> Result<(), String> {
     set_connected(app, account, false);
-    if let Some(w) = app.get_webview_window(&format!("{PREFIX}{account}")) {
+    let open = app
+        .get_webview_window(&format!("{PREFIX}{account}"))
+        .or_else(|| super::sign_in::in_profile(app, account));
+    if let Some(w) = open {
         return w.clear_all_browsing_data().map_err(|e| e.to_string());
     }
     forget(app, account);
@@ -92,6 +96,10 @@ pub fn sign_out(app: &AppHandle, account: &str) -> Result<(), String> {
 pub fn forget(app: &AppHandle, account: &str) {
     if let Some(w) = app.get_webview_window(&format!("{PREFIX}{account}")) {
         let _ = w.close();
+    }
+    // V113-11 A sign-in window still in the profile holds it open: its login goes now.
+    if let Some(w) = super::sign_in::in_profile(app, account) {
+        let _ = w.clear_all_browsing_data();
     }
     if let Some(dir) = profile_dir(app, account) {
         let _ = std::fs::remove_dir_all(dir);
@@ -116,11 +124,7 @@ pub async fn connect(app: &AppHandle, account: &str) -> Result<bool, String> {
         let Some(w) = app.get_webview_window(&label) else {
             return Ok(false);
         };
-        let params = r#"{"urls":["https://www.twitch.tv/"]}"#.to_owned();
-        let found = crate::sys::devtools::call(&w, "Network.getCookies", params)
-            .await
-            .and_then(|j| has_session(&j));
-        if found == Some(true) {
+        if signed_in(&w).await {
             set_connected(app, account, true);
             let _ = w.close();
             return Ok(true);
@@ -193,12 +197,7 @@ pub async fn adopt(app: &AppHandle, account: &str, all_cookies: &str) -> bool {
         }
     };
     let set = crate::sys::devtools::call(&window, "Network.setCookies", params).await.is_some();
-    let params = r#"{"urls":["https://www.twitch.tv/"]}"#.to_owned();
-    let kept = set
-        && crate::sys::devtools::call(&window, "Network.getCookies", params)
-            .await
-            .and_then(|j| has_session(&j))
-            == Some(true);
+    let kept = set && signed_in(&window).await;
     if temp {
         let _ = window.destroy();
     }
@@ -206,6 +205,25 @@ pub async fn adopt(app: &AppHandle, account: &str, all_cookies: &str) -> bool {
         set_connected(app, account, true);
     }
     kept
+}
+
+/// V113-11 A sign-in ran in the account's own profile (`window` is in it): it counts as
+/// Twitch pages connected once twitch.tv's login is there. `true` when it is.
+pub async fn confirm(app: &AppHandle, account: &str, window: &tauri::WebviewWindow) -> bool {
+    let kept = signed_in(window).await;
+    if kept {
+        set_connected(app, account, true);
+    }
+    kept
+}
+
+/// Whether `window`'s profile holds twitch.tv's login (`auth-token`).
+async fn signed_in(window: &tauri::WebviewWindow) -> bool {
+    let params = r#"{"urls":["https://www.twitch.tv/"]}"#.to_owned();
+    crate::sys::devtools::call(window, "Network.getCookies", params)
+        .await
+        .and_then(|j| has_session(&j))
+        == Some(true)
 }
 
 /// `Network.setCookies`' params with the twitch.tv cookies of `Network.getAllCookies`'

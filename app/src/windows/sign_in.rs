@@ -2,42 +2,89 @@
 //! so another account can sign in than the one the browser knows. Twitch's pages and the
 //! sign-in's own redirect (127.0.0.1 only) load here; other links go to the browser.
 //! V108-CX It runs in its own browser process and closes blank-first (`private`).
+//! V113-11 A sign-in for an account that's already here runs in that account's Twitch pages
+//! profile instead (`twitch::profile_dir`, the same flags as its Twitch window), so Twitch's
+//! login is typed once per account: the next sign-in, the Twitch pages and 7TV find it there.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use cyex_core::color::Theme;
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WindowEvent};
+use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::theme;
 
 const PREFIX: &str = "signin-twitch";
 
+/// V113-11 Where a sign-in window keeps Twitch's login.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Profile {
+    /// InPrivate, signed out: a new account (or one whose profile can't be found).
+    Private,
+    /// The account's Twitch pages profile.
+    Account(String),
+}
+
+/// `account`: the account the sign-in is for, if any; `known`: whether it's here (with a
+/// profile folder). Only an account already here gets its profile: adding one starts signed out.
+fn profile_for(account: Option<&str>, known: impl Fn(&str) -> bool) -> Profile {
+    match account {
+        Some(id) if known(id) => Profile::Account(id.to_owned()),
+        _ => Profile::Private,
+    }
+}
+
+/// The open sign-in window: its label and profile.
+struct Current {
+    label: String,
+    profile: Profile,
+}
+
 /// V108-CX Each window gets a new label: one that is still closing (`private::close`) never
 /// holds up, or gets reused by, the next sign-in.
 static SEQ: AtomicU32 = AtomicU32::new(0);
-static CURRENT: Mutex<Option<String>> = Mutex::new(None);
+static CURRENT: Mutex<Option<Current>> = Mutex::new(None);
 
-fn current() -> MutexGuard<'static, Option<String>> {
+fn current() -> MutexGuard<'static, Option<Current>> {
     CURRENT.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// Shows `url` in the sign-in window, opening it when it isn't. Closing it cancels the sign-in.
-pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
+/// `account`: the account it's for, if known (V113-11).
+pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), String> {
     let url: Url = url.parse().map_err(|_| "That isn’t Twitch’s sign-in page.")?;
-    let open_one = current().clone().and_then(|l| app.get_webview_window(&l));
-    if let Some(w) = open_one {
-        w.navigate(url).map_err(|e| e.to_string())?;
-        let _ = w.unminimize();
-        let _ = w.set_focus();
-        return Ok(());
+    let accounts = crate::auth::accounts(app);
+    let profile = profile_for(account, |id| {
+        accounts.get(id).is_some() && super::twitch::profile_dir(app, id).is_some()
+    });
+    let open_one = {
+        let c = current();
+        c.as_ref().map(|c| (c.label.clone(), c.profile == profile))
+    };
+    if let Some((label, same)) = open_one
+        && let Some(w) = app.get_webview_window(&label)
+    {
+        if same {
+            w.navigate(url).map_err(|e| e.to_string())?;
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+            return Ok(());
+        }
+        // Another account's (or a private) window: it goes, this one opens in the right profile.
+        forget(&label);
+        tauri::async_runtime::spawn(super::private::close(w));
     }
     let label = format!("{PREFIX}-{}", SEQ.fetch_add(1, Ordering::Relaxed));
     let look = theme::look(app);
     let nav_app = app.clone();
     let pop_app = app.clone();
-    let window = super::private::builder(app, &label, WebviewUrl::External(url))
+    let dir = match &profile {
+        Profile::Account(id) => super::twitch::profile_dir(app, id),
+        Profile::Private => None,
+    };
+    let window = builder(app, &label, WebviewUrl::External(url), dir)
         .title("Sign in to Twitch")
         .inner_size(520.0, 760.0)
         .min_inner_size(360.0, 300.0)
@@ -58,7 +105,10 @@ pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
         .on_new_window(move |u, features| super::twitch::popup(&pop_app, u, features))
         .build()
         .map_err(|e| e.to_string())?;
-    *current() = Some(label.clone());
+    *current() = Some(Current {
+        label: label.clone(),
+        profile,
+    });
     super::login::follow(app, label.clone(), (520.0, 760.0), std::time::Duration::from_secs(3600));
     let app = app.clone();
     window.on_window_event(move |e| {
@@ -75,13 +125,39 @@ pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// V113-11 The account's profile (same flags as its Twitch window, none, so both can share
+/// the folder at once), else a private window.
+fn builder<'a>(
+    app: &'a AppHandle,
+    label: &'a str,
+    url: WebviewUrl,
+    profile: Option<PathBuf>,
+) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    match profile {
+        Some(dir) => WebviewWindowBuilder::new(app, label, url).data_directory(dir),
+        None => super::private::builder(app, label, url),
+    }
+}
+
 /// V108-K1 The sign-in here went through for `account`: its Twitch login goes to the
 /// account's Twitch pages profile (`twitch::adopt`) before the window closes, so 7TV's
-/// sign-in and the Twitch pages don't ask again.
+/// sign-in and the Twitch pages don't ask again. V113-11 A window already in that profile
+/// only gets checked (its login is there); a new account's private one is adopted.
 pub async fn keep_login(app: &AppHandle, account: &str) {
-    let Some(w) = current().clone().and_then(|l| app.get_webview_window(&l)) else {
+    let open_one = {
+        let c = current();
+        c.as_ref().map(|c| (c.label.clone(), c.profile.clone()))
+    };
+    let Some((label, profile)) = open_one else { return };
+    let Some(w) = app.get_webview_window(&label) else {
         return;
     };
+    if profile == Profile::Account(account.to_owned()) {
+        if !super::twitch::confirm(app, account, &w).await {
+            eprintln!("sign-in: Twitch pages: no login in the account's profile");
+        }
+        return;
+    }
     let Some(all) = crate::sys::devtools::call(&w, "Network.getAllCookies", "{}".to_owned()).await else {
         eprintln!("sign-in: couldn't read the window's Twitch login");
         return;
@@ -93,15 +169,29 @@ pub async fn keep_login(app: &AppHandle, account: &str) {
 
 /// The sign-in ended: the window goes (without cancelling anything).
 pub fn close(app: &AppHandle) {
-    let Some(label) = current().take() else { return };
+    let Some(label) = current().take().map(|c| c.label) else {
+        return;
+    };
     if let Some(w) = app.get_webview_window(&label) {
         tauri::async_runtime::spawn(super::private::close(w));
     }
 }
 
+/// V113-11 The open sign-in window in `account`'s profile, if any: signing out of the Twitch
+/// pages clears it too.
+pub fn in_profile(app: &AppHandle, account: &str) -> Option<tauri::WebviewWindow> {
+    let label = {
+        let c = current();
+        c.as_ref()
+            .filter(|c| c.profile == Profile::Account(account.to_owned()))
+            .map(|c| c.label.clone())
+    }?;
+    app.get_webview_window(&label)
+}
+
 fn forget(label: &str) {
     let mut c = current();
-    if c.as_deref() == Some(label) {
+    if c.as_ref().is_some_and(|c| c.label == label) {
         *c = None;
     }
 }
@@ -124,6 +214,17 @@ mod tests {
 
     fn u(s: &str) -> Url {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn known_accounts_use_their_profile() {
+        let here = |id: &str| id == "111";
+        assert_eq!(profile_for(Some("111"), here), Profile::Account("111".into()));
+        // Adding an account: signed out, whatever is here.
+        assert_eq!(profile_for(None, here), Profile::Private);
+        // An id that isn't here (removed meanwhile, or no profile folder): signed out.
+        assert_eq!(profile_for(Some("222"), here), Profile::Private);
+        assert_eq!(profile_for(Some(""), |_| false), Profile::Private);
     }
 
     #[test]
