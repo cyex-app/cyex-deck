@@ -1127,7 +1127,7 @@
   .broke {
     padding: 2px 10px;
     color: var(--dim);
-    font: var(--chat-size) / 1.45 var(--chat-font);
+    font: var(--chat-size) / var(--lh) var(--chat-font);
   }
   .more {
     position: absolute;

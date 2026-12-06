@@ -288,7 +288,7 @@
     padding: 2px 10px;
     /* Text rows are normal height; a row with an emote grows to fit it (the emote sits on
        the text's middle, margins off; V111-43 below). */
-    font: var(--chat-size) / 1.45 var(--chat-font);
+    font: var(--chat-size) / var(--lh) var(--chat-font);
     overflow-wrap: anywhere;
     -webkit-user-select: text;
     user-select: text;
