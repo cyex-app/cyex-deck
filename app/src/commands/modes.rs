@@ -37,6 +37,12 @@ pub fn overlay_set_click_through(app: AppHandle, window: WebviewWindow, on: bool
     overlay::set_click_through(&app, window.label(), on)
 }
 
+/// V113-16 Settings → Hotkeys is listening for a combo: global hotkeys hold off meanwhile.
+#[tauri::command]
+pub fn hotkeys_pause(paused: bool) {
+    crate::hotkeys::pause(paused);
+}
+
 /// Global combos Windows refused because another app holds them.
 #[tauri::command]
 pub fn hotkeys_failed(app: AppHandle) -> Vec<String> {
