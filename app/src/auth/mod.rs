@@ -37,8 +37,9 @@ pub struct Auth {
     pub cyextv: CyextvSessions,
     /// Cancels the Device Code sign-in that's running, if any.
     sign_in: Mutex<Option<watch::Sender<bool>>>,
-    /// V108-02 Where the running sign-in's page opened, for "Open again".
-    page: Mutex<Option<(open::Place, String)>>,
+    /// V108-02 Where the running sign-in's page opened, for "Open again" (V113-11: and for
+    /// which account).
+    page: Mutex<Option<open::Page>>,
 }
 
 #[derive(Clone, Serialize, TS)]
@@ -88,11 +89,11 @@ impl Auth {
         }
     }
 
-    fn set_page(&self, place: open::Place, url: &str) {
-        *lock(&self.page) = Some((place, url.to_owned()));
+    fn set_page(&self, page: open::Page) {
+        *lock(&self.page) = Some(page);
     }
 
-    fn page(&self) -> Option<(open::Place, String)> {
+    fn page(&self) -> Option<open::Page> {
         lock(&self.page).clone()
     }
 

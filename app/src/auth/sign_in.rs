@@ -9,7 +9,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use ts_rs::TS;
 
-use super::open::{self, Place};
+use super::open::{self, Page, Place};
 use super::{Auth, accounts, notify, unix_now, update_accounts};
 
 /// What the UI shows while the user approves a code on Twitch (1.5).
@@ -53,8 +53,9 @@ pub async fn sign_in_device(
         uri: code.verification_uri.clone(),
         expires_in: u32::try_from(code.expires_in).unwrap_or(u32::MAX),
     });
-    auth.set_page(place, &code.verification_uri);
-    if let Err(e) = open::open(app, place, &code.verification_uri) {
+    let page = Page::new(place, &code.verification_uri, user_id);
+    auth.set_page(page.clone());
+    if let Err(e) = open::open(app, &page) {
         eprintln!("sign-in: couldn't open Twitch's page: {e}");
     }
     let result = async {
@@ -88,8 +89,9 @@ pub async fn sign_in_browser(
         let listener = browser::Listener::bind()?;
         let state = browser::new_state();
         let url = browser::authorize_url(clients::SIGN_IN, &state);
-        auth.set_page(place, &url);
-        open::open(app, place, &url).map_err(AuthError::Listener)?;
+        let page = Page::new(place, &url, user_id);
+        auth.set_page(page.clone());
+        open::open(app, &page).map_err(AuthError::Listener)?;
         on_start();
         let access = tauri::async_runtime::spawn_blocking(move || {
             listener.wait(&state, browser::TIMEOUT, || *cancel.borrow())
@@ -115,8 +117,8 @@ pub async fn sign_in_browser(
 
 /// V108-02 The page to show again ("Open again"), where the running sign-in opened it.
 pub fn reopen(app: &AppHandle) -> Result<(), String> {
-    let (place, url) = app.state::<Auth>().page().ok_or("No sign-in is running.")?;
-    open::open(app, place, &url)
+    let page = app.state::<Auth>().page().ok_or("No sign-in is running.")?;
+    open::open(app, &page)
 }
 
 /// The app's sign-in window closes unless a newer sign-in owns it.
