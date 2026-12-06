@@ -52,6 +52,22 @@ pub fn is_activation(url: &str) -> bool {
     })
 }
 
+/// V113-13 How often one sign-in sends the activate page back for its code.
+pub const MAX_AGAIN: u8 = 2;
+
+fn device_code(url: &Url) -> Option<String> {
+    url.query_pairs().find(|(k, v)| k == "device-code" && !v.trim().is_empty()).map(|(_, v)| v.into_owned())
+}
+
+/// V113-13 `landed` is the activate page without a code while `stored` (the sign-in's own page)
+/// is the activate page with one: Twitch's login redirect dropped it. Nothing else qualifies.
+pub fn needs_code_again(landed: &str, stored: &str) -> bool {
+    let (Ok(l), Ok(s)) = (Url::parse(landed), Url::parse(stored)) else {
+        return false;
+    };
+    is_activation(landed) && is_activation(stored) && device_code(&l).is_none() && device_code(&s).is_some()
+}
+
 pub fn open(app: &AppHandle, page: &Page) -> Result<(), String> {
     let url = page.url.as_str();
     if !allowed(url) {
@@ -83,5 +99,20 @@ mod tests {
         assert!(!allowed("https://twitch.tv.evil.example/activate"));
         assert!(!allowed("https://evil.example/activate"));
         assert!(!allowed("file:///C:/Windows/notepad.exe"));
+    }
+
+    #[test]
+    fn the_code_is_asked_for_again_only_on_a_bare_activate_page() {
+        let stored = "https://www.twitch.tv/activate?device-code=ABCDEFGH";
+        assert!(needs_code_again("https://www.twitch.tv/activate", stored));
+        assert!(needs_code_again("https://www.twitch.tv/activate/?foo=1", stored));
+        assert!(needs_code_again("https://www.twitch.tv/activate?device-code=", stored));
+        assert!(!needs_code_again(stored, stored));
+        assert!(!needs_code_again("https://www.twitch.tv/login", stored));
+        assert!(!needs_code_again("https://www.twitch.tv/", stored));
+        assert!(!needs_code_again("https://evil.example/activate", stored));
+        assert!(!needs_code_again("https://www.twitch.tv/activate", "https://www.twitch.tv/activate"));
+        assert!(!needs_code_again("https://www.twitch.tv/activate", "https://id.twitch.tv/oauth2/authorize?x=1"));
+        assert!(!needs_code_again("nonsense", stored));
     }
 }

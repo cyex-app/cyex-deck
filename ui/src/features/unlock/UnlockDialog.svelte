@@ -15,6 +15,8 @@
   import { asksConsent, chosen, PART_NAME, type Part } from './choice';
   import { doneLead, statusOf } from './status';
   import { unlock } from './unlock.svelte';
+  import { copy } from '../../lib/clipboard';
+  import { tooltip } from '../../components/tooltip.svelte';
 
   const asked = $derived(unlock.asked);
   const steps = $derived(unlock.steps);
@@ -59,6 +61,10 @@
   const look = $derived(allDone ? 'done' : current?.state === 'failed' ? 'failed' : 'busy');
   const failedParts = $derived(steps?.filter((s) => s.state === 'failed') ?? []);
   const sevenTvLeft = $derived(failedParts.some((s) => s.part === 'seventv') || (unlock.running && current?.part === 'seventv' && current.stage !== 'connecting'));
+
+  function copyCode() {
+    if (signIn.code) void copy(signIn.code.userCode, 'Code');
+  }
 
   function go() {
     if (parts.length) void unlock.go(parts);
@@ -121,6 +127,12 @@
               </span>
             </div>
           {/key}
+        {/if}
+        {#if signIn.code && current?.part === 'twitch' && current.state === 'running' && !unlock.browser}
+          <div class="code-row">
+            <button type="button" class="code" onclick={copyCode} use:tooltip={{ label: 'Copy code' }}>{signIn.code.userCode}</button>
+            <Button icon="copy" onclick={copyCode}>Copy code</Button>
+          </div>
         {/if}
         {#if steps.length > 1 && !unlock.browser}
           <ol class="steps" aria-label="Steps">
@@ -242,6 +254,22 @@
     color: var(--muted);
     font-size: var(--text-sub);
     line-height: 1.45;
+  }
+  .code-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .code {
+    padding: 0;
+    color: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    font: 700 1.5rem/1.2 var(--font-mono);
+    letter-spacing: 0.12em;
+    user-select: all;
   }
   .steps {
     display: flex;

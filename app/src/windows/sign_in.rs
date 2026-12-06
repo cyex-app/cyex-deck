@@ -79,6 +79,7 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
     let label = format!("{PREFIX}-{}", SEQ.fetch_add(1, Ordering::Relaxed));
     let look = theme::look(app);
     let nav_app = app.clone();
+    let nav_label = label.clone();
     let pop_app = app.clone();
     let dir = match &profile {
         Profile::Account(id) => super::twitch::profile_dir(app, id),
@@ -99,6 +100,17 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
             let ok = allowed(u);
             if !ok && u.scheme() == "https" {
                 let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
+            }
+            // V113-13 Twitch's login drops the code from the activate page: show it with the code.
+            if ok && let Some(again) = nav_app.state::<crate::auth::Auth>().activate_again(u.as_str()) {
+                // Off the navigation callback: the page is only swapped once this one is refused.
+                let (app, label) = (nav_app.clone(), nav_label.clone());
+                tauri::async_runtime::spawn(async move {
+                    if let (Some(w), Ok(url)) = (app.get_webview_window(&label), again.parse::<Url>()) {
+                        let _ = w.navigate(url);
+                    }
+                });
+                return false;
             }
             ok
         })
