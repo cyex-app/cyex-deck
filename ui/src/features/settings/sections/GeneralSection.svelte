@@ -171,7 +171,7 @@
     border-radius: var(--radius);
     font-family: var(--chat-font);
     font-size: var(--chat-size);
-    line-height: 1.55;
+    line-height: calc(1.55 + var(--lh-add));
   }
   .preview b {
     color: var(--accent-text);

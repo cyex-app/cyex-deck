@@ -243,7 +243,7 @@
   }
   .nm.two {
     display: -webkit-box;
-    line-height: 1.2;
+    line-height: calc(1.2 + var(--lh-add));
     white-space: normal;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -253,7 +253,7 @@
     display: flex;
     flex-direction: column;
     max-width: 100%;
-    line-height: 1.2;
+    line-height: calc(1.2 + var(--lh-add));
   }
   .nm.lines span {
     overflow: hidden;
@@ -319,7 +319,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    line-height: 1.25;
+    line-height: calc(1.25 + var(--lh-add));
   }
   .rn {
     overflow: hidden;

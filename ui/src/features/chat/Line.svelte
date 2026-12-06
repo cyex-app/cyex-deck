@@ -412,7 +412,7 @@
     padding: 0 0 0 10px;
     list-style: none;
     color: var(--dim);
-    line-height: 1.3;
+    line-height: calc(1.3 + var(--lh-add));
   }
   .recipients li {
     overflow-wrap: anywhere;

@@ -46,7 +46,8 @@
 :root {
   /* L90 Line height factor. WebKitGTK floors a fractional line-height to whole px (1.45 x 13 = 18.85 draws 18), so Linux
      gets a hair more and lands on the 19 px rows Windows paints. */
-  --lh: 1.45;
+  --lh-add: 0;
+  --lh: calc(1.45 + var(--lh-add));
   --accent: #145aff;
   --accent-hover: #2a6aff;
   /* V107-H13a cyex-design name for the hover fill. */
@@ -135,7 +136,7 @@
 }
 
 :root[data-os='linux'] {
-  --lh: 1.4885;
+  --lh-add: 0.0385;
 }
 
 :root[data-theme='light'],

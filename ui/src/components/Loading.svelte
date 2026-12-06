@@ -142,7 +142,7 @@
   .ln {
     display: flex;
     align-items: center;
-    line-height: 1.35;
+    line-height: calc(1.35 + var(--lh-add));
   }
   .ln .blob {
     height: 0.7em;

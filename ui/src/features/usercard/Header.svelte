@@ -320,7 +320,7 @@
     padding: 0 3px;
     font-size: 0.68rem;
     font-weight: 700;
-    line-height: 1.15;
+    line-height: calc(1.15 + var(--lh-add));
   }
   /* Wider than the picture: centred under it, spilling into the padding either side. */
   .reveal {

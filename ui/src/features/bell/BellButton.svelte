@@ -187,7 +187,7 @@
   .body {
     color: var(--muted);
     font-size: 13px;
-    line-height: 1.35;
+    line-height: calc(1.35 + var(--lh-add));
     overflow-wrap: anywhere;
   }
   .unread .body {
