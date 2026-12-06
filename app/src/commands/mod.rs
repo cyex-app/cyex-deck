@@ -493,6 +493,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         plugins::plugins_name_run,
         windows::window_info,
         windows::window_set_pinned,
+        windows::window_minimize,
         windows::window_set_title,
         windows::window_taskbar_room,
         windows::window_open_panel,

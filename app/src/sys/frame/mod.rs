@@ -80,6 +80,8 @@ pub fn session_ending(ending: bool) {
 mod imp;
 
 pub use imp::{attach, set_min, state};
+#[cfg(not(windows))]
+pub use imp::unmap_if_away;
 
 #[cfg(test)]
 mod tests {

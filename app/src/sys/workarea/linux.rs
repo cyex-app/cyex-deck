@@ -9,7 +9,8 @@
 
 use super::{Rect, rect_at, target, wayland};
 
-fn on_wayland() -> bool {
+/// L73 Also asked by `frame` and `windows::minimize`.
+pub fn on_wayland() -> bool {
     let var = |k| std::env::var(k).ok();
     wayland(
         var("WAYLAND_DISPLAY").as_deref(),

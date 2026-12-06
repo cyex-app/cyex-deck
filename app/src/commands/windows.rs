@@ -35,6 +35,14 @@ pub fn window_set_pinned(app: AppHandle, window: WebviewWindow, pinned: bool) ->
     Ok(pinned)
 }
 
+/// L73 The title bar's minimize on Wayland, where the app never learns that its window was
+/// minimized: the main window goes to the tray here when that's set. Windows keeps the page's
+/// own minimize (its state change does the tray part, U2).
+#[tauri::command]
+pub fn window_minimize(app: AppHandle, window: WebviewWindow) {
+    windows::minimize(&app, &window.as_ref().window());
+}
+
 /// V110-B10 Theatre at the bottom edge: the fullscreen window gives up 1 px so the taskbar
 /// shows over it (`on`, V110-N10), or covers the whole monitor again.
 #[tauri::command]

@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
 import { windowsIpc } from '../ipc/windows';
 import { errorText } from './errors';
+import { platform } from './platform';
 import { toast } from './toast.svelte';
 
 class CurrentWindow {
@@ -35,7 +36,8 @@ class CurrentWindow {
     }
   }
 
-  minimize = () => getCurrentWindow().minimize();
+  // L73 Wayland never says a window was minimized, so Rust does minimize-to-tray there.
+  minimize = () => (platform.wayland ? windowsIpc.minimize() : getCurrentWindow().minimize());
   toggleMaximize = () => getCurrentWindow().toggleMaximize();
   close = () => getCurrentWindow().close();
 

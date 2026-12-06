@@ -103,6 +103,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN) {
         let _ = w.unminimize();
+        #[cfg(not(windows))]
+        crate::sys::frame::unmap_if_away(&w);
         let _ = w.show();
         // V110-U50 Back from the tray after a close: the page is awake again.
         set_low_memory(app, MAIN, false);
@@ -118,10 +120,29 @@ pub fn toggle_main(app: &AppHandle) {
         && !w.is_minimized().unwrap_or(false)
         && w.is_focused().unwrap_or(false);
     if in_front {
-        let _ = w.minimize(); // goes on to the tray when that's set (U2)
+        minimize(app, &w.as_ref().window()); // goes on to the tray when that's set (U2)
     } else {
         show_main(app);
     }
+}
+
+/// Minimizes `window`. L73 Wayland never says a window was minimized, so the main window goes
+/// to the tray right here when that's set; elsewhere the state change does it (U2).
+pub fn minimize(app: &AppHandle, window: &tauri::Window) {
+    #[cfg(not(windows))]
+    if window.label() == MAIN
+        && crate::sys::workarea::on_wayland()
+        && crate::platform::tray_wanted(
+            app.state::<Settings>().read::<General>(Partition::General).minimize_to_tray,
+            crate::tray::is_up(),
+        )
+    {
+        let _ = window.hide();
+        set_low_memory(app, MAIN, true);
+        return;
+    }
+    let _ = app;
+    let _ = window.minimize();
 }
 
 /// Persists a window's pinned (always on top) state.

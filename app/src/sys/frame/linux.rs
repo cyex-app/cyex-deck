@@ -20,3 +20,13 @@ pub fn set_min(window: &tauri::WebviewWindow, (w, h): Centi) {
 pub fn state(window: &tauri::Window) -> Option<(bool, bool)> {
     Some((window.is_minimized().ok()?, window.is_maximized().ok()?))
 }
+
+/// L73 Wayland: a window can't unminimize or raise itself without an activation token from a
+/// click in it, so a plain show from the tray or a hotkey only gets GNOME's "is ready" note.
+/// A main window that isn't in front is unmapped first; the show that follows maps it anew,
+/// on screen. X11 and a window already in front: nothing.
+pub fn unmap_if_away(window: &tauri::WebviewWindow) {
+    if crate::sys::workarea::on_wayland() && !window.is_focused().unwrap_or(true) {
+        let _ = window.hide();
+    }
+}

@@ -63,6 +63,8 @@ pub fn wayland(display: Option<&str>, session_type: Option<&str>, gdk_backend: O
 mod imp;
 
 pub use imp::set;
+#[cfg(not(windows))]
+pub use imp::on_wayland;
 
 #[cfg(test)]
 mod tests {
