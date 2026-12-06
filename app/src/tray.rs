@@ -69,6 +69,8 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
         .get_webview_window(windows::MAIN)
         .and_then(|w| w.theme().ok())
         .unwrap_or(Theme::Dark);
+    #[cfg(not(windows))]
+    let theme = panel_theme(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(), theme);
 
     TrayIconBuilder::with_id("main")
         .icon(icons::for_theme(theme))
@@ -106,5 +108,28 @@ pub fn set_overlays(app: &AppHandle, open: bool, click_through: bool) {
     if let Some(items) = app.try_state::<Items>() {
         let _ = items.click_through.set_enabled(open);
         let _ = items.click_through.set_checked(click_through);
+    }
+}
+
+/// L75 The panel the icon sits on. GNOME's top bar is dark in light mode too (and GTK reports
+/// a light theme there whatever the color scheme), so GNOME gets the light bars; other
+/// desktops follow the window's theme as Windows follows the taskbar's.
+#[cfg(any(not(windows), test))]
+fn panel_theme(desktop: Option<&str>, window: Theme) -> Theme {
+    let gnome = desktop.is_some_and(|d| d.split(':').any(|p| p.eq_ignore_ascii_case("GNOME")));
+    if gnome { Theme::Dark } else { window }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn l75_gnome_panels_are_dark() {
+        assert_eq!(panel_theme(Some("ubuntu:GNOME"), Theme::Light), Theme::Dark);
+        assert_eq!(panel_theme(Some("GNOME"), Theme::Light), Theme::Dark);
+        assert_eq!(panel_theme(Some("KDE"), Theme::Light), Theme::Light);
+        assert_eq!(panel_theme(None, Theme::Light), Theme::Light);
+        assert_eq!(panel_theme(Some("XFCE"), Theme::Dark), Theme::Dark);
     }
 }
