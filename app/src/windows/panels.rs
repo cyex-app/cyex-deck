@@ -120,8 +120,13 @@ pub fn close(app: &AppHandle, route: &str) -> tauri::Result<()> {
 }
 
 /// Opens the panel, or focuses it if it's already open. Restores its last position
-/// and pinned state.
+/// and pinned state. L80 Created where it can share the main window's web process (Linux).
 pub fn open_panel(app: &AppHandle, route: &str, title: &str, size: Option<(f64, f64)>) -> tauri::Result<()> {
+    let (route, title) = (route.to_owned(), title.to_owned());
+    crate::sys::webview::for_shared_process(app, move |app| open_panel_here(app, &route, &title, size))
+}
+
+fn open_panel_here(app: &AppHandle, route: &str, title: &str, size: Option<(f64, f64)>) -> tauri::Result<()> {
     if !pops_out(route) {
         return Ok(());
     }

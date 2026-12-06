@@ -61,7 +61,8 @@ pub fn builder<'a>(
     label: &'a str,
     url: WebviewUrl,
 ) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
-    environment(app, label, url)
+    // L80 On Linux a window opened after the main one joins its web process.
+    crate::sys::webview::in_shared_process(environment(app, label, url))
         .decorations(false)
         .visible(false)
         .background_color(crate::theme::background(app))
@@ -91,6 +92,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(saved.main_pinned);
     let (main, placed) = geometry::on_builder(app, main, saved.main.as_ref(), (720.0, 420.0), (1280.0, 800.0));
     let main = main.build()?;
+    crate::sys::webview::share_process_of(&main);
     geometry::settle(&main, placed)?;
     geometry::keep_main(app, saved.main.as_ref(), placed);
     icons::apply(&main.as_ref().window());

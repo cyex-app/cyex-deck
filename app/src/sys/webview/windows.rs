@@ -177,3 +177,23 @@ pub async fn clear_picture_cache(window: &tauri::WebviewWindow) -> Result<(), St
         .map_err(|_| "Clearing took too long.".to_string())?
         .map_err(|_| "Clearing didn’t finish.".to_string())?
 }
+
+/// L80 Windows that open later join the main window's web process. Nothing to do here:
+/// `--process-per-site` (`windows::BROWSER_ARGS`) already gives every app window one renderer.
+pub fn share_process_of(_window: &tauri::WebviewWindow) {}
+
+/// L80 The builder as it is (see `share_process_of`).
+pub fn in_shared_process(
+    builder: tauri::WebviewWindowBuilder<'_, tauri::Wry, tauri::AppHandle>,
+) -> tauri::WebviewWindowBuilder<'_, tauri::Wry, tauri::AppHandle> {
+    builder
+}
+
+/// L80 Runs `f` where a new app window can join the shared web process. On Windows that is
+/// right here: creating a window on the UI thread from a command deadlocks WebView2.
+pub fn for_shared_process<R: Send + 'static>(
+    app: &tauri::AppHandle,
+    f: impl FnOnce(&tauri::AppHandle) -> R + Send + 'static,
+) -> R {
+    f(app)
+}
