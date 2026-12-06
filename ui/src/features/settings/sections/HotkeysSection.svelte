@@ -38,11 +38,14 @@
     clash = null;
     editing = id;
     recording.active = true;
+    // V113-16 A global combo picks itself here instead of hiding the window.
+    void modesIpc.hotkeysPause(true).catch(() => {});
   }
 
   function stop() {
     editing = null;
     clash = null;
+    if (recording.active) void modesIpc.hotkeysPause(false).catch(() => {});
     recording.active = false;
   }
 

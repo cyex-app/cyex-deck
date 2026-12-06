@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use cyex_settings::Partition;
 use cyex_settings::schema::Hotkeys;
@@ -95,7 +96,22 @@ fn parse(combo: &str) -> Option<Shortcut> {
     parts.join("+").parse().ok()
 }
 
+/// V113-16 Set while Settings → Hotkeys listens for a combo: pressing a global combo there picks
+/// it instead of running it (the OS still sees it as bound).
+static PAUSED: AtomicBool = AtomicBool::new(false);
+
+pub fn pause(on: bool) {
+    PAUSED.store(on, Ordering::Relaxed);
+}
+
+fn paused() -> bool {
+    PAUSED.load(Ordering::Relaxed)
+}
+
 fn run(app: &AppHandle, action: &str) {
+    if paused() {
+        return;
+    }
     match action {
         "global.show" => crate::windows::toggle_main(app),
         "global.streamer" => crate::streamer::toggle(app),
@@ -107,6 +123,14 @@ fn run(app: &AppHandle, action: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v113_16_pause_holds_until_lifted() {
+        pause(true);
+        assert!(paused());
+        pause(false);
+        assert!(!paused());
+    }
 
     #[test]
     fn parses_ui_combos() {

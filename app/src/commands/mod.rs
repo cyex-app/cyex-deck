@@ -474,6 +474,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         modes::overlay_click_through,
         modes::overlay_set_click_through,
         modes::hotkeys_failed,
+        modes::hotkeys_pause,
         plugins::plugins_view,
         plugins::plugins_set_on,
         plugins::plugins_set_value,

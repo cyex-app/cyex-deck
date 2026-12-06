@@ -16,5 +16,7 @@ export const modesIpc = {
   onBar: (cb: (on: boolean) => void) => listen<boolean>('overlay:bar', (e) => cb(e.payload)),
   /** S2 Global combos another app already holds. */
   hotkeysFailed: () => invoke<string[]>('hotkeys_failed'),
+  /** V113-16 Global hotkeys hold off while a combo is being picked. */
+  hotkeysPause: (paused: boolean) => invoke<void>('hotkeys_pause', { paused }),
   onHotkeysFailed: (cb: (combos: string[]) => void) => listen<string[]>('hotkeys:failed', (e) => cb(e.payload)),
 };
