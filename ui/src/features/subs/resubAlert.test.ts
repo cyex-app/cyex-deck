@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { alertKey, anniversaryText, resubSkips, shareText, showsAlert, streakLabel, withSkip } from './resubAlert.ts';
+import { alertKey, anniversaryText, countdownLeft, hiddenUntilStream, resubLater, resubSkips, shareText, showsAlert, streakLabel, withSkip } from './resubAlert.ts';
 
 const store = new Map<string, string>();
 Object.assign(globalThis, {
@@ -53,4 +53,26 @@ test('V113-07 skips are kept on disk and bad data is ignored', () => {
   assert.equal(resubSkips.get('1:chan'), null);
   store.set('cyex.resubSkips', '[["1:chan", 5], ["1:chan", "ok"]]');
   assert.equal(resubSkips.get('1:chan'), 'ok');
+});
+
+test('V113-10 hidden until a stream starts after it was hidden', () => {
+  const at = Date.parse('2026-12-06T10:00:00Z');
+  assert.equal(hiddenUntilStream(null, null), false, 'never hidden');
+  assert.equal(hiddenUntilStream(at, null), true, 'offline: stays hidden');
+  assert.equal(hiddenUntilStream(at, '2026-12-06T08:00:00Z'), true, 'same stream as when hidden');
+  assert.equal(hiddenUntilStream(at, '2026-12-06T12:00:00Z'), false, 'a new stream brings it back');
+  assert.equal(hiddenUntilStream(at, 'nonsense'), true);
+});
+
+test('V113-10 the hide time is kept per chat', () => {
+  resubLater.set('1:chan', 1234);
+  assert.equal(resubLater.get('1:chan'), 1234);
+  assert.equal(resubLater.get('1:other'), null);
+});
+
+test('V113-10 countdown fill', () => {
+  assert.equal(countdownLeft(0, 1000), 1);
+  assert.equal(countdownLeft(250, 1000), 0.75);
+  assert.equal(countdownLeft(5000, 1000), 0);
+  assert.equal(countdownLeft(-5, 1000), 1);
 });
