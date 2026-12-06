@@ -215,8 +215,11 @@ fn eval(app: &AppHandle, body: &[u8]) -> Value {
 /// start script calls it only when eval throws an EvalError. L57 Two tries in one go: as a function
 /// body first (statements; only an explicit `return` gives a value, unlike eval), then as an
 /// expression, which replaces it when `js` parses as one. A syntax error only loses that try.
-fn inline_scripts(id: u64, js: &str) -> [String; 2] {
+/// L60 `window.__brParse` is set while the tries are parsed (the start script clears it), so the
+/// driver's console capture can skip the syntax error a failed try reports.
+fn inline_scripts(id: u64, js: &str) -> [String; 3] {
     [
+        "window.__brParse=1;".to_owned(),
         format!("(window.__brf||(window.__brf={{}}))[{id}]=async()=>{{\n{js}\n}};"),
         format!("(window.__brf||(window.__brf={{}}))[{id}]=()=>(\n{js}\n);"),
     ]
@@ -228,7 +231,7 @@ fn inline_scripts(id: u64, js: &str) -> [String; 2] {
 fn start_script(id: u64, js: &str) -> String {
     let js = serde_json::to_string(js).unwrap_or_default();
     format!(
-        "(()=>{{const b=window.__br||(window.__br={{}});b[{id}]=null;const f=window.__brf||{{}};\
+        "(()=>{{window.__brParse=0;const b=window.__br||(window.__br={{}});b[{id}]=null;const f=window.__brf||{{}};\
          Promise.resolve().then(()=>{{const g=f[{id}];delete f[{id}];try{{return (0,eval)({js})}}\
          catch(x){{if(x instanceof EvalError&&g)return g();throw x}}}}).then(\
          v=>{{try{{b[{id}]=JSON.stringify({{v:v===undefined?null:v}})}}catch(x){{b[{id}]=JSON.stringify({{e:'not serializable: '+x}})}}}},\
@@ -250,7 +253,8 @@ mod tests {
         assert!(s.contains("b[7]"));
         assert!(s.contains(r#"(0,eval)("1 + \"2\"")"#));
         assert!(poll_script(7).contains("b[7]"));
-        let [body, expr] = inline_scripts(7, "1 + 2");
+        let [flag, body, expr] = inline_scripts(7, "1 + 2");
+        assert_eq!(flag, "window.__brParse=1;");
         assert_eq!(body, "(window.__brf||(window.__brf={}))[7]=async()=>{\n1 + 2\n};");
         assert_eq!(expr, "(window.__brf||(window.__brf={}))[7]=()=>(\n1 + 2\n);");
     }
