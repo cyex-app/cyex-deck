@@ -84,7 +84,7 @@ export function cardFacts(info: EmoteCard, provider: Provider): Fact[] {
     // the profile still opens.
     out.push(web('By', PROFILE[provider], info.ownerUrl));
   }
-  if (info.addedBy) out.push(web('Added by', info.addedBy, info.addedByUrl));
+  if (info.addedBy) out.push({ label: 'Added by', value: info.addedBy });
   if (added) out.push({ label: provider === 'ffz' ? 'Uploaded' : 'Added', ...added });
   // V112-08 cyex.tv: made on, when no set says when it was added.
   const made = added ? null : addedDate(info.createdAt);

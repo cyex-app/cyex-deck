@@ -15,7 +15,6 @@ function card(over: Partial<EmoteCard> = {}): EmoteCard {
     channel: null,
     owner: null,
     addedBy: null,
-    addedByUrl: null,
     addedAt: null,
     zeroWidth: false,
     unlisted: false,
@@ -310,13 +309,12 @@ test('cyex.tv: the set date wins over the creation date; tags and channel counts
   assert.deepEqual(cardFacts(card({ provider: 'cyextv' }), 'cyextv'), []);
 });
 
-test('cyex.tv: who added it, linked to their page, between the owner and the date (V113-30)', () => {
+test('cyex.tv: who added it, as plain text like 7TV, between the owner and the date (V113-30)', () => {
   const f = cardFacts(
     card({
       provider: 'cyextv',
       owner: 'Kappa Dev',
       addedBy: 'Ed Itor',
-      addedByUrl: 'https://cyex.tv/users/01ED',
       addedAt: '2026-11-19T10:00:00',
     }),
     'cyextv',
@@ -325,13 +323,6 @@ test('cyex.tv: who added it, linked to their page, between the owner and the dat
     f.map((x) => x.label),
     ['By', 'Added by', 'Added'],
   );
-  assert.deepEqual(f[1], {
-    label: 'Added by',
-    value: 'Ed Itor',
-    link: 'web',
-    url: 'https://cyex.tv/users/01ED',
-    tip: 'Opens cyex.tv',
-  });
-  // No page known: the name alone.
+  assert.deepEqual(f[1], { label: 'Added by', value: 'Ed Itor' });
   assert.deepEqual(cardFacts(card({ addedBy: 'mod' }), 'seventv')[0], { label: 'Added by', value: 'mod' });
 });

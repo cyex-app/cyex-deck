@@ -37,8 +37,6 @@ pub struct EmoteCard {
     /// Who made it.
     pub owner: Option<String>,
     pub added_by: Option<String>,
-    /// V113-30 cyex.tv: the adder's page.
-    pub added_by_url: Option<String>,
     /// ISO date.
     pub added_at: Option<String>,
     pub zero_width: bool,
@@ -130,7 +128,6 @@ async fn third_party(
         .unwrap_or_else(|| (Emote::new(provider, id, name), None));
     let mut extra = None;
     let mut set_url = None;
-    let mut added_url = None;
     let complete = match provider {
         Provider::Seventv => {
             let ask = local.owner.is_none();
@@ -177,7 +174,6 @@ async fn third_party(
                 extra = Some(d);
             }
             // V113-30 The adder is an account id; the set's name for it, else one we know.
-            added_url = local.added_by.as_deref().and_then(cyextv_user);
             local.added_by = local.adder_name(&my_cyextv(app).iter().map(|(i, n)| (i.as_str(), n.as_str())).collect::<Vec<_>>());
             set_url = page.ok().flatten().map(|s| format!("https://cyex.tv/sets/{s}"));
             complete
@@ -191,7 +187,6 @@ async fn third_party(
     if provider == Provider::Cyextv {
         card.set_url = set_url;
         card.set_name = set_name.filter(|_| card.set_url.is_some());
-        card.added_by_url = added_url.filter(|_| card.added_by.is_some());
     }
     (card, complete)
 }
@@ -282,7 +277,6 @@ fn third_party_card(
         channel: None,
         owner: local.owner.clone(),
         added_by: local.added_by.clone(),
-        added_by_url: None,
         added_at: local.added_at.clone(),
         zero_width: local.zero_width,
         unlisted: local.unlisted,
@@ -325,7 +319,6 @@ async fn twitch(
         channel: None,
         owner: None,
         added_by: None,
-        added_by_url: None,
         added_at: None,
         zero_width: false,
         unlisted: false,
@@ -489,8 +482,7 @@ mod tests {
             channel: None,
             owner: None,
             added_by: None,
-            added_by_url: None,
-            added_at: None,
+                added_at: None,
             zero_width: false,
             unlisted: false,
             animated: false,
