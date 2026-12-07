@@ -12,6 +12,7 @@ import { useMediaSession } from '../features/player/media.svelte';
 import { systemIpc } from '../ipc/system';
 import { plugins } from '../features/plugins/plugins.svelte';
 import { density } from '../lib/density.svelte';
+import { redrawLines } from '../lib/redrawLines';
 import { focus } from '../lib/focus.svelte';
 import { startFrameWatch } from '../lib/frameWatch';
 import { guardLinks } from '../lib/linkGuard';
@@ -40,6 +41,17 @@ export function useRootEffects(): void {
 
   $effect(() => {
     document.documentElement.style.setProperty('--emote-scale', String(settings.v.chat.emoteSize / 100));
+  });
+
+  // V113-25 Lines off screen draw once at the new sizes.
+  $effect(() => {
+    void [settings.v.chat.emoteSize, settings.v.chat.emoteText, settings.v.general.chatFontSize];
+    untrack(() => redrawLines());
+  });
+
+  // V113-26 Text next to a taller emote: on its bottom edge or centred (Line.svelte, emotes.css).
+  $effect(() => {
+    document.documentElement.dataset.emoteText = settings.v.chat.emoteText;
   });
 
   // V107-R6 The outline under paints in light themes (emotes.css).

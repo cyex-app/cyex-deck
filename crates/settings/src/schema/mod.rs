@@ -35,7 +35,7 @@ pub use appearance::{
 pub use builtin_themes::{builtin_theme, builtin_themes, is_builtin_id};
 pub use browse::{Browse, HiddenCategory, HomeLayout, LiveSort, OfflineSort};
 pub use chat::{
-    BadgeToggles, Chat, DeletedStyle, GifMode, LinkThumbs, ModButtons, NameStyle, Overlay, PaintToggles, SuggestStyle,
+    BadgeToggles, Chat, DeletedStyle, EmoteText, GifMode, LinkThumbs, ModButtons, NameStyle, Overlay, PaintToggles, SuggestStyle,
     LinkResolver, PauseKey, Timestamps, UnlistedEmotes, UserNote,
 };
 pub use combos::{
