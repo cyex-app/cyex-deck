@@ -29,6 +29,7 @@ import { dragged, layout } from './layout.svelte';
 import { CHAT_SIZES, EMOTE_SIZES, isDefaultLook, withLook } from './look';
 import { tabs, streamIds, tiles } from './tabs.svelte';
 import { popoutHint, popoutRefs } from './popoutClose';
+import { together } from './together.svelte';
 
 /** What a tab menu is opened with: what applies to these tabs, and what each row does.
  * `targets` are the selected tabs it acts on (`tab` included). */
@@ -50,6 +51,7 @@ export function tabCtx(tab: Tab, targets: Tab[]): TabCtx {
   return {
     edit: one && !feed ? edit('Edit') : one && feed && list.length === 1 ? edit('Rename') : null,
     add: one && !feed ? { run: () => openAdd(tab.id) } : null,
+    together: one && !feed ? togetherAct(tab) : null,
     popOut: one && !feed ? { popped, run: () => (popped ? tabs.dock(tab.id) : tabs.popOut(tab)) } : null,
     held: one && tabs.held === tab.id ? { run: () => (tabs.held = null) } : null,
     // V106-25 The only place a whole tab is muted (keyboard: Menu key on a focused tab). A muted
@@ -78,6 +80,12 @@ export function tabCtx(tab: Tab, targets: Tab[]): TabCtx {
         ? { hint: bindingOf('view.theatre') || undefined, run: () => audioFocus.enterTheatre(tab.id, first.id) }
         : null,
   };
+}
+
+/** V113-15 "Watch all streams" while the tab's stream streams together with channels not in it. */
+function togetherAct(tab: Tab): { run: () => void } | null {
+  const o = together.offerIn(tab);
+  return o ? { run: () => together.open(o) } : null;
 }
 
 /** Menu for `tab`. `targets` are the selected tabs it acts on (`tab` included). */

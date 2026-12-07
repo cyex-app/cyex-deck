@@ -9,4 +9,8 @@ export type SharedChatUpdate = {
 /**
  * Channel login.
  */
-channel: string, participants: Array<SharedParticipant>, };
+channel: string, 
+/**
+ * V113-15 Twitch's session id; `None` when the channel is in none.
+ */
+session: string | null, participants: Array<SharedParticipant>, };

@@ -209,6 +209,13 @@ export const APP: Entry[] = [
     keywords: ['multi view', 'multiview', 'tiles', 'mute others', 'audio focus', 'sound'],
   },
   {
+    id: 'appearance.offerTogether',
+    page: 'appearance',
+    label: 'Offer Stream Together streams',
+    description: 'When a channel you watch streams together, offer the others’ streams in the same tab.',
+    keywords: ['stream together', 'shared chat', 'collab', 'multi view', 'watch all', 'partners'],
+  },
+  {
     id: 'appearance.tabUnread',
     page: 'appearance',
     label: 'Light up tabs',
