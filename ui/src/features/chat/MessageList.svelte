@@ -71,6 +71,7 @@
   import { errorText } from '../../lib/errors';
   import { copy } from '../../lib/clipboard';
   import { scrollWithin } from '../../lib/scrollWithin';
+  import { chatKept } from './chatKept';
 
   interface Props {
     room: ChatRoom;
@@ -115,6 +116,10 @@
       : null,
   );
 
+  /** V113-35 Folded away in its tile: loaded, not drawn. Nothing is measured or scrolled meanwhile. */
+  const kept = chatKept();
+  /** Set while kept: the first run after it shows again jumps to the newest line without a slide. */
+  let wasKept = false;
   let list = $state<HTMLElement>();
   /** V110-C55 The scrollbar's ticks. */
   let marks = $state<ReturnType<typeof ScrollMarks>>();
@@ -185,7 +190,7 @@
 
   $effect.pre(() => {
     void room.messages;
-    untrack(() => (before = c.smoothNewMessages && following && !paused ? mark() : null));
+    untrack(() => (before = c.smoothNewMessages && following && !paused && !kept() ? mark() : null));
   });
 
   /** v1.07 t1 Paused only counts once the list was put at the newest line: a chat that opens
@@ -198,9 +203,19 @@
     const follow = sticks;
     // A pause that ends (or starts) before the first placement runs it again too.
     void (following && paused);
+    // V113-35 Kept out of sight: the lines go in, nothing is read back until it shows again.
+    if (kept()) {
+      wasKept = true;
+      before = null;
+      return;
+    }
     void tick().then(() => {
-      if (!follow) return measure();
-      const at = before ?? (c.smoothNewMessages ? mark() : null);
+      const back = wasKept;
+      wasKept = false;
+      // Shown again: at the newest line, whatever it was scrolled to before.
+      if (back && !follow) scroll.toNewest();
+      else if (!follow) return measure();
+      const at = back ? null : (before ?? (c.smoothNewMessages ? mark() : null));
       before = null;
       const top = list?.scrollTop;
       toBottom();
@@ -215,7 +230,7 @@
   // wraps grows after the jump down without a scroll event. Snap back down then; a slide
   // that's playing takes the growth along for the rest of its time.
   const grown = new ResizeObserver(() => {
-    if (!following || paused || !list) return;
+    if (!following || paused || !list || kept()) return;
     const at = slide ? mark() : null;
     const top = list.scrollTop;
     toBottom();
@@ -261,7 +276,7 @@
   // box stay over it instead of going under it.
   let boxHeight = 0;
   const box = new ResizeObserver(() => {
-    if (!list) return;
+    if (!list || kept()) return;
     const was = boxHeight;
     boxHeight = list.clientHeight;
     if (!was || was === boxHeight) return;
@@ -343,7 +358,7 @@
   // Lines put in above move nothing: at the bottom it stays there, else on the same line.
   let widening = 0;
   $effect(() => {
-    if (!scroll.narrow || !drawn.length || widening) return;
+    if (!scroll.narrow || !drawn.length || widening || kept()) return;
     widening = requestAnimationFrame(() => {
       widening = requestAnimationFrame(() => {
         const anchor = lines?.lastElementChild;

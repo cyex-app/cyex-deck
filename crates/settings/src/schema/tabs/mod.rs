@@ -186,6 +186,19 @@ pub struct Tile {
     /// `None` is the layout above, `chat_side` and `modview_share`. "Reset layout" clears it.
     #[ts(optional = nullable)]
     pub layout: Option<PanelNode>,
+    /// V113-35 The chat was folded away with Hide chat (the player's button or the tab menu): its
+    /// room stays joined and its view stays loaded out of sight, so Show chat is instant. Only
+    /// meant with the stream showing and the chat not; a tile made stream-only joins nothing.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub chat_folded: bool,
+}
+
+impl Tile {
+    /// V113-35 The chat is folded away but kept: joined and loaded, not shown.
+    pub fn chat_kept(&self) -> bool {
+        self.chat_folded && self.show.player && !self.show.chat
+    }
 }
 
 impl Default for Tile {
@@ -206,6 +219,7 @@ impl Default for Tile {
             chat_side: None,
             modview_share: None,
             layout: None,
+            chat_folded: false,
         }
     }
 }

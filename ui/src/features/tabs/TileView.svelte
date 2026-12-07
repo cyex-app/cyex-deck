@@ -40,6 +40,8 @@
   } from '../../lib/panels';
   import StreamSide from '../channel/StreamSide.svelte';
   import ChatView from '../chat/ChatView.svelte';
+  import { chatPlace } from '../chat/chatPlace';
+  import { setChatKept } from '../chat/chatKept';
   import FeedView from '../chat/FeedView.svelte';
   import KindFeed from '../feeds/KindFeed.svelte';
   import ReplayChat from '../chat/ReplayChat.svelte';
@@ -224,6 +226,19 @@
   const hideChat = $derived(custom ? (own?.hideChat ?? false) : (modFit?.hideChat ?? false));
   const modShown = $derived(modWanted && modReady && !modOut);
   const showChat = $derived(chatWanted && !(modWanted && hideChat));
+  /** V113-35 Folded away, the chat stays loaded out of sight: joined, lines coming in, back at once. */
+  const chatKept = $derived(
+    chatPlace({
+      shown: showChat,
+      feed: !!tile.feed,
+      player: tile.show.player,
+      chat: tile.show.chat,
+      folded: !!tile.chatFolded,
+      popped: chatPopped,
+      background,
+    }) === 'kept',
+  );
+  setChatKept(() => chatKept);
 
   /** A moment with no room before it pops out: not while a window is dragged smaller past it. */
   const OUT_AFTER_MS = 400;
@@ -257,6 +272,10 @@
     return t && temp ? setSizesByKey(t, temp.key, temp.sizes) : t;
   });
   const scroll = $derived(custom && own?.fitted && !own.fitted.fits ? own.fitted.box : null);
+  /** V113-35 Where the kept chat waits: the place it shows in again, so nothing inside it moves then. */
+  const keptTree = $derived(
+    chatKept ? tileTree({ stream: streamIn, chat: true, modview: modShown, side: shownSide, ratio, modRow, modShare }) : null,
+  );
 
   // V103-07 This tile's player over the mod view's stream panel, following it around.
   let hostRect = $state<Rect | null>(null);
@@ -480,7 +499,7 @@
   {:else if id === 'chat'}
     <!-- V110-U52 Always the same wrapper, so the chat isn't rebuilt when the bar comes or goes. -->
     <div class="chat-col" data-chat-col>
-      {#if barSlot && barSlots}
+      {#if barSlot && barSlots && !chatKept}
         <div class="above-slot" style:min-height="{barSlots.height}px" {@attach barSlots.slot(tab.id)}></div>
       {/if}
       <div class="chat-body">{@render chat(grabOf(ctl))}</div>
@@ -512,6 +531,7 @@
     tile={tile.id}
     label={(id) => `${tile.channel.name} ${names[id] ?? id}`}
     {hosted}
+    kept={keptTree}
     onresize={resized}
     onreset={(path) => resetSplit(path)}
     ondrop={dropped}
