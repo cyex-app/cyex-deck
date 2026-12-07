@@ -3,6 +3,7 @@ import type { BadgeToggles } from "./BadgeToggles";
 import type { DeletedStyle } from "./DeletedStyle";
 import type { EmoteKey } from "./EmoteKey";
 import type { EmoteSource } from "./EmoteSource";
+import type { EmoteText } from "./EmoteText";
 import type { GifMode } from "./GifMode";
 import type { LinkResolver } from "./LinkResolver";
 import type { LinkThumbs } from "./LinkThumbs";
@@ -69,6 +70,10 @@ emotePriority: Array<EmoteSource>,
  * E3 Percent of the normal size.
  */
 emoteSize: number, 
+/**
+ * V113-26 Where text sits next to a taller emote: on its bottom edge (Chatterino) or centred.
+ */
+emoteText: EmoteText, 
 /**
  * E2 Animated emotes and paints stand still while the window isn't focused.
  */

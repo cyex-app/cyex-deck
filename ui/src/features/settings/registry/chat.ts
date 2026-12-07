@@ -416,6 +416,7 @@ export const CHAT: Entry[] = [
     keywords: ['blur', 'nsfw', 'hide'],
   },
   { id: 'chat.emoteSize', page: 'emotes', label: 'Emote size', keywords: ['bigger emotes', 'scale', 'emote scale'] },
+  { id: 'chat.emoteText', page: 'emotes', label: 'Text next to emotes', keywords: ['emote alignment', 'baseline', 'centered', 'bottom'] },
   {
     id: 'chat.animateOnlyFocused',
     page: 'emotes',
