@@ -294,7 +294,28 @@ struct RawItem {
     zero_width: bool,
     added_at: Option<String>,
     added_by: Option<String>,
+    /// V113-30 Who added it, by name (cyex.tv adds this beside the id; older answers lack it).
+    #[serde(default)]
+    added_by_user: Option<RawAdder>,
     emote: RawEmote,
+}
+
+#[derive(Deserialize)]
+struct RawAdder {
+    id: Option<String>,
+    username: Option<String>,
+    display_name: Option<String>,
+}
+
+impl RawAdder {
+    /// The display name, else the username; `None` when neither is a real name.
+    fn name(&self) -> Option<String> {
+        [&self.display_name, &self.username]
+            .into_iter()
+            .flatten()
+            .find(|n| !n.trim().is_empty())
+            .cloned()
+    }
 }
 
 #[derive(Deserialize)]
@@ -370,7 +391,13 @@ impl RawItem {
         out.owner = e.owner.as_ref().map(|o| o.display_name.clone());
         out.owner_id = e.owner.map(|o| o.id);
         out.added_at = self.added_at;
-        out.added_by = self.added_by;
+        out.added_by_name = self.added_by_user.as_ref().and_then(RawAdder::name);
+        out.added_by = self
+            .added_by_user
+            .as_ref()
+            .and_then(|u| u.id.clone())
+            .filter(|i| !i.is_empty())
+            .or(self.added_by);
         out.private = e.flags.private;
         out.nsfw = e.flags.nsfw;
         Some(out)
@@ -553,6 +580,23 @@ mod tests {
         assert!(wave.animated);
         assert_eq!(wave.size, Some((64, 32)));
         assert!(wave.nsfw);
+    }
+
+    #[test]
+    fn the_adder_is_named_when_cyextv_says_so() {
+        // V113-30 With `added_by_user`: id and display name; unknown fields are ignored.
+        let set = parse_channel("123", &fixture("channel.json")).unwrap().unwrap();
+        let hello = set.get("Hello").unwrap();
+        assert_eq!(hello.added_by.as_deref(), Some("01EDITOR"));
+        assert_eq!(hello.added_by_name.as_deref(), Some("Ed Itor"));
+        // Without it (global.json has the id only): no name, the id stays.
+        let set = parse_global(&fixture("global.json")).unwrap();
+        let hello = set.get("Hello").unwrap();
+        assert_eq!(hello.added_by.as_deref(), Some("01OWNER"));
+        assert_eq!(hello.added_by_name, None);
+        // A blank display name falls back to the username.
+        let a: RawAdder = serde_json::from_str(r#"{"id":"u","username":"ed","display_name":" "}"#).unwrap();
+        assert_eq!(a.name().as_deref(), Some("ed"));
     }
 
     #[test]

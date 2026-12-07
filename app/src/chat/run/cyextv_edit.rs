@@ -605,10 +605,8 @@ async fn who_added(
         .account()
         .and_then(|a| app.state::<Auth>().cyextv.who(a))
         .map(|w| (w.id, w.name));
-    let who = e.added_by.as_deref().and_then(|id| {
-        let owner = e.owner_id.as_deref().zip(e.owner.as_deref());
-        known_name(id, owner, mine.as_ref().map(|(i, n)| (i.as_str(), n.as_str())))
-    });
+    let me: Vec<(&str, &str)> = mine.iter().map(|(i, n)| (i.as_str(), n.as_str())).collect();
+    let who = e.adder_name(&me);
     let when = e
         .added_at
         .as_deref()
@@ -617,15 +615,6 @@ async fn who_added(
     let text = who_line(&e.name, other, who.as_deref(), when.as_deref());
     local(app, &place.key, NoticeKind::Info, &text);
     Ok(None)
-}
-
-/// A name for an account id without asking: the emote's owner, or you.
-fn known_name(id: &str, owner: Option<(&str, &str)>, me: Option<(&str, &str)>) -> Option<String> {
-    [owner, me]
-        .into_iter()
-        .flatten()
-        .find(|(i, _)| *i == id)
-        .map(|(_, n)| n.to_owned())
 }
 
 /// The `/whoadded` line. `channel`: named only when it isn't this chat's.
@@ -787,8 +776,5 @@ mod tests {
         assert!(stops(&CallFail::Gql(GqlError::Forbidden)) && !stops(&CallFail::Gql(GqlError::NotFound)));
         assert_eq!(who_line("KEKW", None, None, Some("2026/11/14")), "KEKW was added by someone on 2026/11/14.");
         assert_eq!(who_line("KEKW", Some("forsen"), Some("Ann"), None), "KEKW was added to forsen by Ann.");
-        assert_eq!(known_name("o", Some(("o", "Owner")), Some(("m", "Me"))).as_deref(), Some("Owner"));
-        assert_eq!(known_name("m", Some(("o", "Owner")), Some(("m", "Me"))).as_deref(), Some("Me"));
-        assert_eq!(known_name("x", None, None), None);
     }
 }
