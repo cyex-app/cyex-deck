@@ -5,7 +5,7 @@ import type { CardFlag } from '../../ipc/bindings/CardFlag';
 import type { EmoteCard } from '../../ipc/bindings/EmoteCard';
 import type { Provider } from '../../ipc/bindings/Provider';
 import { hostOf } from '../../lib/host.ts';
-import { formatCount, formatDate, formatNumber, formatTime } from '../../lib/format.ts';
+import { formatDate, formatNumber, formatTime } from '../../lib/format.ts';
 
 export type Fact =
   /** `tip`: the full date behind a short one. */
@@ -89,14 +89,13 @@ export function cardFacts(info: EmoteCard, provider: Provider): Fact[] {
   // V112-08 cyex.tv: made on, when no set says when it was added.
   const made = added ? null : addedDate(info.createdAt);
   if (made) out.push({ label: 'Created', ...made });
-  if (info.tags.length) out.push({ label: 'Tags', value: info.tags.join(', ') });
-  if (info.channels !== null) out.push({ label: 'In', value: formatCount(info.channels, 'channel') });
+  // V113-29 No tags and no channel count on the cyex.tv card; both providers list their set.
   if (info.setUrl) out.push(web('Set', info.setName ?? setName(info.flags), info.setUrl));
   return out;
 }
 
 /** fb-4, fa-2 The facts a card usually gets, for the lines held while it loads: 7TV by,
- *  added by, added, set; cyex.tv by, added, tags, channels; BTTV by; FFZ by, uploaded; a Twitch channel emote (a lowercase
+ *  added by, added, set; cyex.tv by, added, set; BTTV by; FFZ by, uploaded; a Twitch channel emote (a lowercase
  *  prefix, `lirikH`) its channel and artist, a global (`LUL`) none. */
 export function expectedFacts(provider: Provider, name: string): number {
   switch (provider) {

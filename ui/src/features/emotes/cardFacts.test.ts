@@ -267,7 +267,7 @@ test('emote pages without the details, as the app builds them (ka-6)', () => {
   assert.equal(emotePage('ffz', '1', 'a/b c'), 'https://www.frankerfacez.com/emoticon/1-a%2Fb%20c');
 });
 
-test('cyex.tv: owner with avatar, created, tags, channel count, set (V112-08, V112-09)', () => {
+test('cyex.tv: owner with avatar, created, set; no tags or channel count (V112-08, V112-09, V113-29)', () => {
   const f = cardFacts(
     card({
       provider: 'cyextv',
@@ -292,23 +292,18 @@ test('cyex.tv: owner with avatar, created, tags, channel count, set (V112-08, V1
       avatar: 'https://cdn.cyex.tv/avatars/01U.webp',
     },
     { label: 'Created', value: '2026/11/18', tip: '2026/11/18 05:34' },
-    { label: 'Tags', value: 'wave, fixture' },
-    { label: 'In', value: '1.234 channels' },
     { label: 'Set', value: 'Main', link: 'web', url: 'https://cyex.tv/sets/S1', tip: 'Opens cyex.tv' },
   ]);
 });
 
-test('cyex.tv: the set date wins over the creation date; one channel is singular', () => {
+test('cyex.tv: the set date wins over the creation date; tags and channel counts stay off', () => {
   const f = cardFacts(
     card({ provider: 'cyextv', addedAt: '2026-11-19T10:00:00', createdAt: '2026-11-18T05:34:34', channels: 1 }),
     'cyextv',
   );
   assert.deepEqual(
     f.map((x) => [x.label, x.value]),
-    [
-      ['Added', '2026/11/19'],
-      ['In', '1 channel'],
-    ],
+    [['Added', '2026/11/19']],
   );
   // 404 on cyex.tv: only what the set gave.
   assert.deepEqual(cardFacts(card({ provider: 'cyextv' }), 'cyextv'), []);
