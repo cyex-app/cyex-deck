@@ -2,7 +2,7 @@
 import type { CyexPics } from "./CyexPics";
 
 /**
- * V109-B06 One Supporter+ upload in the history (`GET /plus/badges`).
+ * V109-B06 One cyex Plus upload in the history (`GET /plus/badges`).
  */
 export type CyexUpload = { id: number, 
 /**

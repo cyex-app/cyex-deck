@@ -69,7 +69,7 @@ export const GROUPS: Group[] = [
   {
     key: 'cyex',
     label: 'cyex',
-    children: [chat('chat.badges.cyex', 'Badges', ['badges', 'cyex'], 'Founder, supporter and supporter+ badges from cyex deck.')],
+    children: [chat('chat.badges.cyex', 'Badges', ['badges', 'cyex'], 'Founder, Prism and Plus badges from cyex deck.')],
   },
   {
     key: 'other',

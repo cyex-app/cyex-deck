@@ -21,7 +21,7 @@ pub async fn cyex_redeem(app: AppHandle, account: String, code: String) -> Resul
     cyex::redeem(&app, &account, &code).await
 }
 
-/// V109-B06 The Supporter+ uploads; rejects with the message to show.
+/// V109-B06 The cyex Plus uploads; rejects with the message to show.
 #[tauri::command]
 pub async fn cyex_badge_history(app: AppHandle, account: String) -> Result<CyexHistory, String> {
     cyex::history(&app, &account).await

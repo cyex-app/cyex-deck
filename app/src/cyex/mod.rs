@@ -296,7 +296,7 @@ pub async fn redeem(app: &AppHandle, account: &str, code: &str) -> Result<String
     }
 }
 
-/// V109-B06 The account's Supporter+ uploads, for the panel. Rejects with the message to show.
+/// V109-B06 The account's cyex Plus uploads, for the panel. Rejects with the message to show.
 pub async fn history(app: &AppHandle, account: &str) -> Result<CyexHistory, String> {
     if !known(app, account) {
         return Err("Unknown account.".into());

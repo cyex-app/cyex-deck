@@ -16,7 +16,7 @@ export const cyexIpc = {
     invoke<CyexEquipped>('cyex_equip', { account, main, custom }),
   /** What the code gave, as a line. Rejects with the message to show. */
   redeem: (account: string, code: string) => invoke<string>('cyex_redeem', { account, code }),
-  /** V109-B06 The Supporter+ uploads. Rejects with the message to show. */
+  /** V109-B06 The cyex Plus uploads. Rejects with the message to show. */
   history: (account: string) => invoke<CyexHistory>('cyex_badge_history', { account }),
   /** V109-B06 An earlier approved upload goes live. Rejects with the message to show. */
   restore: (account: string, id: number) => invoke<null>('cyex_badge_restore', { account, id }),

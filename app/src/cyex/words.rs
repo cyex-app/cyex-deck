@@ -32,13 +32,13 @@ pub fn error(e: &ApiError) -> String {
 fn badge_name(id: &str) -> &str {
     match id {
         "founder" => "Founder",
-        "supporter" => "Supporter",
-        "custom" | "plus" | "supporter_plus" => "Supporter+",
+        "supporter" => "Prism",
+        "custom" | "plus" | "supporter_plus" => "cyex Plus",
         other => other,
     }
 }
 
-/// `{ reward }` as a line: a badge, Supporter+ days, or plain text.
+/// `{ reward }` as a line: a badge, cyex Plus days, or plain text.
 pub fn reward(v: &Value) -> String {
     if let Some(s) = v.as_str().filter(|s| !s.trim().is_empty()) {
         return s.chars().take(120).collect();
@@ -46,8 +46,8 @@ pub fn reward(v: &Value) -> String {
     let days = v.get("days").and_then(Value::as_u64);
     let badge = v.get("badge").and_then(Value::as_str);
     match (badge, days) {
-        (_, Some(1)) => "1 day of Supporter+ added.".to_owned(),
-        (_, Some(n)) => format!("{} days of Supporter+ added.", grouped(n)),
+        (_, Some(1)) => "1 day of cyex Plus added.".to_owned(),
+        (_, Some(n)) => format!("{} days of cyex Plus added.", grouped(n)),
         (Some(b), None) => format!("{} badge added.", badge_name(b)),
         _ => "Code redeemed.".to_owned(),
     }
@@ -89,10 +89,10 @@ mod tests {
 
     #[test]
     fn rewards_read_short() {
-        assert_eq!(reward(&json!({"badge":"supporter"})), "Supporter badge added.");
-        assert_eq!(reward(&json!({"kind":"plus","days":30})), "30 days of Supporter+ added.");
-        assert_eq!(reward(&json!({"days":1000})), "1.000 days of Supporter+ added.");
-        assert_eq!(reward(&json!({"days":1})), "1 day of Supporter+ added.");
+        assert_eq!(reward(&json!({"badge":"supporter"})), "Prism badge added.");
+        assert_eq!(reward(&json!({"kind":"plus","days":30})), "30 days of cyex Plus added.");
+        assert_eq!(reward(&json!({"days":1000})), "1.000 days of cyex Plus added.");
+        assert_eq!(reward(&json!({"days":1})), "1 day of cyex Plus added.");
         assert_eq!(reward(&json!("Founder #12 is yours.")), "Founder #12 is yours.");
         assert_eq!(reward(&Value::Null), "Code redeemed.");
     }

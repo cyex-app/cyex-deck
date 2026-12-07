@@ -3,7 +3,7 @@
      badges, a code behind a link. Nothing to set: one line and "Open store". Changes save at once
      and roll back with the error.
      V109-B08 The badges sit inline, like the 7TV badge page: "Badge" (one one-time badge as row
-     cards, None first) and "Supporter+" (the uploaded picture, its review, the uploads). Each
+     cards, None first) and "cyex Plus" (the uploaded picture, its review, the uploads). Each
      section has its own switch in its header; no dropdowns, no pop-ups. -->
 <script lang="ts">
   import { tick, untrack } from 'svelte';
@@ -346,7 +346,7 @@
       <div class="empty">
         <div class="lead">
           <strong>No cyex badges yet</strong>
-          <span class="note">A founder or supporter badge, or your own with Supporter+.</span>
+          <span class="note">A founder or Prism badge, or your own with Plus.</span>
         </div>
         <Button small variant="primary" icon="popout" onclick={() => open(STORE)}>Open store</Button>
       </div>
@@ -394,15 +394,15 @@
         {/if}
       </section>
 
-      <!-- V109-B08 Supporter+: the uploaded picture, its review and the uploads, after the plan check. -->
+      <!-- V109-B08 cyex Plus: the uploaded picture, its review and the uploads, after the plan check. -->
       <section class="sec" aria-labelledby="cyex-plus-{account.userId}">
         <div class="sec-head">
           <span class="head-text">
-            <span class="label" id="cyex-plus-{account.userId}">Supporter+</span>
+            <span class="label" id="cyex-plus-{account.userId}">cyex Plus</span>
             {#if plus.plan}<span class="plan">{plus.plan}</span>{/if}
           </span>
           {#if !locked}
-            <Toggle label="Show Supporter+ badge in chat" checked={me.equipped.custom} disabled={saving} onchange={(v) => void save(me.equipped.main, v)} />
+            <Toggle label="Show cyex Plus badge in chat" checked={me.equipped.custom} disabled={saving} onchange={(v) => void save(me.equipped.main, v)} />
           {/if}
         </div>
         {#if plusError}
@@ -410,7 +410,7 @@
         {:else if locked}
           <p class="locked">
             <Icon name="lock" size={12} />
-            <span class="note">{plus.kind === 'ended' ? 'Your own badge is off while the plan is.' : 'Only with Supporter+'}</span>
+            <span class="note">{plus.kind === 'ended' ? 'Your own badge is off while the plan is.' : 'Only with Plus'}</span>
             {#if plus.kind === 'ended' && plus.link}
               {@const link = plus.link}
               <Button small variant="link" hit onclick={() => open(link.url)}>{link.label}</Button>
@@ -421,7 +421,7 @@
         {:else}
           <div class="own" class:off={!me.equipped.custom}>
             {#if panel.picture}
-              <img class="own-pic" src={panel.picture['4x'] || panel.picture['2x'] || panel.picture['1x']} alt="Your Supporter+ badge" />
+              <img class="own-pic" src={panel.picture['4x'] || panel.picture['2x'] || panel.picture['1x']} alt="Your cyex Plus badge" />
             {:else}
               <span class="own-pic empty"><Icon name="image" size={20} /></span>
             {/if}

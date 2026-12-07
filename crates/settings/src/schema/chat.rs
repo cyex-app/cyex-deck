@@ -555,7 +555,7 @@ pub struct BadgeToggles {
     pub seventv: bool,
     pub bttv: bool,
     pub ffz: bool,
-    /// V109-B02 cyex badges (founder, supporter, supporter+). Off: their list isn't fetched.
+    /// V109-B02 cyex badges (founder, Prism, Plus). Off: their list isn't fetched.
     pub cyex: bool,
 }
 

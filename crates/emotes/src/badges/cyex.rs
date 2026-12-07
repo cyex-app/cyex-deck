@@ -1,8 +1,8 @@
 //! V109-B02 cyex badges (open read API, `docs/badges/spec.md`): founder (numbered), supporter
-//! and the Supporter+ owner's own picture. One snapshot of everyone (`/badges/v1/users`), asked
+//! and the cyex Plus owner's own picture. One snapshot of everyone (`/badges/v1/users`), asked
 //! at start and every 30 minutes with `If-None-Match`; nothing is asked per message.
 //!
-//! At most two show per person: one one-time badge, then the Supporter+ badge ([`shown`]).
+//! At most two show per person: one one-time badge, then the cyex Plus badge ([`shown`]).
 //! V109-B10 One-time badges are any store item: kinds, titles and pictures come from the
 //! catalog (`/badges/v1/badges`); a numbered one shows "#n" whatever its kind.
 
@@ -49,7 +49,7 @@ pub struct Held {
     /// Numbered badges (founder, and any limited store item).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<u32>,
-    /// Supporter+ only: the owner's own picture.
+    /// cyex Plus only: the owner's own picture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub images: Option<Images>,
 }
@@ -133,7 +133,7 @@ pub fn unknown<'a>(kinds: Option<&Kinds>, held: impl IntoIterator<Item = &'a Hel
 }
 
 /// The equip rule: one one-time badge (founder first, then supporter, then the first other
-/// one), then Supporter+. Junk ids are skipped.
+/// one), then cyex Plus. Junk ids are skipped.
 pub fn shown(list: &[Held]) -> Vec<&Held> {
     let main = list
         .iter()
@@ -148,13 +148,13 @@ pub fn shown(list: &[Held]) -> Vec<&Held> {
 fn fallback_title(kind: &str) -> String {
     match kind {
         FOUNDER => "cyex founder".to_owned(),
-        SUPPORTER => "cyex supporter".to_owned(),
-        CUSTOM => "cyex supporter+".to_owned(),
+        SUPPORTER => "cyex Prism".to_owned(),
+        CUSTOM => "cyex Plus".to_owned(),
         k => format!("cyex {}", k.replace('-', " ")),
     }
 }
 
-/// The tooltip: `cyex founder #37`, `cyex supporter`, `cyex supporter+`; any numbered
+/// The tooltip: `cyex founder #37`, `cyex Prism`, `cyex Plus`; any numbered
 /// one-time badge gets its number.
 pub fn title(kind: &str, number: Option<u32>, named: Option<&str>) -> String {
     let base = named
@@ -312,7 +312,7 @@ pub fn build<'a>(kinds: Option<&Kinds>, base: &str, users: impl IntoIterator<Ite
         }
         for h in shown(list) {
             let (images, named, still) = if h.id == CUSTOM {
-                // Supporter+ pictures never move.
+                // cyex Plus pictures never move.
                 match &h.images {
                     Some(i) => (i, custom_title.as_deref(), None),
                     None => continue,
@@ -403,7 +403,7 @@ mod tests {
         assert_eq!(f.title, "cyex founder #37");
         assert_eq!(f.image2x, "https://api.cyex.app/badges/v1/img/founder/2x.png");
         let c = l.defs.iter().find(|d| d.id == "cyex:u5").unwrap();
-        assert_eq!(c.title, "cyex supporter+");
+        assert_eq!(c.title, "cyex Plus");
         assert_eq!((c.image2x.as_str(), c.image4x.as_str()), ("https://a.b/1.png", "https://a.b/1.png"));
         assert_eq!(l.defs.iter().filter(|d| d.id == "cyex:supporter").count(), 1, "one def per kind");
         let st = l.defs.iter().find(|d| d.id == "cyex:streak-1y-4").unwrap();
@@ -415,7 +415,7 @@ mod tests {
     fn the_kinds_list_names_and_pictures_built_in_badges() {
         let kinds: Kinds = serde_json::from_str(
             r#"{"badges":[{"id":"founder","title":"cyex founder","images":{"1x":"https://x/f1.png?v=1","2x":"https://x/f2.png?v=1","4x":"https://x/f4.png?v=1"}},
-                           {"id":"custom","title":"cyex supporter+","images":null}]}"#,
+                           {"id":"custom","title":"cyex Plus","images":null}]}"#,
         )
         .unwrap();
         let s = snap();
@@ -423,8 +423,8 @@ mod tests {
         let f = l.defs.iter().find(|d| d.id == "cyex:founder-37").unwrap();
         assert_eq!(f.image1x, "https://x/f1.png?v=1");
         assert_eq!(title(FOUNDER, Some(1), None), "cyex founder #1");
-        assert_eq!(title(SUPPORTER, None, Some("  ")), "cyex supporter");
-        assert_eq!(title(CUSTOM, Some(3), None), "cyex supporter+");
+        assert_eq!(title(SUPPORTER, None, Some("  ")), "cyex Prism");
+        assert_eq!(title(CUSTOM, Some(3), None), "cyex Plus");
         assert_eq!(title("gold", Some(2), Some("cyex gold")), "cyex gold #2");
     }
 
@@ -434,8 +434,8 @@ mod tests {
             r#"{"badges":[{"id":"founder","title":"cyex founder","animated":true,
                             "images":{"1x":"https://x/f1.png","2x":"https://x/f2.png","4x":"https://x/f4.png"},
                             "animatedUrls":{"1x":"https://x/f1.webp","2x":"https://x/f2.webp","4x":"https://x/f4.webp"}},
-                           {"id":"supporter","title":"cyex supporter","animated":false,"images":null},
-                           {"id":"custom","title":"cyex supporter+","images":null}]}"#,
+                           {"id":"supporter","title":"cyex Prism","animated":false,"images":null},
+                           {"id":"custom","title":"cyex Plus","images":null}]}"#,
         )
         .unwrap();
         let s = snap();
@@ -445,7 +445,7 @@ mod tests {
         let sp = l.defs.iter().find(|d| d.id == "cyex:supporter").unwrap();
         assert_eq!(sp.still, None, "a still badge has no still frame");
         let c = l.defs.iter().find(|d| d.id.starts_with("cyex:u")).unwrap();
-        assert_eq!(c.still, None, "Supporter+ pictures never move");
+        assert_eq!(c.still, None, "cyex Plus pictures never move");
         let list = kinds.one_time(BASE);
         assert_eq!(list[0].images.x2, "https://x/f2.webp");
         assert_eq!(list[0].still.as_ref().map(|s| s.x2.as_str()), Some("https://x/f2.png"));
@@ -507,10 +507,10 @@ mod tests {
     fn the_catalog_lists_one_time_badges_in_store_order() {
         let kinds: Kinds = serde_json::from_str(
             r#"{"badges":[{"id":"founder","title":"cyex founder","images":null},
-                           {"id":"supporter","title":"cyex supporter","images":null},
+                           {"id":"supporter","title":"cyex Prism","images":null},
                            {"id":"streak-1y","title":"cyex 1 year","images":{"1x":"https://x/s1.png","2x":"https://x/s2.png","4x":"https://x/s4.png"}},
                            {"id":"Bad","title":"x","images":null},
-                           {"id":"custom","title":"cyex supporter+","images":null}]}"#,
+                           {"id":"custom","title":"cyex Plus","images":null}]}"#,
         )
         .unwrap();
         let list = kinds.one_time(BASE);
