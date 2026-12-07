@@ -3,7 +3,9 @@
 //! line: "Added Hello to the cyexTV channel set." The emote's picture follows its name (the notice
 //! line cuts the text there). `kind` is the set's kind from [`kind`].
 
-use cyex_chat::model::Provider;
+use std::sync::Arc;
+
+use cyex_chat::model::NoticeEmote;
 use cyex_emotes::seventv::events::SetChange;
 use cyex_emotes::{Emote, Scope};
 
@@ -19,9 +21,18 @@ pub(super) fn kind(scope: Scope) -> &'static str {
     }
 }
 
+/// V113-36 A removed emote's picture, from the emote as the set held it (id, animated, size);
+/// none when the set never held it, so the line shows no picture rather than a broken one.
+fn removed_notice(before: &[Arc<Emote>], id: &str, name: &str) -> Option<NoticeEmote> {
+    let held = before.iter().find(|e| e.id == id && e.name == name).or_else(|| before.iter().find(|e| e.id == id))?;
+    let mut n = held.notice();
+    n.name = name.to_owned();
+    Some(n)
+}
+
 /// One line per change. An added emote names who added it when the set read says so; removals
-/// and renames never carry a name.
-pub(super) fn lines(kind: &str, c: &SetChange) -> Vec<ChangeLine> {
+/// and renames never carry a name. `before`: the set's emotes before the change.
+pub(super) fn lines(kind: &str, c: &SetChange, before: &[Arc<Emote>]) -> Vec<ChangeLine> {
     let mut out: Vec<ChangeLine> = Vec::new();
     for e in &c.added {
         let who = e.adder_name(&[]).or_else(|| c.actor.clone());
@@ -36,7 +47,7 @@ pub(super) fn lines(kind: &str, c: &SetChange) -> Vec<ChangeLine> {
             Some(a) => format!("{a} removed {name} from the {kind} set"),
             None => format!("Removed {name} from the cyexTV {kind} set"),
         };
-        out.push((text, Some(Emote::new(Provider::Cyextv, id.clone(), name.clone()).notice())));
+        out.push((text, removed_notice(before, id, name)));
     }
     for (_, old, new) in &c.renamed {
         if *old != new.name {
@@ -81,13 +92,14 @@ pub(super) fn switch_line(actor: Option<&str>, name: Option<&str>, off: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cyex_chat::model::Provider;
 
     fn emote(id: &str, name: &str) -> Emote {
         Emote::new(Provider::Cyextv, id, name)
     }
 
     fn texts(kind: &str, c: &SetChange) -> Vec<String> {
-        lines(kind, c).into_iter().map(|(t, _)| t).collect()
+        lines(kind, c, &[]).into_iter().map(|(t, _)| t).collect()
     }
 
     #[test]
@@ -104,7 +116,7 @@ mod tests {
         );
         assert_eq!(texts("personal", &c)[1], "Added Bye to the cyexTV personal set");
         // The picture is the emote itself.
-        assert_eq!(lines("channel", &c)[0].1.as_ref().map(|e| e.name.as_str()), Some("Hello"));
+        assert_eq!(lines("channel", &c, &[])[0].1.as_ref().map(|e| e.name.as_str()), Some("Hello"));
     }
 
     #[test]
@@ -118,8 +130,15 @@ mod tests {
             texts("global", &c),
             ["Removed a from the cyexTV global set", "Renamed b to bee in the cyexTV global set"]
         );
-        let removed = lines("global", &c)[0].1.clone().unwrap();
+        // Never held: no picture rather than a broken one.
+        assert!(lines("global", &c, &[])[0].1.is_none());
+        let mut held = emote("1.k", "a");
+        held.animated = true;
+        held.size = Some((64, 32));
+        let before = [Arc::new(held.clone())];
+        let removed = lines("global", &c, &before)[0].1.clone().unwrap();
         assert_eq!(removed.provider, Provider::Cyextv);
+        assert_eq!(removed, held.notice());
         let with = SetChange {
             actor: Some("kuni".into()),
             ..c

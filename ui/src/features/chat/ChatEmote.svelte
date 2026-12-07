@@ -110,6 +110,7 @@
     style:--fx-anim={anim || undefined}
     style:--sh={e.provider === 'twitch' && smileys.has(e.id) ? `${smileys.get(e.id)}px` : undefined}
     style:--eh={eh < 1 ? String(eh) : undefined}
+    onerror={bare ? (ev) => ((ev.currentTarget as HTMLImageElement).hidden = true) : undefined}
     loading="lazy"
     decoding="async"
     use:inStep={moves(classes)}
