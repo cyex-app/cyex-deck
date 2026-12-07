@@ -21,7 +21,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::providers::{self, Which};
-use super::{Channel, Emotes, Inner, live, load, retry};
+use super::{Channel, Emotes, Inner, cyextv_lines, load, retry};
 use crate::auth::Auth;
 
 /// Events about one set that come within this are one read.
@@ -287,12 +287,12 @@ fn apply_reload(app: &AppHandle, deck: &str, fresh: &EmoteSet) {
             let mut change = None;
             if let Some(c) = inner.channels.get_mut(login) {
                 for s in c.sets.iter_mut().filter(|s| s.provider == Provider::Cyextv && s.id == deck) {
-                    change = Some(diff(s, fresh));
+                    change = Some((cyextv_lines::kind(s.scope), diff(s, fresh)));
                     *s = Arc::new(with_scope(fresh, s.scope));
                 }
             }
             inner.rebuild(login);
-            for (text, emote) in change.iter().flat_map(|c| live::lines_for("cyex.tv", None, c)) {
+            for (text, emote) in change.iter().flat_map(|(kind, c)| cyextv_lines::lines(kind, c)) {
                 notices.push((login.clone(), text, emote));
             }
         }
@@ -368,7 +368,7 @@ fn switched(app: &AppHandle, twitch_id: String, to: Option<String>) {
             .and_then(|c| c.sets.iter().find(|s| s.provider == Provider::Cyextv).cloned());
         if after.as_ref().map(|s| &s.id) != before.as_ref() {
             let name = after.as_ref().and_then(|s| s.name.as_deref());
-            let text = live::switch_line_for("cyex.tv", None, name, after.is_none());
+            let text = cyextv_lines::switch_line(None, name, after.is_none());
             super::change_line(&app, &login, &text, None);
         }
     });
@@ -434,7 +434,7 @@ mod tests {
     }
 
     fn texts(c: &SetChange) -> Vec<String> {
-        live::lines_for("cyex.tv", None, c).into_iter().map(|(t, _)| t).collect()
+        cyextv_lines::lines("channel", c).into_iter().map(|(t, _)| t).collect()
     }
 
     #[test]
@@ -450,9 +450,9 @@ mod tests {
         assert_eq!(
             texts(&c),
             [
-                "The cyex.tv emote d was added.",
-                "The cyex.tv emote a was removed.",
-                "The cyex.tv emote c is now see."
+                "Added d to the cyexTV channel set",
+                "Removed a from the cyexTV channel set",
+                "Renamed c to see in the cyexTV channel set"
             ]
         );
     }
@@ -469,7 +469,7 @@ mod tests {
             diff(&unnamed, &set(vec![], Some("New"))).set_renamed,
             Some((String::new(), "New".to_owned()))
         );
-        assert_eq!(texts(&diff(&set(vec![], Some("Old")), &set(vec![], Some("New")))), ["The cyex.tv set Old is now New."]);
+        assert_eq!(texts(&diff(&set(vec![], Some("Old")), &set(vec![], Some("New")))), ["cyexTV channel set renamed from Old to New"]);
     }
 
     #[test]

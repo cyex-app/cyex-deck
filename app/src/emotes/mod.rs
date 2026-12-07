@@ -10,6 +10,7 @@ mod card_flags;
 pub mod cyex;
 mod cyextv;
 mod cyextv_avatars;
+mod cyextv_lines;
 mod cyextv_live;
 pub mod edit;
 mod extra;

@@ -381,7 +381,7 @@ fn apply(set: &EmoteSet, c: &SetChange, ours: &[(String, String)]) -> EmoteSet {
 }
 
 /// V111-01 A change line's text and the emote it shows.
-type ChangeLine = (String, Option<NoticeEmote>);
+pub(super) type ChangeLine = (String, Option<NoticeEmote>);
 
 /// C10 "xQc added the 7TV emote notL." V108-C31 Without a name: "The 7TV emote notL was added."
 /// Set renamed and size changes read the same way. V111-01 Emote lines carry the emote (a removed
@@ -538,9 +538,9 @@ mod tests {
             added: vec![emote("3", "c")],
             ..SetChange::default()
         };
-        let t: Vec<String> = lines_for("cyex.tv", None, &c).into_iter().map(|(t, _)| t).collect();
-        assert_eq!(t, ["The cyex.tv emote c was added."]);
-        assert_eq!(switch_line_for("cyex.tv", None, Some("Hype"), false), "The cyex.tv emote set is now Hype.");
+        let t: Vec<String> = lines_for("BTTV", None, &c).into_iter().map(|(t, _)| t).collect();
+        assert_eq!(t, ["The BTTV emote c was added."]);
+        assert_eq!(switch_line_for("BTTV", None, Some("Hype"), false), "The BTTV emote set is now Hype.");
     }
 
     #[test]
