@@ -34,6 +34,9 @@ pub struct Emote {
     /// Who added it, 7TV user id (names are looked up when a card opens).
     #[serde(skip)]
     pub added_by: Option<String>,
+    /// V113-30 cyex.tv: the adder's name, when the set carries one (`added_by_user`).
+    #[serde(skip)]
+    pub added_by_name: Option<String>,
     /// I106-3 7TV private flag (only its owner may add it).
     #[serde(skip)]
     pub private: bool,
@@ -69,6 +72,7 @@ impl Emote {
             owner: None,
             added_at: None,
             added_by: None,
+            added_by_name: None,
             private: false,
             owner_id: None,
             owner_key: None,
@@ -77,6 +81,21 @@ impl Emote {
             denied_personal: false,
             shared: false,
         }
+    }
+
+    /// V113-30 cyex.tv: who added it, by name without asking: the set's own answer, else the emote's
+    /// owner, else an account in `me` (id, name). `None` when none of them is the adder.
+    pub fn adder_name(&self, me: &[(&str, &str)]) -> Option<String> {
+        if let Some(n) = &self.added_by_name {
+            return Some(n.clone());
+        }
+        let id = self.added_by.as_deref()?;
+        let owner = self.owner_id.as_deref().zip(self.owner.as_deref());
+        owner
+            .into_iter()
+            .chain(me.iter().copied())
+            .find(|(i, _)| *i == id)
+            .map(|(_, n)| n.to_owned())
     }
 
     /// V111-01 The emote as an emote-change line carries it.
@@ -141,5 +160,24 @@ impl EmoteSet {
 
     pub fn get(&self, name: &str) -> Option<&Arc<Emote>> {
         self.emotes.iter().find(|e| e.name == name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adder_name_prefers_the_sets_answer_then_owner_then_me() {
+        let mut e = Emote::new(Provider::Cyextv, "1", "x");
+        e.added_by = Some("o".into());
+        assert_eq!(e.adder_name(&[]), None);
+        e.owner_id = Some("o".into());
+        e.owner = Some("Owner".into());
+        assert_eq!(e.adder_name(&[("m", "Me")]).as_deref(), Some("Owner"));
+        e.added_by = Some("m".into());
+        assert_eq!(e.adder_name(&[("m", "Me")]).as_deref(), Some("Me"));
+        e.added_by_name = Some("Ed".into());
+        assert_eq!(e.adder_name(&[]).as_deref(), Some("Ed"));
     }
 }

@@ -553,7 +553,7 @@ fn bttv_event(app: &AppHandle, e: BttvEvent) {
                     return false;
                 }
                 emotes.retain(|e| e.id != emote.id);
-                emotes.push(Arc::new(emote.clone()));
+                emotes.push(Arc::new((*emote).clone()));
                 true
             });
         }

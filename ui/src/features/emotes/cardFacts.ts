@@ -84,7 +84,7 @@ export function cardFacts(info: EmoteCard, provider: Provider): Fact[] {
     // the profile still opens.
     out.push(web('By', PROFILE[provider], info.ownerUrl));
   }
-  if (info.addedBy) out.push({ label: 'Added by', value: info.addedBy });
+  if (info.addedBy) out.push(web('Added by', info.addedBy, info.addedByUrl));
   if (added) out.push({ label: provider === 'ffz' ? 'Uploaded' : 'Added', ...added });
   // V112-08 cyex.tv: made on, when no set says when it was added.
   const made = added ? null : addedDate(info.createdAt);
@@ -95,7 +95,7 @@ export function cardFacts(info: EmoteCard, provider: Provider): Fact[] {
 }
 
 /** fb-4, fa-2 The facts a card usually gets, for the lines held while it loads: 7TV by,
- *  added by, added, set; cyex.tv by, added, set; BTTV by; FFZ by, uploaded; a Twitch channel emote (a lowercase
+ *  added by, added, set; cyex.tv by, added by, added, set; BTTV by; FFZ by, uploaded; a Twitch channel emote (a lowercase
  *  prefix, `lirikH`) its channel and artist, a global (`LUL`) none. */
 export function expectedFacts(provider: Provider, name: string): number {
   switch (provider) {
@@ -106,7 +106,7 @@ export function expectedFacts(provider: Provider, name: string): number {
     case 'ffz':
       return 2;
     case 'cyextv':
-      return 3;
+      return 4;
     case 'twitch':
       return /^[a-z][a-z0-9]{2,}[A-Z0-9_]/.test(name) ? 2 : 0;
   }

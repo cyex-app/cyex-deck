@@ -22,7 +22,8 @@
         "name": "Hello",
         "zero_width": false,
         "added_at": "2026-11-18T06:00:00.000Z",
-        "added_by": "01OWNER",
+        "added_by": "01EDITOR",
+        "added_by_user": { "id": "01EDITOR", "display_name": "Ed Itor", "avatar": null, "future": 1 },
         "emote": {
           "id": "01HELLO0000000000000000000",
           "name": "Hello",

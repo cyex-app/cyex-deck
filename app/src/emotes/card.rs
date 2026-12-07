@@ -37,6 +37,8 @@ pub struct EmoteCard {
     /// Who made it.
     pub owner: Option<String>,
     pub added_by: Option<String>,
+    /// V113-30 cyex.tv: the adder's page.
+    pub added_by_url: Option<String>,
     /// ISO date.
     pub added_at: Option<String>,
     pub zero_width: bool,
@@ -128,6 +130,7 @@ async fn third_party(
         .unwrap_or_else(|| (Emote::new(provider, id, name), None));
     let mut extra = None;
     let mut set_url = None;
+    let mut added_url = None;
     let complete = match provider {
         Provider::Seventv => {
             let ask = local.owner.is_none();
@@ -167,14 +170,15 @@ async fn third_party(
                 cyextv::emote(http, cyextv::emote_id(id), Lane::Front),
                 cyextv_set_page(http, scope, set_id.as_deref()),
             );
-            // The set's adder is an account id with no name to look up here.
-            local.added_by = None;
             let complete = detail.is_ok() && page.is_ok();
             // A 404 is an answer: only what the set gave.
             if let Ok(Some(d)) = detail {
                 cyextv_merge(&mut local, &d, scope.is_none());
                 extra = Some(d);
             }
+            // V113-30 The adder is an account id; the set's name for it, else one we know.
+            added_url = local.added_by.as_deref().and_then(cyextv_user);
+            local.added_by = local.adder_name(&my_cyextv(app).iter().map(|(i, n)| (i.as_str(), n.as_str())).collect::<Vec<_>>());
             set_url = page.ok().flatten().map(|s| format!("https://cyex.tv/sets/{s}"));
             complete
         }
@@ -187,8 +191,20 @@ async fn third_party(
     if provider == Provider::Cyextv {
         card.set_url = set_url;
         card.set_name = set_name.filter(|_| card.set_url.is_some());
+        card.added_by_url = added_url.filter(|_| card.added_by.is_some());
     }
     (card, complete)
+}
+
+/// V113-30 The signed-in cyex.tv accounts' (id, name), for an adder that is you.
+fn my_cyextv(app: &AppHandle) -> Vec<(String, String)> {
+    let auth = app.state::<Auth>();
+    crate::auth::accounts(app)
+        .list
+        .iter()
+        .filter_map(|a| auth.cyextv.who(&a.user_id))
+        .map(|w| (w.id, w.name))
+        .collect()
 }
 
 /// V112-09 The id of the set's page on cyex.tv: a personal set's own id; the channel's active
@@ -266,6 +282,7 @@ fn third_party_card(
         channel: None,
         owner: local.owner.clone(),
         added_by: local.added_by.clone(),
+        added_by_url: None,
         added_at: local.added_at.clone(),
         zero_width: local.zero_width,
         unlisted: local.unlisted,
@@ -308,6 +325,7 @@ async fn twitch(
         channel: None,
         owner: None,
         added_by: None,
+        added_by_url: None,
         added_at: None,
         zero_width: false,
         unlisted: false,
@@ -411,6 +429,12 @@ fn seventv_user(id: &str) -> String {
     format!("https://7tv.app/users/{id}")
 }
 
+/// V112-08 cyex.tv's user page, by account id.
+fn cyextv_user(id: &str) -> Option<String> {
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+        .then(|| format!("https://cyex.tv/users/{id}"))
+}
+
 /// 1.41 The maker's page: 7TV user, BTTV user, FFZ uploader.
 fn owner_url(provider: Provider, e: &Emote) -> Option<String> {
     match provider {
@@ -427,11 +451,7 @@ fn owner_url(provider: Provider, e: &Emote) -> Option<String> {
             Some(url.into())
         }
         // V112-08 cyex.tv's user page, by account id.
-        Provider::Cyextv => e
-            .owner_id
-            .as_deref()
-            .filter(|k| k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
-            .map(|k| format!("https://cyex.tv/users/{k}")),
+        Provider::Cyextv => e.owner_id.as_deref().and_then(cyextv_user),
         Provider::Twitch => None,
     }
 }
@@ -469,6 +489,7 @@ mod tests {
             channel: None,
             owner: None,
             added_by: None,
+            added_by_url: None,
             added_at: None,
             zero_width: false,
             unlisted: false,

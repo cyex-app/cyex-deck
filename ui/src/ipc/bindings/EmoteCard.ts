@@ -24,6 +24,10 @@ channel: string | null,
  */
 owner: string | null, addedBy: string | null, 
 /**
+ * V113-30 cyex.tv: the adder's page.
+ */
+addedByUrl: string | null, 
+/**
  * ISO date.
  */
 addedAt: string | null, zeroWidth: boolean, unlisted: boolean, animated: boolean, page: string | null, 

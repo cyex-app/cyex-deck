@@ -27,7 +27,7 @@ pub enum Event {
     },
     Added {
         channel_id: String,
-        emote: Emote,
+        emote: Box<Emote>,
         /// V108-C31 The emote's maker (BTTV names no one who added it), display name.
         by: Option<String>,
     },
@@ -112,7 +112,8 @@ pub fn parse(text: &str) -> Option<Event> {
             channel_id: channel()?,
             emote: serde_json::from_value::<RawEmote>(d["emote"].clone())
                 .ok()?
-                .emote(),
+                .emote()
+                .into(),
             by: ["displayName", "name"]
                 .iter()
                 .find_map(|k| d.pointer(&format!("/emote/user/{k}"))?.as_str())
