@@ -166,6 +166,8 @@
     border-left: 1px solid var(--border-strong);
   }
   .steps button {
+    /* The hit areas below are placed on the button itself, not on the whole field. */
+    position: relative;
     flex: 1;
     /* V110-F31 24 px wide to hit; the two share the field's height. */
     width: 24px;
