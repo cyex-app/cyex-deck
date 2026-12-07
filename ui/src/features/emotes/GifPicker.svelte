@@ -1,6 +1,7 @@
 <!-- 1.43 The GIFs tab of the emote menu: GIPHY through Twitch's own key. An empty search
      shows what's trending; a click or Enter sends the GIF on its own, as one message. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
 
   import Loading from '../../components/Loading.svelte';
@@ -132,7 +133,7 @@
       src={focus.still ? g.still : g.preview}
       alt=""
       loading="lazy"
-      decoding="async"
+      decoding={imgDecoding()}
       style:aspect-ratio="{g.width} / {g.height}"
     />
   </button>

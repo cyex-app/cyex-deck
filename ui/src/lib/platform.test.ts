@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { has, platform } from './platform.ts';
+import { has, imgDecoding, platform } from './platform.ts';
 
 test('L4 before the flags load, everything shows', () => {
   assert.equal(platform.os, 'windows');
@@ -15,4 +15,11 @@ test('L4 a flag that is off hides its feature', () => {
   platform.outputDevices = false;
   assert.equal(has('outputDevices'), false);
   platform.outputDevices = before;
+});
+
+test('L126 pictures decode async on Windows, as the engine likes on Linux', () => {
+  assert.equal(imgDecoding(), 'async');
+  platform.os = 'linux';
+  assert.equal(imgDecoding(), 'auto');
+  platform.os = 'windows';
 });

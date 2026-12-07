@@ -34,6 +34,7 @@
 </script>
 
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -316,7 +317,7 @@
           use:loaded
           src={emoteLarge(shown.provider, shown.id, theme, { animated: shown.animated })}
           alt={shown.name}
-          decoding="async"
+          decoding={imgDecoding()}
           draggable="false"
         />
       </div>
@@ -437,7 +438,7 @@
           <img
             src={emoteLarge(l.provider, l.id, theme, { animated: l.animated })}
             alt=""
-            decoding="async"
+            decoding={imgDecoding()}
             draggable="false"
           />
         </button>
