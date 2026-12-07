@@ -102,8 +102,20 @@ fn failure(e: &Error) -> Response<Vec<u8>> {
         Error::Decode(_) => (502, "unexpected answer".to_owned()),
         Error::Refused(code) => (403, code.clone()),
     };
-    response(error_status(status), "text/plain", text.into_bytes())
+    let reason = tauri::http::HeaderValue::from_str(&text).ok();
+    let mut res = response(error_status(status), "text/plain", text.into_bytes());
+    // V113-17 The reason in a header too: low latency loads playlists with fetch, and hls.js
+    // hands over the unread Response, whose body its error handler can't read.
+    if let Some(v) = reason {
+        res.headers_mut().insert(REASON_HEADER, v);
+        res.headers_mut()
+            .insert("Access-Control-Expose-Headers", tauri::http::HeaderValue::from_static(REASON_HEADER));
+    }
+    res
 }
+
+/// V113-17 Read by `ui/src/features/player/failReason.ts`.
+const REASON_HEADER: &str = "X-Cyex-Reason";
 
 /// V110-F80 A failure is never a 200 (GQL errors carry one) or outside 4xx/5xx, or hls.js
 /// would parse the reason as a playlist.
@@ -144,6 +156,27 @@ mod tests {
         let gql = Error::Api { status: 200, message: "boom".into() };
         assert_eq!(failure(&gql).status().as_u16(), 502);
         assert_eq!(response(u16::MAX, "text/plain", b"x".to_vec()).status().as_u16(), 502);
+    }
+
+    #[test]
+    fn v113_17_failures_carry_the_reason_in_a_header() {
+        let offline = Error::Api {
+            status: 404,
+            message: "content_geoblocked_or_offline".into(),
+        };
+        let res = failure(&offline);
+        let header = |r: &Response<Vec<u8>>, k: &str| r.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        assert_eq!(header(&res, REASON_HEADER).as_deref(), Some("content_geoblocked_or_offline"));
+        assert_eq!(header(&res, "Access-Control-Expose-Headers").as_deref(), Some(REASON_HEADER));
+        // Not a valid header value: no header, still the failure with its body.
+        let odd = Error::Api {
+            status: 404,
+            message: "a\nb".into(),
+        };
+        let res = failure(&odd);
+        assert_eq!(res.status().as_u16(), 404);
+        assert_eq!(res.body(), b"a\nb");
+        assert!(header(&res, REASON_HEADER).is_none());
     }
 
     #[test]
