@@ -5,6 +5,7 @@
   import SectionHead from '../SectionHead.svelte';
   import Icon from '../../../components/Icon.svelte';
   import Row from '../../../components/Row.svelte';
+  import NumberField from '../../../components/NumberField.svelte';
   import Segmented from '../../../components/Segmented.svelte';
   import Toggle from '../../../components/Toggle.svelte';
   import type { EmoteSource } from '../../../ipc/bindings/EmoteSource';
@@ -23,12 +24,6 @@
     { value: 'blur', label: 'Blur' },
     { value: 'show', label: 'Show' },
   ];
-  const SIZES = [
-    { value: '75', label: 'Small' },
-    { value: '100', label: 'Normal' },
-    { value: '150', label: 'Large' },
-    { value: '200', label: 'Huge' },
-  ] as const;
 
   const name = (s: EmoteSource) => (s === 'emoji' ? 'Emoji' : PROVIDER_NAMES[s]);
 
@@ -50,10 +45,6 @@
     [order[a], order[b]] = [order[b], order[a]];
     void settings.patch('chat', { emotePriority: order });
   }
-
-  const size = $derived(
-    (SIZES.find((s) => Number(s.value) === c.emoteSize)?.value ?? '100') as (typeof SIZES)[number]['value'],
-  );
 </script>
 
 <SectionHead title="Emotes and badges" level={2} page="emotes" />
@@ -67,8 +58,18 @@
     onchange={(v) => settings.patch('chat', { unlistedEmotes: v })}
   />
 </Row>
-<Row setting="chat.emoteSize" label="Size">
-  <Segmented label="Emote size" options={SIZES} value={size} onchange={(v) => settings.patch('chat', { emoteSize: Number(v) })} />
+<!-- V113-25 Any size from 50 to 300 %, as Chatterino's emote scale; rows grow to fit. -->
+<Row setting="chat.emoteSize" label="Size" hint="Only emotes, emoji and smileys. Text and badges stay as they are.">
+  <NumberField
+    label="Emote size"
+    steppers
+    value={c.emoteSize}
+    min={50}
+    max={300}
+    step={25}
+    unit="%"
+    onchange={(v) => settings.patch('chat', { emoteSize: v })}
+  />
 </Row>
 <Row setting="chat.animateOnlyFocused" label="Only move while the window is focused" hint="Emotes, badges and paints stand still otherwise. Saves some power.">
   <Toggle

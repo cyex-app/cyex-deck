@@ -6,7 +6,7 @@ import type { TabLook } from '../../ipc/bindings/TabLook';
 /** Text sizes offered in the menu, px (Settings allows 9 to 32). */
 export const CHAT_SIZES = [11, 12, 13, 14, 16, 18, 20, 24] as const;
 /** Emote sizes offered in the menu, percent (Settings allows 50 to 300). */
-export const EMOTE_SIZES = [75, 100, 125, 150, 200] as const;
+export const EMOTE_SIZES = [75, 100, 125, 150, 200, 300] as const;
 
 /** True when the tab follows Settings. */
 export function isDefaultLook(look: TabLook | undefined): boolean {
