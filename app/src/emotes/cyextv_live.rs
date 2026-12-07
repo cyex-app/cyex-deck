@@ -317,6 +317,7 @@ fn apply_reload(app: &AppHandle, deck: &str, fresh: &EmoteSet) {
             }
         }
     }
+    super::changed(app, "");
     for (login, text, emote) in notices {
         super::change_line(app, &login, &text, emote.as_ref());
     }

@@ -22,7 +22,7 @@
   import { type CardTarget, PROVIDER_NAMES, emoteKey, emoteRatio } from './emotes';
   import { pickerTabs, type ProviderTab, cellHint, cellKey, pick, searchCapped, tierMark, usable, usageRank } from './menu';
   import EmoteCard from './EmoteCard.svelte';
-  import { emoteMenu, forgetEmoteMenu } from './menus';
+  import { emoteMenu, forgetEmoteMenu, onMenuStale } from './menus';
   import EditBar from './edit/EditBar.svelte';
   import { emoteEditMenu } from './edit/menu';
   import { type EditForm, removeHere } from './edit/run';
@@ -113,7 +113,14 @@
       forgetEmoteMenu(login);
       load();
     });
-    return () => void off.then((f) => f());
+    // V113-33 So do emotes added or removed live in this channel.
+    const stale = onMenuStale((l) => {
+      if (!l || l === login) load();
+    });
+    return () => {
+      stale();
+      void off.then((f) => f());
+    };
   });
 
   onMount(() => {

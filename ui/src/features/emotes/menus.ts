@@ -4,6 +4,7 @@
 import type { EmoteMenu } from '../../ipc/bindings/EmoteMenu';
 import { emotesIpc } from '../../ipc/emotes';
 import { dropStale, setCapped, useCapped } from '../../lib/capped';
+import { Burst, dropByLogin } from './menuCache';
 
 const FRESH_MS = 60_000;
 /** L1 Menus kept at most; each holds every emote of a channel and account. */
@@ -17,6 +18,31 @@ export function forgetEmoteMenu(_login?: string): void {
 }
 
 let listening = false;
+let watching = false;
+const stale = new Set<(login: string) => void>();
+
+/** V113-33 Asked for a channel's emote list when it changes live (`''`: every chat). Bursts count
+ * as one. Returns the way out. */
+export function onMenuStale(cb: (login: string) => void): () => void {
+  watchLive();
+  stale.add(cb);
+  return () => void stale.delete(cb);
+}
+
+function watchLive(): void {
+  if (watching) return;
+  watching = true;
+  const burst = new Burst(400, (logins) => {
+    for (const login of logins) {
+      dropByLogin(cache, login);
+      for (const cb of [...stale]) cb(login);
+    }
+  });
+  const fail = () => (watching = false);
+  void emotesIpc.onChanged((login) => burst.push(login)).catch(fail);
+  // A channel finishing a (re)load brings its sets too.
+  void emotesIpc.onLoaded((login) => burst.push(login)).catch(fail);
+}
 
 /** V108-C35 The account's Twitch emotes changed: its menus are asked again. */
 function follow(): void {
