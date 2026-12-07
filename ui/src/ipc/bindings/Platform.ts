@@ -40,4 +40,8 @@ thumbnails: boolean,
 /**
  * Trimming a minimized window's memory.
  */
-lowMemory: boolean, };
+lowMemory: boolean, 
+/**
+ * L124 Cross-fades between whole-page states (`document.startViewTransition`).
+ */
+viewTransitions: boolean, };

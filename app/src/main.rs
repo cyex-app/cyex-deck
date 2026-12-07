@@ -68,6 +68,8 @@ fn main() {
     sys::audio::name_streams();
     // L81 Same reason: the web processes inherit the GStreamer decoder ranks.
     sys::media::tune_decoders();
+    // L123 And whether WebKit draws through its DMABUF renderer (off without a GPU).
+    sys::render::tune_renderer();
     // V111-25 A mocks build never runs on the real settings: without a test data folder it
     // stops before it reads or writes anything (an agent's test run once started without one).
     #[cfg(feature = "mocks")]

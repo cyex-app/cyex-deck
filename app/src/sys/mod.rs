@@ -3,7 +3,8 @@
 //! (U4, `process`), the web engine's low-memory mode and page calls (`webview`), and the
 //! app's audio (V1051-01, `audio`), the window subclass (`frame`, V103-14, V106-01), the
 //! taskbar flash (`flash`, V106-35), toasts (`notify`), the clipboard read (`clipboard`, L47),
-//! Wayland global hotkeys (`shortcuts`, L43), the GStreamer decoders on Linux (`media`, L81).
+//! Wayland global hotkeys (`shortcuts`, L43), the GStreamer decoders on Linux (`media`, L81),
+//! WebKit's renderer on Linux (`render`, L123).
 //! The only module in the app allowed to use `unsafe`; every call is small and checked here. Callers never write `cfg`.
 #![allow(unsafe_code)]
 
@@ -22,6 +23,7 @@ pub mod media;
 pub mod notify;
 pub mod paint;
 pub mod process;
+pub mod render;
 pub mod shortcuts;
 pub mod thumb;
 pub mod webview;
