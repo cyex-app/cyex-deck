@@ -62,6 +62,37 @@ pub async fn trap_send(app: &AppHandle, line: &str) -> Option<bool> {
     Some(ok)
 }
 
+/// L131 Where an account's IRC connection goes.
+#[derive(Debug, PartialEq, Eq)]
+enum Irc {
+    Twitch,
+    /// The chat mock's `127.0.0.1:<port>` (it speaks IRC on its HTTP port).
+    Mock(String),
+    /// The mock sign-in without a usable chat mock: no connection at all.
+    Nowhere,
+}
+
+/// L131 With the mock sign-in on, never Twitch: the chat mock, or nowhere.
+fn route(mock_sign_in: bool, mock: Result<Option<String>, String>) -> Irc {
+    if !mock_sign_in {
+        return Irc::Twitch;
+    }
+    match mock {
+        Ok(Some(base)) => base.strip_prefix("http://").map_or(Irc::Nowhere, |a| Irc::Mock(a.to_owned())),
+        _ => Irc::Nowhere,
+    }
+}
+
+/// L131 An account's IRC connection with the mock sign-in on (`auth::test_token`): the chat
+/// mock's IRC, or nowhere. `None`: Twitch, as usual.
+pub fn irc(app: &AppHandle) -> Option<cyex_chat::irc::Connect> {
+    match route(crate::auth::test_token::on(), crate::mock_url::gated(app, &[VAR], WHAT)) {
+        Irc::Twitch => None,
+        Irc::Mock(addr) => Some(cyex_chat::irc::plain(Some(addr))),
+        Irc::Nowhere => Some(cyex_chat::irc::plain(None)),
+    }
+}
+
 /// Starts asking the mock for lines (once, in `setup`).
 pub fn start(app: &AppHandle) {
     let Ok(Some(base)) = crate::mock_url::gated(app, &[VAR], WHAT) else { return };
@@ -121,6 +152,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!((b.events[0].channel.as_str(), b.events[0].kind.as_str()), ("c", "automod.message.hold"));
+    }
+
+    #[test]
+    fn l131_the_mock_sign_in_never_talks_to_twitch_irc() {
+        let gated = |raw: &str| crate::mock_url::pick(Some(raw), true, WHAT);
+        assert_eq!(route(true, gated("http://127.0.0.1:5260")), Irc::Mock("127.0.0.1:5260".into()));
+        assert_eq!(route(true, Ok(None)), Irc::Nowhere, "no chat mock: nowhere, not Twitch");
+        for refused in ["https://irc.chat.twitch.tv", "http://127.0.0.1:1@irc.chat.twitch.tv", "http://localhost:5260"] {
+            assert_eq!(route(true, gated(refused)), Irc::Nowhere, "{refused}");
+        }
+        assert_eq!(route(true, crate::mock_url::pick(Some("http://127.0.0.1:5260"), false, WHAT)), Irc::Nowhere);
+        assert_eq!(route(false, gated("http://127.0.0.1:5260")), Irc::Twitch, "a real sign-in: Twitch as before");
     }
 
     #[test]

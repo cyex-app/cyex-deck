@@ -5,6 +5,8 @@ mod as_account;
 mod keeper;
 pub mod open;
 mod sign_in;
+#[cfg(feature = "mocks")]
+pub mod test_token;
 
 pub use as_account::{gql_auth, gql_auth_or_public, helix_auth};
 pub use sign_in::{
@@ -70,10 +72,16 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             });
         });
     }
-    let vault = Vault::new(Arc::new(KeyringStore));
-    for e in vault.load(&accounts(app)) {
-        eprintln!("auth: couldn't read a token: {e}");
-    }
+    // L131 Test builds: the mock sign-in, in memory (no keyring, no keeper).
+    let mock = mock_vault(app);
+    let keep = mock.is_none();
+    let vault = mock.unwrap_or_else(|| {
+        let vault = Vault::new(Arc::new(KeyringStore));
+        for e in vault.load(&accounts(app)) {
+            eprintln!("auth: couldn't read a token: {e}");
+        }
+        vault
+    });
     let store: Arc<dyn SecretStore> = if crate::paths::webview(app).is_some() {
         Arc::new(MemoryStore::default())
     } else {
@@ -88,8 +96,20 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         page: Mutex::default(),
         again: Default::default(),
     });
-    keeper::spawn(app.clone());
+    if keep {
+        keeper::spawn(app.clone());
+    }
     Ok(())
+}
+
+#[cfg(feature = "mocks")]
+fn mock_vault(app: &AppHandle) -> Option<Vault> {
+    test_token::vault(app, &accounts(app))
+}
+
+#[cfg(not(feature = "mocks"))]
+fn mock_vault(_: &AppHandle) -> Option<Vault> {
+    None
 }
 
 impl Auth {
