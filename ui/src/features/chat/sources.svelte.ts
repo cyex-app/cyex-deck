@@ -6,9 +6,11 @@ import type { EmoteMenu } from '../../ipc/bindings/EmoteMenu';
 import type { BotCommand } from '../../ipc/bindings/BotCommand';
 import { emotesIpc } from '../../ipc/emotes';
 import { emojiGroups, findEmoji, type EmojiGroup } from '../emotes/emoji';
-import { completionEmotes } from '../emotes/owned';
+import { completionEmotes, goneKeys } from '../emotes/owned';
 import { providerRank } from '../emotes/priority';
-import { emoteMenu } from '../emotes/menus';
+import { usable } from '../emotes/menu';
+import { emoteMenu, onMenuStale } from '../emotes/menus';
+import { MenuSlot } from './menuSlot';
 import type { Word } from './completion';
 import { settings } from '../../lib/settings.svelte';
 import { matchPeople, mentionName, mentionRank, type Person } from './people';
@@ -16,22 +18,37 @@ import type { ChatRoom } from './room.svelte';
 import { commandItems, emoteList, type EmoteName, type Item, viewerLevel } from './suggestions';
 
 export class Sources {
-  private menu: EmoteMenu | null = null;
+  /** V113-33 Emotes removed live; a chat line that used one doesn't bring it back. */
+  private gone = new Set<string>();
+  private readonly slot = new MenuSlot<EmoteMenu>(
+    () => emoteMenu(this.room.login, this.room.account),
+    (was, now) => {
+      const back = usable(now);
+      for (const k of this.gone) if (back.has(k)) this.gone.delete(k);
+      for (const k of goneKeys(was, now)) this.gone.add(k);
+    },
+  );
+  private off: (() => void) | null = null;
   private emoji: EmojiGroup[] | null = null;
   private commands: BotCommand[] | null = null;
   private loading = false;
 
   constructor(private readonly room: ChatRoom) {}
 
+  /** V113-33 Emotes added or removed live: ask for the menu again, no reopening needed. */
+  dispose() {
+    this.off?.();
+    this.off = null;
+  }
+
   load() {
+    this.slot.load();
+    this.off ??= onMenuStale((l) => {
+      if (!l || l === this.room.login) this.slot.invalidate();
+    });
     if (this.loading) return;
     this.loading = true;
-    const { login, account } = this.room;
-    emoteMenu(login, account)
-      .then((m) => {
-        this.menu = m;
-      })
-      .catch(() => (this.loading = false));
+    const { login } = this.room;
     void emojiGroups()
       .then((g) => (this.emoji = g))
       .catch(() => {});
@@ -79,7 +96,7 @@ export class Sources {
         if (f.t === 'emote') seen.push({ name: f.name, provider: f.provider, id: f.id, animated: f.animated });
       }
     }
-    return completionEmotes(this.menu, seen);
+    return completionEmotes(this.slot.value, seen, this.gone);
   }
 
   /** Suggestions for the word at the caret. */

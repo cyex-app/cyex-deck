@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { EmoteMenu } from '../../ipc/bindings/EmoteMenu';
 import type { MenuEmote } from '../../ipc/bindings/MenuEmote';
 import { rankNames } from './ranking.ts';
-import { completionEmotes } from './owned.ts';
+import { completionEmotes, goneKeys } from './owned.ts';
 
 function e(provider: MenuEmote['provider'], id: string, name: string, locked: string | null = null): MenuEmote {
   return { provider, id, name, locked, tier: null, original: null, zeroWidth: false, modifier: null, unlisted: false, animated: false, size: null, owner: null, addedAt: null };
@@ -57,4 +57,16 @@ test('V109-F85 names are case-sensitive: Twitch LUL and BTTV LuL both complete, 
   assert.deepEqual(names.sort(), ['LUL', 'LuL']);
   const { keepExact } = await import('../chat/completion.ts');
   assert.deepEqual(keepExact(rankNames('LUL', names), 'LUL', (n) => names.includes(n)), ['LUL', 'LuL']);
+});
+
+test('V113-33 an emote removed live is not offered from chat lines either', () => {
+  const now: EmoteMenu = { ...menu, seventv: [{ id: 's', title: 'Channel', avatar: null, emotes: [e('seventv', 'b', 'chanNew')] }] };
+  const gone = goneKeys(menu, now);
+  assert.deepEqual([...gone], ['seventv:a']);
+  const lines = [seen('seventv', 'a', 'chanWow'), seen('seventv', 'q', 'someoneElsesPersonal')];
+  const names = completionEmotes(now, lines, gone).map((x) => x.name).sort();
+  assert.deepEqual(names, ['chanHi', 'chanNew', 'someoneElsesPersonal']);
+  // Put back, it's offered again.
+  assert.ok(completionEmotes(menu, lines, new Set()).some((x) => x.name === 'chanWow'));
+  assert.equal(goneKeys(null, now).size, 0);
 });

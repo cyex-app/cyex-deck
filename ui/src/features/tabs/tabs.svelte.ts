@@ -26,6 +26,7 @@ import { popoutRefs } from './popoutClose';
 import { sounding } from './sounding.svelte';
 import { tabSoundMode, type TabSoundMode } from './tabSound';
 import { errorText } from '../../lib/errors';
+import { foldAfter } from '../chat/chatPlace';
 
 export type LiveState = 'live' | 'rerun' | null;
 export type UnreadState = 'message' | 'mention' | null;
@@ -229,6 +230,23 @@ class TabsStore {
       await settings.finish('tabs', n, undefined, false);
       toast.error(errorText(e));
       return null;
+    }
+  }
+
+  /** V101-20 Hide chat / Show chat, Hide stream / Show stream (the player's button, the tab menu).
+   *  V113-35 Drawn at once, saved after: a folded chat is back on this frame, not after the round trip. */
+  async show(tile: Tile, show: TileShow): Promise<void> {
+    if (!show.player && !show.chat) return;
+    const n = settings.begin('tabs');
+    tile.chatFolded = foldAfter({ chat: tile.show.chat, folded: !!tile.chatFolded }, show);
+    tile.show = { ...show };
+    try {
+      const applied = await tabsIpc.apply({ op: 'show', tile: tile.id, show });
+      await settings.finish('tabs', n, applied.tabs);
+    } catch (e) {
+      // Read back, so the tile is as saved again.
+      await settings.finish('tabs', n, undefined, true);
+      toast.error(errorText(e));
     }
   }
 

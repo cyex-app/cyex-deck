@@ -26,6 +26,8 @@ export const emotesIpc = {
   /** V108-C35 An account's Twitch emotes changed (a hype train, a points unlock): menus read again. */
   onMineChanged: (cb: (account: string) => void) =>
     listen<{ account: string }>('emotes:mine-changed', (e) => cb(e.payload.account)),
+  /** V113-33 A channel's emotes changed live (empty: personal sets or globals, every chat). */
+  onChanged: (cb: (login: string) => void) => listen<string>('emotes:changed', (e) => cb(e.payload)),
   /** A channel's emotes finished loading. */
   onLoaded: (cb: (login: string) => void) => listen<string>('emotes:loaded', (e) => cb(e.payload)),
   /** 1.40 */

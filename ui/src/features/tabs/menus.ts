@@ -170,7 +170,7 @@ function lookEntry(tab: Tab): MenuEntry {
 
 /** V101-20 Hide the chat or the stream, or bring it back, without the edit dialog. */
 function showRows(tile: Tile): { hideChat: ShowRow | null; hideStream: ShowRow | null } {
-  const set = (player: boolean, chat: boolean) => () => void tabs.apply({ op: 'show', tile: tile.id, show: { player, chat } });
+  const set = (player: boolean, chat: boolean) => () => void tabs.show(tile, { player, chat });
   const { player, chat } = tile.show;
   if (player && chat) {
     return { hideChat: { label: 'Hide chat', run: set(true, false) }, hideStream: { label: 'Hide stream', run: set(false, true) } };

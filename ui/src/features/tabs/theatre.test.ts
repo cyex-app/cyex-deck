@@ -69,7 +69,9 @@ test('V111-26 the chat button shows in a normal view, as the tab menu offers Hid
   assert.equal(chatToggle(null, 'a', { player: false, chat: true }, false, false), null, 'chat-only tile has no player');
   assert.equal(chatToggle(null, 'a', { player: true, chat: true }, true, false), null);
   const src = readFileSync(new URL('../channel/StreamSide.svelte', import.meta.url), 'utf8');
-  assert.ok(src.includes("op: 'show', tile: tile.id, show: { player: true, chat: !tile.show.chat }"), 'same op as the menu');
+  // V113-35 Both go through tabs.show (drawn at once, saved after).
+  assert.ok(src.includes('tabs.show(tile, { player: true, chat: !tile.show.chat })'), 'same op as the menu');
+  assert.ok(readFileSync(new URL('./menus.ts', import.meta.url), 'utf8').includes('tabs.show(tile, { player, chat })'), 'the menu too');
   assert.ok(src.includes('!popout'), 'not in a pop-out');
 });
 

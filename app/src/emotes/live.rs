@@ -259,11 +259,13 @@ fn set_changed(app: &AppHandle, c: SetChange) {
             for u in owners {
                 inner.rebuild_personal(&u);
             }
+            super::changed(app, "");
         } else if logins.is_empty() {
             unclaimed(&mut inner, c);
         }
     }
     for (login, texts) in notices {
+        super::changed(app, &login);
         for (t, e) in texts {
             super::change_line(app, &login, &t, e.as_ref());
         }
@@ -317,6 +319,7 @@ pub(crate) fn apply_local(app: &AppHandle, c: &SetChange) {
         apply_to_channels(&mut inner, &rest, &c.removed)
     };
     for login in logins {
+        super::changed(app, &login);
         for (t, e) in lines(c.actor.as_deref(), c) {
             super::change_line(app, &login, &t, e.as_ref());
         }
@@ -381,7 +384,7 @@ fn apply(set: &EmoteSet, c: &SetChange, ours: &[(String, String)]) -> EmoteSet {
 }
 
 /// V111-01 A change line's text and the emote it shows.
-type ChangeLine = (String, Option<NoticeEmote>);
+pub(super) type ChangeLine = (String, Option<NoticeEmote>);
 
 /// C10 "xQc added the 7TV emote notL." V108-C31 Without a name: "The 7TV emote notL was added."
 /// Set renamed and size changes read the same way. V111-01 Emote lines carry the emote (a removed
@@ -538,9 +541,9 @@ mod tests {
             added: vec![emote("3", "c")],
             ..SetChange::default()
         };
-        let t: Vec<String> = lines_for("cyex.tv", None, &c).into_iter().map(|(t, _)| t).collect();
-        assert_eq!(t, ["The cyex.tv emote c was added."]);
-        assert_eq!(switch_line_for("cyex.tv", None, Some("Hype"), false), "The cyex.tv emote set is now Hype.");
+        let t: Vec<String> = lines_for("BTTV", None, &c).into_iter().map(|(t, _)| t).collect();
+        assert_eq!(t, ["The BTTV emote c was added."]);
+        assert_eq!(switch_line_for("BTTV", None, Some("Hype"), false), "The BTTV emote set is now Hype.");
     }
 
     #[test]

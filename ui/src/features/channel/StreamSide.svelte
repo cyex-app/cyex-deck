@@ -98,7 +98,7 @@
   /** Theatre folds the chat for its length; elsewhere it is the tab menu's Hide chat / Show chat. */
   function toggleChat() {
     if (theatre.tile === tile.id && tile.show.chat) theatre.toggleChat();
-    else void tabs.apply({ op: 'show', tile: tile.id, show: { player: true, chat: !tile.show.chat } });
+    else void tabs.show(tile, { player: true, chat: !tile.show.chat });
   }
 
   /** V110-B11 The button fades out after the pointer has rested on the player for 1 s; a move brings it back. */

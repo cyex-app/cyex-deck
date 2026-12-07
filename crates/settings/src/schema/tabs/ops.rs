@@ -214,6 +214,7 @@ impl Tabs {
                     chat_side: None,
                     modview_share: None,
                     layout: None,
+                    chat_folded: false,
                 };
                 let i = self.tab_index(&tab_id)?;
                 let size = average_width(&self.tabs[i]);
@@ -267,6 +268,7 @@ impl Tabs {
                         chat_side: None,
                         modview_share: None,
                         layout: None,
+                        chat_folded: false,
                     };
                     columns[i % width].tiles.push(tile);
                 }
@@ -317,6 +319,7 @@ impl Tabs {
                         chat_side: None,
                         modview_share: None,
                         layout: None,
+                        chat_folded: false,
                     })
                     .collect();
                 place_into(&mut self.tabs[i], made);
@@ -330,6 +333,10 @@ impl Tabs {
             } => {
                 let at = self.locate(&tile)?;
                 let t = self.tile_mut(at);
+                // V113-35 A stream-only tile set up in the dialog joins nothing.
+                if t.show != show || t.channel.login != channel.login || t.account != account {
+                    t.chat_folded = false;
+                }
                 t.channel = channel;
                 t.show = show;
                 t.account = account;
@@ -341,7 +348,10 @@ impl Tabs {
                     return Ok(None);
                 }
                 let at = self.locate(&tile)?;
-                self.tile_mut(at).show = show;
+                let t = self.tile_mut(at);
+                // V113-35 Hide chat folds it away, kept running; Show chat (or Hide stream) ends that.
+                t.chat_folded = show.player && !show.chat && (t.show.chat || t.chat_folded);
+                t.show = show;
                 Ok(None)
             }
             TabOp::Rename { tab, alias } => {
