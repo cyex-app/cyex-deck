@@ -39,7 +39,7 @@ pub struct CyexOwned {
     pub number: Option<u32>,
 }
 
-/// The Supporter+ picture's review state (`plus.badge`).
+/// The cyex Plus picture's review state (`plus.badge`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
@@ -97,7 +97,7 @@ impl CyexMe {
     }
 }
 
-/// V109-B06 One Supporter+ upload in the history (`GET /plus/badges`).
+/// V109-B06 One cyex Plus upload in the history (`GET /plus/badges`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default, rename_all = "camelCase")]
 #[ts(export)]

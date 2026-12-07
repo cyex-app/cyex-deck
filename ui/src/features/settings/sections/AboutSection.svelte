@@ -127,7 +127,7 @@
 <ConnectionHealth />
 
 <!-- V109-B02 -->
-<Row setting="about:badge" label="cyex badges" hint="Founder, supporter or supporter+. Pick yours under cyex cosmetics in the account menu.">
+<Row setting="about:badge" label="cyex badges" hint="Founder, Prism or Plus. Pick yours under cyex cosmetics in the account menu.">
   <Button small onclick={(e) => open(e, STORE)}>Get a badge</Button>
 </Row>
 

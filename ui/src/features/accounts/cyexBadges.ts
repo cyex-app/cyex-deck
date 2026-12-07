@@ -1,5 +1,5 @@
 // V109-B02 cyex badges: which show, their tooltips, and what the cosmetics area says. At most two
-// show: one one-time badge, then the Supporter+ badge.
+// show: one one-time badge, then the cyex Plus badge.
 // V109-B10 The one-time badges are the catalog's (`/badges/v1/badges`, store order): founder,
 // supporter and whatever the store adds. A numbered one shows "#n" whatever its kind.
 
@@ -24,7 +24,8 @@ export function isCyexBadge(id: string): boolean {
 
 /** `streak-1y` → `cyex streak 1y`, for a kind the catalog doesn't name (yet). */
 function fallbackTitle(kind: string): string {
-  if (kind === 'custom') return 'cyex supporter+';
+  if (kind === 'supporter') return 'cyex Prism';
+  if (kind === 'custom') return 'cyex Plus';
   return `cyex ${kind.replaceAll('-', ' ')}`;
 }
 
@@ -49,7 +50,7 @@ export function numberOf(me: CyexMe, kind: string): number | null {
   return me.badges.find((b) => b.id === kind)?.number ?? null;
 }
 
-/** No one-time badge and no Supporter+. */
+/** No one-time badge and no cyex Plus. */
 export function nothingOwned(me: CyexMe): boolean {
   return !me.badges.some((b) => owns(me, b.id)) && !owns(me, 'custom');
 }
@@ -184,7 +185,7 @@ export function saveSlot1(account: string, id: string | null): void {
   }
 }
 
-/** V109-B05 The Supporter+ panel: the picture, its review state, the plan, the one link. */
+/** V109-B05 The cyex Plus panel: the picture, its review state, the plan, the one link. */
 export interface PlusPanel {
   picture: CyexPics | null;
   review: string;
@@ -264,7 +265,7 @@ export type PlusCheck =
   | { kind: 'error'; message: string };
 
 export const PLUS_FRESH_MS = 30_000;
-const CHECK_FAILED = 'Couldn’t check Supporter+. Try again.';
+const CHECK_FAILED = 'Couldn’t check cyex Plus. Try again.';
 
 /** V109-B04 Slot 2 opens only after a fresh look at the plan; a look from the last 30 s counts. */
 export function plusGate(fetch: () => Promise<CyexView>, now: () => number = Date.now) {
@@ -286,7 +287,7 @@ export function plusGate(fetch: () => Promise<CyexView>, now: () => number = Dat
       if (pending) return pending;
       const p: Promise<PlusCheck> = fetch().then(
         (v) => {
-          if (v.state !== 'ready') return { kind: 'error', message: (v.state === 'noToken' || v.state === 'refused') ? 'Sign in again to check Supporter+.' : CHECK_FAILED };
+          if (v.state !== 'ready') return { kind: 'error', message: (v.state === 'noToken' || v.state === 'refused') ? 'Sign in again to check cyex Plus.' : CHECK_FAILED };
           keep(v);
           return { kind: v.me.plus.active ? 'open' : 'locked', fetched: v };
         },
@@ -305,7 +306,7 @@ export function day(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso.slice(0, 10).replaceAll('-', '/') : formatDate(d);
 }
 
-/** V109-B03 Where the Supporter+ plan and its picture stand. `never`: no row at all. */
+/** V109-B03 Where the cyex Plus plan and its picture stand. `never`: no row at all. */
 export type PlusKind = 'never' | 'ended' | 'live' | 'review' | 'rejected' | 'empty';
 
 export interface PlusState {
@@ -336,12 +337,12 @@ export function plusState(me: CyexMe): PlusState {
   return { kind: 'empty', plan, note: 'No picture yet', link: upload };
 }
 
-/** V109-B03 Nothing to set: no badge and never a Supporter+ plan. The store is the one action. */
+/** V109-B03 Nothing to set: no badge and never a cyex Plus plan. The store is the one action. */
 export function nothingToSet(me: CyexMe): boolean {
   return nothingOwned(me) && plusState(me).kind === 'never';
 }
 
-/** The usercard's short line from the badge titles chat shows, e.g. `cyex founder #37 · supporter+`. */
+/** The usercard's short line from the badge titles chat shows, e.g. `cyex founder #37 · Plus`. */
 export function usercardLine(titles: string[]): string {
   const cyex = titles.filter((t) => t.startsWith('cyex '));
   return cyex.map((t, i) => (i === 0 ? t : t.slice(5))).join(' · ');

@@ -117,7 +117,7 @@ pub async fn redeem(http: &Http, base: &str, token: &str, code: &str) -> Result<
     Ok(a.reward)
 }
 
-/// V109-B06 The Supporter+ uploads (app session works there).
+/// V109-B06 The cyex Plus uploads (app session works there).
 pub async fn history(http: &Http, base: &str, token: &str) -> Result<CyexHistory, ApiError> {
     send(http, Verb::Get, format!("{base}/plus/badges"), Some(token), None).await
 }

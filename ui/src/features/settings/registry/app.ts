@@ -116,7 +116,7 @@ export const APP: Entry[] = [
     id: 'about:badge',
     page: 'about',
     label: 'cyex badges',
-    description: 'Get a founder, supporter or supporter+ badge.',
+    description: 'Get a founder, Prism or Plus badge.',
     keywords: ['cyex', 'badge', 'founder', 'supporter', 'support', 'donate', 'cosmetics'],
   },
   {

@@ -39,7 +39,7 @@ const pic = (n: string) => ({ '1x': `${n}1`, '2x': `${n}2`, '4x': `${n}4` });
 /** The catalog as the view brings it (store order). */
 const KINDS = [
   { id: 'founder', title: 'cyex founder', images: pic('f') },
-  { id: 'supporter', title: 'cyex supporter', images: pic('s') },
+  { id: 'supporter', title: 'cyex Prism', images: pic('s') },
 ];
 const viewOf = (m: CyexMe, kinds = KINDS): CyexView => ({ state: 'ready', me: m, kinds });
 
@@ -56,8 +56,8 @@ function me(over: Partial<CyexMe> = {}): CyexMe {
 test('V109-B02 tooltips', () => {
   assert.equal(badgeTitle('founder', 37), 'cyex founder #37');
   assert.equal(badgeTitle('founder'), 'cyex founder');
-  assert.equal(badgeTitle('supporter'), 'cyex supporter');
-  assert.equal(badgeTitle('custom'), 'cyex supporter+');
+  assert.equal(badgeTitle('supporter'), 'cyex Prism');
+  assert.equal(badgeTitle('custom'), 'cyex Plus');
   assert.ok(isCyexBadge('cyex:founder-37') && !isCyexBadge('homies:a0') && !isCyexBadge('cyex'));
 });
 
@@ -76,7 +76,7 @@ test('V109-B02 the preview shows what is shown, two at most, in order', () => {
     equipped: { main: 'founder', custom: true, shown: ['custom', 'founder', 'supporter'] },
   });
   const got = shownBadges(m, viewOf(m));
-  assert.deepEqual(got.map((b) => b.title), ['cyex supporter+', 'cyex founder #7']);
+  assert.deepEqual(got.map((b) => b.title), ['cyex Plus', 'cyex founder #7']);
   assert.equal(got[0].pics['2x'], 'c2');
   assert.deepEqual(shownBadges(me({ equipped: { main: null, custom: false, shown: [] } }), { state: 'offline' }), []);
   // Shown but not owned (stale): skipped.
@@ -85,7 +85,7 @@ test('V109-B02 the preview shows what is shown, two at most, in order', () => {
 });
 
 test('V109-B02 the usercard line', () => {
-  assert.equal(usercardLine(['7TV Sub', 'cyex founder #37', 'cyex supporter+']), 'cyex founder #37 · supporter+');
+  assert.equal(usercardLine(['7TV Sub', 'cyex founder #37', 'cyex Plus']), 'cyex founder #37 · Plus');
   assert.equal(usercardLine(['FFZ Bot']), '');
 });
 
@@ -122,10 +122,10 @@ test('V109-B05 slot 1 picker: owned cards in kinds order, search, store link', (
   const rows = slot1Rows(both, view);
   assert.deepEqual(rows.map((r) => [r.item.def.id, r.name, r.usable]), [
     ['founder', 'Founder #7', true],
-    ['supporter', 'Supporter', true],
+    ['supporter', 'Prism', true],
   ]);
   assert.deepEqual(rows[0].item.images, ['f1', 'f2', 'f4', 'f4']);
-  assert.deepEqual(filterRows(rows, ' sup ').map((r) => r.name), ['Supporter']);
+  assert.deepEqual(filterRows(rows, ' pri ').map((r) => r.name), ['Prism']);
   assert.equal(filterRows(rows, '').length, 2);
   assert.ok(!slot1Missing(both, view));
   const one = me({ badges: [{ id: 'founder', number: 7 }] });
@@ -171,7 +171,7 @@ test('V109-B05 slot 1 choice is kept per account while off', () => {
   saveSlot1('1', 'founder');
 });
 
-test('V109-B05 the Supporter+ panel', () => {
+test('V109-B05 the cyex Plus panel', () => {
   const live = plusPanel(me({ plus: plus({ renewsAt: '2026-12-05T12:00:00Z', badge: { status: 'approved' }, live: pic('c') }) }));
   assert.equal(live.review, 'Approved');
   assert.equal(live.plan, `Active, renews ${day('2026-12-05T12:00:00Z')}`);
@@ -232,9 +232,9 @@ test('V109-B04 slot 2 gate: a fresh look first, 30 s cache, failures stay shut',
   assert.equal(calls, 6);
 });
 
-test('V109-B03 Supporter+ states: plan line, note and the one link', () => {
+test('V109-B03 cyex Plus states: plan line, note and the one link', () => {
   assert.equal(plusState(me()).kind, 'never');
-  // V109-F76 what the real server sends someone who never bought Supporter+
+  // V109-F76 what the real server sends someone who never bought cyex Plus
   assert.equal(plusState(me({ plus: plus({ active: false, badge: { status: 'none' } }) })).kind, 'never');
   assert.ok(nothingToSet(me()));
   const live = plusState(me({ plus: plus({ renewsAt: '2026-12-05T12:00:00Z', until: '2026-12-05T12:00:00Z', live: pic('c') }) }));

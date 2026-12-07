@@ -453,8 +453,8 @@ export const CHAT: Entry[] = [
     id: 'chat.badges.cyex',
     page: 'emotes',
     label: 'cyex badges',
-    description: 'Founder, supporter and supporter+ badges from cyex deck.',
-    keywords: ['badges', 'cyex', 'founder', 'supporter', 'supporter+', 'cosmetics'],
+    description: 'Founder, Prism and Plus badges from cyex deck.',
+    keywords: ['badges', 'cyex', 'founder', 'supporter', 'prism', 'plus', 'cyex plus', 'cosmetics'],
   },
   { id: 'chat.paints.seventv', page: 'emotes', label: '7TV name paints', keywords: ['paint', 'name color', 'gradient', 'cosmetics'] },
   {

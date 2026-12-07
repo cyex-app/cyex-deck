@@ -2,6 +2,6 @@
 
 export type BadgeToggles = { twitch: boolean, seventv: boolean, bttv: boolean, ffz: boolean, 
 /**
- * V109-B02 cyex badges (founder, supporter, supporter+). Off: their list isn't fetched.
+ * V109-B02 cyex badges (founder, Prism, Plus). Off: their list isn't fetched.
  */
 cyex: boolean, };
