@@ -9,6 +9,7 @@
   import Segmented from '../../../components/Segmented.svelte';
   import Toggle from '../../../components/Toggle.svelte';
   import type { EmoteSource } from '../../../ipc/bindings/EmoteSource';
+  import type { EmoteText } from '../../../ipc/bindings/EmoteText';
   import type { UnlistedEmotes } from '../../../ipc/bindings/UnlistedEmotes';
   import { settings } from '../../../lib/settings.svelte';
   import { cyextvOn } from '../../../lib/cyextv';
@@ -19,6 +20,11 @@
 
   const c = $derived(settings.v.chat);
 
+  /** V113-26 */
+  const EMOTE_TEXT: { value: EmoteText; label: string }[] = [
+    { value: 'bottom', label: 'Bottom' },
+    { value: 'centred', label: 'Centred' },
+  ];
   const UNLISTED: { value: UnlistedEmotes; label: string }[] = [
     { value: 'hide', label: 'Hide' },
     { value: 'blur', label: 'Blur' },
@@ -70,6 +76,9 @@
     unit="%"
     onchange={(v) => settings.patch('chat', { emoteSize: v })}
   />
+</Row>
+<Row setting="chat.emoteText" label="Text next to emotes" hint="Where text sits beside a taller emote.">
+  <Segmented label="Text next to emotes" options={EMOTE_TEXT} value={c.emoteText} onchange={(v) => settings.patch('chat', { emoteText: v })} />
 </Row>
 <Row setting="chat.animateOnlyFocused" label="Only move while the window is focused" hint="Emotes, badges and paints stand still otherwise. Saves some power.">
   <Toggle

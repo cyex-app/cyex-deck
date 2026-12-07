@@ -86,6 +86,7 @@
   import type { TabLook } from '../../ipc/bindings/TabLook';
   import { lookVars } from '../tabs/look';
   import { setEmoteDraw } from '../emotes/emoteDraw';
+  import { redrawLines } from '../../lib/redrawLines';
   import { tabs } from '../tabs/tabs.svelte';
   import { knownLastStream, loadLastStream } from '../channel/channelInfo.svelte';
   import { liveTip, offlineTip } from '../channel/channelTip';
@@ -174,6 +175,12 @@
     fontPx: look?.chatSize ?? settings.v.general.chatFontSize,
     scale: (look?.emoteSize ?? settings.v.chat.emoteSize) / 100,
   }));
+
+  // V113-25 A tab's own sizes changed: its lines off screen draw once at them.
+  $effect(() => {
+    void [look?.chatSize, look?.emoteSize];
+    untrack(() => redrawLines());
+  });
 
   /** V108-N19 */
   const lookStyle = $derived(

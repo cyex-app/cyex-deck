@@ -79,6 +79,8 @@ pub struct Chat {
     pub emote_priority: Vec<EmoteSource>,
     /// E3 Percent of the normal size.
     pub emote_size: u16,
+    /// V113-26 Where text sits next to a taller emote: on its bottom edge (Chatterino) or centred.
+    pub emote_text: EmoteText,
     /// E2 Animated emotes and paints stand still while the window isn't focused.
     pub animate_only_focused: bool,
     /// V111-20 BTTV and FFZ emote effects (`w!`, `h!`, ffzX, ffzHyper…). Off: the emote plain,
@@ -224,6 +226,7 @@ impl Default for Chat {
             unlisted_chosen: false,
             emote_priority: EmoteSource::RANKED.to_vec(),
             emote_size: 100,
+            emote_text: EmoteText::Bottom,
             animate_only_focused: false,
             emote_effects: true,
             hidden_emotes: Vec::new(),
@@ -600,6 +603,16 @@ pub enum UnlistedEmotes {
     Show,
 }
 
+/// V113-26 Text next to a taller emote: bottom edges in line (Chatterino), or centred on it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum EmoteText {
+    #[default]
+    Bottom,
+    Centred,
+}
+
 /// 1.52 Preview picture size: none, or 100, 200, 300 px wide (Chatterino's sizes).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -848,6 +861,15 @@ mod tests {
         // V113-04
         assert!(Chat::default().alternate_lines);
         assert!(!Chat::default().separators);
+    }
+
+    #[test]
+    fn v113_26_text_sits_on_the_emote_bottom_by_default() {
+        assert_eq!(Chat::default().emote_text, EmoteText::Bottom);
+        let c: Chat = serde_json::from_str(r#"{"emoteText":"centred"}"#).unwrap();
+        assert_eq!(c.emote_text, EmoteText::Centred);
+        let c: Chat = serde_json::from_str("{}").unwrap();
+        assert_eq!(c.emote_text, EmoteText::Bottom);
     }
 
     #[test]

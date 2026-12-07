@@ -294,22 +294,39 @@
     content-visibility: auto;
     contain-intrinsic-size: auto calc(1.45 * var(--chat-size) + 4px);
   }
-  /* V113-25 1px above and below each emote (the picture, a stack of zero-width emotes, a slide
-     box), so emotes on rows next to each other keep a 2px gap at any emote scale (user). */
+  /* V113-25 1px above and below each scaled picture (an emote, a stack of zero-width emotes, a
+     slide box, an emoji), so pictures on rows next to each other keep a 2px gap at any emote
+     scale (user). The line box holds the margins, so the gap holds in wrapped rows too.
+     V113-26 Text next to a taller picture: centred on it, or on its bottom edge (Chatterino's
+     rows are bottom-aligned): text-bottom puts the picture's margin edge on the text's lowest
+     point, so the text keeps its place in the row and the picture rises like a big letter. */
   .line :global(.emote:not(.stack > .emote, .slide-box > .emote)),
   .line :global(.stack),
-  .line :global(.slide-box:not(.stack > .slide-box)) {
+  .line :global(.slide-box:not(.stack > .slide-box)),
+  .line :global(.emoji > .emoji-img) {
     margin: 1px 0;
     vertical-align: middle;
+  }
+  :global(:root[data-emote-text='bottom']) .line :global(:is(.emote:not(.stack > .emote, .slide-box > .emote), .stack, .slide-box:not(.stack > .slide-box), .emoji > .emoji-img)) {
+    vertical-align: text-bottom;
+  }
+  /* V113-25 redrawLines.ts: every line draws once after a size change. */
+  :global(:root[data-lines-all]) .line {
+    content-visibility: visible;
   }
   /* V111-43 A row with a full-size emote drops its 2px top and bottom padding: the emote
      already gives it room, and the row stays 4px taller than a text row instead of 8px, so the
      gaps between messages stop jumping. Never shorter than a text row (small emote size).
-     Nothing leaves its own row; the emote's own 1px margins keep rows apart (V113-25).
-     V111-44 A shorter emote (very wide or small) keeps the padding, like a smiley. */
+     Nothing leaves its own row; the pictures' own 1px margins keep rows apart (V113-25).
+     V111-44 A shorter emote (very wide or small) keeps the padding, like a smiley.
+     V113-26 Bottom keeps the 2px under the row, so text sits as far from the row's bottom as in
+     a text row and baselines don't jump; the picture only adds height above. */
   .line:not(.effect):has(:global(img.emote:not(.smiley, .short))) {
     padding-block: 0;
     min-height: calc(1.45 * var(--chat-size) + 4px);
+  }
+  :global(:root[data-emote-text='bottom']) .line:not(.effect):has(:global(img.emote:not(.smiley, .short))) {
+    padding-bottom: 2px;
   }
   /* V107-Mj Zalgo (a long run of combining marks) is cut at the line's edge, top and
      bottom only. Just these lines: a bouncing or turned emote may leave its line. */
@@ -644,6 +661,9 @@
   .del-strike .body :global(.emote-wrap) {
     display: inline-grid;
     vertical-align: middle;
+  }
+  :global(:root[data-emote-text='bottom']) .del-strike .body :global(.emote-wrap) {
+    vertical-align: text-bottom;
   }
   .del-strike .body :global(.emote-wrap > img),
   .del-strike .body :global(.emote-wrap)::after {
