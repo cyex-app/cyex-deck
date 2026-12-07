@@ -154,7 +154,7 @@ fn null_resets_a_field_and_unknown_fields_are_dropped() {
     store
         .patch(Partition::General, &json!({"chatFontSize": null}))
         .unwrap();
-    assert_eq!(store.read::<General>(Partition::General).chat_font_size, 13);
+    assert_eq!(store.read::<General>(Partition::General).chat_font_size, General::default().chat_font_size);
 }
 
 #[test]
@@ -1293,7 +1293,7 @@ fn restoring_a_broken_file_takes_only_listed_names() {
     for bad in ["../secret.json", "secret.json", "general.json", "general.broken-20261001-090000.json/..", "general.broken-20261002-090000.json", ""] {
         assert!(matches!(store.restore_broken(bad), Err(Error::Unreadable)), "{bad}");
     }
-    assert_eq!(store.read::<General>(Partition::General).chat_font_size, 13);
+    assert_eq!(store.read::<General>(Partition::General).chat_font_size, General::default().chat_font_size);
     assert_eq!(store.restore_broken("general.broken-20261001-090000.json").unwrap(), Partition::General);
     assert_eq!(store.read::<General>(Partition::General).chat_font_size, 17);
     assert!(store.is_dirty());

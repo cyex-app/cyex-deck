@@ -75,6 +75,10 @@ emoteSize: number,
  */
 emoteText: EmoteText, 
 /**
+ * V113-27 Twitch and BTTV emotes as tall as the others (32 px) instead of their own 28 px.
+ */
+emoteSameHeight: boolean, 
+/**
  * E2 Animated emotes and paints stand still while the window isn't focused.
  */
 animateOnlyFocused: boolean, 

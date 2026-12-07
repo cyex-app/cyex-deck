@@ -14,9 +14,10 @@
   import { hidden } from '../emotes/hidden.svelte';
   import { inStep, moves } from '../emotes/phase';
   import { emoteImg, emoteLarge } from './urls';
-  import { isSmiley, smileys } from '../emotes/smiley';
+  import { isSmiley, smiley1x, smileys } from '../emotes/smiley';
   import { height1x, sizeShare, smallSeen, smallShare } from '../emotes/drawSize';
-  import { EMOTE_EM, emoteFileScale } from '../emotes/emoteFile';
+  import { emoteDrawPx, emoteFileScale } from '../emotes/emoteFile';
+  import type { Scale } from '../../lib/scale';
   import { getEmoteDraw } from '../emotes/emoteDraw';
 
   type EmoteFragment = Extract<Fragment, { t: 'emote' }>;
@@ -28,14 +29,15 @@
   const c = $derived(settings.v.chat);
   const theme = $derived(settings.v.appearance.theme);
   const still = $derived(focus.still);
-  /** V113-25 A sharper file for emotes drawn bigger than their 1x file (emote scale, text size). */
+  /** V113-25 A sharper file for emotes drawn bigger than their 1x file (emote scale, text size).
+   *  V113-27 By the provider's own height; a zero-width emote takes its base's height. */
   const draw = getEmoteDraw();
-  const fileScale = $derived.by(() => {
+  const sizes = $derived(draw?.() ?? { scale: c.emoteSize / 100 });
+  function fileFor(e: Layer, on: Layer | null): Scale {
     // 1.42 A gigantified emote is 112 px tall (Body.svelte), whatever the sizes.
-    if (giant) return emoteFileScale(density.dpr(), 112 / EMOTE_EM, 1);
-    const d = draw?.() ?? { fontPx: settings.v.general.chatFontSize, scale: c.emoteSize / 100 };
-    return emoteFileScale(density.dpr(), d.fontPx, d.scale);
-  });
+    const drawn = giant ? 112 : emoteDrawPx((on ?? e).provider, sizes.scale, c.emoteSameHeight);
+    return emoteFileScale(density.dpr(), e.provider, drawn);
+  }
 
   function shows(provider: Provider, id: string): boolean {
     // V110-E13 Each service has its own switch.
@@ -46,8 +48,12 @@
 
   /** V110-N18 A Twitch smiley draws a bit smaller; known after its first picture loads. */
   function smiley(img: HTMLImageElement, id: string) {
-    if (!isSmiley(img.currentSrc || img.src, img.naturalHeight)) return;
-    smileys.add(id);
+    const src = img.currentSrc || img.src;
+    if (!isSmiley(src, img.naturalHeight)) return;
+    // V113-27 Drawn at its own 1x height (emotes.css --sh).
+    const h = smiley1x(src, img.naturalHeight) ?? 18;
+    smileys.set(id, h);
+    img.style.setProperty('--sh', `${h}px`);
     img.classList.add('smiley');
   }
 
@@ -87,11 +93,12 @@
 <!-- V111-20 `fx`: the base emote's modifiers. `copy`: FFZ Slide's second picture, right behind the first.
      V111-44 `on`: the base under a zero-width emote, whose height it takes. -->
 {#snippet picture(e: Layer, classes: string, fx: ModLook | null = null, copy = false, on: Layer | null = null)}
-  {@const img = emoteImg(e.provider, e.id, theme, { animated: e.animated, still, scale: fileScale })}
+  {@const img = emoteImg(e.provider, e.id, theme, { animated: e.animated, still, scale: fileFor(e, on) })}
   {@const eh = share(on ?? e)}
   {@const anim = fx?.animation ? (copy ? fx.animation.replace('emote-slide ', 'emote-slide-2 ') : fx.animation) : ''}
   <img
     class="emote {classes}"
+    class:p-28={(on ?? e).provider === 'bttv' || (on ?? e).provider === 'twitch'}
     class:smiley={e.provider === 'twitch' && smileys.has(e.id)}
     class:fx-move={anim !== ''}
     class:short={eh < 1}
@@ -101,6 +108,7 @@
     onload={(ev) => (e.provider === 'twitch' ? smiley(ev.currentTarget as HTMLImageElement, e.id) : !on && small(ev.currentTarget as HTMLImageElement, e))}
     style:aspect-ratio={fx?.ratio ? `${fx.ratio} / 1` : emoteRatio(e.size)}
     style:--fx-anim={anim || undefined}
+    style:--sh={e.provider === 'twitch' && smileys.has(e.id) ? `${smileys.get(e.id)}px` : undefined}
     style:--eh={eh < 1 ? String(eh) : undefined}
     loading="lazy"
     decoding="async"

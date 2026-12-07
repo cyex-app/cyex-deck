@@ -30,14 +30,10 @@
   const o = $derived(settings.v.chat.overlay);
   /** V108-N19 The tab's own text and emote size, when it has them. */
   const look = $derived(lookVars(tabs.tabOf(tileId)?.look));
-  /** V113-25 The sizes its emotes draw at (the overlay scales the text), for their file pick. */
-  setEmoteDraw(() => {
-    const own = tabs.tabOf(tileId)?.look;
-    return {
-      fontPx: ((own?.chatSize ?? settings.v.general.chatFontSize) * o.scale) / 100,
-      scale: (own?.emoteSize ?? settings.v.chat.emoteSize) / 100,
-    };
-  });
+  /** V113-25 The emote scale (V113-28 the overlay's scale times the tab's or Settings' emote size:
+   *  emotes no longer follow the text), for the emotes' size and file pick. */
+  const emoteScale = $derived(((tabs.tabOf(tileId)?.look?.emoteSize ?? settings.v.chat.emoteSize) * o.scale) / 10000);
+  setEmoteDraw(() => ({ scale: emoteScale }));
   /** Reopens the chat only when what it reads changes, not on every tab edit. */
   const key = $derived(tile ? `${tile.channel.login}/${tile.account}/${tile.filters.join()}` : '');
 
@@ -115,7 +111,7 @@
   class:fading={o.fadeAfter > 0}
   style:--overlay-bg="color-mix(in srgb, var(--bg) {o.background}%, transparent)"
   style:--chat-size="calc({look['--chat-size'] ?? `${settings.v.general.chatFontSize}px`} * {o.scale / 100})"
-  style:--emote-scale={look['--emote-scale']}
+  style:--emote-scale={emoteScale}
 >
   <div class="bar" class:shown={clickThrough && barHover} data-tauri-drag-region>
     <span class="title" data-tauri-drag-region>{tile?.channel.name ?? ''}</span>

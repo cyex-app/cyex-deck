@@ -171,10 +171,7 @@
   });
 
   /** V113-25 The sizes its emotes draw at, for their file pick. */
-  setEmoteDraw(() => ({
-    fontPx: look?.chatSize ?? settings.v.general.chatFontSize,
-    scale: (look?.emoteSize ?? settings.v.chat.emoteSize) / 100,
-  }));
+  setEmoteDraw(() => ({ scale: (look?.emoteSize ?? settings.v.chat.emoteSize) / 100 }));
 
   // V113-25 A tab's own sizes changed: its lines off screen draw once at them.
   $effect(() => {

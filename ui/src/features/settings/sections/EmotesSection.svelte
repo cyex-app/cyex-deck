@@ -80,6 +80,14 @@
 <Row setting="chat.emoteText" label="Text next to emotes" hint="Where text sits beside a taller emote.">
   <Segmented label="Text next to emotes" options={EMOTE_TEXT} value={c.emoteText} onchange={(v) => settings.patch('chat', { emoteText: v })} />
 </Row>
+<!-- V113-27 -->
+<Row setting="chat.emoteSameHeight" label="Same height for all emotes" hint="Twitch and BTTV emotes are a bit shorter. This draws them as tall as the rest.">
+  <Toggle
+    label="Same height for all emotes"
+    checked={c.emoteSameHeight}
+    onchange={(v) => settings.patch('chat', { emoteSameHeight: v })}
+  />
+</Row>
 <Row setting="chat.animateOnlyFocused" label="Only move while the window is focused" hint="Emotes, badges and paints stand still otherwise. Saves some power.">
   <Toggle
     label="Only move while the window is focused"

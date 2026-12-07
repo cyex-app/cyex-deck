@@ -45,13 +45,15 @@ export function useRootEffects(): void {
 
   // V113-25 Lines off screen draw once at the new sizes.
   $effect(() => {
-    void [settings.v.chat.emoteSize, settings.v.chat.emoteText, settings.v.general.chatFontSize];
+    void [settings.v.chat.emoteSize, settings.v.chat.emoteText, settings.v.chat.emoteSameHeight, settings.v.general.chatFontSize];
     untrack(() => redrawLines());
   });
 
   // V113-26 Text next to a taller emote: on its bottom edge or centred (Line.svelte, emotes.css).
   $effect(() => {
     document.documentElement.dataset.emoteText = settings.v.chat.emoteText;
+    // V113-27 Twitch and BTTV as tall as the others (emotes.css).
+    document.documentElement.toggleAttribute('data-emote-same', settings.v.chat.emoteSameHeight);
   });
 
   // V107-R6 The outline under paints in light themes (emotes.css).

@@ -1,12 +1,11 @@
-// V113-25 The text size and emote scale a chat draws at, for the emote file pick (emoteFile.ts).
+// V113-25 The emote scale a chat draws at, for the emote file pick (emoteFile.ts); V113-28 the
+// text size no longer counts.
 // A chat with its own look (a tab's sizes, V108-N19; the overlay's scale) sets it; elsewhere
 // emotes follow Settings.
 
 import { getContext, setContext } from 'svelte';
 
 export interface EmoteDraw {
-  /** Text size, CSS px. */
-  fontPx: number;
   /** Emote scale, 1 = 100 %. */
   scale: number;
 }
