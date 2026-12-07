@@ -4,6 +4,7 @@
      tier mark; a locked one opens its card instead (1.41). GIFs (1.43) get a tab where
      this account can send them. Arrow keys move between cells. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import { onMount } from 'svelte';
 
   import Icon from '../../components/Icon.svelte';
@@ -299,7 +300,7 @@
       alt={m.name}
       style:aspect-ratio={emoteRatio(m.size)}
       loading="lazy"
-      decoding="async"
+      decoding={imgDecoding()}
       use:loaded
       onload={(e) => (e.currentTarget as HTMLImageElement).parentElement?.removeAttribute('data-loading')}
       onerror={(e) => ((e.currentTarget as HTMLImageElement).parentElement!.dataset.broken = '')}

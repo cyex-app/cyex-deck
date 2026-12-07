@@ -1,6 +1,7 @@
 <!-- A clip or video in a channel's lists (1.21): picture with its length and views on it, and
      how far a VOD was watched (V107-Mv). -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   interface Props {
     image: string | null;
     title: string;
@@ -23,7 +24,7 @@
 
 <button class="card" {onclick}>
   <div class="pic">
-    {#if image}<img src={image} alt="" loading="lazy" decoding="async" />{/if}
+    {#if image}<img src={image} alt="" loading="lazy" decoding={imgDecoding()} />{/if}
     {#if badge}<span class="tag badge">{badge}</span>{/if}
     <span class="tag views">{views}</span>
     <span class="tag corner">{corner}</span>

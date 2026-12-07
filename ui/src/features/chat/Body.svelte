@@ -4,6 +4,7 @@
      draws its last Twitch emote big. Clicks and tooltips are handled by the list through
      data attributes. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import type { Fragment } from '../../ipc/bindings/Fragment';
   import type { WordMark } from '../../ipc/bindings/WordMark';
   import { density } from '../../lib/density.svelte';
@@ -82,12 +83,12 @@
     <span class="cheer pale-edge" style:color={tier?.color} data-tip="{formatNumber(f.amount)} bits">
       {#if c && tier}
         {@const img = cheerImg(c, tier, theme, density.scale)}
-        <img class="emote pale-edge" src={img.src} alt={f.prefix} loading="lazy" decoding="async" />{f.amount}
+        <img class="emote pale-edge" src={img.src} alt={f.prefix} loading="lazy" decoding={imgDecoding()} />{f.amount}
       {:else}{f.prefix}{f.amount}{/if}
     </span>
   {:else if f.t === 'gif'}
     {#if gifs === 'show'}<a class="gif-wrap" href={giphyPage(f.id)} data-link={giphyPage(f.id)} data-host="giphy.com"
-        ><img class="gif" src={saved(`gif:${f.id}`) ?? webp(f.url)} alt="GIF" loading="lazy" decoding="async" referrerpolicy="no-referrer" /></a
+        ><img class="gif" src={saved(`gif:${f.id}`) ?? webp(f.url)} alt="GIF" loading="lazy" decoding={imgDecoding()} referrerpolicy="no-referrer" /></a
       >
     {:else if gifs === 'link'}<a class="link" href={giphyPage(f.id)} data-link={giphyPage(f.id)} data-host="giphy.com">GIF</a>
     {:else}<i>[GIF]</i>{/if}
@@ -120,7 +121,7 @@
       width={size?.width}
       height={size?.height}
       loading="lazy"
-      decoding="async"
+      decoding={imgDecoding()}
       referrerpolicy="no-referrer"
       data-act={f.act && f.act.kind !== 'url' ? JSON.stringify(f.act) : undefined}
       data-link={f.act?.kind === 'url' ? f.act.url : undefined}

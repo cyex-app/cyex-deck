@@ -44,6 +44,13 @@ export function sysWord(windows: string, linux: string): string {
   return platform.os === 'linux' ? linux : windows;
 }
 
+/** L126 The `decoding` of an `<img>`: "async" on Windows. WebKitGTK gives every animated picture
+ *  decoded with "async" an ImageDecoder thread and eventfd of its own that can outlive the picture
+ *  (busy chat: +1 every ~6 s, the fd limit after ~1,5 h), so Linux leaves it to the engine. */
+export function imgDecoding(): 'async' | 'auto' {
+  return platform.os === 'linux' ? 'auto' : 'async';
+}
+
 /** Whether the feature `flag` is there; no flag means always. */
 export function has(flag: PlatformFlag | undefined): boolean {
   return flag === undefined || platform[flag];

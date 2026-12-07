@@ -3,6 +3,7 @@
      the user hid it (E4). Clicks and the bigger hover picture (E6) go through the list.
      One picture URL per emote and moving modifiers on one clock keep copies in step (V105-08). -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import type { Fragment } from '../../ipc/bindings/Fragment';
   import type { Layer } from '../../ipc/bindings/Layer';
   import type { Provider } from '../../ipc/bindings/Provider';
@@ -93,7 +94,7 @@
     style:--fx-anim={anim || undefined}
     style:--eh={eh < 1 ? String(eh) : undefined}
     loading="lazy"
-    decoding="async"
+    decoding={imgDecoding()}
     use:inStep={moves(classes)}
   />
 {/snippet}

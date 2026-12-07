@@ -1,6 +1,7 @@
 <!-- A live channel as a card (1.6, 1.7): preview picture with viewers and uptime, then
      name, title and category. Hover shows the quick options. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import EmojiText from '../../components/EmojiText.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import { openMenu } from '../../components/menu.svelte';
@@ -38,7 +39,7 @@
     onmousedown={click.onmousedown}
     oncontextmenu={(e) => (e.preventDefault(), openMenu(e, cardMenu(nav, card)))}
   >
-    <img src={preview(card.login)} alt="" loading="lazy" decoding="async" />
+    <img src={preview(card.login)} alt="" loading="lazy" decoding={imgDecoding()} />
     {#if stream.rerun}<span class="tag rerun">Rerun</span>{/if}
     <span class="tag viewers">{formatShort(stream.viewers)} {stream.viewers === 1 ? 'viewer' : 'viewers'}</span>
     {#if started}<span class="tag uptime">{uptimeShort(stream.startedAt)}</span>{/if}

@@ -4,6 +4,7 @@
      One line at most, with "Show more" when they don't fit, like the 7TV extension's card.
      Until the list loads, or if it can't, the badges from their last message show. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import { tooltip } from '../../components/tooltip.svelte';
   import type { Badge } from '../../ipc/bindings/Badge';
   import type { BadgeInfo } from '../../ipc/bindings/BadgeInfo';
@@ -68,7 +69,7 @@
         srcset={badgeSet(b)}
         alt={b.title}
         loading="lazy"
-        decoding="async"
+        decoding={imgDecoding()}
         use:tooltip={{ label: b.title, hint: b.description && b.description !== b.title ? b.description : undefined }}
       />
     {/each}

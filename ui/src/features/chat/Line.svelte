@@ -3,6 +3,7 @@
      repeat counts (C2), near-duplicates (F6), the app it came from (C26), translations
      (C17), power-ups (1.42), link cards (C30) and inline whispers (1.26). -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import { getContext } from 'svelte';
 
   import Icon from '../../components/Icon.svelte';
@@ -243,7 +244,7 @@
             alt=""
             data-tip="Message from {from.name}"
             loading="lazy"
-            decoding="async"
+            decoding={imgDecoding()}
           />{:else}<span class="from" data-tip={from ? `Message from ${from.name}` : 'Message from another channel'}></span>{/if}{/if}
       <Badges badges={lineBadges(m.source, sender.badges)} {channel} userId={sender.id} {look} />
       <span

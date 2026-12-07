@@ -2,6 +2,7 @@
      title, category, viewers, uptime and followers. Offline channels have none (the picker leaves it out
      and keeps no room); the 16:9 box is there while a live one is highlighted, so nothing jumps when it fills. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import type { ChannelInfo } from '../../ipc/bindings/ChannelInfo';
   import { followersText } from './channelFollowers';
   import { previewFacts } from './channelPreview';
@@ -33,7 +34,7 @@
             class:in={loaded === image}
             src={image}
             alt=""
-            decoding="async"
+            decoding={imgDecoding()}
             referrerpolicy="no-referrer"
             onload={() => (loaded = image)}
             onerror={() => (failed = image)}
