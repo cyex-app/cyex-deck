@@ -59,4 +59,10 @@ modviewShare: number | null,
  * V103-05 Panels arranged by hand with the tab unlocked (stream, chat, mod view):
  * `None` is the layout above, `chat_side` and `modview_share`. "Reset layout" clears it.
  */
-layout?: PanelNode | null, };
+layout?: PanelNode | null, 
+/**
+ * V113-35 The chat was folded away with Hide chat (the player's button or the tab menu): its
+ * room stays joined and its view stays loaded out of sight, so Show chat is instant. Only
+ * meant with the stream showing and the chat not; a tile made stream-only joins nothing.
+ */
+chatFolded?: boolean, };

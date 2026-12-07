@@ -55,6 +55,9 @@
     /** The name a dragged panel shows. */
     label?: (id: string) => string;
     hosted?: Record<string, Rect | null>;
+    /** V113-35 Laid out as this tree would place them: panels not in `shown` stay loaded out of
+     *  sight there (a folded chat), so showing them again is instant and nothing inside them moves. */
+    kept?: Node | null;
     tray?: TrayItem[] | null;
     /** Shown when no panel is. */
     empty?: string;
@@ -90,6 +93,7 @@
     tile,
     label = (id) => id,
     hosted = {},
+    kept = null,
     tray = null,
     empty = '',
     onresize,
@@ -134,8 +138,11 @@
     untrack(() => panelsState.moved++);
   });
 
-  const rectOf = (id: string): Rect | null => hosted[id] ?? laid.panels.get(id) ?? null;
-  const visible = $derived(order.filter((id) => laid.panels.has(id) || id in hosted));
+  const ghost = $derived(kept ? layout(kept, room, gap, pad) : null);
+  /** V113-35 Kept loaded, not shown. */
+  const keptIds = $derived(new Set(order.filter((id) => !laid.panels.has(id) && !(id in hosted) && !!ghost?.panels.has(id))));
+  const rectOf = (id: string): Rect | null => hosted[id] ?? laid.panels.get(id) ?? ghost?.panels.get(id) ?? null;
+  const visible = $derived(order.filter((id) => laid.panels.has(id) || id in hosted || keptIds.has(id)));
   const lone = $derived(laid.panels.size <= 1);
 
   function ctl(id: string): PanelCtl {
@@ -248,6 +255,9 @@
             class="panel"
             class:hosted={id in hosted}
             class:away={!r}
+            class:kept={keptIds.has(id)}
+            inert={keptIds.has(id)}
+            aria-hidden={keptIds.has(id) || undefined}
             class:dim={dragging(id)}
             data-panel={id}
             data-panel-of={id in hosted ? undefined : key}
@@ -331,6 +341,13 @@
   /* V103-07 Waiting for its slot: kept in the page, out of sight. */
   .panel.away {
     visibility: hidden;
+  }
+  /* V113-35 Loaded, not drawn: nothing inside is laid out or painted until it shows, and its
+     scroll positions are kept. */
+  .panel.kept {
+    visibility: hidden;
+    content-visibility: hidden;
+    pointer-events: none;
   }
   .panel.dim {
     opacity: 0.5;

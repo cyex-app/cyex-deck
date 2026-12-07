@@ -158,6 +158,62 @@ fn showing_hides_chat_or_stream_without_changing_the_default() {
     assert!(t.tabs[0].columns[0].tiles[0].show.player);
 }
 
+/// V113-35 Hide chat folds it away kept (joined, loaded); Show chat brings it back unfolded.
+#[test]
+fn hide_chat_folds_it_kept_and_show_chat_unfolds_it() {
+    let mut t = tabs(&["a"]);
+    let show = |player, chat| TabOp::Show {
+        tile: "a-1".into(),
+        show: TileShow { player, chat },
+    };
+    let tile = |t: &Tabs| t.tabs[0].columns[0].tiles[0].clone();
+    assert!(!tile(&t).chat_folded);
+    apply(&mut t, show(true, false));
+    assert!(tile(&t).chat_kept(), "collapsed: the room stays joined");
+    // Folded again (e.g. the menu after the button) stays kept.
+    apply(&mut t, show(true, false));
+    assert!(tile(&t).chat_kept());
+    apply(&mut t, show(true, true));
+    assert!(!tile(&t).chat_folded && !tile(&t).chat_kept(), "shown: a plain chat again");
+    // Hiding the stream is not a fold.
+    apply(&mut t, show(false, true));
+    assert!(!tile(&t).chat_folded);
+    // Saved only when set, and read back.
+    apply(&mut t, show(true, true));
+    apply(&mut t, show(true, false));
+    let json = serde_json::to_value(&t).unwrap();
+    assert_eq!(json["tabs"][0]["columns"][0]["tiles"][0]["chatFolded"], true);
+    let back: Tabs = serde_json::from_value(json).unwrap();
+    assert!(back.tabs[0].columns[0].tiles[0].chat_kept());
+    apply(&mut t, show(true, true));
+    let json = serde_json::to_value(&t).unwrap();
+    assert!(json["tabs"][0]["columns"][0]["tiles"][0].get("chatFolded").is_none());
+}
+
+/// V113-35 A tile made stream-only in the edit dialog isn't folded: it joins nothing (V102-26).
+#[test]
+fn the_edit_dialog_unfolds_a_folded_chat() {
+    let mut t = tabs(&["a"]);
+    apply(
+        &mut t,
+        TabOp::Show {
+            tile: "a-1".into(),
+            show: TileShow { player: true, chat: false },
+        },
+    );
+    assert!(t.tabs[0].columns[0].tiles[0].chat_kept());
+    apply(
+        &mut t,
+        TabOp::Edit {
+            tile: "a-1".into(),
+            channel: channel("other"),
+            show: TileShow { player: true, chat: false },
+            account: None,
+        },
+    );
+    assert!(!t.tabs[0].columns[0].tiles[0].chat_folded);
+}
+
 #[test]
 fn closing_shows_a_neighbor() {
     let mut t = tabs(&["a", "b", "c", "d"]);
