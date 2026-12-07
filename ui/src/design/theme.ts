@@ -8,6 +8,7 @@ import type { Appearance } from '../ipc/bindings/Appearance';
 import type { ThemeLook } from '../ipc/bindings/ThemeLook';
 import type { Theme } from '../ipc/bindings/Theme';
 import { reduced } from '../lib/motion';
+import { platform } from '../lib/platform';
 import { fillCache } from './fillCache';
 
 const CACHE_KEY = 'cyex.look';
@@ -58,7 +59,8 @@ const themeKey = (look: ThemeLook) => JSON.stringify([look.theme, look.palette?.
 let painted = '';
 
 /** V106 s1-3 A switch to another theme cross-fades for 150 ms; none under Reduce motion.
- *  V106 ra-4 Color transitions are off while it runs, so nothing drifts under the fade. */
+ *  V106 ra-4 Color transitions are off while it runs, so nothing drifts under the fade.
+ *  L124 None where WebKitGTK would crash on it (DMABUF renderer or compositing off). */
 function paint(look: ThemeLook): void {
   const key = themeKey(look);
   const switched = painted !== '' && key !== painted;
@@ -66,7 +68,7 @@ function paint(look: ThemeLook): void {
   const doc = document as Document & {
     startViewTransition?: (update: () => void) => { finished: Promise<unknown> };
   };
-  if (!switched || reduced() || !doc.startViewTransition) return write(look);
+  if (!switched || reduced() || !platform.viewTransitions || !doc.startViewTransition) return write(look);
   ensureFadeStyle();
   const root = document.documentElement;
   root.classList.add('theme-fading');

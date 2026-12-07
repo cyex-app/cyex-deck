@@ -21,6 +21,7 @@ export const WINDOWS: Platform = {
   toastButtons: true,
   thumbnails: true,
   lowMemory: true,
+  viewTransitions: true,
 };
 
 export const platform: Platform = { ...WINDOWS };

@@ -42,6 +42,8 @@ pub struct Platform {
     pub thumbnails: bool,
     /// Trimming a minimized window's memory.
     pub low_memory: bool,
+    /// L124 Cross-fades between whole-page states (`document.startViewTransition`).
+    pub view_transitions: bool,
 }
 
 impl Platform {
@@ -58,6 +60,7 @@ impl Platform {
             toast_buttons: true,
             thumbnails: true,
             low_memory: true,
+            view_transitions: true,
         }
     }
 
@@ -77,6 +80,7 @@ impl Platform {
             toast_buttons: false,
             thumbnails: true,
             low_memory: false,
+            view_transitions: true,
         }
     }
 
@@ -103,8 +107,14 @@ impl Platform {
         #[cfg(not(windows))]
         {
             let var = |k: &str| std::env::var(k).ok();
-            Platform::linux(var("XDG_SESSION_TYPE").as_deref(), var("WAYLAND_DISPLAY").as_deref(), var("GDK_BACKEND").as_deref())
-                .with_probes(probes(wait))
+            let mut p = Platform::linux(
+                var("XDG_SESSION_TYPE").as_deref(),
+                var("WAYLAND_DISPLAY").as_deref(),
+                var("GDK_BACKEND").as_deref(),
+            );
+            // L124 Off with WebKit's DMABUF renderer or compositing off (sys::render).
+            p.view_transitions = crate::sys::render::page_cross_fades();
+            p.with_probes(probes(wait))
         }
     }
 }
@@ -273,6 +283,7 @@ mod tests {
                 && p.toast_buttons
                 && p.thumbnails
                 && p.low_memory
+                && p.view_transitions
         );
     }
 
