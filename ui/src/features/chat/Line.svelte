@@ -294,15 +294,18 @@
     content-visibility: auto;
     contain-intrinsic-size: auto calc(1.45 * var(--chat-size) + 4px);
   }
-  .line :global(.emote:not(.stack > .emote)),
-  .line :global(.stack) {
-    margin: 0;
+  /* V113-25 1px above and below each emote (the picture, a stack of zero-width emotes, a slide
+     box), so emotes on rows next to each other keep a 2px gap at any emote scale (user). */
+  .line :global(.emote:not(.stack > .emote, .slide-box > .emote)),
+  .line :global(.stack),
+  .line :global(.slide-box:not(.stack > .slide-box)) {
+    margin: 1px 0;
     vertical-align: middle;
   }
   /* V111-43 A row with a full-size emote drops its 2px top and bottom padding: the emote
      already gives it room, and the row stays 4px taller than a text row instead of 8px, so the
      gaps between messages stop jumping. Never shorter than a text row (small emote size).
-     Emotes in rows next to each other touch, as on Twitch; nothing leaves its own row.
+     Nothing leaves its own row; the emote's own 1px margins keep rows apart (V113-25).
      V111-44 A shorter emote (very wide or small) keeps the padding, like a smiley. */
   .line:not(.effect):has(:global(img.emote:not(.smiley, .short))) {
     padding-block: 0;

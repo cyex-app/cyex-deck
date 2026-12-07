@@ -415,7 +415,7 @@ export const CHAT: Entry[] = [
     description: 'Emotes 7TV hasn’t approved for public listing: hide, blur or show.',
     keywords: ['blur', 'nsfw', 'hide'],
   },
-  { id: 'chat.emoteSize', page: 'emotes', label: 'Emote size', keywords: ['bigger emotes', 'scale'] },
+  { id: 'chat.emoteSize', page: 'emotes', label: 'Emote size', keywords: ['bigger emotes', 'scale', 'emote scale'] },
   {
     id: 'chat.animateOnlyFocused',
     page: 'emotes',
