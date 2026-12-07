@@ -45,9 +45,45 @@ pub fn feature_ranks(current: Option<&str>, wsl: bool) -> Option<String> {
     }
 }
 
+/// L125 The plugin registry an AppImage run uses, or `None` to leave GStreamer's own. An
+/// AppImage keeps its own file so a run never rewrites the shared `~/.cache/gstreamer-1.0`
+/// registry with one another GStreamer version can't read. The user's own `GST_REGISTRY` wins.
+#[cfg(any(not(windows), test))]
+pub fn registry_file(
+    appimage: Option<&str>,
+    user_registry: bool,
+    xdg_cache: Option<&str>,
+    home: Option<&str>,
+) -> Option<std::path::PathBuf> {
+    if user_registry || appimage.is_none_or(|a| a.trim().is_empty()) {
+        return None;
+    }
+    let cache = match xdg_cache.filter(|c| c.starts_with('/')) {
+        Some(c) => std::path::PathBuf::from(c),
+        None => std::path::Path::new(home.filter(|h| h.starts_with('/'))?).join(".cache"),
+    };
+    Some(cache.join("cyex-deck").join("gstreamer-registry.bin"))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{feature_ranks, is_wsl};
+    use super::{feature_ranks, is_wsl, registry_file};
+
+    #[test]
+    fn appimage_gets_its_own_registry() {
+        let p = registry_file(Some("/x/a.AppImage"), false, None, Some("/home/u")).unwrap();
+        assert_eq!(p, std::path::Path::new("/home/u/.cache/cyex-deck/gstreamer-registry.bin"));
+        let p = registry_file(Some("/x/a.AppImage"), false, Some("/c"), Some("/home/u")).unwrap();
+        assert_eq!(p, std::path::Path::new("/c/cyex-deck/gstreamer-registry.bin"));
+    }
+
+    #[test]
+    fn other_runs_and_user_registries_are_left_alone() {
+        assert_eq!(registry_file(None, false, None, Some("/home/u")), None);
+        assert_eq!(registry_file(Some(" "), false, None, Some("/home/u")), None);
+        assert_eq!(registry_file(Some("/x/a.AppImage"), true, None, Some("/home/u")), None);
+        assert_eq!(registry_file(Some("/x/a.AppImage"), false, None, None), None);
+    }
 
     #[test]
     fn wsl_is_found_by_kernel_or_distro() {

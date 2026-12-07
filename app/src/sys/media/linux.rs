@@ -10,4 +10,12 @@ pub fn tune_decoders() {
         // SAFETY: called at the top of main, before any other thread exists.
         unsafe { std::env::set_var("GST_PLUGIN_FEATURE_RANK", v) };
     }
+    // L125 An AppImage keeps its own plugin registry (see `registry_file`).
+    let user_registry = std::env::var_os("GST_REGISTRY_1_0").is_some() || std::env::var_os("GST_REGISTRY").is_some();
+    let (appimage, xdg, home) = (std::env::var("APPIMAGE").ok(), std::env::var("XDG_CACHE_HOME").ok(), std::env::var("HOME").ok());
+    let file = super::registry_file(appimage.as_deref(), user_registry, xdg.as_deref(), home.as_deref());
+    if let Some(file) = file.filter(|f| f.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok())) {
+        // SAFETY: as above.
+        unsafe { std::env::set_var("GST_REGISTRY_1_0", file) };
+    }
 }

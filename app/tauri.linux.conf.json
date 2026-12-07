@@ -13,7 +13,7 @@
     "longDescription": "Watch Twitch streams, chat and clips in one small native window.",
     "linux": {
       "appimage": {
-        "bundleMediaFramework": false
+        "bundleMediaFramework": true
       },
       "deb": {
         "section": "video",
