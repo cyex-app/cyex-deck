@@ -238,6 +238,7 @@
   // The room never changes for one box.
   // svelte-ignore state_referenced_locally
   const sources = new Sources(room);
+  $effect(() => () => sources.dispose());
 
   // Ticks the countdown only while there's one to show.
   $effect(() => {

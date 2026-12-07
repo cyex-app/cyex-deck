@@ -207,6 +207,12 @@ impl Emotes {
 /// V108-C31 A line in every room of the channel that a provider's emotes changed, unless the
 /// user turned those lines off (`emoteChanges`).
 /// V111-01 `emote`: the one the line is about, shown as a picture after its name.
+/// V113-33 A channel's emote list changed live (`""`: personal sets or globals, every chat): menus and
+/// completion ask again.
+pub(crate) fn changed(app: &AppHandle, login: &str) {
+    let _ = app.emit("emotes:changed", login);
+}
+
 fn change_line(app: &AppHandle, login: &str, text: &str, emote: Option<&NoticeEmote>) {
     if !app.state::<Settings>().read::<ChatSettings>(Partition::Chat).emote_changes {
         return;

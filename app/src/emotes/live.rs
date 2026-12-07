@@ -259,11 +259,13 @@ fn set_changed(app: &AppHandle, c: SetChange) {
             for u in owners {
                 inner.rebuild_personal(&u);
             }
+            super::changed(app, "");
         } else if logins.is_empty() {
             unclaimed(&mut inner, c);
         }
     }
     for (login, texts) in notices {
+        super::changed(app, &login);
         for (t, e) in texts {
             super::change_line(app, &login, &t, e.as_ref());
         }
@@ -317,6 +319,7 @@ pub(crate) fn apply_local(app: &AppHandle, c: &SetChange) {
         apply_to_channels(&mut inner, &rest, &c.removed)
     };
     for login in logins {
+        super::changed(app, &login);
         for (t, e) in lines(c.actor.as_deref(), c) {
             super::change_line(app, &login, &t, e.as_ref());
         }

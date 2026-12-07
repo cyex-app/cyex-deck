@@ -678,6 +678,7 @@ fn change_channel(
         logins
     };
     for login in logins {
+        super::changed(app, &login);
         super::change_line(app, &login, notice, emote.as_ref());
     }
 }
