@@ -85,6 +85,7 @@
   import SubDialog from '../subs/SubDialog.svelte';
   import type { TabLook } from '../../ipc/bindings/TabLook';
   import { lookVars } from '../tabs/look';
+  import { setEmoteDraw } from '../emotes/emoteDraw';
   import { tabs } from '../tabs/tabs.svelte';
   import { knownLastStream, loadLastStream } from '../channel/channelInfo.svelte';
   import { liveTip, offlineTip } from '../channel/channelTip';
@@ -167,6 +168,12 @@
     closeSearch(room.view);
     room.close();
   });
+
+  /** V113-25 The sizes its emotes draw at, for their file pick. */
+  setEmoteDraw(() => ({
+    fontPx: look?.chatSize ?? settings.v.general.chatFontSize,
+    scale: (look?.emoteSize ?? settings.v.chat.emoteSize) / 100,
+  }));
 
   /** V108-N19 */
   const lookStyle = $derived(

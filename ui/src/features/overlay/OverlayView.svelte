@@ -18,6 +18,7 @@
   import Line from '../chat/Line.svelte';
   import { ChatRoom } from '../chat/room.svelte';
   import { lookVars } from '../tabs/look';
+  import { setEmoteDraw } from '../emotes/emoteDraw';
   import { overlayShows } from './lines';
   import { tabs, tiles } from '../tabs/tabs.svelte';
   import { errorText } from '../../lib/errors';
@@ -29,6 +30,14 @@
   const o = $derived(settings.v.chat.overlay);
   /** V108-N19 The tab's own text and emote size, when it has them. */
   const look = $derived(lookVars(tabs.tabOf(tileId)?.look));
+  /** V113-25 The sizes its emotes draw at (the overlay scales the text), for their file pick. */
+  setEmoteDraw(() => {
+    const own = tabs.tabOf(tileId)?.look;
+    return {
+      fontPx: ((own?.chatSize ?? settings.v.general.chatFontSize) * o.scale) / 100,
+      scale: (own?.emoteSize ?? settings.v.chat.emoteSize) / 100,
+    };
+  });
   /** Reopens the chat only when what it reads changes, not on every tab edit. */
   const key = $derived(tile ? `${tile.channel.login}/${tile.account}/${tile.filters.join()}` : '');
 

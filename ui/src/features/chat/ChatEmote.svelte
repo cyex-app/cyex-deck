@@ -16,6 +16,8 @@
   import { emoteImg, emoteLarge } from './urls';
   import { isSmiley, smileys } from '../emotes/smiley';
   import { height1x, sizeShare, smallSeen, smallShare } from '../emotes/drawSize';
+  import { EMOTE_EM, emoteFileScale } from '../emotes/emoteFile';
+  import { getEmoteDraw } from '../emotes/emoteDraw';
 
   type EmoteFragment = Extract<Fragment, { t: 'emote' }>;
 
@@ -26,6 +28,14 @@
   const c = $derived(settings.v.chat);
   const theme = $derived(settings.v.appearance.theme);
   const still = $derived(focus.still);
+  /** V113-25 A sharper file for emotes drawn bigger than their 1x file (emote scale, text size). */
+  const draw = getEmoteDraw();
+  const fileScale = $derived.by(() => {
+    // 1.42 A gigantified emote is 112 px tall (Body.svelte), whatever the sizes.
+    if (giant) return emoteFileScale(density.dpr(), 112 / EMOTE_EM, 1);
+    const d = draw?.() ?? { fontPx: settings.v.general.chatFontSize, scale: c.emoteSize / 100 };
+    return emoteFileScale(density.dpr(), d.fontPx, d.scale);
+  });
 
   function shows(provider: Provider, id: string): boolean {
     // V110-E13 Each service has its own switch.
@@ -77,7 +87,7 @@
 <!-- V111-20 `fx`: the base emote's modifiers. `copy`: FFZ Slide's second picture, right behind the first.
      V111-44 `on`: the base under a zero-width emote, whose height it takes. -->
 {#snippet picture(e: Layer, classes: string, fx: ModLook | null = null, copy = false, on: Layer | null = null)}
-  {@const img = emoteImg(e.provider, e.id, theme, { animated: e.animated, still, scale: density.scale })}
+  {@const img = emoteImg(e.provider, e.id, theme, { animated: e.animated, still, scale: fileScale })}
   {@const eh = share(on ?? e)}
   {@const anim = fx?.animation ? (copy ? fx.animation.replace('emote-slide ', 'emote-slide-2 ') : fx.animation) : ''}
   <img
