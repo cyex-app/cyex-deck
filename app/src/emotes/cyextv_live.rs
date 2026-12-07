@@ -287,12 +287,12 @@ fn apply_reload(app: &AppHandle, deck: &str, fresh: &EmoteSet) {
             let mut change = None;
             if let Some(c) = inner.channels.get_mut(login) {
                 for s in c.sets.iter_mut().filter(|s| s.provider == Provider::Cyextv && s.id == deck) {
-                    change = Some((cyextv_lines::kind(s.scope), diff(s, fresh)));
+                    change = Some((cyextv_lines::kind(s.scope), diff(s, fresh), s.emotes.clone()));
                     *s = Arc::new(with_scope(fresh, s.scope));
                 }
             }
             inner.rebuild(login);
-            for (text, emote) in change.iter().flat_map(|(kind, c)| cyextv_lines::lines(kind, c)) {
+            for (text, emote) in change.iter().flat_map(|(kind, c, before)| cyextv_lines::lines(kind, c, before)) {
                 notices.push((login.clone(), text, emote));
             }
         }
@@ -435,7 +435,7 @@ mod tests {
     }
 
     fn texts(c: &SetChange) -> Vec<String> {
-        cyextv_lines::lines("channel", c).into_iter().map(|(t, _)| t).collect()
+        cyextv_lines::lines("channel", c, &[]).into_iter().map(|(t, _)| t).collect()
     }
 
     #[test]
