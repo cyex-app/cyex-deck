@@ -31,9 +31,11 @@
 }
 /* V108-C30 Emoji pictures sit in line like emotes. V110-N18 Drawn as big as the Twitch smileys,
    1.25x the chat font (user, 2026/11/13; was 1.7em). V113-27 Emoji are characters: they stay
-   with the text, times the emote size. */
+   with the text, times the emote size.
+   V113-31 Never taller than a 7TV emote at the same size (32px x the emote size), so very big
+   chat text doesn't make emoji outgrow emotes. */
 .emoji-img {
-  height: calc(1.25em * var(--emote-scale, 1));
+  height: min(calc(1.25em * var(--emote-scale, 1)), calc(32px * var(--emote-scale, 1)));
   width: auto;
   vertical-align: middle;
   margin: 0;
