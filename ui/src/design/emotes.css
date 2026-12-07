@@ -7,17 +7,31 @@
   vertical-align: top;
 }
 /* V111-44 `--eh` (ChatEmote, drawSize.ts): shorter for an emote wider than 3:1 (7TV's 96 × 32 1x
-   box) and own size for a small picture, never under the text's x-height. */
+   box) and own size for a small picture, never under the text's x-height.
+   V113-27 A chat emote is its file's 1x size at 100 % (emoteFile.ts): 32 px, Twitch and BTTV 28
+   (`.p-28`) unless chat.emoteSameHeight (data-emote-same); only the emote size scales it, not the
+   text (V113-28). Cheers keep 2.15em. */
 .emote {
-  height: max(1ex, calc(2.15em * var(--emote-scale, 1) * var(--eh, 1)));
+  height: max(1ex, calc(var(--efull, 2.15em) * var(--emote-scale, 1) * var(--eh, 1)));
 }
-/* V110-N18 Twitch smileys (:) :/ and the monkey and purple sets) are small pictures: a bit
-   bigger than Chatterino draws them, well under a full emote. */
+.emote-wrap .emote {
+  --efull: 32px;
+}
+.emote-wrap .emote.p-28 {
+  --efull: 28px;
+}
+:root[data-emote-same] .emote-wrap .emote.p-28 {
+  --efull: 32px;
+}
+/* V110-N18 Twitch smileys (:) :/ and the monkey and purple sets) are small pictures.
+   V113-27 Drawn at their own 1x height (`--sh`, ChatEmote from the loaded picture; 18 px until
+   then), times the emote size. */
 .emote.smiley {
-  height: calc(1.25em * var(--emote-scale, 1));
+  height: calc(var(--sh, 18px) * var(--emote-scale, 1));
 }
 /* V108-C30 Emoji pictures sit in line like emotes. V110-N18 Drawn as big as the Twitch smileys,
-   1.25x the chat font (user, 2026/11/13; was 1.7em). */
+   1.25x the chat font (user, 2026/11/13; was 1.7em). V113-27 Emoji are characters: they stay
+   with the text, times the emote size. */
 .emoji-img {
   height: calc(1.25em * var(--emote-scale, 1));
   width: auto;

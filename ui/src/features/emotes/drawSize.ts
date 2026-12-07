@@ -1,5 +1,5 @@
-// V111-44 How tall a chat emote draws, as a share of a full emote (2.15em × the emote size
-// setting, design/emotes.css `--eh`). The rule is 7TV's: a 1x picture is 32 px tall and at most
+// V111-44 How tall a chat emote draws, as a share of a full emote (its provider's full height, emoteFile.ts
+// V113-27, × the emote size; design/emotes.css `--eh`). The rule is 7TV's: a 1x picture is 32 px tall and at most
 // 96 wide, so an emote wider than 3:1 draws shorter instead of wider. A picture clearly smaller
 // than its provider's full 1x height (a tiny emote like ppL, 9×7) draws at its own size; CSS keeps
 // it at least the text's x-height. Twitch emotes keep the smiley rule (smiley.ts).
@@ -12,8 +12,9 @@ export const WIDE_MAX = 3;
 /** A full emote's 1x height per provider. */
 const FULL_1X: Partial<Record<Provider, number>> = { seventv: 32, bttv: 28, ffz: 32 };
 
-/** Below this share of a full 1x height a picture counts as small (as Twitch smileys, smiley.ts). */
-const SMALL = 0.8;
+/** Below this share of a full 1x height a picture counts as small (as Twitch smileys, smiley.ts).
+ *  V113-27 FFZ: any picture under 32 px draws at its own 1x height, as Chatterino draws it. */
+const SMALL: Partial<Record<Provider, number>> = { seventv: 0.8, bttv: 0.8, ffz: 1 };
 
 /** The share a provider's 1x size gives: shorter for wider than 3:1, own size for a small one. */
 export function sizeShare(provider: Provider, size: readonly [number, number] | null | undefined): number {
@@ -25,7 +26,7 @@ export function sizeShare(provider: Provider, size: readonly [number, number] | 
 /** The share of a picture `h1x` tall at 1x, when it is small for its provider; else `null`. */
 export function smallShare(provider: Provider, h1x: number): number | null {
   const full = FULL_1X[provider];
-  if (!full || h1x <= 0 || h1x >= full * SMALL) return null;
+  if (!full || h1x <= 0 || h1x >= full * (SMALL[provider] ?? 0.8)) return null;
   return h1x / full;
 }
 

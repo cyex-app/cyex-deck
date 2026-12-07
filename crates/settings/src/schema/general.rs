@@ -10,6 +10,7 @@ pub struct General {
     /// 2.1 Chat font family: one of `FONTS`. Empty uses the app font (IBM Plex Sans).
     pub chat_font_family: String,
     /// 2.1 Chat font size in px.
+    /// V113-28 15 px by default since 0.1.12 (was 13); saved values keep theirs.
     pub chat_font_size: u8,
     /// V105-03 How many px larger than chat text the pinned message is.
     pub pinned_size_step: u8,
@@ -43,7 +44,7 @@ impl Default for General {
     fn default() -> Self {
         Self {
             chat_font_family: String::new(),
-            chat_font_size: 13,
+            chat_font_size: 15,
             pinned_size_step: 1,
             chat_position: ChatPosition::Right,
             tooltips: true,
@@ -249,6 +250,13 @@ mod tests {
                 assert!(CSS.contains(&format!("font-family: '{name}'")), "{name} missing in fonts.css");
             }
         }
+    }
+
+    #[test]
+    fn v113_28_chat_text_is_15_px_by_default_and_saved_sizes_stay() {
+        assert_eq!(General::default().chat_font_size, 15);
+        let g: General = serde_json::from_str(r#"{"chatFontSize":13}"#).unwrap();
+        assert_eq!(g.chat_font_size, 13);
     }
 
     #[test]

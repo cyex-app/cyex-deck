@@ -81,6 +81,8 @@ pub struct Chat {
     pub emote_size: u16,
     /// V113-26 Where text sits next to a taller emote: on its bottom edge (Chatterino) or centred.
     pub emote_text: EmoteText,
+    /// V113-27 Twitch and BTTV emotes as tall as the others (32 px) instead of their own 28 px.
+    pub emote_same_height: bool,
     /// E2 Animated emotes and paints stand still while the window isn't focused.
     pub animate_only_focused: bool,
     /// V111-20 BTTV and FFZ emote effects (`w!`, `h!`, ffzX, ffzHyper…). Off: the emote plain,
@@ -227,6 +229,7 @@ impl Default for Chat {
             emote_priority: EmoteSource::RANKED.to_vec(),
             emote_size: 100,
             emote_text: EmoteText::Bottom,
+            emote_same_height: false,
             animate_only_focused: false,
             emote_effects: true,
             hidden_emotes: Vec::new(),
@@ -866,6 +869,10 @@ mod tests {
     #[test]
     fn v113_26_text_sits_on_the_emote_bottom_by_default() {
         assert_eq!(Chat::default().emote_text, EmoteText::Bottom);
+        // V113-27 Off by default: BTTV keeps its own height.
+        assert!(!Chat::default().emote_same_height);
+        let c: Chat = serde_json::from_str(r#"{"emoteSameHeight":true}"#).unwrap();
+        assert!(c.emote_same_height);
         let c: Chat = serde_json::from_str(r#"{"emoteText":"centred"}"#).unwrap();
         assert_eq!(c.emote_text, EmoteText::Centred);
         let c: Chat = serde_json::from_str("{}").unwrap();

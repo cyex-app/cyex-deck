@@ -417,6 +417,7 @@ export const CHAT: Entry[] = [
   },
   { id: 'chat.emoteSize', page: 'emotes', label: 'Emote size', keywords: ['bigger emotes', 'scale', 'emote scale'] },
   { id: 'chat.emoteText', page: 'emotes', label: 'Text next to emotes', keywords: ['emote alignment', 'baseline', 'centered', 'bottom'] },
+  { id: 'chat.emoteSameHeight', page: 'emotes', label: 'Same height for all emotes', keywords: ['bttv size', 'emote height', 'native size'] },
   {
     id: 'chat.animateOnlyFocused',
     page: 'emotes',

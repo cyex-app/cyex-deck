@@ -11,6 +11,7 @@ export type General = {
 chatFontFamily: string, 
 /**
  * 2.1 Chat font size in px.
+ * V113-28 15 px by default since 0.1.12 (was 13); saved values keep theirs.
  */
 chatFontSize: number, 
 /**

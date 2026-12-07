@@ -24,6 +24,16 @@ test('V111-44 small pictures draw at their own size', () => {
   assert.equal(sizeShare('ffz', [80, 10]), 10 / 32);
 });
 
+test('V113-27 FFZ draws any picture under 32 px at its own 1x height', () => {
+  assert.equal(smallShare('ffz', 29), 29 / 32);
+  assert.equal(sizeShare('ffz', [32, 29]), 29 / 32);
+  assert.equal(smallShare('ffz', 32), null);
+  assert.equal(smallShare('ffz', 34), null);
+  // 7TV and BTTV keep the 80 % rule.
+  assert.equal(smallShare('seventv', 29), null);
+  assert.equal(smallShare('bttv', 25), null);
+});
+
 test('V111-44 1x height from the CDN scale', () => {
   assert.equal(height1x('seventv', 'https://cdn.7tv.app/emote/01ABC/2x.webp', 14), 7);
   assert.equal(height1x('seventv', 'https://cdn.7tv.app/emote/01ABC/4x_static.webp', 128), 32);
