@@ -53,6 +53,11 @@ test('V111-01 the emote picture goes right after the emote name', () => {
   // A longer name that only starts the same doesn't count; a name not in the text gives nothing.
   assert.equal(at('The 7TV emote notLX was added.', 'notL'), 'The 7TV emote notL|X was added.');
   assert.equal(splitEmote('The 7TV emote x was added.', 'zzz'), null);
+  // V113-32 cyex.tv lines: the picture follows the name, not the "channel set" words after it.
+  assert.equal(at('kuni added set to the channel set', 'set'), 'kuni added set| to the channel set');
+  assert.equal(at('Added Hello to the cyexTV channel set', 'Hello'), 'Added Hello| to the cyexTV channel set');
+  assert.equal(at('Removed Hello from the cyexTV channel set', 'Hello'), 'Removed Hello| from the cyexTV channel set');
+  assert.equal(at('kuni renamed Hi to Hello in the channel set', 'Hello'), 'kuni renamed Hi to Hello| in the channel set');
 });
 
 // V111-16 Mod action lines: the mod and the target both open their usercard, in their colours.

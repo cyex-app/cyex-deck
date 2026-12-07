@@ -37,7 +37,7 @@ pub(super) const CMDS: &[Cmd] = &[
         ),
         ex(
             "/add https://cyex.tv/emotes/116410702368866311",
-            "The cyex.tv emote Hello was added.",
+            "cyexbot added Hello to the channel set",
         ),
     ])
     .errs(&[
@@ -99,7 +99,7 @@ pub(super) const CMDS: &[Cmd] = &[
         ex("/remove happy", "cyexbot removed the 7TV emote happy."),
         ex("/remove happy sad", "Removed happy and sad."),
         ex("/remove happy #forsen", "Removed from forsen’s 7TV emotes; the line shows in forsen’s chat."),
-        ex("/remove Hello", "The cyex.tv emote Hello was removed."),
+        ex("/remove Hello", "Removed Hello from the cyexTV channel set"),
     ])
     .errs(&[
         "Sign in to use /remove.",

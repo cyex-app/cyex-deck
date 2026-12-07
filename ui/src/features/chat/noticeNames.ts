@@ -59,7 +59,8 @@ export function splitNames(text: string, links: readonly NoticeUser[]): NoticePa
 export function splitEmote(text: string, name: string): [string, string] | null {
   if (!name) return null;
   let at = -1;
-  for (const lead of ['emote ', ' to ', ' now ']) {
+  // V113-32 cyex.tv: "kuni added Hello to the channel set", "Removed Hello from the cyexTV channel set".
+  for (const lead of [' added ', 'Added ', ' removed ', 'Removed ', 'emote ', ' to ', ' now ']) {
     const i = text.indexOf(lead + name);
     if (i < 0) continue;
     const end = i + lead.length + name.length;
