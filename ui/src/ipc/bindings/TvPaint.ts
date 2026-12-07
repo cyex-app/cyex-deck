@@ -19,4 +19,8 @@ shape: string, color: string | null, stops: Array<TvStop>, shadows: Array<TvShad
  * V112-19 The paint as chat draws it (the same conversion as the catalog's): the picker
  * shows names with this style. `None` when there is nothing to draw.
  */
-style: PaintStyle | null, };
+style: PaintStyle | null, 
+/**
+ * V113-22 Owned but not wearable now (as [`Badge::locked`]).
+ */
+locked: boolean, };

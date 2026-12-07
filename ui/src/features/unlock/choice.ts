@@ -79,12 +79,19 @@ export function asksConsent(parts: Part[], consentGiven: boolean): boolean {
   return parts.includes('seventv') && !consentGiven;
 }
 
-/** V108-7T 7TV's window follows "Open in". 7TV hands its session only to its own page, never
- * back from a real browser, so "Browser" asks for the account's connected Twitch pages
- * profile instead (Twitch signed in already; the app checks it's connected). "App window" is
- * a private, signed-out window. */
+/** V108-7T What the dialog asks for. V113-14 Rust decides now: 7TV borrows the account's Twitch
+ * pages profile whenever that holds a Twitch login, else a private window whose login is kept. */
 export function sevenTvShared(place: Place): boolean {
   return place === 'browser';
+}
+
+/** V113-14 One short line before the sign-ins, only where it matters. `session`: the account's
+ * Twitch login is kept in the app already (its Twitch pages are connected). */
+export function sessionLine(place: Place, parts: Part[], session: boolean): string | null {
+  if (session || !parts.includes('seventv')) return null;
+  if (place === 'browser') return '7TV can’t use your browser’s login. Sign in to Twitch once in its window; the app keeps it.';
+  if (parts.includes('twitch')) return 'You sign in to Twitch once. The next step uses the same login.';
+  return null;
 }
 
 /** Steps run Twitch first, so its login is there when 7TV's window opens in the same profile. */

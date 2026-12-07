@@ -1,5 +1,5 @@
 //! L44 Cookie access for the sign-in captures (`sign_in::keep_login`, `twitch::adopt` and
-//! `connect`, 7TV's clean-up), answered in the DevTools Protocol's shape so their parsing stays
+//! `connect`, 7TV's clean-up; L120 V113-14's session checks and wipes), answered in the DevTools Protocol's shape so their parsing stays
 //! one thing. On Windows it is the protocol call as before; elsewhere (WebKitGTK has no
 //! protocol) it is WebKit's own cookie manager of the window's profile.
 //! L52 Not wry's cookie API there: the cookie crate drops a domain cookie's leading dot, so
@@ -29,16 +29,34 @@ const TWITCH_PAGES: [&str; 6] = [
 ];
 
 /// `Network.getAllCookies`' answer: every cookie in the window's profile (off Windows: every
-/// cookie Twitch's pages get, all a login capture needs).
-pub async fn all(w: &WebviewWindow) -> Option<String> {
+/// cookie Twitch's pages get, all a login capture needs). L120 `also`: the login's own page
+/// (`twitch::Site`), read too off Windows (the Twitch login mock's in a mocks build).
+pub async fn all(w: &WebviewWindow, also: &str) -> Option<String> {
     #[cfg(windows)]
     {
+        let _ = also;
         crate::sys::devtools::call(w, "Network.getAllCookies", "{}".to_owned()).await
     }
     #[cfg(not(windows))]
     {
-        let urls = TWITCH_PAGES.iter().map(|u| (*u).to_owned()).collect();
+        let mut urls: Vec<String> = TWITCH_PAGES.iter().map(|u| (*u).to_owned()).collect();
+        if !urls.iter().any(|u| u == also) {
+            urls.push(also.to_owned());
+        }
         crate::sys::webview::cookies(w, urls).await.map(|c| to_cdp(&c))
+    }
+}
+
+/// L120 Every cookie of the window's profile goes, awaited (`Network.clearBrowserCookies`;
+/// off Windows WebKit's website data manager of the profile). `true` when it went through.
+pub async fn clear(w: &WebviewWindow) -> bool {
+    #[cfg(windows)]
+    {
+        crate::sys::devtools::call(w, "Network.clearBrowserCookies", "{}".to_owned()).await.is_some()
+    }
+    #[cfg(not(windows))]
+    {
+        crate::sys::webview::clear_cookies(w).await
     }
 }
 

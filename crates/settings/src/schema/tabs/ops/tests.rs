@@ -564,3 +564,53 @@ fn old_tab_files_load_without_a_look() {
     assert!(t.tabs[0].look.is_default());
     assert_eq!(t.tabs[0].columns[0].tiles[0].id, "x1");
 }
+
+fn add_into(t: &mut Tabs, tab: &str, logins: &[&str]) -> Result<Option<String>, TabError> {
+    let op = TabOp::AddInto {
+        tab: tab.into(),
+        channels: logins.iter().map(|l| channel(l)).collect(),
+        show: TileShow { player: true, chat: false },
+        account: Some("me".into()),
+    };
+    t.apply(op, &mut counter())
+}
+
+#[test]
+fn stream_together_fills_the_tab_as_a_grid() {
+    let mut t = tabs(&["a"]);
+    let tab = add(&mut t, "host", None);
+    // One stream plus two: three side by side.
+    add_into(&mut t, &tab, &["b", "c"]).unwrap();
+    let it = t.tabs.iter().find(|x| x.id == tab).unwrap();
+    assert_eq!(layout(it), [vec!["host"], vec!["b"], vec!["c"]]);
+    let b = &it.columns[1].tiles[0];
+    assert!(b.show.player && !b.show.chat, "video only");
+    assert!(b.muted, "the host keeps the sound");
+    assert_eq!(b.account.as_deref(), Some("me"));
+    assert_eq!(t.active.as_deref(), Some(tab.as_str()));
+    assert!(!t.last_show.player, "new tabs still start as the user last picked");
+    // Two more: five tiles want three columns, so they go under the shortest, leftmost first.
+    add_into(&mut t, &tab, &["d", "e"]).unwrap();
+    let it = t.tabs.iter().find(|x| x.id == tab).unwrap();
+    assert_eq!(layout(it), [vec!["host", "d"], vec!["b", "e"], vec!["c"]]);
+    let col = &it.columns[0];
+    assert!((col.tiles[0].size - col.tiles[1].size).abs() < 1e-4, "even rows");
+}
+
+#[test]
+fn stream_together_skips_channels_already_there_and_stops_at_nine() {
+    let mut t = tabs(&["a"]);
+    let tab = add(&mut t, "host", None);
+    assert_eq!(add_into(&mut t, &tab, &["host", "host"]), Err(NO_CHANNELS));
+    add_into(&mut t, &tab, &["b", "b", "host"]).unwrap();
+    let it = t.tabs.iter().find(|x| x.id == tab).unwrap();
+    assert_eq!(layout(it), [vec!["host"], vec!["b"]]);
+    let many: Vec<String> = (0..12).map(|i| format!("p{i}")).collect();
+    let refs: Vec<&str> = many.iter().map(String::as_str).collect();
+    add_into(&mut t, &tab, &refs).unwrap();
+    let it = t.tabs.iter().find(|x| x.id == tab).unwrap();
+    assert_eq!(it.columns.iter().map(|c| c.tiles.len()).sum::<usize>(), MAX_MULTI);
+    assert_eq!(it.columns.len(), 3);
+    assert_eq!(add_into(&mut t, &tab, &["late"]), Err(NO_CHANNELS));
+    assert_eq!(add_into(&mut t, "nope", &["x"]), Err(GONE_TAB));
+}

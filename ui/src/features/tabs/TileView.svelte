@@ -53,6 +53,7 @@
   import { takeSound } from './takeSound';
   import { drag } from './drag.svelte';
   import { chatHiddenIn } from './theatre';
+  import { together } from './together.svelte';
   import { theatre } from './theatre.svelte';
   import { aboveChat, BAR_SLOT, type BarSlots } from './aboveChat.svelte';
   import { chatSide, layout } from './layout.svelte';
@@ -521,10 +522,41 @@
       <button onclick={() => tabs.dockChat(tile.id)}>Bring it back</button>
     </div>
   {/if}
+  {#if together.notes[tile.id]}
+    <!-- V113-15 A Stream Together partner left or the session ended: said, never closed. -->
+    <div class="together-note" role="status">
+      <span>{together.notes[tile.id]}</span>
+      <IconButton icon="x" label="Got it" size={13} onclick={() => together.forgetNote(tile.id)} />
+    </div>
+  {/if}
   {#if zone}<div class="drop {zone}"></div>{/if}
 </div>
 
 <style>
+  .together-note {
+    position: absolute;
+    /* Under the stream's 36 px header, never over its buttons. */
+    top: 44px;
+    left: 50%;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-width: calc(100% - 16px);
+    padding: 2px 2px 2px 10px;
+    transform: translateX(-50%);
+    background: var(--elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-pop);
+    color: var(--text);
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+  .together-note span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .tile {
     position: relative;
     flex: 1;

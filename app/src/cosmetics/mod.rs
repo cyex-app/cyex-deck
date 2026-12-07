@@ -342,19 +342,25 @@ pub fn forget_account(app: &AppHandle, account: &str) {
 
 /// V1051-02 7TV's own sign-in in a small private window. Needs the account's consent. The
 /// session is kept only if its Twitch connection is this account's. V108-7T/K1 It borrows
-/// the account's Twitch pages profile whenever that's connected; `_shared` ("Open in") no
-/// longer decides it.
+/// the account's Twitch pages profile; `_shared` ("Open in") no longer decides it.
+/// V113-14 Whenever that profile holds a Twitch login (checked, `twitch::holds_login`); else
+/// the private window's login goes into it once 7TV confirms the account, so it's asked once.
 pub async fn sign_in(app: &AppHandle, account: &str, _shared: bool) -> SignIn {
+    use crate::windows::session::{Keep, Step, keep, runs};
+    use crate::windows::twitch;
     if !has_consent(app, account) {
         return SignIn::Failed;
     }
-    let pages = crate::windows::twitch::connected(app).iter().any(|id| id == account);
-    let shared = crate::windows::seventv::borrows_pages(pages);
+    let known = crate::auth::accounts(app).get(account).is_some() && twitch::profile_dir(app, account).is_some();
+    let held = known && twitch::holds_login(app, account).await;
+    let place = runs(Step::SevenTv, crate::auth::open::Place::App, known, held);
+    let shared = place == crate::windows::session::Runs::Profile;
     let api = state(app).api.clone();
-    let token = match crate::windows::seventv::capture(app, account, api.login_url(), shared).await {
+    let got = match crate::windows::seventv::capture(app, account, api.login_url(), shared).await {
         Ok(t) => t,
         Err(done) => return done,
     };
+    let token = got.token;
     let me = match api.me(token.secret()).await {
         Ok(me) => me,
         Err(e) => {
@@ -365,6 +371,10 @@ pub async fn sign_in(app: &AppHandle, account: &str, _shared: bool) -> SignIn {
     };
     if me.twitch_id.as_deref() != Some(account) {
         discard(api, token);
+        // V113-14 The profile's Twitch login is someone else's: it goes.
+        if crate::windows::session::clears_on_other_user(place) {
+            let _ = twitch::sign_out(app, account);
+        }
         return SignIn::OtherAccount;
     }
     // Withdrawn while the window was open: the session isn't kept.
@@ -378,6 +388,13 @@ pub async fn sign_in(app: &AppHandle, account: &str, _shared: bool) -> SignIn {
         return SignIn::Failed;
     }
     presence::remember_seventv(app, account, Some(me.id));
+    // V113-14 The Twitch login typed in the private window stays with the account.
+    if keep(place, Step::SevenTv) == Keep::Adopt
+        && let Some(all) = got.twitch
+        && !twitch::adopt(app, account, &all).await
+    {
+        eprintln!("cosmetics: {account}: Twitch login not kept");
+    }
     auth::notify(app);
     SignIn::Done
 }

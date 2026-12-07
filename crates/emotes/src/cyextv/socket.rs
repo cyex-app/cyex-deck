@@ -42,6 +42,8 @@ pub enum Topic {
     User(String),
     /// `cosmetics`: new and changed badges and paints (V112-13).
     Cosmetics,
+    /// `global`: cyex.tv switched to another global set (V113-20, ADR 0045).
+    Global,
 }
 
 impl Topic {
@@ -57,6 +59,7 @@ impl Topic {
             Topic::Set(id) if ok(id) => Some(format!("set:{id}")),
             Topic::User(id) if ok(id) => Some(format!("user:twitch:{id}")),
             Topic::Cosmetics => Some("cosmetics".to_owned()),
+            Topic::Global => Some("global".to_owned()),
             _ => None,
         }
     }
@@ -275,6 +278,7 @@ mod tests {
         assert_eq!(Topic::Set("01HX".into()).name().unwrap(), "set:01HX");
         assert_eq!(Topic::User("5".into()).name().unwrap(), "user:twitch:5");
         assert_eq!(Topic::Cosmetics.name().unwrap(), "cosmetics");
+        assert_eq!(Topic::Global.name().unwrap(), "global");
         // The server would refuse these; they never go out.
         assert_eq!(Topic::Set(String::new()).name(), None);
         assert_eq!(Topic::Set("a b".into()).name(), None);

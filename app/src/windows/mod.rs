@@ -9,6 +9,7 @@ mod placement;
 mod private;
 pub mod overlay;
 mod panels;
+pub mod session;
 pub mod seventv;
 pub mod sign_in;
 pub mod twitch;

@@ -117,6 +117,8 @@ pub struct Badge {
     pub name: String,
     pub tooltip: String,
     pub picture: Option<Picture>,
+    /// V113-22 Owned but not wearable now: it needs a running cyex.tv subscription (ADR 0050).
+    pub locked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
@@ -157,6 +159,8 @@ pub struct Paint {
     /// V112-19 The paint as chat draws it (the same conversion as the catalog's): the picker
     /// shows names with this style. `None` when there is nothing to draw.
     pub style: Option<PaintStyle>,
+    /// V113-22 Owned but not wearable now (as [`Badge::locked`]).
+    pub locked: bool,
 }
 
 /// What you own and show (`OwnedCosmetics`).
@@ -245,6 +249,11 @@ struct RawOwned {
     paints: Vec<RawPaint>,
     badge_id: Option<String>,
     paint_id: Option<String>,
+    /// V113-22 Owned ones that need a running subscription now.
+    #[serde(default)]
+    locked_badge_ids: Vec<String>,
+    #[serde(default)]
+    locked_paint_ids: Vec<String>,
 }
 
 /// `#RRGGBB` or `#RRGGBBAA`.
@@ -315,6 +324,7 @@ fn paint(p: RawPaint) -> Paint {
             .collect(),
         image: p.image.as_ref().and_then(picture).map(|pic| pic.src),
         style: None,
+        locked: false,
     }
 }
 
@@ -337,6 +347,7 @@ pub fn parse_owned(v: &Value) -> serde_json::Result<Owned> {
         .into_iter()
         .map(|b| Badge {
             picture: b.image.as_ref().and_then(picture),
+            locked: raw.locked_badge_ids.contains(&b.id),
             id: b.id,
             name: b.name,
             tooltip: b.tooltip,
@@ -353,6 +364,7 @@ pub fn parse_owned(v: &Value) -> serde_json::Result<Owned> {
         .enumerate()
         .map(|(i, p)| Paint {
             style: styles.get(i).cloned().flatten(),
+            locked: raw.locked_paint_ids.contains(&p.id),
             ..paint(p)
         })
         .collect();
@@ -462,7 +474,7 @@ const PICTURE: &str = "host animated files { name format scale isStatic }";
 
 fn owned_fields() -> String {
     format!(
-        "account {{ id displayName avatar }} badgeId paintId \
+        "account {{ id displayName avatar }} badgeId paintId lockedBadgeIds lockedPaintIds \
          badges {{ id name tooltip image {{ {PICTURE} }} }} \
          paints {{ id name kind angle repeat shape color stops {{ at color }} \
          shadows {{ x y radius color }} image {{ {PICTURE} }} }}"
@@ -693,6 +705,18 @@ mod tests {
         assert_eq!(st.id, "ctvp1");
         assert!(st.css.contains("linear-gradient(") && st.css.contains("color:#ff0000;"), "{}", st.css);
         assert_eq!(o.paints[1].style, None, "nothing to draw");
+        assert!(!o.badges[0].locked && !o.paints[0].locked, "none listed as locked");
+    }
+
+    #[test]
+    fn v113_22_subscriber_only_ones_are_locked() {
+        let mut v = owned();
+        v["lockedBadgeIds"] = json!(["b2"]);
+        v["lockedPaintIds"] = json!(["p1", "unknown"]);
+        let o = parse_owned(&v).unwrap();
+        assert_eq!(o.badges.iter().map(|b| b.locked).collect::<Vec<_>>(), [false, true]);
+        assert_eq!(o.paints.iter().map(|p| p.locked).collect::<Vec<_>>(), [true, false]);
+        assert!(select_query(Choice::Keep, Choice::Keep, None).0.contains("lockedBadgeIds lockedPaintIds"));
     }
 
     #[test]

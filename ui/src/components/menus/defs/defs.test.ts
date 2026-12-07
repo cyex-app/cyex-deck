@@ -97,6 +97,7 @@ test('the other menus keep their size', () => {
   assert.deepEqual(names('tabs.tab', 'viewer'), [
     'Edit',
     'Add a channel here',
+    'Watch all streams',
     'Pop out tab',
     'Mute stream',
     'Stop playing',

@@ -6,7 +6,7 @@
 export interface Shown {
   /** The user's id. */
   user: string;
-  source: 'twitch' | '7tv';
+  source: 'twitch' | '7tv' | 'cyextv';
   /** Goes up each time the card is opened again. */
   opening: number;
 }

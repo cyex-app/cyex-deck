@@ -34,6 +34,8 @@ pub struct Appearance {
     pub tab_lock: bool,
     /// V108-N13 In a tab with several streams only one has sound; a click on a tile moves it.
     pub audio_focus: bool,
+    /// V113-15 A watched channel streaming together offers the others' streams in its tab.
+    pub offer_together: bool,
     /// U9 What lights up a tab in the background.
     pub tab_unread: TabUnread,
     /// U8 Themes made in the theme editor.
@@ -62,6 +64,7 @@ impl Default for Appearance {
             tab_only_live: false,
             tab_lock: false,
             audio_focus: true,
+            offer_together: true,
             tab_unread: TabUnread::All,
             themes: Vec::new(),
             theme_id: String::new(),

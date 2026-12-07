@@ -197,9 +197,9 @@ pub async fn chat_gif_send(
     powerups::gif_send(&app, view, &id, &url, &search).await
 }
 
-/// V108-N12 Who is in the channel's shared chat now (empty when it isn't in one).
+/// V108-N12 The channel's shared chat session now (none and nobody when it isn't in one).
 #[tauri::command]
-pub fn chat_shared_state(app: AppHandle, channel: String) -> Vec<chat::shared::SharedParticipant> {
+pub fn chat_shared_state(app: AppHandle, channel: String) -> chat::shared::SharedChatUpdate {
     chat::shared::state(&app, &channel)
 }
 

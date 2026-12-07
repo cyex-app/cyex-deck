@@ -86,6 +86,12 @@ impl Live {
         if let Some(n) = &now {
             self.pool.add(Topic::Set(n.clone()));
         }
+        // V113-20 `global` says when cyex.tv switches to another global set; held with one.
+        match (held.is_some(), now.is_some()) {
+            (false, true) => self.pool.add(Topic::Global),
+            (true, false) => self.pool.remove(&Topic::Global),
+            _ => {}
+        }
         if let Some(old) = held.take() {
             self.pool.remove(&Topic::Set(old));
         }
@@ -140,8 +146,27 @@ fn handle(app: &AppHandle, e: Event) {
             paint_id,
         } => super::looks::apply_user_cosmetics(app, &twitch_id, badge_id.as_deref(), paint_id.as_deref()),
         Event::Cosmetics => super::looks::refresh_catalog(app),
+        Event::GlobalSet => new_global(app),
         Event::Resync => resync(app),
     }
+}
+
+/// V113-20 cyex.tv made another set the global one: the global sets are read again (the topics
+/// follow in `retry`), and every chat redraws with them.
+fn new_global(app: &AppHandle) {
+    {
+        let state = app.state::<Emotes>();
+        let mut inner = state.lock();
+        if inner.sets_off.cyextv {
+            return;
+        }
+        let which = Which {
+            cyextv: true,
+            ..Which::default()
+        };
+        inner.globals_done = inner.globals_done.minus(which);
+    }
+    load::globals(app);
 }
 
 /// Whether any chat, the global sets or a person holds the set.

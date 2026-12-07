@@ -49,6 +49,10 @@ tabLock: boolean,
  */
 audioFocus: boolean, 
 /**
+ * V113-15 A watched channel streaming together offers the others' streams in its tab.
+ */
+offerTogether: boolean, 
+/**
  * U9 What lights up a tab in the background.
  */
 tabUnread: TabUnread, 

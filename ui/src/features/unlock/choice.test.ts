@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { AccountView } from '../../ipc/bindings/AccountView';
-import { asksConsent, chosen, doneOf, order, pickNeedsSignIn, plan, sevenTvShared, twitchLeft } from './choice.ts';
+import { asksConsent, chosen, doneOf, order, pickNeedsSignIn, plan, sessionLine, sevenTvShared, twitchLeft } from './choice.ts';
 
 const ok = { source: 'device', expiresAt: null, state: 'valid' } as AccountView['helix'];
 const bad = { source: 'device', expiresAt: null, state: 'invalid' } as AccountView['helix'];
@@ -74,6 +74,17 @@ test('a both option without consent shows it, and its click gives it', () => {
 test('7TV follows Open in', () => {
   assert.equal(sevenTvShared('browser'), true);
   assert.equal(sevenTvShared('app'), false);
+});
+
+test('V113-14 one line about the kept Twitch login, only where it matters', () => {
+  assert.match(sessionLine('browser', ['seventv'], false) ?? '', /browser’s login/);
+  assert.match(sessionLine('browser', ['twitch', 'seventv'], false) ?? '', /keeps it/);
+  assert.match(sessionLine('app', ['twitch', 'seventv'], false) ?? '', /once/);
+  // A kept login, no 7TV, or 7TV alone in an app window: nothing to say.
+  assert.equal(sessionLine('browser', ['seventv'], true), null);
+  assert.equal(sessionLine('app', ['twitch', 'seventv'], true), null);
+  assert.equal(sessionLine('browser', ['twitch'], false), null);
+  assert.equal(sessionLine('app', ['seventv'], false), null);
 });
 
 test('Twitch runs first', () => {

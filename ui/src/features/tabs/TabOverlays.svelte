@@ -4,6 +4,8 @@
   import DragGhost from './DragGhost.svelte';
   import GroupDialog from './GroupDialog.svelte';
   import TabDialog from './TabDialog.svelte';
+  import { together } from './together.svelte';
+  import TogetherPicker from './TogetherPicker.svelte';
 
   let { onopen }: { onopen: (id: string) => void } = $props();
 </script>
@@ -16,6 +18,11 @@
 {#if groupDialog.mode}
   {#key groupDialog.mode}
     <GroupDialog mode={groupDialog.mode} />
+  {/key}
+{/if}
+{#if together.picker}
+  {#key together.picker}
+    <TogetherPicker />
   {/key}
 {/if}
 <DragGhost />

@@ -137,14 +137,71 @@ pub async fn add_cookies(window: &tauri::WebviewWindow, list: Vec<JarCookie>) ->
     tokio::time::timeout(Duration::from_secs(5), all).await.unwrap_or(false)
 }
 
+/// L120 Deletes each of `list` (as read by `cookies`: libsoup matches a cookie by name,
+/// value and path within its domain). `true` when every one went.
+pub async fn delete_cookies(window: &tauri::WebviewWindow, list: Vec<JarCookie>) -> bool {
+    let n = list.len();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<bool>();
+    let asked = window.with_webview(move |w| {
+        let Some(jar) = w.inner().website_data_manager().and_then(|m| m.cookie_manager()) else {
+            let _ = tx.send(false);
+            return;
+        };
+        for c in &list {
+            let tx = tx.clone();
+            let Some(mut cookie) = to_soup(c) else {
+                let _ = tx.send(false);
+                continue;
+            };
+            jar.delete_cookie(&mut cookie, None::<&Cancellable>, move |r| {
+                let _ = tx.send(r.is_ok());
+            });
+        }
+    });
+    if asked.is_err() {
+        return false;
+    }
+    let all = async {
+        for _ in 0..n {
+            if !rx.recv().await.unwrap_or(false) {
+                return false;
+            }
+        }
+        true
+    };
+    tokio::time::timeout(Duration::from_secs(5), all).await.unwrap_or(false)
+}
+
+/// L120 Clears every cookie of the window's profile (its website data manager), awaited: what
+/// `Network.clearBrowserCookies` does on Windows. `true` when WebKit says it's done.
+pub async fn clear_cookies(window: &tauri::WebviewWindow) -> bool {
+    let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
+    let asked = window.with_webview(move |w| {
+        let Some(manager) = w.inner().website_data_manager() else {
+            let _ = tx.send(false);
+            return;
+        };
+        manager.clear(WebsiteDataTypes::COOKIES, glib::TimeSpan(0), None::<&Cancellable>, move |r| {
+            let _ = tx.send(r.is_ok());
+        });
+    });
+    if asked.is_err() {
+        return false;
+    }
+    tokio::time::timeout(Duration::from_secs(5), rx).await.is_ok_and(|r| r.unwrap_or(false))
+}
+
 /// L52 How many website-data records (WebKit keeps one per site: cookies, dotted ones too,
 /// local storage, IndexedDB, caches…) the sites `pick` takes hold; with `remove` they are
-/// deleted first and the count is what went. `None`: WebKit didn't answer.
+/// deleted first and the count is what went. `None`: WebKit didn't answer. L120 `cookies`
+/// false: every type but cookies (fetched and removed alike).
 pub async fn site_data(
     window: &tauri::WebviewWindow,
     pick: impl Fn(&str) -> bool + Send + 'static,
     remove: bool,
+    cookies: bool,
 ) -> Option<usize> {
+    let types = if cookies { WebsiteDataTypes::ALL } else { WebsiteDataTypes::ALL.difference(WebsiteDataTypes::COOKIES) };
     let (tx, rx) = tokio::sync::oneshot::channel::<Option<usize>>();
     window
         .with_webview(move |w| {
@@ -153,7 +210,7 @@ pub async fn site_data(
                 return;
             };
             let remover = manager.clone();
-            manager.fetch(WebsiteDataTypes::ALL, None::<&Cancellable>, move |r| {
+            manager.fetch(types, None::<&Cancellable>, move |r| {
                 let Ok(records) = r else {
                     let _ = tx.send(None);
                     return;
@@ -165,7 +222,7 @@ pub async fn site_data(
                     return;
                 }
                 let refs: Vec<&WebsiteData> = picked.iter().collect();
-                remover.remove(WebsiteDataTypes::ALL, &refs, None::<&Cancellable>, move |r| {
+                remover.remove(types, &refs, None::<&Cancellable>, move |r| {
                     let _ = tx.send(r.ok().map(|()| count));
                 });
             });

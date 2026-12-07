@@ -143,19 +143,43 @@ pub async fn personal_raw(http: &Http, user_ids: &[String], lane: Lane) -> Resul
     .await
 }
 
-/// Each listed user's personal set (only users with one are listed). A set whose emotes all
-/// lack pictures is left out.
+/// Each listed user's personal set (only users with one are listed), then V113-20 the event sets
+/// they earned (ADR 0044), newest first: per user the personal set comes first, so its names win.
+/// Event sets are held once by id and shared by their holders. A set whose emotes all lack
+/// pictures is left out.
 pub fn parse_personal(v: &Value) -> serde_json::Result<Vec<(String, EmoteSet)>> {
     let list = RawLookup::deserialize(v)?;
-    Ok(list
+    let mut out: Vec<(String, EmoteSet)> = list
         .sets
         .into_iter()
         .map(|e| {
             let id = deck_set_id(&e.set.id);
             (e.platform_user_id, e.set.into_set(id, Scope::Personal))
         })
-        .filter(|(_, s)| !s.emotes.is_empty())
-        .collect())
+        .collect();
+    let events: std::collections::HashMap<String, EmoteSet> = list
+        .event_sets
+        .into_iter()
+        .map(|s| {
+            let id = deck_set_id(&s.id);
+            (s.id.clone(), s.into_set(id, Scope::Personal))
+        })
+        .collect();
+    for holder in list.event_holders {
+        for set_id in holder.set_ids {
+            if let Some(set) = events.get(&set_id) {
+                out.push((holder.platform_user_id.clone(), set.clone()));
+            }
+        }
+    }
+    out.retain(|(_, s)| !s.emotes.is_empty());
+    Ok(out)
+}
+
+/// V113-20 The channel lets its chatters' cyex.tv personal (and event) emotes show: its
+/// `allow_personal_emotes`, true when cyex.tv doesn't know the channel or doesn't say.
+pub fn personal_allowed(channel_answer: &Value) -> bool {
+    channel_answer["channel"]["allow_personal_emotes"].as_bool().unwrap_or(true)
 }
 
 /// The key of an emote's picture folder, `https://cdn.cyex.tv/emotes/<key>`; `None` for
@@ -232,6 +256,19 @@ struct RawChannelAnswer {
 struct RawLookup {
     #[serde(default)]
     sets: Vec<RawEntry>,
+    /// V113-20 Who holds which event sets, newest earned first.
+    #[serde(default)]
+    event_holders: Vec<RawHolder>,
+    /// V113-20 Every set `event_holders` names, once.
+    #[serde(default)]
+    event_sets: Vec<RawSet>,
+}
+
+#[derive(Deserialize)]
+struct RawHolder {
+    platform_user_id: String,
+    #[serde(default)]
+    set_ids: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -546,6 +583,48 @@ mod tests {
         assert!(set.get("mine").is_some());
         assert!(parse_personal(&json!({ "sets": [] })).unwrap().is_empty());
         assert!(parse_personal(&json!({})).unwrap().is_empty());
+    }
+
+    #[test]
+    fn v113_20_event_sets_follow_the_personal_set() {
+        let mut v = fixture("personal.json");
+        let personal = v["sets"][0]["set"].clone();
+        let mut event = personal.clone();
+        event["id"] = json!("116410702368866305");
+        event["kind"] = json!("event");
+        event["emotes"][0]["name"] = json!("party");
+        let mut older = event.clone();
+        older["id"] = json!("116410702368866306");
+        older["emotes"][0]["name"] = json!("old");
+        v["event_holders"] = json!([
+            { "platform_user_id": "4001", "set_ids": ["116410702368866305", "116410702368866306"] },
+            // Only event sets, no personal one; a set the answer doesn't carry is skipped.
+            { "platform_user_id": "4002", "set_ids": ["116410702368866306", "999"] }
+        ]);
+        v["event_sets"] = json!([event, older]);
+        let got = parse_personal(&v).unwrap();
+        let ids: Vec<(&str, &str)> = got.iter().map(|(u, s)| (u.as_str(), s.id.as_str())).collect();
+        assert_eq!(
+            ids,
+            [
+                ("4001", "cyextv-01PERSONALSET00000000000"),
+                ("4001", "cyextv-116410702368866305"),
+                ("4001", "cyextv-116410702368866306"),
+                ("4002", "cyextv-116410702368866306"),
+            ]
+        );
+        assert!(got.iter().all(|(_, s)| s.scope == Scope::Personal));
+        assert!(got[1].1.get("party").is_some());
+    }
+
+    #[test]
+    fn v113_20_personal_emotes_are_allowed_unless_the_channel_says_no() {
+        assert!(personal_allowed(&fixture("channel.json")));
+        assert!(personal_allowed(&Value::Null), "no cyex.tv channel");
+        assert!(personal_allowed(&json!({ "channel": {}, "set": null })));
+        let mut v = fixture("channel_no_set.json");
+        v["channel"]["allow_personal_emotes"] = json!(false);
+        assert!(!personal_allowed(&v));
     }
 
     #[test]

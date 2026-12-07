@@ -1,7 +1,8 @@
 //! Calls into the web engine's own window (WebView2 on Windows): memory level, speaker
 //! choice, a script run, the page's close request and the picture cache (V107-H1, V1051-01..03).
 //! L52 Linux also reads and writes cookies and website data through WebKit's own managers
-//! (`cookies`, `add_cookies`, `site_data`); Windows does that over the DevTools Protocol.
+//! (`cookies`, `add_cookies`, `site_data`; L120 `delete_cookies`, `clear_cookies`); Windows
+//! does that over the DevTools Protocol.
 //! L80 Later app windows share the main window's web process (`share_process_of`).
 
 #[cfg_attr(windows, path = "windows.rs")]
@@ -13,7 +14,7 @@ pub use imp::{
     share_process_of,
 };
 #[cfg(not(windows))]
-pub use imp::{add_cookies, cookies, site_data};
+pub use imp::{add_cookies, clear_cookies, cookies, delete_cookies, site_data};
 
 /// L52 One cookie as WebKit's jar holds it. `domain` keeps the leading dot of a domain cookie
 /// (`.twitch.tv`); without it the cookie is for that host only. `expires`: Unix seconds, `None`

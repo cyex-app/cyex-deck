@@ -20,6 +20,9 @@ use super::channels::Event;
 use super::{Chat, Identity};
 use crate::auth;
 
+#[cfg(feature = "mocks")]
+mod mock;
+
 const EVENT: &str = "chat:shared";
 
 /// Someone in a shared chat session.
@@ -50,6 +53,8 @@ impl From<&Who> for SharedParticipant {
 pub struct SharedChatUpdate {
     /// Channel login.
     pub channel: String,
+    /// V113-15 Twitch's session id; `None` when the channel is in none.
+    pub session: Option<String>,
     pub participants: Vec<SharedParticipant>,
 }
 
@@ -96,18 +101,19 @@ impl Shared {
 pub fn init(app: &AppHandle) {
     app.manage(Shared::default());
     app.state::<Chat>().channels.hook(on_channel);
+    #[cfg(feature = "mocks")]
+    mock::start(app);
 }
 
-/// The participants now, for a view that opens mid-session. Empty when there is none.
-pub fn state(app: &AppHandle, channel: &str) -> Vec<SharedParticipant> {
-    let Some(shared) = app.try_state::<Shared>() else { return Vec::new() };
-    let inner = shared.lock();
-    inner
-        .chans
-        .get(&channel.to_ascii_lowercase())
-        .and_then(|c| c.current.as_ref())
-        .map(|c| c.who.clone())
-        .unwrap_or_default()
+/// The session now, for a view that opens mid-session. No session and nobody when there is none.
+pub fn state(app: &AppHandle, channel: &str) -> SharedChatUpdate {
+    let login = channel.to_ascii_lowercase();
+    let current = app.try_state::<Shared>().and_then(|shared| {
+        let inner = shared.lock();
+        inner.chans.get(&login).and_then(|c| c.current.as_ref()).map(|c| (c.session.clone(), c.who.clone()))
+    });
+    let (session, participants) = current.map_or((None, Vec::new()), |(s, w)| (Some(s), w));
+    SharedChatUpdate { channel: login, session, participants }
 }
 
 /// A channel's first room knows its id: follow it. Its last room closing ends that (no event).
@@ -312,13 +318,16 @@ fn deliver(app: &AppHandle, login: &str, ev: SharedChat, from_read: bool) {
     for line in &change.lines {
         super::system_line(app, login, line);
     }
-    let _ = app.emit(EVENT, SharedChatUpdate { channel: login.to_owned(), participants: change.publish });
+    let session = change.session;
+    let _ = app.emit(EVENT, SharedChatUpdate { channel: login.to_owned(), session, participants: change.publish });
 }
 
 struct Change {
     lines: Vec<String>,
     /// Everyone in the session now; empty once it ended.
     publish: Vec<SharedParticipant>,
+    /// The session now; `None` once it ended.
+    session: Option<String>,
 }
 
 /// The state after `ev`, and what to tell. `me` is the chat's own channel id, left out of
@@ -330,7 +339,7 @@ fn apply(cur: &mut Option<Current>, ev: SharedChat, me: &str) -> Option<Change> 
                 return None;
             }
             *cur = None;
-            Some(Change { lines: vec!["Shared chat ended.".into()], publish: Vec::new() })
+            Some(Change { lines: vec!["Shared chat ended.".into()], publish: Vec::new(), session: None })
         }
         SharedChat::Now { session_id, begin, participants } => {
             let now: Vec<SharedParticipant> = participants.iter().map(SharedParticipant::from).collect();
@@ -338,8 +347,8 @@ fn apply(cur: &mut Option<Current>, ev: SharedChat, me: &str) -> Option<Change> 
                 Some(prev) => changes(&prev.who, &now, me),
                 None => vec![intro(&now, me, begin || cur.is_some())],
             };
-            *cur = Some(Current { session: session_id, who: now.clone() });
-            Some(Change { lines, publish: now })
+            *cur = Some(Current { session: session_id.clone(), who: now.clone() });
+            Some(Change { lines, publish: now, session: Some(session_id) })
         }
     }
 }
@@ -415,6 +424,7 @@ mod tests {
         let c = apply(&mut cur, now("s", true, &[("1", "Me"), ("2", "Xe"), ("3", "Ye")]), "1").unwrap();
         assert_eq!(c.lines, ["Shared chat started with Xe and Ye."]);
         assert_eq!(c.publish.len(), 3, "the UI drops the channel itself");
+        assert_eq!(c.session.as_deref(), Some("s"), "the UI keys choices by session");
 
         let c = apply(&mut cur, now("s", false, &[("1", "Me"), ("2", "Xe"), ("3", "Ye"), ("4", "Ze")]), "1").unwrap();
         assert_eq!(c.lines, ["Ze joined the shared chat."]);
@@ -428,6 +438,7 @@ mod tests {
         assert!(c.lines.is_empty() && c.publish.len() == 2);
 
         let c = apply(&mut cur, SharedChat::End { session_id: "s".into() }, "1").unwrap();
+        assert_eq!(c.session, None);
         assert_eq!((c.lines, c.publish), (vec!["Shared chat ended.".to_owned()], Vec::new()));
         assert!(cur.is_none());
         assert!(apply(&mut cur, SharedChat::End { session_id: "s".into() }, "1").is_none(), "twice says nothing");
