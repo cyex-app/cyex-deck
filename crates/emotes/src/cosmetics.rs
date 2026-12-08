@@ -122,6 +122,10 @@ struct ArtAsks {
     waiting: Vec<String>,
 }
 
+fn ctv_badge(id: &str) -> BadgeRef {
+    BadgeRef { provider: Provider::Cyextv, id: id.to_owned() }
+}
+
 #[derive(Default)]
 pub struct Cosmetics {
     paints: HashMap<String, PaintStyle>,
@@ -132,6 +136,8 @@ pub struct Cosmetics {
     ffz: Vec<(String, Vec<u64>)>,
     /// V112-11 cyex.tv paint and badge by user; last set or draw first to stay (S7).
     cyextv: Capped<String, CyextvUser, MAX_CYEXTV_USERS>,
+    /// V114-01 Worn cyex.tv ids the catalog lacked, already logged once.
+    cyextv_unknown_seen: HashSet<String>,
     /// BTTV badge by user; last set or draw first to stay (S7).
     bttv: Capped<String, String, MAX_BTTV_USERS>,
     /// V108-N06 Extra badge sets: user id → badge ids, one map per loaded set.
@@ -240,6 +246,36 @@ impl Cosmetics {
         *u = next;
         self.cyextv.trim();
         changed
+    }
+
+    /// V114-01 The user wears a cyex.tv badge or paint the catalog doesn't have (read it again).
+    /// A known paint doesn't hide an unknown badge.
+    pub fn cyextv_unknown(&self, user: &str) -> bool {
+        self.cyextv.get(user).is_some_and(|u| {
+            u.paint.as_ref().is_some_and(|p| !self.paints.contains_key(p))
+                || u.badge.as_ref().is_some_and(|b| !self.badges.contains_key(&ctv_badge(b)))
+        })
+    }
+
+    /// V114-01 Worn cyex.tv ids still missing after a catalog read, each returned once (for the log).
+    pub fn take_cyextv_unknown(&mut self) -> Vec<String> {
+        let mut ids: Vec<String> = Vec::new();
+        for (_, u) in self.cyextv.iter() {
+            if let Some(p) = &u.paint
+                && !self.paints.contains_key(p)
+            {
+                ids.push(p.clone());
+            }
+            if let Some(b) = &u.badge
+                && !self.badges.contains_key(&ctv_badge(b))
+            {
+                ids.push(b.clone());
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        ids.retain(|id| self.cyextv_unknown_seen.insert(id.clone()));
+        ids
     }
 
     pub fn cyextv_users(&self) -> usize {
@@ -808,6 +844,24 @@ mod tests {
         assert_eq!(c.replace_cyextv_catalog(vec![ctv_paint("P1", "b")], vec![badge(Provider::Cyextv, "B1")]), ["1"]);
         assert_eq!(c.replace_cyextv_catalog(vec![], vec![badge(Provider::Cyextv, "B1")]), ["1"]);
         assert!(c.look("1").is_none());
+    }
+
+    // V114-01 A known paint with an unknown badge still asks for the catalog; the read badge shows.
+    #[test]
+    fn an_unknown_cyextv_badge_next_to_a_known_paint_asks_for_the_catalog() {
+        let mut c = Cosmetics::default();
+        c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![]);
+        c.set_cyextv_user("1", Some("B1"), Some("P1"));
+        assert!(c.look("1").is_some(), "the paint alone makes a look");
+        assert!(c.cyextv_unknown("1"));
+        assert_eq!(c.take_cyextv_unknown(), ["B1"]);
+        assert!(c.take_cyextv_unknown().is_empty(), "logged once");
+        assert_eq!(c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![badge(Provider::Cyextv, "B1")]), ["1"]);
+        assert!(!c.cyextv_unknown("1"));
+        let l = c.look("1").unwrap();
+        assert_eq!(l.cyextv_paint.as_deref(), Some("ctvP1"));
+        assert_eq!(l.badges.iter().map(|b| (b.provider, b.id.as_str())).collect::<Vec<_>>(), [(Provider::Cyextv, "B1")]);
+        assert!(!c.cyextv_unknown("2"), "nobody");
     }
 
     #[test]

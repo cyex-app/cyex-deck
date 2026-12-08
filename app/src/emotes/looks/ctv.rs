@@ -258,11 +258,16 @@ async fn read_catalog(app: &AppHandle, queue: &Queue) {
         .and_then(|v| api::parse_catalog(&v).map_err(|e| format!("unexpected answer ({e})")));
     match got {
         Ok(c) => {
-            let users = {
+            let (users, unknown) = {
                 let state = app.state::<Emotes>();
                 let mut inner = state.lock();
-                inner.cosmetics.replace_cyextv_catalog(c.paints, c.badges)
+                let users = inner.cosmetics.replace_cyextv_catalog(c.paints, c.badges);
+                (users, inner.cosmetics.take_cyextv_unknown())
             };
+            // V114-01 Worn but not in the catalog: cyex.tv sent an id it doesn't list.
+            if !unknown.is_empty() {
+                eprintln!("emotes: cyex.tv catalog lacks worn {}", unknown.join(", "));
+            }
             queue.state.lock().unwrap_or_else(|p| p.into_inner()).have_catalog = true;
             if !users.is_empty() {
                 super::changed(app, users);
@@ -308,7 +313,7 @@ fn put(app: &AppHandle, asked: &[String], wears: Vec<Wear>) {
             if inner.cosmetics.set_cyextv_user(&w.user, w.badge.as_deref(), w.paint.as_deref()) {
                 changed.push(w.user.clone());
             }
-            missing_catalog |= inner.cosmetics.look(&w.user).is_none();
+            missing_catalog |= inner.cosmetics.cyextv_unknown(&w.user);
         }
     }
     if !changed.is_empty() {
@@ -330,7 +335,7 @@ pub fn apply_user_cosmetics(app: &AppHandle, user_id: &str, badge_id: Option<&st
         let state = app.state::<Emotes>();
         let mut inner = state.lock();
         let changed = inner.cosmetics.set_cyextv_user(user_id, badge_id, paint_id);
-        let unknown = (badge_id.is_some() || paint_id.is_some()) && inner.cosmetics.look(user_id).is_none();
+        let unknown = inner.cosmetics.cyextv_unknown(user_id);
         (changed, unknown)
     };
     if changed {
