@@ -5,6 +5,7 @@
 // once a player needs them, since listing them starts WebView2's audio process.
 
 import { soundIpc } from '../../ipc/sound';
+import { has } from '../../lib/platform';
 import { settings } from '../../lib/settings.svelte';
 import { inGraph } from './gain';
 import { sinkFor } from './sink';
@@ -45,7 +46,9 @@ let lookups = 0;
 
 async function resolve(): Promise<void> {
   const mine = ++lookups;
-  const want = settings.v.general?.sound?.streamsDevice;
+  // L134 Only where speakers can be picked (Windows): on Linux the page never lists media devices,
+  // which can start WebKit's capture-device monitor and a camera prompt (settings from Windows too).
+  const want = has('outputDevices') ? settings.v.general?.sound?.streamsDevice : undefined;
   if (!want) {
     out.id = '';
     return;
@@ -112,7 +115,7 @@ function release(el: HTMLMediaElement): void {
 
 /** The first player looks the device up (listing devices starts WebView2's audio process). */
 function use(): void {
-  if (used) return;
+  if (used || !has('outputDevices')) return;
   used = true;
   // Listening for device changes starts the audio process too, so only now.
   navigator.mediaDevices?.addEventListener('devicechange', () => void resolve());

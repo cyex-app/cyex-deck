@@ -43,6 +43,21 @@ pub fn on_process_failed(webview: &tauri::Webview, f: impl Fn(Failure, i32, i32)
     });
 }
 
+/// The web engine, for the log.
+pub const ENGINE: &str = "WebKit";
+/// L133 WebKitGTK doesn't always flag a hung web process, so the watchdog restarts it.
+pub const RESTARTS_HUNG: bool = true;
+
+/// L133 Ends the page's hung web process and loads the page again in a new one. WebKit then
+/// reports `web-process-terminated` with "ended through the API", which is only logged.
+pub fn restart_hung(window: &tauri::WebviewWindow) {
+    let _ = window.with_webview(|w| {
+        let view = w.inner();
+        view.terminate_web_process();
+        view.reload();
+    });
+}
+
 /// L16 No nudge: WebKitGTK draws through GTK, which takes a new surface on its own after a
 /// monitor or session change, so there is nothing to push.
 pub fn nudge(_webview: &tauri::Webview, done: impl FnOnce(Result<(), String>) + Send + 'static) {

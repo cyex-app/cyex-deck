@@ -31,6 +31,15 @@ fn failure(kind: COREWEBVIEW2_PROCESS_FAILED_KIND) -> Failure {
     }
 }
 
+/// The web engine, for the log.
+pub const ENGINE: &str = "WebView2";
+/// L133 WebView2 reports a hung renderer itself (`ProcessFailed`, UNRESPONSIVE), so the
+/// watchdog leaves hung pages to it.
+pub const RESTARTS_HUNG: bool = false;
+
+/// L133 Not used on Windows (see `RESTARTS_HUNG`).
+pub fn restart_hung(_window: &tauri::WebviewWindow) {}
+
 /// V110-F01 Calls `f` with each `ProcessFailed` of this webview, with the reason and exit
 /// code when the runtime has them (-1 when not). `f` runs on the UI thread.
 pub fn on_process_failed(webview: &tauri::Webview, f: impl Fn(Failure, i32, i32) + Send + 'static) {

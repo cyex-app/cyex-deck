@@ -23,7 +23,7 @@ mod decide;
 mod log;
 
 #[allow(unused_imports)] // the module's public names, as before the split
-pub use decide::{Gate, Page, RELOAD_GAP, RETRY, RateLimit, STALL, Step, decide, stalled};
+pub use decide::{Gate, HUNG, Page, RELOAD_GAP, RETRY, RateLimit, STALL, Step, decide, hung, stalled};
 use decide::{LOAD_GRACE, skipped_reload};
 use log::log;
 
@@ -36,6 +36,8 @@ const SETTLE: Duration = Duration::from_millis(500);
 const TICK: Duration = Duration::from_secs(1);
 /// A tick this late means the app didn't run (sleep, hibernate): every clock starts over.
 const SUSPEND_GAP: Duration = Duration::from_secs(5);
+/// L133 A hung page is restarted at most this often.
+const HUNG_GAP: Duration = Duration::from_secs(30);
 
 struct Entry {
     page: Page,
@@ -47,6 +49,8 @@ struct Entry {
     skipped_nudges: RateLimit,
     /// The stall (its `frame`) already logged as unanswered.
     unanswered: Option<Instant>,
+    /// L133 Restarts of a hung page (Linux).
+    restarts: RateLimit,
 }
 
 #[derive(Default)]
@@ -176,6 +180,7 @@ pub fn frame(app: &AppHandle, label: &str, visible: bool) {
                     hidden_nudges: RateLimit::new(HIDDEN_GAP),
                     skipped_nudges: RateLimit::new(RELOAD_GAP),
                     unanswered: None,
+                    restarts: RateLimit::new(HUNG_GAP),
                 },
             );
         }
@@ -328,6 +333,7 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
         let Some(w) = app.get_webview_window(&label) else { continue };
         let answered = crate::sys::run_script(&w, "1").await.is_some();
         let at = Instant::now();
+        let mut restart_hung = false;
         let step = {
             let mut pages = lock(&state.pages);
             let Some(e) = pages.get_mut(&label) else { continue };
@@ -340,7 +346,13 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
                     if !answered && e.unanswered != Some(e.page.frame) {
                         // Once per stall: a page that doesn't answer is F01's (UNRESPONSIVE).
                         e.unanswered = Some(e.page.frame);
-                        log(&format!("{label}: no frame for {quiet} ms and no answer: waiting for WebView2"));
+                        log(&format!("{label}: no frame for {quiet} ms and no answer: waiting for {}", crate::sys::paint::ENGINE));
+                    }
+                    // L133 WebKitGTK may never report the hang: after `HUNG`, end its web process and load the page again.
+                    if !answered && crate::sys::paint::RESTARTS_HUNG && hung(&e.page, &e.gate, at) && e.restarts.take(at) {
+                        log(&format!("{label}: no answer for {quiet} ms: restart the page"));
+                        e.page = Page::fresh(at + LOAD_GRACE, true);
+                        restart_hung = true;
                     }
                     Step::None
                 }
@@ -371,6 +383,9 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
                 }
             }
         };
+        if restart_hung {
+            crate::sys::paint::restart_hung(&w);
+        }
         match step {
             Step::None => {}
             Step::Nudge => nudge(&w, "no frames"),

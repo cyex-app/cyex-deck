@@ -10,6 +10,8 @@ pub const RETRY: Duration = Duration::from_secs(3);
 pub const RELOAD_GAP: Duration = Duration::from_secs(120);
 /// A (re)loading page gets this long before its first ping counts as late.
 pub(super) const LOAD_GRACE: Duration = Duration::from_secs(10);
+/// L133 No frame and no answer to a script for this long while it should paint: the page hangs.
+pub const HUNG: Duration = Duration::from_secs(10);
 
 /// What the watchdog does now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +92,14 @@ pub fn decide(p: &Page, g: &Gate, now: Instant) -> Step {
         }
         Some(_) => Step::None,
     }
+}
+
+/// L133 The page stalled, hasn't answered a script since the stall began, and that for `HUNG`:
+/// its web process hangs. WebKitGTK doesn't always say so (`is-web-process-responsive` stayed
+/// true on a tester's Mint machine while the page was frozen for 30 s and more).
+pub fn hung(p: &Page, g: &Gate, now: Instant) -> bool {
+    let since = p.frame.checked_add(STALL).unwrap_or(p.frame);
+    stalled(p, g, now) && !p.answer.is_some_and(|a| a >= since) && now.saturating_duration_since(p.frame) >= HUNG
 }
 
 /// V110-F16 The step when the reload was refused: a nudge, but only once per `RELOAD_GAP`.
@@ -191,6 +201,19 @@ mod tests {
             decide(&page(t0, Some(6), Some(3)), &shown(), t0 + secs(6)),
             Step::Reload
         );
+    }
+
+    #[test]
+    fn l133_no_answer_for_ten_seconds_is_a_hang() {
+        let t0 = Instant::now();
+        assert!(!hung(&page(t0, None, None), &shown(), t0 + Duration::from_millis(9999)));
+        assert!(hung(&page(t0, None, None), &shown(), t0 + secs(10)));
+        // An answer from before the stall doesn't count; one since it does.
+        assert!(hung(&page(t0, Some(2), None), &shown(), t0 + secs(10)));
+        assert!(!hung(&page(t0, Some(4), None), &shown(), t0 + secs(10)));
+        // Minimized or asleep: not painting, so not hung.
+        let minimized = Gate { minimized: true, ..shown() };
+        assert!(!hung(&page(t0, None, None), &minimized, t0 + secs(30)));
     }
 
     #[test]

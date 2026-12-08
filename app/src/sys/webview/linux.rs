@@ -8,11 +8,46 @@ use std::time::Duration;
 
 use javascriptcore::ValueExt;
 use webkit2gtk::gio::Cancellable;
+use webkit2gtk::glib::object::Cast;
 use webkit2gtk::{
-    CookieManagerExt, WebViewExt, WebsiteData, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes, glib,
+    CookieManagerExt, DeviceInfoPermissionRequest, GeolocationPermissionRequest, InstallMissingMediaPluginsPermissionRequest,
+    MediaKeySystemPermissionRequest, NotificationPermissionRequest, PermissionRequest, PermissionRequestExt, SettingsExt,
+    UserMediaPermissionRequest, WebViewExt, WebsiteData, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes, glib,
 };
 
 use super::{JarCookie, SameSite};
+
+/// L134 The app never captures anything: no camera, microphone or screen, no device list, no
+/// location, no web notifications (its own go through the desktop) and no codec installs. Media
+/// capture and WebRTC are off in every webview and those requests are refused, so neither the
+/// app's pages nor a Twitch page can make the desktop ask for the camera. Other requests keep
+/// WebKit's default.
+pub fn no_capture(webview: &tauri::Webview) {
+    let _ = webview.with_webview(|w| {
+        let view = w.inner();
+        if let Some(s) = view.settings() {
+            s.set_enable_media_stream(false);
+            s.set_enable_webrtc(false);
+            s.set_enable_mock_capture_devices(false);
+        }
+        view.connect_permission_request(|_, req| {
+            if refused(req) {
+                req.deny();
+                return true;
+            }
+            false
+        });
+    });
+}
+
+fn refused(req: &PermissionRequest) -> bool {
+    req.is::<UserMediaPermissionRequest>()
+        || req.is::<DeviceInfoPermissionRequest>()
+        || req.is::<GeolocationPermissionRequest>()
+        || req.is::<NotificationPermissionRequest>()
+        || req.is::<InstallMissingMediaPluginsPermissionRequest>()
+        || req.is::<MediaKeySystemPermissionRequest>()
+}
 
 /// L15 No memory level in WebKitGTK, so nothing to give back. The window is not hidden here:
 /// GTK unmaps a minimized window's view, and WebKit reports `hidden` to the page by itself.
