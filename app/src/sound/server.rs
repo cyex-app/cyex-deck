@@ -3,7 +3,7 @@
 //! teardown, without a time limit: a stalled server froze every window (sweep A, 2026/12/08).
 //! A thread probes it about every 2 s (`sys::audio::probe_sound_server`, 1 s limit) and tells
 //! the pages "ok", "stalled" or "gone" (`sound:server`); they hold those calls until it's back.
-//! The watchdog restarts a hung page only once per stall (L148, `windows::paint`). Idle while
+//! The watchdog restarts a hung page at most every 2 min meanwhile (L148, `windows::paint`). Idle while
 //! no page has a player; never on the GTK thread. Windows: no probe, always "ok".
 
 use std::collections::HashSet;

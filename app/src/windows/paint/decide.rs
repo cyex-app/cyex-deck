@@ -119,10 +119,15 @@ pub fn held_after(restart: Option<Instant>, now: Instant) -> bool {
     restart.is_some_and(|r| now.saturating_duration_since(r) < HOLD_AFTER)
 }
 
-/// L148 While the sound system doesn't answer, a hung page restarts once (it comes back held,
-/// L146, with the note), not every `HUNG_GAP`: the next restart would hang the same way.
-pub fn may_restart(sound_stalled: bool, restarted_this_stall: bool) -> bool {
-    !sound_stalled || !restarted_this_stall
+/// L148 While the sound system doesn't answer, a hung page restarts at most this often (it
+/// comes back held, L146, with the note), not every 30 s: a restart right after would most
+/// likely hang the same way. A page that hangs for another reason still restarts, later.
+pub const STALL_RESTART_GAP: Duration = Duration::from_secs(120);
+
+/// L148 Whether a hang restart may run: always outside a sound-system stall, else not within
+/// `STALL_RESTART_GAP` of the last one.
+pub fn may_restart(sound_stalled: bool, last: Option<Instant>, now: Instant) -> bool {
+    !sound_stalled || last.is_none_or(|l| now.saturating_duration_since(l) >= STALL_RESTART_GAP)
 }
 
 /// V110-F16 The step when the reload was refused: a nudge, but only once per `RELOAD_GAP`.
@@ -348,9 +353,11 @@ mod tests {
     }
 
     #[test]
-    fn l148_one_restart_per_sound_stall() {
-        assert!(may_restart(false, true));
-        assert!(may_restart(true, false));
-        assert!(!may_restart(true, true));
+    fn l148_restarts_slow_down_while_the_sound_system_stalls() {
+        let t0 = Instant::now();
+        assert!(may_restart(false, Some(t0), t0 + secs(1)));
+        assert!(may_restart(true, None, t0));
+        assert!(!may_restart(true, Some(t0), t0 + secs(119)));
+        assert!(may_restart(true, Some(t0), t0 + STALL_RESTART_GAP));
     }
 }

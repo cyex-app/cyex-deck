@@ -72,9 +72,8 @@ pub struct Paint {
     process_logged: AtomicBool,
     /// L146 The last hang restart: pages loading soon after start their players held.
     last_restart: Mutex<Option<Instant>>,
-    /// L148 The sound system doesn't answer (stalled or gone), and a restart ran since it stopped.
+    /// L148 The sound system doesn't answer (stalled or gone).
     sound_stalled: AtomicBool,
-    stall_restarted: AtomicBool,
     #[cfg(feature = "mocks")]
     test: Mutex<TestState>,
 }
@@ -105,7 +104,6 @@ impl Default for Paint {
             process_logged: AtomicBool::default(),
             last_restart: Mutex::default(),
             sound_stalled: AtomicBool::default(),
-            stall_restarted: AtomicBool::default(),
             #[cfg(feature = "mocks")]
             test: Mutex::default(),
         }
@@ -334,9 +332,9 @@ async fn watchdog(app: AppHandle) {
     }
 }
 
-/// L133 L148 A hang restart may run now: the rate limit, and once per sound-system stall.
+/// L133 L148 A hang restart may run now: the rate limit, slower while the sound system stalls.
 fn may_restart_now(state: &Paint, at: Instant) -> bool {
-    if !may_restart(state.sound_stalled.load(Ordering::Relaxed), state.stall_restarted.load(Ordering::Relaxed)) {
+    if !may_restart(state.sound_stalled.load(Ordering::Relaxed), *lock(&state.last_restart), at) {
         return false;
     }
     lock(&state.hung_restarts).take(at)
@@ -347,9 +345,6 @@ fn restarted(state: &Paint, at: Instant) {
     *lock(&state.last_restart) = Some(at);
     *lock(&state.process_answer) = Some(at + LOAD_GRACE);
     state.process_logged.store(false, Ordering::Relaxed);
-    if state.sound_stalled.load(Ordering::Relaxed) {
-        state.stall_restarted.store(true, Ordering::Relaxed);
-    }
 }
 
 /// L145 Once a tick (Linux): a script to the main page, whatever its window shows. Every window
@@ -385,7 +380,7 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
     let quiet = at.saturating_duration_since(last).as_millis();
     if !may_restart_now(state, at) {
         if !state.process_logged.swap(true, Ordering::Relaxed) {
-            let why = if relaxed(&state.sound_stalled) { "the sound system doesn't answer, it comes back when that does" } else { "restarted under 30 s ago" };
+            let why = if relaxed(&state.sound_stalled) { "the sound system doesn't answer: a restart at most every 2 min" } else { "restarted under 30 s ago" };
             log(&format!("web process: no answer for {quiet} ms, waiting ({why})"));
         }
         return;
@@ -406,12 +401,7 @@ pub fn held_after_hang(app: &AppHandle) -> bool {
 /// L148 The sound system answers again (`false`) or stopped answering (`true`).
 pub fn sound_stalled(app: &AppHandle, stalled: bool) {
     let Some(state) = app.try_state::<Paint>() else { return };
-    if !state.sound_stalled.swap(stalled, Ordering::Relaxed) && stalled {
-        state.stall_restarted.store(false, Ordering::Relaxed);
-    }
-    if !stalled {
-        state.stall_restarted.store(false, Ordering::Relaxed);
-    }
+    state.sound_stalled.store(stalled, Ordering::Relaxed);
 }
 
 fn gate(app: &AppHandle, state: &Paint, label: &str) -> Option<Gate> {
