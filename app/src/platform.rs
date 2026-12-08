@@ -42,7 +42,7 @@ pub struct Platform {
     pub thumbnails: bool,
     /// Trimming a minimized window's memory.
     pub low_memory: bool,
-    /// L124 Cross-fades between whole-page states (`document.startViewTransition`).
+    /// L124 Cross-fades between whole-page states (`document.startViewTransition`). L144 Never on Linux.
     pub view_transitions: bool,
 }
 
@@ -80,7 +80,9 @@ impl Platform {
             toast_buttons: false,
             thumbnails: true,
             low_memory: false,
-            view_transitions: true,
+            // L144 Off on all Linux: WebKitGTK 2.52.6 crashed in the first one with its DMABUF
+            // renderer off (L124), and none ran with a GPU on 2.50.
+            view_transitions: false,
         }
     }
 
@@ -107,13 +109,11 @@ impl Platform {
         #[cfg(not(windows))]
         {
             let var = |k: &str| std::env::var(k).ok();
-            let mut p = Platform::linux(
+            let p = Platform::linux(
                 var("XDG_SESSION_TYPE").as_deref(),
                 var("WAYLAND_DISPLAY").as_deref(),
                 var("GDK_BACKEND").as_deref(),
             );
-            // L124 Off with WebKit's DMABUF renderer or compositing off (sys::render).
-            p.view_transitions = crate::sys::render::page_cross_fades();
             p.with_probes(probes(wait))
         }
     }
@@ -285,6 +285,13 @@ mod tests {
                 && p.low_memory
                 && p.view_transitions
         );
+    }
+
+    #[test]
+    fn l144_linux_pages_get_no_view_transitions() {
+        for p in [Platform::linux(Some("x11"), None, None), Platform::linux(Some("wayland"), Some("wayland-0"), None)] {
+            assert!(!p.view_transitions, "{p:?}");
+        }
     }
 
     #[test]

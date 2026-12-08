@@ -27,6 +27,11 @@ pub fn is_up() -> bool {
 /// either; the app just has no tray that run. Windows as before. L72 Linux: a watcher that
 /// comes later (GNOME's tray host after login or an unlock) still gets the icon.
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
+    // L136 Without the tray library building the icon aborts the app (libappindicator-sys).
+    if !crate::sys::indicator::loads() {
+        eprintln!("tray: no appindicator library, so no tray icon");
+        return Ok(());
+    }
     if !crate::platform::tray_possible() {
         #[cfg(not(windows))]
         crate::platform::when_tray_comes(app, |app| {

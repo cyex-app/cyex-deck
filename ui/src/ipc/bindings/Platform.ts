@@ -42,6 +42,6 @@ thumbnails: boolean,
  */
 lowMemory: boolean, 
 /**
- * L124 Cross-fades between whole-page states (`document.startViewTransition`).
+ * L124 Cross-fades between whole-page states (`document.startViewTransition`). L144 Never on Linux.
  */
 viewTransitions: boolean, };

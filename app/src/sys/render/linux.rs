@@ -1,7 +1,8 @@
-//! The Linux side of `render` (L123, L124); the rules are in `mod.rs`.
+//! The Linux side of `render` (L123, L137); the rules are in `mod.rs`.
 
 /// L123 Turns WebKit's DMABUF renderer off when there is no GPU render node (see
-/// `dmabuf_off`). Called first in `main`, while the app has one thread.
+/// `dmabuf_off`). L137 Then NVIDIA's driver workarounds (`nvidia_switch`). Called first in
+/// `main`, while the app has one thread.
 pub fn tune_renderer() {
     let nodes = std::fs::read_dir("/dev/dri")
         .map(|d| {
@@ -16,13 +17,34 @@ pub fn tune_renderer() {
         // SAFETY: called at the top of main, before any other thread exists.
         unsafe { std::env::set_var(super::DMABUF_OFF, "1") };
     }
+    if !super::nvidia(&drm_cards()) {
+        return;
+    }
+    let set = |k: &str| std::env::var_os(k).is_some();
+    let wayland = crate::sys::workarea::on_wayland();
+    if let Some(var) = super::nvidia_switch(wayland, set(super::DMABUF_OFF), set(super::NV_EXPLICIT_SYNC_OFF)) {
+        eprintln!("render: NVIDIA driver, so {var}=1");
+        // SAFETY: as above, before any other thread exists.
+        unsafe { std::env::set_var(var, "1") };
+    }
 }
 
-/// L124 Whether pages may use view transitions in this run (`Platform::view_transitions`).
-pub fn page_cross_fades() -> bool {
-    let var = |k: &str| std::env::var(k).ok();
-    super::view_transitions(
-        var(super::DMABUF_OFF).as_deref(),
-        var(super::COMPOSITING_OFF).as_deref(),
-    )
+/// L137 Each `/sys/class/drm/cardN/device`'s PCI vendor and driver name (connectors such as
+/// `card0-DP-1` are skipped).
+fn drm_cards() -> Vec<(String, Option<String>)> {
+    let Ok(dir) = std::fs::read_dir("/sys/class/drm") else { return Vec::new() };
+    dir.flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.strip_prefix("card").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .filter_map(|e| {
+            let device = e.path().join("device");
+            let vendor = std::fs::read_to_string(device.join("vendor")).ok()?;
+            let driver = std::fs::read_link(device.join("driver"))
+                .ok()
+                .and_then(|l| l.file_name().map(|n| n.to_string_lossy().into_owned()));
+            Some((vendor, driver))
+        })
+        .collect()
 }

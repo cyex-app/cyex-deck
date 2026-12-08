@@ -56,6 +56,9 @@ soup3 = "0.5"
 # L52 The opener's own launcher list (xdg-open, gio…), so links open without the app's
 # PULSE_PROP; already in the build through tauri-plugin-opener.
 open = "5"
+# L136 L143 dlopen of the tray library and the open-files limit; already in the build (gtk, zbus,
+# libloading use it), no new package.
+libc = "0.2"
 # L41 Thumbnails off Windows: the decoders for PNG, JPEG, WebP and GIF, nothing else.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 

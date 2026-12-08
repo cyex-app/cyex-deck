@@ -4,7 +4,8 @@
 //! app's audio (V1051-01, `audio`), the window subclass (`frame`, V103-14, V106-01), the
 //! taskbar flash (`flash`, V106-35), toasts (`notify`), the clipboard read (`clipboard`, L47),
 //! Wayland global hotkeys (`shortcuts`, L43), the GStreamer decoders on Linux (`media`, L81),
-//! WebKit's renderer on Linux (`render`, L123).
+//! WebKit's renderer on Linux (`render`, L123), whether the tray library loads (`indicator`,
+//! L136), the open-files limit (`limits`, L143).
 //! The only module in the app allowed to use `unsafe`; every call is small and checked here. Callers never write `cfg`.
 #![allow(unsafe_code)]
 
@@ -19,6 +20,8 @@ pub mod flash;
 pub mod frame;
 #[cfg(feature = "mocks")]
 pub mod heap;
+pub mod indicator;
+pub mod limits;
 pub mod media;
 pub mod notify;
 pub mod paint;
