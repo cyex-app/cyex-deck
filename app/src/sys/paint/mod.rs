@@ -93,14 +93,22 @@ pub(crate) fn session_path(id: &str) -> String {
 
 /// L16 A WebKit `web-process-terminated` reason (0 crashed, 1 memory limit, 2 ended through
 /// the API) as a `Failure`: the first two are a renderer that is gone, so the page reloads;
-/// one we ended ourselves is logged only.
+/// one we ended ourselves is logged only. L138 All app windows share one web process (L80), so
+/// when `restart_hung` ends it for one page (`since_restart` ago, under `SIBLINGS`) the others
+/// get "ended through the API" too and are left blank: they reload as after a crash. The
+/// restarted page itself (`own`) reloads in `restart_hung`, once.
 #[cfg(any(target_os = "linux", test))]
-pub(crate) fn failure_for_reason(reason: i32) -> Failure {
+pub(crate) fn failure_for_reason(reason: i32, since_restart: Option<std::time::Duration>, own: bool) -> Failure {
     match reason {
         0 | 1 => Failure::RenderExited,
+        2 if !own && since_restart.is_some_and(|d| d < SIBLINGS) => Failure::RenderExited,
         other => Failure::Other(other),
     }
 }
+
+/// L138 How long after `restart_hung` an "ended through the API" counts as its doing.
+#[cfg(any(target_os = "linux", test))]
+const SIBLINGS: std::time::Duration = std::time::Duration::from_secs(5);
 
 type Sink = Box<dyn Fn(Notice) + Send + Sync>;
 
@@ -166,9 +174,23 @@ mod tests {
 
     #[test]
     fn web_process_reasons_map_to_failures() {
-        assert_eq!(failure_for_reason(0), Failure::RenderExited);
-        assert_eq!(failure_for_reason(1), Failure::RenderExited);
-        assert_eq!(failure_for_reason(2), Failure::Other(2));
-        assert_eq!(failure_for_reason(-1), Failure::Other(-1));
+        assert_eq!(failure_for_reason(0, None, false), Failure::RenderExited);
+        assert_eq!(failure_for_reason(1, None, false), Failure::RenderExited);
+        assert_eq!(failure_for_reason(2, None, false), Failure::Other(2));
+        assert_eq!(failure_for_reason(-1, None, false), Failure::Other(-1));
+    }
+
+    #[test]
+    fn l138_windows_sharing_a_restarted_process_reload_once() {
+        use std::time::Duration;
+        let just = Some(Duration::from_millis(5));
+        // The other windows reload; the restarted one doesn't (restart_hung reloads it).
+        assert_eq!(failure_for_reason(2, just, false), Failure::RenderExited);
+        assert_eq!(failure_for_reason(2, just, true), Failure::Other(2));
+        // Long after a restart, or with none, "ended through the API" stays logged only.
+        assert_eq!(failure_for_reason(2, Some(SIBLINGS), false), Failure::Other(2));
+        assert_eq!(failure_for_reason(2, Some(Duration::from_secs(60)), false), Failure::Other(2));
+        // A crash is a crash, restarted or not.
+        assert_eq!(failure_for_reason(0, just, true), Failure::RenderExited);
     }
 }

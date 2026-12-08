@@ -4,18 +4,23 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::Value;
 
-use super::{Click, Toast, build_spec, click_for, from_owner};
+use super::{Click, Toast, Waiting, build_spec, click_for, from_owner};
 
 const DEST: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 const APP_NAME: &str = "cyex deck";
 
 type Handler = Box<dyn Fn(Click) + Send>;
-type Pending = Arc<Mutex<HashMap<u32, Handler>>>;
+type Pending = Arc<Mutex<Waiting<Handler>>>;
+
+/// L140 How long a call to the notification server may take; a stuck server can't hold a
+/// toast, or the platform probe, past it (as `shortcuts::available`).
+const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 
 struct Bus {
     conn: Connection,
@@ -30,14 +35,16 @@ fn bus() -> Result<&'static Bus, String> {
 }
 
 fn connect() -> Result<Bus, String> {
-    let conn = Connection::session().map_err(|e| e.to_string())?;
+    let conn = zbus::blocking::connection::Builder::session()
+        .and_then(|b| b.method_timeout(CALL_TIMEOUT).build())
+        .map_err(|e| e.to_string())?;
     // Asked once; servers that lack "actions" show the text only.
     let actions = conn
         .call_method(Some(DEST), PATH, Some(DEST), "GetCapabilities", &())
         .ok()
         .and_then(|m| m.body().deserialize::<Vec<String>>().ok())
         .is_some_and(|caps| caps.iter().any(|c| c == "actions"));
-    let pending: Pending = Arc::default();
+    let pending: Pending = Arc::new(Mutex::new(Waiting::new()));
     let signals = MessageIterator::for_match_rule(
         "type='signal',interface='org.freedesktop.Notifications'",
         &conn,
@@ -86,15 +93,15 @@ fn listen(signals: MessageIterator, pending: &Pending, conn: &Connection) {
             "ActionInvoked" => {
                 let Ok((id, key)) = body.deserialize::<(u32, String)>() else { continue };
                 let Some(click) = click_for(&key) else { continue };
-                let handler = pending.lock().ok().and_then(|mut p| p.remove(&id));
-                if let Some(handler) = handler {
+                let ready = pending.lock().ok().and_then(|mut p| p.clicked(id, click));
+                if let Some((handler, click)) = ready {
                     handler(click);
                 }
             }
             "NotificationClosed" => {
                 let Ok((id, _reason)) = body.deserialize::<(u32, u32)>() else { continue };
                 if let Ok(mut p) = pending.lock() {
-                    p.remove(&id);
+                    p.closed(id);
                 }
             }
             _ => {}
@@ -117,8 +124,8 @@ pub fn show(toast: &Toast<'_>, on_click: impl Fn(Click) + Send + 'static) -> Res
     if let Some(path) = &spec.image_path {
         hints.insert("image-path", Value::from(path.as_str()));
     }
-    // The lock stays held over the call so a fast click can't beat the insert.
-    let mut pending = bus.pending.lock().map_err(|e| e.to_string())?;
+    // L140 No lock over the call (a stuck server held every click): a click that beats the
+    // insert waits in `Waiting`.
     let reply = bus
         .conn
         .call_method(
@@ -130,6 +137,9 @@ pub fn show(toast: &Toast<'_>, on_click: impl Fn(Click) + Send + 'static) -> Res
         )
         .map_err(|e| e.to_string())?;
     let id: u32 = reply.body().deserialize().map_err(|e| e.to_string())?;
-    pending.insert(id, Box::new(on_click));
+    let ready = bus.pending.lock().map_err(|e| e.to_string())?.added(id, Box::new(on_click));
+    if let Some((handler, click)) = ready {
+        handler(click);
+    }
     Ok(())
 }

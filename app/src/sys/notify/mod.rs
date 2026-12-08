@@ -117,10 +117,91 @@ pub(crate) fn click_for(key: &str) -> Option<Click> {
     }
 }
 
+/// L140 Click handlers by toast id, and clicks that came before their toast's id was known:
+/// `Notify` runs without the lock now, so a fast click can beat the insert. Keeps at most
+/// `EARLY` such clicks (a server may send every app's clicks to every listener).
+#[cfg(any(target_os = "linux", test))]
+pub(crate) struct Waiting<H> {
+    handlers: std::collections::HashMap<u32, H>,
+    early: std::collections::VecDeque<(u32, Click)>,
+}
+
+#[cfg(any(target_os = "linux", test))]
+const EARLY: usize = 16;
+
+#[cfg(any(target_os = "linux", test))]
+impl<H> Waiting<H> {
+    pub(crate) fn new() -> Self {
+        Waiting { handlers: std::collections::HashMap::new(), early: std::collections::VecDeque::new() }
+    }
+
+    /// A click on toast `id`: its handler to run, or kept until the toast is added.
+    pub(crate) fn clicked(&mut self, id: u32, click: Click) -> Option<(H, Click)> {
+        if let Some(h) = self.handlers.remove(&id) {
+            return Some((h, click));
+        }
+        if self.early.len() == EARLY {
+            self.early.pop_front();
+        }
+        self.early.push_back((id, click));
+        None
+    }
+
+    /// Toast `id` closed: forgets it.
+    pub(crate) fn closed(&mut self, id: u32) {
+        self.handlers.remove(&id);
+        self.early.retain(|(i, _)| *i != id);
+    }
+
+    /// Toast `id` is up with handler `h`: a click that already came runs it now.
+    pub(crate) fn added(&mut self, id: u32, h: H) -> Option<(H, Click)> {
+        match self.early.iter().position(|(i, _)| *i == id) {
+            Some(at) => self.early.remove(at).map(|(_, click)| (h, click)),
+            None => {
+                self.handlers.insert(id, h);
+                None
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn l140_a_click_after_the_insert_runs_its_handler() {
+        let mut w = Waiting::new();
+        assert_eq!(w.added(7, "a"), None);
+        assert_eq!(w.clicked(7, Click::Button), Some(("a", Click::Button)));
+        assert_eq!(w.clicked(7, Click::Button), None);
+    }
+
+    #[test]
+    fn l140_a_click_before_the_insert_is_kept_for_it() {
+        let mut w = Waiting::new();
+        assert_eq!(w.clicked(7, Click::Body), None);
+        assert_eq!(w.added(7, "a"), Some(("a", Click::Body)));
+        // Used once: the next toast with that id waits again.
+        assert_eq!(w.added(7, "b"), None);
+    }
+
+    #[test]
+    fn l140_a_close_forgets_and_early_clicks_stay_bounded() {
+        let mut w = Waiting::new();
+        w.added(1, "a");
+        w.closed(1);
+        assert_eq!(w.clicked(1, Click::Body), None);
+        w.closed(1);
+        assert_eq!(w.added(1, "b"), None);
+        for id in 100..100 + EARLY as u32 + 5 {
+            w.clicked(id, Click::Body);
+        }
+        assert_eq!(w.early.len(), EARLY);
+        assert_eq!(w.added(100, "c"), None);
+        assert_eq!(w.added(100 + EARLY as u32 + 4, "d"), Some(("d", Click::Body)));
+    }
 
     #[test]
     fn markup_is_escaped() {

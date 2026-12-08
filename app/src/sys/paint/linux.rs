@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::sync::Once;
 
+use gtk::glib::{self, prelude::ObjectExt};
 use webkit2gtk::{WebProcessTerminationReason, WebViewExt};
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::Type;
@@ -26,14 +27,25 @@ pub fn on_process_failed(webview: &tauri::Webview, f: impl Fn(Failure, i32, i32)
         let f = std::rc::Rc::new(f);
         let view = w.inner();
         let on_end = f.clone();
-        view.connect_web_process_terminated(move |_, reason| {
+        view.connect_web_process_terminated(move |v, reason| {
             let code = match reason {
                 WebProcessTerminationReason::Crashed => 0,
                 WebProcessTerminationReason::ExceededMemoryLimit => 1,
                 WebProcessTerminationReason::TerminatedByApi => 2,
                 _ => -1,
             };
-            on_end(failure_for_reason(code), code, -1);
+            let (since, own) = RESTARTED.with(|r| match &*r.borrow() {
+                Some((at, view)) => (Some(at.elapsed()), view.upgrade().as_ref() == Some(v)),
+                None => (None, false),
+            });
+            let failure = failure_for_reason(code, since, own);
+            if code == 2 {
+                // L138 Ended by `restart_hung`, from inside a webview call: reload after it.
+                let on_end = on_end.clone();
+                glib::idle_add_local_once(move || on_end(failure, code, -1));
+            } else {
+                on_end(failure, code, -1);
+            }
         });
         view.connect_is_web_process_responsive_notify(move |v| {
             if !v.is_web_process_responsive() {
@@ -48,11 +60,20 @@ pub const ENGINE: &str = "WebKit";
 /// L133 WebKitGTK doesn't always flag a hung web process, so the watchdog restarts it.
 pub const RESTARTS_HUNG: bool = true;
 
+thread_local! {
+    /// L138 The view `restart_hung` last restarted, and when (GTK thread).
+    static RESTARTED: std::cell::RefCell<Option<(std::time::Instant, glib::WeakRef<webkit2gtk::WebView>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// L133 Ends the page's hung web process and loads the page again in a new one. WebKit then
-/// reports `web-process-terminated` with "ended through the API", which is only logged.
+/// reports `web-process-terminated` with "ended through the API", which is only logged. L138
+/// The other app windows in that process (L80) get the same report and reload
+/// (`failure_for_reason`).
 pub fn restart_hung(window: &tauri::WebviewWindow) {
     let _ = window.with_webview(|w| {
         let view = w.inner();
+        RESTARTED.with(|r| *r.borrow_mut() = Some((std::time::Instant::now(), view.downgrade())));
         view.terminate_web_process();
         view.reload();
     });
