@@ -8,17 +8,16 @@ use std::time::Duration;
 
 use javascriptcore::ValueExt;
 use webkit2gtk::gio::Cancellable;
-use webkit2gtk::glib::object::Cast;
+use webkit2gtk::glib::prelude::ObjectExt;
 use webkit2gtk::{
-    CookieManagerExt, DeviceInfoPermissionRequest, GeolocationPermissionRequest, InstallMissingMediaPluginsPermissionRequest,
-    MediaKeySystemPermissionRequest, NotificationPermissionRequest, PermissionRequest, PermissionRequestExt, SettingsExt,
-    UserMediaPermissionRequest, WebViewExt, WebsiteData, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes, glib,
+    CookieManagerExt, DeviceInfoPermissionRequest, GeolocationPermissionRequest, MediaKeySystemPermissionRequest,
+    NotificationPermissionRequest, PermissionRequest, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest, WebViewExt, WebsiteData, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes, glib,
 };
 
 use super::{JarCookie, SameSite};
 
 /// L134 The app never captures anything: no camera, microphone or screen, no device list, no
-/// location, no web notifications (its own go through the desktop) and no codec installs. Media
+/// location, no web notifications (its own go through the desktop) and no DRM. Media
 /// capture and WebRTC are off in every webview and those requests are refused, so neither the
 /// app's pages nor a Twitch page can make the desktop ask for the camera. Other requests keep
 /// WebKit's default.
@@ -45,7 +44,6 @@ fn refused(req: &PermissionRequest) -> bool {
         || req.is::<DeviceInfoPermissionRequest>()
         || req.is::<GeolocationPermissionRequest>()
         || req.is::<NotificationPermissionRequest>()
-        || req.is::<InstallMissingMediaPluginsPermissionRequest>()
         || req.is::<MediaKeySystemPermissionRequest>()
 }
 
