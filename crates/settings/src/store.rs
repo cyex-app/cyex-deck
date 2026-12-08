@@ -269,7 +269,13 @@ impl Store {
 
     /// Typed copy of a partition.
     pub fn read<T: Schema>(&self, p: Partition) -> T {
-        serde_json::from_value(self.get(p).clone()).unwrap_or_default()
+        self.try_read(p).unwrap_or_default()
+    }
+
+    /// L150 Typed copy of a partition, or why it doesn't read back. Edits use this, so they
+    /// never start from a default and save it over the real value (an empty tab list).
+    pub fn try_read<T: Schema>(&self, p: Partition) -> serde_json::Result<T> {
+        serde_json::from_value(self.get(p).clone())
     }
 
     /// Replaces a partition after running it through the schema. Returns the stored value.

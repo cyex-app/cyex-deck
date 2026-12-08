@@ -1356,3 +1356,15 @@ fn screen_reader_mode_is_stored_and_exported() {
     let (again, _) = open(tmp.path(), &clock);
     assert!(again.read::<Chat>(Partition::Chat).screen_reader);
 }
+
+/// L150 An edit must not run on a default when the stored value doesn't read back: it would
+/// save an empty tab list over the real one.
+#[test]
+fn l150_try_read_reports_a_value_that_does_not_read_back() {
+    let tmp = TempDir::new("store-try-read");
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (mut store, _) = open(tmp.path(), &clock);
+    store.values.insert(Partition::Tabs, json!({ "tabs": 5 }));
+    assert!(store.try_read::<crate::schema::Tabs>(Partition::Tabs).is_err());
+    assert!(store.read::<crate::schema::Tabs>(Partition::Tabs).tabs.is_empty(), "plain reads still fall back");
+}

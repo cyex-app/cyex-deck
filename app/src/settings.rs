@@ -264,7 +264,10 @@ impl Settings {
     ) -> Result<(), String> {
         let value = {
             let mut store = self.lock();
-            let mut typed: T = store.read(p);
+            // L150 Never edit a default: a value that doesn't read back stays as it is.
+            let mut typed: T = store
+                .try_read(p)
+                .map_err(|e| format!("{p:?} wasn't changed, it doesn't read back: {e}"))?;
             if !f(&mut typed) {
                 return Ok(());
             }
