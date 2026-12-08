@@ -69,7 +69,28 @@ pub fn probe(path: &std::path::Path, cookie: &[u8], limit: std::time::Duration) 
     use crate::sound::server::Probe;
     use std::os::unix::net::UnixStream;
 
-    let Ok(mut s) = UnixStream::connect(path) else { return Probe::Gone };
+    // A server that stopped accepting with its backlog full blocks `connect` for good (seen in
+    // WSL): it runs on a helper thread, at most one at a time, and counts as stalled meanwhile.
+    static CONNECTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if CONNECTING.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return Probe::Stalled;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let to = path.to_owned();
+    let spawned = std::thread::Builder::new().name("sound probe".into()).spawn(move || {
+        let r = UnixStream::connect(&to);
+        CONNECTING.store(false, std::sync::atomic::Ordering::Release);
+        let _ = tx.send(r);
+    });
+    if spawned.is_err() {
+        CONNECTING.store(false, std::sync::atomic::Ordering::Release);
+        return Probe::Stalled;
+    }
+    let mut s = match rx.recv_timeout(limit) {
+        Ok(Ok(s)) => s,
+        Ok(Err(_)) => return Probe::Gone,
+        Err(_) => return Probe::Stalled,
+    };
     if s.set_read_timeout(Some(limit)).is_err() || s.set_write_timeout(Some(limit)).is_err() {
         return Probe::Stalled;
     }

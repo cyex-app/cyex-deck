@@ -327,8 +327,12 @@ async fn watchdog(app: AppHandle) {
         last = now;
         if crate::sys::paint::RESTARTS_HUNG {
             watch_process(&app, &state).await;
+            check(&app, &state, now).await;
+            // L145 The scripts to a hung page wait up to 2 s each: that time isn't sleep.
+            last = Instant::now();
+        } else {
+            check(&app, &state, now).await;
         }
-        check(&app, &state, now).await;
     }
 }
 
