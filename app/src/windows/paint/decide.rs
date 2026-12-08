@@ -102,6 +102,29 @@ pub fn hung(p: &Page, g: &Gate, now: Instant) -> bool {
     stalled(p, g, now) && !p.answer.is_some_and(|a| a >= since) && now.saturating_duration_since(p.frame) >= HUNG
 }
 
+/// L145 The web process (shared by every window, L80) hangs: the main page hasn't answered a
+/// script for `HUNG`, whatever its window shows. A pop-out or a window behind others on Wayland
+/// sends no frames, so `hung` never saw those. Not while the system sleeps or is locked; `last`
+/// may lie ahead (load grace).
+pub fn process_hung(last: Instant, suspended: bool, now: Instant) -> bool {
+    !suspended && now.saturating_duration_since(last) >= HUNG
+}
+
+/// L146 Pages that load this soon after a hang restart start their players held.
+pub const HOLD_AFTER: Duration = Duration::from_secs(30);
+
+/// L146 Whether a page loading `now` starts its players held: a hang restart ran under
+/// `HOLD_AFTER` ago (the reloaded page and the windows L138 reloads with it).
+pub fn held_after(restart: Option<Instant>, now: Instant) -> bool {
+    restart.is_some_and(|r| now.saturating_duration_since(r) < HOLD_AFTER)
+}
+
+/// L148 While the sound system doesn't answer, a hung page restarts once (it comes back held,
+/// L146, with the note), not every `HUNG_GAP`: the next restart would hang the same way.
+pub fn may_restart(sound_stalled: bool, restarted_this_stall: bool) -> bool {
+    !sound_stalled || !restarted_this_stall
+}
+
 /// V110-F16 The step when the reload was refused: a nudge, but only once per `RELOAD_GAP`.
 pub(super) fn skipped_reload(nudges: &mut RateLimit, at: Instant) -> Step {
     if nudges.take(at) { Step::Nudge } else { Step::None }
@@ -303,5 +326,31 @@ mod tests {
         assert!(!r.take(t0 + RELOAD_GAP - secs(1)));
         assert!(r.take(t0 + RELOAD_GAP));
         assert!(!r.take(t0 + RELOAD_GAP + secs(1)));
+    }
+
+    #[test]
+    fn l145_the_process_hangs_after_ten_quiet_seconds() {
+        let t0 = Instant::now();
+        assert!(!process_hung(t0, false, t0 + secs(9)));
+        assert!(process_hung(t0, false, t0 + HUNG));
+        // Asleep or locked: never.
+        assert!(!process_hung(t0, true, t0 + secs(60)));
+        // Load grace ahead.
+        assert!(!process_hung(t0 + secs(10), false, t0 + secs(15)));
+    }
+
+    #[test]
+    fn l146_pages_soon_after_a_restart_start_held() {
+        let t0 = Instant::now();
+        assert!(!held_after(None, t0));
+        assert!(held_after(Some(t0), t0 + secs(5)));
+        assert!(!held_after(Some(t0), t0 + HOLD_AFTER));
+    }
+
+    #[test]
+    fn l148_one_restart_per_sound_stall() {
+        assert!(may_restart(false, true));
+        assert!(may_restart(true, false));
+        assert!(!may_restart(true, true));
     }
 }

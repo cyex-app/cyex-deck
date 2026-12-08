@@ -27,6 +27,7 @@
   import { toast } from '../../lib/toast.svelte';
   import Celebration from './Celebration.svelte';
   import { Engine } from './engine.svelte';
+  import { FREEZE_TEXT, freezeHold } from './freezeHold.svelte';
   import LiveButton from './LiveButton.svelte';
   import LatencyStat from './LatencyStat.svelte';
   import { DVR_GAP } from './liveEdge';
@@ -85,6 +86,8 @@
   let video = $state<HTMLVideoElement>();
   let shell = $state<Shell>();
   let engine = $state<Engine>();
+  /** L146 Held because the page came back from a freeze, not because it plays elsewhere. */
+  let frozeHeld = $state(false);
   let session: PlayerSession | null = null;
   /** V108-N24 The live session playing (also while its replay plays), null on the rewind VOD. */
   let liveId: string | null = null;
@@ -141,7 +144,9 @@
       if (liveId) void playerIpc.replayGone(liveId, uri);
     };
     // The setting is where new players start; a change doesn't restart this one.
-    void start(e, untrack(() => settings.v.player.quality), login, account, untrack(() => held));
+    // L146 Right after a hang restart it starts held too, with its own note.
+    frozeHeld = untrack(() => freezeHold.on && !held);
+    void start(e, untrack(() => settings.v.player.quality), login, account, untrack(() => held || freezeHold.on));
     const ro = new ResizeObserver(([entry]) => e.fit(entry.contentRect.height * devicePixelRatio));
     ro.observe(video);
     return () => {
@@ -168,6 +173,8 @@
   // session used to leave only the button).
   $effect(() => {
     if (engine?.playing) {
+      // L146 Played: players opened from now on start as usual.
+      if (frozeHeld) untrack(() => freezeHold.done());
       tries = 0;
       offlineMisses = 0;
       checking = false;
@@ -400,7 +407,8 @@
 
   const controls = {
     // V1061-01 Play goes back to live after a pause (the engine decides).
-    togglePlay: () => video && (video.paused ? void engine?.resume() : video.pause()),
+    // L148 The engine's pause waits while the sound server doesn't answer.
+    togglePlay: () => video && (video.paused ? void engine?.resume() : engine ? engine.userPause() : video.pause()),
     toggleMute: () => sound.toggleMute(),
     // P4 Small, a double-click brings the stream back instead.
     toggleFullscreen: () => (mini ? onexpand?.() : shell?.fullscreen()),
@@ -572,9 +580,12 @@
           <span>{AD_NOTE}</span>
         {/if}
       </div>
+    {:else if engine?.soundHeld}
+      <!-- L148 Pause, play, volume and the like wait until the sound server answers. -->
+      <div class="center stall"><span class="plate">Sound system isn’t answering</span></div>
     {:else if engine?.holding}
-      <!-- V103-07 A click anywhere plays it (Shell). -->
-      <div class="center held">Playing elsewhere. Click to play here.</div>
+      <!-- V103-07 A click anywhere plays it (Shell). L146 Or it came back from a freeze. -->
+      <div class="center held">{frozeHeld ? FREEZE_TEXT : 'Playing elsewhere. Click to play here.'}</div>
     {:else if engine?.stalled}
       <!-- rd-3 On a plate: it reads on bright frames too. -->
       <div class="center stall"><span class="plate">{STALL_TEXT}</span></div>

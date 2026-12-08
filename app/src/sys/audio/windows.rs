@@ -109,3 +109,10 @@ fn list(en: &IMMDeviceEnumerator) -> windows::core::Result<Vec<OutputDevice>> {
         Ok(out)
     }
 }
+
+/// L148 No sound-server probe on Windows: WebView2 doesn't wait on the audio service in the page.
+pub const PROBES: bool = false;
+
+pub fn probe_sound_server() -> Option<crate::sound::server::Probe> {
+    None
+}

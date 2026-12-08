@@ -118,6 +118,7 @@ fn main() {
             paths::remove_old_env(handle);
             settings::init(handle)?;
             sound::init(handle);
+            sound::server::init(handle);
             theme::init(handle);
             streamer::init(handle);
             auth::init(handle)?;

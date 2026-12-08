@@ -5,6 +5,7 @@ import './design/tokens.css';
 import './design/emotes.css';
 import './design/fonts.css';
 import { applyCachedTheme } from './design/theme';
+import { freezeHold } from './features/player/freezeHold.svelte';
 import { askResume } from './features/tabs/resume.svelte';
 import { tabs } from './features/tabs/tabs.svelte';
 import { chatxIpc } from './ipc/chatx';
@@ -31,6 +32,8 @@ async function start(): Promise<void> {
   await Promise.all([loadPlatform(), settings.load(), currentWindow.init(), accounts.load(), tabs.load()]);
   // L90 CSS asks the system by attribute (WebKitGTK floors line heights; see --lh in tokens.css).
   document.documentElement.dataset.os = platform.os;
+  // L146 Before any player mounts.
+  await freezeHold.load();
 
   const target = document.getElementById('app')!;
 

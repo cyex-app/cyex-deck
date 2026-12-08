@@ -24,7 +24,7 @@ mod log;
 
 #[allow(unused_imports)] // the module's public names, as before the split
 pub use decide::{Gate, HUNG, Page, RELOAD_GAP, RETRY, RateLimit, STALL, Step, decide, hung, stalled};
-use decide::{LOAD_GRACE, skipped_reload};
+use decide::{LOAD_GRACE, held_after, may_restart, process_hung, skipped_reload};
 use log::log;
 
 /// A hidden page in the foreground window is nudged at most this often (never reloaded).
@@ -49,11 +49,8 @@ struct Entry {
     skipped_nudges: RateLimit,
     /// The stall (its `frame`) already logged as unanswered.
     unanswered: Option<Instant>,
-    /// L133 Restarts of a hung page (Linux).
-    restarts: RateLimit,
 }
 
-#[derive(Default)]
 pub struct Paint {
     /// Pages that ping (the main window), by window label.
     pages: Mutex<HashMap<String, Entry>>,
@@ -67,6 +64,17 @@ pub struct Paint {
     dragging: AtomicBool,
     /// Windows reports the monitor's state once right after the sign-up: not a change.
     monitor_known: AtomicBool,
+    /// L133 L145 Restarts of the hung web process (Linux; all windows share it), whoever saw it.
+    hung_restarts: Mutex<RateLimit>,
+    /// L145 When the main page last answered a script (Linux); may lie ahead (load grace).
+    process_answer: Mutex<Option<Instant>>,
+    /// L145 The current hang is logged.
+    process_logged: AtomicBool,
+    /// L146 The last hang restart: pages loading soon after start their players held.
+    last_restart: Mutex<Option<Instant>>,
+    /// L148 The sound system doesn't answer (stalled or gone), and a restart ran since it stopped.
+    sound_stalled: AtomicBool,
+    stall_restarted: AtomicBool,
     #[cfg(feature = "mocks")]
     test: Mutex<TestState>,
 }
@@ -78,6 +86,30 @@ struct TestState {
     frozen_until: Option<Instant>,
     nudges: u32,
     reloads: u32,
+}
+
+impl Default for Paint {
+    fn default() -> Self {
+        Self {
+            pages: Mutex::default(),
+            attached: Mutex::default(),
+            crash_reloads: Mutex::default(),
+            nudge_round: AtomicU64::default(),
+            asleep: AtomicBool::default(),
+            monitor_off: AtomicBool::default(),
+            locked: AtomicBool::default(),
+            dragging: AtomicBool::default(),
+            monitor_known: AtomicBool::default(),
+            hung_restarts: Mutex::new(RateLimit::new(HUNG_GAP)),
+            process_answer: Mutex::default(),
+            process_logged: AtomicBool::default(),
+            last_restart: Mutex::default(),
+            sound_stalled: AtomicBool::default(),
+            stall_restarted: AtomicBool::default(),
+            #[cfg(feature = "mocks")]
+            test: Mutex::default(),
+        }
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -142,6 +174,10 @@ pub fn page_started(app: &AppHandle, label: &str) {
         let at = Instant::now() + LOAD_GRACE;
         e.page = Page::fresh(at, e.page.visible);
     }
+    // L145 The process watch gives a loading main page the same grace.
+    if label == "main" {
+        *lock(&state.process_answer) = Some(Instant::now() + LOAD_GRACE);
+    }
 }
 
 /// A window closed.
@@ -180,7 +216,6 @@ pub fn frame(app: &AppHandle, label: &str, visible: bool) {
                     hidden_nudges: RateLimit::new(HIDDEN_GAP),
                     skipped_nudges: RateLimit::new(RELOAD_GAP),
                     unanswered: None,
-                    restarts: RateLimit::new(HUNG_GAP),
                 },
             );
         }
@@ -292,7 +327,90 @@ async fn watchdog(app: AppHandle) {
             touch_all(&state);
         }
         last = now;
+        if crate::sys::paint::RESTARTS_HUNG {
+            watch_process(&app, &state).await;
+        }
         check(&app, &state, now).await;
+    }
+}
+
+/// L133 L148 A hang restart may run now: the rate limit, and once per sound-system stall.
+fn may_restart_now(state: &Paint, at: Instant) -> bool {
+    if !may_restart(state.sound_stalled.load(Ordering::Relaxed), state.stall_restarted.load(Ordering::Relaxed)) {
+        return false;
+    }
+    lock(&state.hung_restarts).take(at)
+}
+
+/// A hang restart ran at `at`: the process gets its load grace, pages loading now start held.
+fn restarted(state: &Paint, at: Instant) {
+    *lock(&state.last_restart) = Some(at);
+    *lock(&state.process_answer) = Some(at + LOAD_GRACE);
+    state.process_logged.store(false, Ordering::Relaxed);
+    if state.sound_stalled.load(Ordering::Relaxed) {
+        state.stall_restarted.store(true, Ordering::Relaxed);
+    }
+}
+
+/// L145 Once a tick (Linux): a script to the main page, whatever its window shows. Every window
+/// runs in its web process (L80), so no answer for `HUNG` is a hang of all of them, also one
+/// that began in a pop-out or while the main window was behind others on Wayland (no frames
+/// there, so `check` never looked). Restarts like L133 (rate limit shared, L138 reloads the
+/// other windows). Asleep or locked: the clock starts over.
+async fn watch_process(app: &AppHandle, state: &Paint) {
+    let Some(main) = app.get_webview_window("main") else { return };
+    let relaxed = |f: &AtomicBool| f.load(Ordering::Relaxed);
+    let suspended = relaxed(&state.asleep) || relaxed(&state.locked);
+    let now = Instant::now();
+    if suspended {
+        *lock(&state.process_answer) = Some(now);
+        return;
+    }
+    let answered = crate::sys::run_script(&main, "1").await.is_some();
+    let at = Instant::now();
+    let last = {
+        let mut a = lock(&state.process_answer);
+        if answered {
+            *a = Some(at);
+        }
+        *a.get_or_insert(now)
+    };
+    if answered {
+        state.process_logged.store(false, Ordering::Relaxed);
+        return;
+    }
+    if !process_hung(last, false, at) {
+        return;
+    }
+    let quiet = at.saturating_duration_since(last).as_millis();
+    if !may_restart_now(state, at) {
+        if !state.process_logged.swap(true, Ordering::Relaxed) {
+            let why = if relaxed(&state.sound_stalled) { "the sound system doesn't answer, it comes back when that does" } else { "restarted under 30 s ago" };
+            log(&format!("web process: no answer for {quiet} ms, waiting ({why})"));
+        }
+        return;
+    }
+    log(&format!("web process: no answer for {quiet} ms: restart the page"));
+    if let Some(e) = lock(&state.pages).get_mut("main") {
+        e.page = Page::fresh(at + LOAD_GRACE, true);
+    }
+    restarted(state, at);
+    crate::sys::paint::restart_hung(&main);
+}
+
+/// L146 Whether a page loading now starts its players held (a hang restart ran just before).
+pub fn held_after_hang(app: &AppHandle) -> bool {
+    app.try_state::<Paint>().is_some_and(|s| held_after(*lock(&s.last_restart), Instant::now()))
+}
+
+/// L148 The sound system answers again (`false`) or stopped answering (`true`).
+pub fn sound_stalled(app: &AppHandle, stalled: bool) {
+    let Some(state) = app.try_state::<Paint>() else { return };
+    if !state.sound_stalled.swap(stalled, Ordering::Relaxed) && stalled {
+        state.stall_restarted.store(false, Ordering::Relaxed);
+    }
+    if !stalled {
+        state.stall_restarted.store(false, Ordering::Relaxed);
     }
 }
 
@@ -349,7 +467,7 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
                         log(&format!("{label}: no frame for {quiet} ms and no answer: waiting for {}", crate::sys::paint::ENGINE));
                     }
                     // L133 WebKitGTK may never report the hang: after `HUNG`, end its web process and load the page again.
-                    if !answered && crate::sys::paint::RESTARTS_HUNG && hung(&e.page, &e.gate, at) && e.restarts.take(at) {
+                    if !answered && crate::sys::paint::RESTARTS_HUNG && hung(&e.page, &e.gate, at) && may_restart_now(state, at) {
                         log(&format!("{label}: no answer for {quiet} ms: restart the page"));
                         e.page = Page::fresh(at + LOAD_GRACE, true);
                         restart_hung = true;
@@ -384,6 +502,7 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
             }
         };
         if restart_hung {
+            restarted(state, at);
             crate::sys::paint::restart_hung(&w);
         }
         match step {

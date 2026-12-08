@@ -433,6 +433,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         system::system_picture_cache_size,
         system::system_trim_memory,
         system::system_frame,
+        system::system_held_after_hang,
         #[cfg(feature = "mocks")]
         system::dev_paint,
         #[cfg(feature = "mocks")]
@@ -473,6 +474,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         sound::sound_devices,
         sound::sound_permit,
         sound::sound_play,
+        sound::sound_server_watch,
         sound::sound_decoded,
         modes::streamer_state,
         modes::streamer_toggle,

@@ -227,6 +227,7 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             overlay::forget(app, window.label());
             low_memory_windows(app).remove(window.label());
             paint::forget(app, window.label());
+            crate::sound::server::forget(app, window.label());
             // V110-N13 Its poll and prediction cards' watches.
             crate::streammanager::votes::forget(app, window.label());
         }

@@ -148,3 +148,27 @@ fn run(pcm: &[f32]) -> std::io::Result<()> {
     let _ = std::fs::remove_file(&file);
     result
 }
+
+/// L148 The sound server is probed while pages have players (`sound::server`).
+pub const PROBES: bool = true;
+
+/// L148 One probe of the sound server; `None` when it isn't reachable by path (tcp).
+pub fn probe_sound_server() -> Option<crate::sound::server::Probe> {
+    let path = super::pulse::server_path(std::env::var("PULSE_SERVER").ok().as_deref(), std::env::var("XDG_RUNTIME_DIR").ok().as_deref())?;
+    Some(super::pulse::probe(&path, cookie(), Duration::from_secs(1)))
+}
+
+/// The client cookie (`PULSE_COOKIE`, else `~/.config/pulse/cookie`), read once; empty when none.
+/// Without it the server still answers (with an error), which is all the probe needs.
+fn cookie() -> &'static [u8] {
+    static COOKIE: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    COOKIE.get_or_init(|| {
+        let file = std::env::var_os("PULSE_COOKIE").map(PathBuf::from).or_else(|| {
+            let config = std::env::var_os("XDG_CONFIG_HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+            Some(config.join("pulse").join("cookie"))
+        });
+        file.and_then(|f| std::fs::read(f).ok()).unwrap_or_default()
+    })
+}

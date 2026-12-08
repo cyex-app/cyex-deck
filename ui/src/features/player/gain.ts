@@ -8,8 +8,11 @@
 import { measured } from './avsync';
 import { LIMITER, LIMITER_MAKEUP, needsResume } from './boost';
 import { routeOutput } from './output.svelte';
+import { platform } from '../../lib/platform';
 
 const gains = new WeakMap<HTMLMediaElement, { node: GainNode; chain: AudioNode[] }>();
+/** L146 Boosted players whose graph waits for their first play, with the gain to set then. */
+const unwaited = new WeakMap<HTMLMediaElement, number>();
 /** Time constant of a gain change, in seconds. */
 const GLIDE = 0.02;
 
@@ -79,7 +82,15 @@ export const GRAPH_EVENT = 'cyexgraph';
 export function setGain(video: HTMLMediaElement, value: number, build: boolean): void {
   let node = gains.get(video)?.node;
   // Players never boosted don't get an AudioContext at all.
-  if (!node && !build) return;
+  if (!node && !build) return void unwaited.delete(video);
+  // L146 Linux: a paused player's graph waits for its first play. Starting the context waits on
+  // the sound server, so a held player (after a freeze, L146) must not build it before that.
+  if (!node && platform.os === 'linux' && video.paused) {
+    if (!unwaited.has(video)) video.addEventListener('play', () => unwaited.has(video) && setGain(video, unwaited.get(video)!, true), { once: true });
+    unwaited.set(video, value);
+    return;
+  }
+  unwaited.delete(video);
   const ctx = boostContext();
   if (!node) {
     node = ctx.createGain();

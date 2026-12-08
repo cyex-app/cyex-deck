@@ -24,5 +24,7 @@ export const systemIpc = {
   trimMemory: () => invoke<void>('system_trim_memory'),
   /** V110-F02 The main page drew a frame (`true`, about once a second) or went hidden (`false`). */
   frame: (visible: boolean) => invoke<void>('system_frame', { visible }),
+  /** L146 This page loads right after a hang restart: its players start held. */
+  heldAfterHang: () => invoke<boolean>('system_held_after_hang'),
   openUpload: (url: string) => invoke<void>('upload_open_link', { url }),
 };

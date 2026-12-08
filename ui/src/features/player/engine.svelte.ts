@@ -47,6 +47,9 @@ import { tune } from './tuning';
 import { exposeLive, ll7Old, streamFmp4 } from './fmp4Stream';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
+import { type Owed, owePlay, oweToggle } from './soundGate';
+import { soundGate } from './soundGate.svelte';
+import { park } from '../../lib/park';
 import { isTorn, tornDue, tornStart } from './torn';
 
 let hlsModule: Promise<typeof HlsType> | null = null;
@@ -185,6 +188,14 @@ export class Engine {
   private gone = false;
   /** v1.07 A load error since the last loaded segment. */
   private erred = false;
+  /** L148 What was asked while the sound server didn't answer, done once it's back. */
+  private owed: Owed = {};
+  /** L148 hls instances to destroy once the server answers (destroying one tears the player down). */
+  private doomed: HlsType[] = [];
+  private readonly offBack: () => void;
+  private readonly offPlayer: () => void;
+  /** L147 hls.js may pull the play head to the edge (off while it doesn't move on Linux). */
+  private pulling = true;
 
   constructor(
     private readonly video: HTMLVideoElement,
@@ -226,6 +237,8 @@ export class Engine {
       this.pageHidden = h;
       this.sight();
     });
+    this.offPlayer = soundGate.add();
+    this.offBack = soundGate.onBack((lost) => void this.back(lost));
     this.off = () => {
       for (const [name, f] of Object.entries(set)) video.removeEventListener(name, f);
       unShown();
@@ -284,12 +297,25 @@ export class Engine {
 
   /** A deliberate pause, e.g. a clip over the rewound stream (Q22 b). */
   pause(): void {
+    if (soundGate.blocked) return void (this.owed = owePlay(this.owed, false));
     this.st = askPause(this.st);
     this.video.pause();
   }
 
+  /** The user's pause (the player's button, a key). L148 Owed while the sound server doesn't answer. */
+  userPause(): void {
+    if (soundGate.blocked) return void (this.owed = oweToggle(this.owed, this.video.paused));
+    this.video.pause();
+  }
+
+  /** L148 The sound server doesn't answer: this player holds its calls (the note shows). */
+  get soundHeld(): boolean {
+    return soundGate.blocked && !!this.session;
+  }
+
   /** V1061-01 Play: a live player decides where it goes on (LivePlayer's play paths). */
   async resume(): Promise<void> {
+    if (soundGate.blocked) return void (this.owed = owePlay(this.owed, true));
     const r = resumeStep(this.st, { live: this.live, holding: this.holding, dvr: this.dvr, hasHls: !!this.hls, now: performance.now() });
     this.st = r.s;
     // Played again mid-jump after a pause: the jump plays when it lands.
@@ -319,6 +345,7 @@ export class Engine {
   /** V1061-01/02/05 To the live point of this session, playing when asked. The rewind VOD,
    *  a stopped or missing session reopen the live stream instead. */
   async toLive(play = true): Promise<void> {
+    if (soundGate.blocked) return void (this.owed = { ...this.owed, live: true, play });
     const r = toLiveStep(this.st);
     if (!r) return;
     clearTimeout(this.stopTimer);
@@ -424,6 +451,8 @@ export class Engine {
       this.edgeLeft = 0;
       return d;
     }
+    // L148 No seek while the sound server doesn't answer.
+    if (soundGate.blocked) return null;
     this.edgeLeft--;
     this.moveIn(d);
     v.currentTime += d;
@@ -435,6 +464,7 @@ export class Engine {
    *  stream's start: placed by the segments' dates. */
   seekIn(t: number): void {
     if (!this.dvr) return;
+    if (soundGate.blocked) return void (this.owed = { ...this.owed, seek: t });
     if (this.replay) {
       const pos = posAt(this.pieces(), this.origin + t * 1000);
       if (pos === null) return;
@@ -495,18 +525,49 @@ export class Engine {
     this.off();
     this.unGraph();
     this.loads += 1;
+    this.offPlayer();
+    this.offBack();
     this.dropHls();
+    // L148 Taken out of the page, WebKit pauses the video, and the teardown waits on the
+    // server: while it doesn't answer the video waits in the document, torn down once it's back.
+    if (this.doomed.length) {
+      const doomed = this.doomed.splice(0);
+      park(this.video, () => doomed.forEach((h) => h.destroy()));
+    }
   }
 
-  /** rd-2 The old instance goes for good: nothing of it loads on. */
+  /** rd-2 The old instance goes for good: nothing of it loads on. L148 While the sound server
+   *  doesn't answer it only stops loading; it's destroyed once the server is back. */
   private dropHls(): void {
-    this.hls?.destroy();
+    const hls = this.hls;
     this.hls = null;
+    if (!hls) return;
+    if (!soundGate.blocked) return hls.destroy();
+    hls.stopLoad();
+    this.doomed.push(hls);
+  }
+
+  /** L148 The sound server answers again: what was held goes. L149 After it had been gone the
+   *  player had lost its connection to it (no sound): it gets a new source. */
+  private async back(lost: boolean): Promise<void> {
+    for (const h of this.doomed.splice(0)) h.destroy();
+    const o = this.owed;
+    this.owed = {};
+    if ((o.load || (lost && this.hls)) && this.session) {
+      if (!this.liveSrc) this.startAt = this.video.currentTime;
+      await this.load();
+    }
+    if (o.seek !== undefined) this.seekIn(o.seek);
+    if (o.live) return void this.toLive(o.play !== false);
+    if (o.play === true && this.video.paused) void this.resume();
+    else if (o.play === false && !this.video.paused) this.userPause();
   }
 
   private async load(): Promise<void> {
     const session = this.session;
     if (!session || this.gone) return;
+    // L148 A new source tears the old player down: not while the sound server doesn't answer.
+    if (soundGate.blocked) return void (this.owed = { ...this.owed, load: true });
     const n = ++this.loads;
     this.dropHls();
     this.failure = null;
@@ -738,6 +799,10 @@ export class Engine {
   /** L20 `play()` that, on Linux, shows the paused state when the system refuses sound without
    *  a click (WebKitGTK's autoplay policy): a press on play then plays. Other errors stay quiet. */
   private playNow(v: HTMLVideoElement = this.video): Promise<void> {
+    if (soundGate.blocked) {
+      this.owed = owePlay(this.owed, true);
+      return Promise.resolve();
+    }
     return v.play().catch((e: unknown) => {
       if (platform.os !== 'linux' || (e as { name?: string } | null)?.name !== 'NotAllowedError' || this.gone) return;
       this.waiting = false;
@@ -747,6 +812,11 @@ export class Engine {
 
   /** V110-F83 One more media-error recovery, if the budget allows. */
   private recoverMedia(): boolean {
+    // L148 A recovery reattaches the video (a teardown): once the sound server is back.
+    if (soundGate.blocked) {
+      this.owed = { ...this.owed, load: true };
+      return true;
+    }
     const next = recoverMedia(this.recovered, Date.now());
     if (!next) return false;
     this.recovered = next;
@@ -761,8 +831,7 @@ export class Engine {
     if (d.type === Hls.ErrorTypes.NETWORK_ERROR && this.live && isPaused(this.st)) {
       // V1061-01 The session went away while paused (Rust sweeps unpolled ones): play reopens quietly.
       this.st = brokeWhilePaused(this.st);
-      this.hls?.destroy();
-      this.hls = null;
+      this.dropHls();
     } else if (d.type === Hls.ErrorTypes.NETWORK_ERROR && this.dvr) {
       // Q15 a That part of the rewind VOD is gone.
       this.note = 'That part isn’t available anymore. Back to live.';
@@ -813,8 +882,7 @@ export class Engine {
     // v1.07 The video lost its source without a pause event: it no longer plays.
     this.playing = false;
     this.st = failed(this.st);
-    this.hls?.destroy();
-    this.hls = null;
+    this.dropHls();
   }
 
   /** The live playlist plays (not the rewind VOD). */
@@ -847,7 +915,8 @@ export class Engine {
 
   /** Pauses for our own reasons: the pause event isn't the user's. */
   private quietPause(): void {
-    if (this.video.paused) return;
+    // L148 Skipped while the sound server doesn't answer: what it served (a swap) waits too.
+    if (this.video.paused || soundGate.blocked) return;
     this.st = ownPaused(this.st);
     this.video.pause();
   }
@@ -889,7 +958,7 @@ export class Engine {
 
   /** d-1 Whether hls.js may pull a lagging live video to the edge. */
   private edgePull(on: boolean): void {
-    if (this.hls && this.liveSrc) this.hls.config.liveMaxLatencyDuration = maxLatency(this.lowLatency, !on);
+    if (this.hls && this.liveSrc) this.hls.config.liveMaxLatencyDuration = maxLatency(this.lowLatency, !on || !this.pulling);
   }
 
   /** Plays that skip `resume()` (picture in picture, media session) still go where it decides. */
@@ -914,6 +983,7 @@ export class Engine {
     this.st = c.s;
     if (!c.check) return;
     // Research s.7 #5: `startPosition` on an EVENT playlist isn't sure to hold.
+    if (soundGate.blocked) return;
     if (Math.abs(this.video.currentTime - this.startAt) > 2) this.video.currentTime = this.startAt;
   }
 
@@ -989,13 +1059,26 @@ export class Engine {
     const active = !!this.session && this.liveSrc && !isPaused(this.st) && !this.st.pendingPause && !this.holding && !this.failure && !this.adBreak;
     const ready = !v.paused && !v.seeking && v.readyState >= 3;
     const date = this.hls?.playingDate?.getTime() ?? null;
-    const r = stallStep(this.stall, { now: performance.now(), pos: v.currentTime, active, ready, date, edge: this.edgeDate });
+    // L148 No reopen while the sound server doesn't answer (it tears the player down): the
+    // picture holds still until it's back.
+    const r = stallStep(this.stall, { now: performance.now(), pos: v.currentTime, active: active && !soundGate.blocked, ready, date, edge: this.edgeDate });
     this.stall = r.s;
+    this.steadyPull(active && performance.now() - r.s.at >= STILL_MS);
     this.buffering = active && !this.stalled && r.action === 'none' && !r.s.stalled && performance.now() - r.s.at >= BUFFER_NOTE_MS;
     if (r.action === 'clear') this.stalled = false;
     if (r.action !== 'retry') return;
     this.stalled = true;
     this.onreopen?.(null);
+  }
+
+  /** L147 On Linux hls.js doesn't pull the play head to the edge while it stands still and
+   *  should play: that seek is what hung the page once a stalled sound server stopped the clock
+   *  (the latency grew past its max). Moving again, it may; the Live button works as before. */
+  private steadyPull(still: boolean): void {
+    const pulling = !(platform.os === 'linux' && still);
+    if (pulling === this.pulling) return;
+    this.pulling = pulling;
+    if (!this.video.paused) this.edgePull(true);
   }
 
   /** Resolves true on the next playlist update, false after `ms`. */
@@ -1015,6 +1098,9 @@ export class Engine {
     });
   }
 }
+
+/** L147 Standing still this long (ms) while it should play: no pull to the edge. */
+const STILL_MS = 2000;
 
 /** qd-2 A live playlist older than this is waited for before going live (Twitch reloads every 2-6 s). */
 const STALE_PLAYLIST_MS = 15_000;
