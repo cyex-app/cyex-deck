@@ -96,12 +96,13 @@ fn main() {
             windows::show_main(app);
         }))
     };
+    // L134 Linux: every webview, the Twitch and sign-in windows included: no capture, no device list.
+    #[cfg(not(windows))]
+    let builder = builder.plugin(sys::webview::no_capture_plugin());
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(hotkeys::plugin())
-        // L134 Every webview, the Twitch and sign-in windows included: no capture, no device list.
-        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("no-capture").on_webview_ready(|w| sys::webview::no_capture(&w)).build())
         .register_asynchronous_uri_scheme_protocol(player::SCHEME, player::handle)
         .register_uri_scheme_protocol(theme::SCHEME, theme::handle)
         .setup(|app| {

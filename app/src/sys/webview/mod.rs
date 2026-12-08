@@ -10,11 +10,11 @@
 mod imp;
 
 pub use imp::{
-    allow_speaker_choice, clear_picture_cache, for_shared_process, in_shared_process, low_memory, no_capture, on_page_close, run_script,
+    allow_speaker_choice, clear_picture_cache, for_shared_process, in_shared_process, low_memory, on_page_close, run_script,
     share_process_of,
 };
 #[cfg(not(windows))]
-pub use imp::{add_cookies, clear_cookies, cookies, delete_cookies, site_data};
+pub use imp::{add_cookies, clear_cookies, cookies, delete_cookies, no_capture_plugin, site_data};
 
 /// L52 One cookie as WebKit's jar holds it. `domain` keeps the leading dot of a domain cookie
 /// (`.twitch.tv`); without it the cookie is for that host only. `expires`: Unix seconds, `None`

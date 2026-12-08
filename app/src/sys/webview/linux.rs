@@ -16,12 +16,26 @@ use webkit2gtk::{
 
 use super::{JarCookie, SameSite};
 
+/// L134 Removes the media device API before any page script runs, in every frame: WebKit asks
+/// the desktop's camera portal ("Allow app to use the camera?") from `enumerateDevices` and
+/// `getUserMedia` themselves, before any permission request. Second layer behind the settings
+/// in `no_capture`.
+const NO_DEVICES: &str = "(() => { for (const o of [Navigator.prototype, navigator]) { try { Object.defineProperty(o, 'mediaDevices', { get: () => undefined, configurable: false }); } catch {} } for (const k of ['getUserMedia', 'webkitGetUserMedia']) { try { delete Navigator.prototype[k]; } catch {} } })();";
+
+/// L134 The plugin that applies `no_capture` and `NO_DEVICES` to every webview.
+pub fn no_capture_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("no-capture")
+        .js_init_script_on_all_frames(NO_DEVICES)
+        .on_webview_ready(|w| no_capture(&w))
+        .build()
+}
+
 /// L134 The app never captures anything: no camera, microphone or screen, no device list, no
 /// location, no web notifications (its own go through the desktop) and no DRM. Media
 /// capture and WebRTC are off in every webview and those requests are refused, so neither the
 /// app's pages nor a Twitch page can make the desktop ask for the camera. Other requests keep
 /// WebKit's default.
-pub fn no_capture(webview: &tauri::Webview) {
+fn no_capture(webview: &tauri::Webview) {
     let _ = webview.with_webview(|w| {
         let view = w.inner();
         if let Some(s) = view.settings() {

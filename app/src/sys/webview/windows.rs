@@ -34,9 +34,6 @@ pub fn low_memory(window: &tauri::WebviewWindow, low: bool) {
     });
 }
 
-/// L134 Linux only: WebView2 asks the user itself before any capture.
-pub fn no_capture(_webview: &tauri::Webview) {}
-
 /// V1051-01 Lets the app's pages pick a speaker (`setSinkId`). Chromium only lists speakers
 /// and allows the choice while the page may use the microphone, so `sound::permit` sets that
 /// permission for the app's own origin around each pick, and back to the default after.
