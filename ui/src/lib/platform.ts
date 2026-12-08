@@ -51,6 +51,13 @@ export function imgDecoding(): 'async' | 'auto' {
   return platform.os === 'linux' ? 'auto' : 'async';
 }
 
+/** L135 Whether low latency may steer the live player's speed. WebKitGTK turns every
+ *  `playbackRate` write into a flushing seek on the page's main thread, which waits on the audio
+ *  server; a slow one froze a tester's whole window. Linux keeps the low-latency seek jumps only. */
+export function steersSpeed(): boolean {
+  return platform.os !== 'linux';
+}
+
 /** Whether the feature `flag` is there; no flag means always. */
 export function has(flag: PlatformFlag | undefined): boolean {
   return flag === undefined || platform[flag];

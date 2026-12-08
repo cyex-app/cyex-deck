@@ -9,7 +9,7 @@ import type { PlayerSession } from '../../ipc/bindings/PlayerSession';
 import type { Quality } from '../../ipc/bindings/Quality';
 import { delayVideo } from './avsync';
 import { onShown, pageHidden } from '../../lib/awake';
-import { platform } from '../../lib/platform';
+import { platform, steersSpeed } from '../../lib/platform';
 import { settings } from '../../lib/settings.svelte';
 import { Away, awayMs, outOfSight } from './away';
 import { GRAPH_EVENT, graphDelay } from './gain';
@@ -968,7 +968,7 @@ export class Engine {
    *  and eases off when it runs thin (steer.ts). Anything else plays at 1x. */
   private steerRate(): void {
     const v = this.video;
-    const on = this.lowLatency && !v.paused && !v.seeking && !this.waiting && !this.adBreak && !this.holding && this.atLive && !isJumping(this.st);
+    const on = this.lowLatency && steersSpeed() && !v.paused && !v.seeking && !this.waiting && !this.adBreak && !this.holding && this.atLive && !isJumping(this.st);
     if (!on) return this.unsteer();
     const end = rangeEnd(v.buffered, v.currentTime);
     if (end === null) return this.unsteer();
