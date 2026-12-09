@@ -3,7 +3,7 @@
     {
       "id": "01BADGE", "name": "Early", "tooltip": "Early bird",
       "image": { "host": "https://cdn.cyex.tv/cosmetics/badges/b1", "animated": true, "ready": true, "width": 72, "height": 72,
-        "files": [{"name":"1x.webp"},{"name":"2x.webp"},{"name":"4x.webp"},{"name":"1x_static.webp"},{"name":"4x_static.webp"}] }
+        "files": [{"name":"1x.webp"},{"name":"2x.webp"},{"name":"4x.webp"},{"name":"1x_static.webp"},{"name":"4x_static.webp"},{"name":"128.webp"},{"name":"256.webp"},{"name":"256_static.webp"},{"name":"512.webp"}] }
     },
     {
       "id": "01PLAIN", "name": "Tester", "tooltip": "",

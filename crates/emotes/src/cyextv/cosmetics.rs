@@ -254,15 +254,18 @@ impl RawBadge {
             .find(|s| !s.is_empty())
             .unwrap_or("Badge");
         let still = |scale: &str| img.animated.then(|| img.url(&format!("{scale}_static.webp"))).flatten();
+        // V114-03 The hover preview is 112 px tall: the 256 px file (sharp up to 225 %), else 128, else 4x (72 px).
+        let large = at("256").or_else(|| at("128")).unwrap_or_else(|| four.clone());
+        let still_large = still("256").or_else(|| still("128")).or_else(|| still("4x"));
         Some(BadgeDef {
             provider: Provider::Cyextv,
             id: self.id,
             title: format!("{name} · cyex.tv"),
             image1x: one,
             image2x: two,
-            image_large: Some(four.clone()),
+            image_large: Some(large),
             image4x: four,
-            still_large: still("4x"),
+            still_large,
             still: still("1x"),
             color: None,
             replaces: None,
@@ -483,10 +486,14 @@ mod tests {
         assert_eq!(b.image2x, "https://cdn.cyex.tv/cosmetics/badges/b1/2x.webp");
         assert_eq!(b.image4x, "https://cdn.cyex.tv/cosmetics/badges/b1/4x.webp");
         assert_eq!(b.still.as_deref(), Some("https://cdn.cyex.tv/cosmetics/badges/b1/1x_static.webp"));
+        // V114-03 The preview takes the 256 px files, not the 72 px 4x.
+        assert_eq!(b.image_large.as_deref(), Some("https://cdn.cyex.tv/cosmetics/badges/b1/256.webp"));
+        assert_eq!(b.still_large.as_deref(), Some("https://cdn.cyex.tv/cosmetics/badges/b1/256_static.webp"));
         let n = &c.badges[1];
         assert_eq!(n.title, "Tester · cyex.tv", "the name when there is no tooltip");
         assert_eq!(n.image2x, n.image1x, "a missing size borrows the smaller one");
         assert!(n.still.is_none());
+        assert_eq!(n.image_large.as_deref(), Some(n.image4x.as_str()), "no large file: the 4x");
     }
 
     #[test]

@@ -1,7 +1,8 @@
 <!-- One emote in a chat line, with zero-width emotes stacked on top and modifiers (C7).
      Shown as its name when its kind is turned off (2.3), it's unlisted and hidden (2.4) or
      the user hid it (E4). Clicks and the bigger hover picture (E6) go through the list.
-     One picture URL per emote and moving modifiers on one clock keep copies in step (V105-08). -->
+     One picture URL per emote and moving modifiers on one clock keep copies in step (V105-08).
+     V114-02 A moving emote shows its still until its file is in, then moves from its first frame. -->
 <script lang="ts">
   import type { Fragment } from '../../ipc/bindings/Fragment';
   import type { Layer } from '../../ipc/bindings/Layer';
@@ -13,6 +14,7 @@
   import { PROVIDER_NAMES, emoteRatio, modLook, type ModLook } from '../emotes/emotes';
   import { hidden } from '../emotes/hidden.svelte';
   import { inStep, moves } from '../emotes/phase';
+  import { fetchMoving, firstLoop } from '../emotes/firstLoop.svelte';
   import { emoteImg, emoteLarge } from './urls';
   import { isSmiley, smiley1x, smileys } from '../emotes/smiley';
   import { height1x, sizeShare, smallSeen, smallShare } from '../emotes/drawSize';
@@ -94,6 +96,8 @@
      V111-44 `on`: the base under a zero-width emote, whose height it takes. -->
 {#snippet picture(e: Layer, classes: string, fx: ModLook | null = null, copy = false, on: Layer | null = null)}
   {@const img = emoteImg(e.provider, e.id, theme, { animated: e.animated, still, scale: fileFor(e, on) })}
+  {@const held = e.animated && !still ? emoteImg(e.provider, e.id, theme, { animated: true, still: true, scale: fileFor(e, on) }).src : img.src}
+  {@const src = firstLoop(img.src, held)}
   {@const eh = share(on ?? e)}
   {@const anim = fx?.animation ? (copy ? fx.animation.replace('emote-slide ', 'emote-slide-2 ') : fx.animation) : ''}
   <img
@@ -102,10 +106,13 @@
     class:smiley={e.provider === 'twitch' && smileys.has(e.id)}
     class:fx-move={anim !== ''}
     class:short={eh < 1}
-    src={img.src}
+    {src}
     alt={bare || copy ? '' : e.name}
     aria-hidden={copy ? 'true' : undefined}
-    onload={(ev) => (e.provider === 'twitch' ? smiley(ev.currentTarget as HTMLImageElement, e.id) : !on && small(ev.currentTarget as HTMLImageElement, e))}
+    onload={(ev) => {
+      if (src !== img.src) fetchMoving(img.src);
+      return e.provider === 'twitch' ? smiley(ev.currentTarget as HTMLImageElement, e.id) : !on && small(ev.currentTarget as HTMLImageElement, e);
+    }}
     style:aspect-ratio={fx?.ratio ? `${fx.ratio} / 1` : emoteRatio(e.size)}
     style:--fx-anim={anim || undefined}
     style:--sh={e.provider === 'twitch' && smileys.has(e.id) ? `${smileys.get(e.id)}px` : undefined}
