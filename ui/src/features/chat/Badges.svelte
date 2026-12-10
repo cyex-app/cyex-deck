@@ -41,7 +41,7 @@
   const still = $derived(focus.still || (override !== undefined && focus.idle));
 
   const on = $derived(settings.v.chat.badges);
-  /** V108-N06 FFZ:AP, Chatsen, DankChat and Homies, each its own switch. */
+  /** V108-N06 FFZ:AP, Chatsen, DankChat, Homies and (V114-04) Satorino, each its own switch. */
   const sets = $derived(settings.v.emotes.badgeSets);
   /** V112-12 cyex.tv's badges have their own switch (`chat.cyextvCosmetics`, with its paints). */
   const cyextvOn = $derived(CYEXTV_READY && settings.v.chat.cyextvCosmetics);

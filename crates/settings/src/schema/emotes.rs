@@ -29,7 +29,7 @@ pub struct Emotes {
     pub badge_sets: BadgeSets,
 }
 
-/// V108-N06 FFZ:AP, Chatsen, DankChat and Homies badges.
+/// V108-N06 FFZ:AP, Chatsen, DankChat and Homies badges; V114-04 Satorino (off by default too).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default, rename_all = "camelCase")]
 #[ts(export)]
@@ -38,6 +38,7 @@ pub struct BadgeSets {
     pub chatsen: bool,
     pub dankchat: bool,
     pub homies: bool,
+    pub satorino: bool,
 }
 
 /// Where an emote comes from. Emoji (E1) use the emoji itself as id.
