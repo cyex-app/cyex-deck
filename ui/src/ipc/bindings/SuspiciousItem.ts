@@ -7,4 +7,20 @@ export type SuspiciousItem = { userId: string, login: string, display: string,
 /**
  * `active_monitoring` or `restricted`.
  */
-status: string, text: string, ts: number, };
+status: string, text: string, ts: number, 
+/**
+ * V114-08 Ban evasion: `unknown`, `possible` or `likely`.
+ */
+evasion: string, 
+/**
+ * V114-08 `manually_added`, `ban_evader_detector`, `shared_channel_ban`.
+ */
+types: Array<string>, 
+/**
+ * V114-08 Channels sharing bans with this one that banned them.
+ */
+sharedBans: number, 
+/**
+ * V114-08 The evasion detail in words ("Likely ban evader, banned in 2 shared channels").
+ */
+note?: string, };

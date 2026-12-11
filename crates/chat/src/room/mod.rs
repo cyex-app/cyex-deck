@@ -10,11 +10,13 @@ mod held;
 pub use gap::{GAP_NOTE, gap_may_miss};
 mod hook;
 mod keep;
+mod low_trust;
 mod moments;
 mod presence;
 mod role;
 mod sends;
 mod stack;
+mod warned;
 
 pub use hook::{LineChange, LineHook};
 pub use keep::BACKGROUND;
@@ -30,6 +32,7 @@ use crate::build::{self, Colors, Ctx, GiftLink, Incoming, Me, UserState};
 use crate::irc::Line;
 use crate::rules::{Outcome, Rules};
 use crate::similar::Repeats;
+pub use low_trust::LowTrust;
 use crate::model::{
     ChatMessage, ConnStatus, Flag, Gone, GoneHow, Meta, NoticeEmote, NoticeKind, NoticeUser, Pinned, Reply, Restriction, RoomEvent,
     RoomState, Sender, plain,
@@ -136,6 +139,8 @@ pub struct Room {
     bursts: crate::rules::when::Bursts,
     /// V111-48 Who chatted or joined here, for names typed without `@`.
     roster: crate::tokenize::roster::Roster,
+    /// V114-09 Monitored and restricted users here, by user id.
+    low_trust: HashMap<String, LowTrust>,
 }
 
 impl Room {
@@ -171,6 +176,7 @@ impl Room {
             stream: None,
             bursts: crate::rules::when::Bursts::default(),
             roster: crate::tokenize::roster::Roster::new(),
+            low_trust: HashMap::new(),
         };
         room.state.own = room.initial_own();
         room

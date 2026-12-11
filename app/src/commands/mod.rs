@@ -34,6 +34,7 @@ mod rules;
 mod settings;
 mod sound;
 mod terms;
+mod modwidgets;
 mod streammanager;
 mod subs;
 pub mod system;
@@ -236,6 +237,11 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         terms::mod_blocked_terms,
         terms::mod_add_blocked_term,
         terms::mod_remove_blocked_term,
+        modwidgets::mod_shield,
+        modwidgets::mod_set_shield,
+        modwidgets::mod_banned,
+        modwidgets::mod_banned_find,
+        modwidgets::mod_active_mods,
         roles::roles_view,
         roles::roles_listing,
         roles::roles_set,
@@ -288,6 +294,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         modset::modset_set,
         modset::modset_add_term,
         modset::modset_remove_term,
+        modset::modset_automod_check,
         streammanager::sm_set_mode,
         streammanager::sm_commercial,
         streammanager::sm_ad_schedule,

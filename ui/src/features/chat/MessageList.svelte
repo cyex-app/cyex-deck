@@ -58,6 +58,7 @@
   import { threadRoute } from './thread';
   import Line from './Line.svelte';
   import DateRow from '../../components/DateRow.svelte';
+  import BlockPhraseBox from './BlockPhraseBox.svelte';
   import WarnBox from './WarnBox.svelte';
   import { runEntry, toItems, userMenus } from './menus.svelte';
   import { copyTextAt } from './copyText';
@@ -69,6 +70,7 @@
   import { dayStarts as findDayStarts } from './dayStarts';
   import { whispers } from '../whispers/whispers.svelte';
   import { errorText } from '../../lib/errors';
+  import { modIpc } from '../../ipc/moderation';
   import { copy } from '../../lib/clipboard';
   import { scrollWithin } from '../../lib/scrollWithin';
   import { chatKept } from './chatKept';
@@ -733,6 +735,8 @@
           : null,
       pinLine: canPin,
       del: canMod || canDelete,
+      // V114-14 Any account that moderates here; Twitch's answer says when it lacks the scope.
+      blockPhrase: canMod || canDelete ? () => openPhrase(plainText(m.body), e) : null,
       run: command,
       act: {
         reply: () => reply(m.id),
@@ -984,6 +988,28 @@
     else if (a.kind === 'insert') oninsert?.(a.text);
   }
 
+  /** V114-14 The one open "Block a phrase" box. */
+  let phrase = $state<{ text: string; anchor: { left: number; top: number; bottom: number } } | null>(null);
+
+  function openPhrase(text: string, e: MouseEvent) {
+    phrase = { text, anchor: { left: e.clientX, top: e.clientY, bottom: e.clientY } };
+  }
+
+  async function sendPhrase(term: string) {
+    if (!room.account) {
+      toast.error('Sign in to block phrases.');
+      return false;
+    }
+    try {
+      await modIpc.addBlockedTerm(room.account, room.login, term);
+      toast.success('Phrase blocked.');
+      return true;
+    } catch (err) {
+      toast.error(errorText(err));
+      return false;
+    }
+  }
+
   /** M10 The one open reason box: Warn on a line asks for the reason there. */
   let warning = $state<{ login: string; anchor: { left: number; top: number; bottom: number; right: number } } | null>(null);
 
@@ -1063,6 +1089,9 @@
   <!-- V108-F54 The picked line, read out once as it is picked. -->
   <div class="sr-only" aria-live="polite">{heard}</div>
   {#if c.screenReader}<div class="sr-only" aria-live="polite" aria-atomic="true">{announced}</div>{/if}
+  {#if phrase}
+    {#key phrase}<BlockPhraseBox text={phrase.text} anchor={phrase.anchor} send={sendPhrase} onclose={() => (phrase = null)} />{/key}
+  {/if}
   {#if warning}
     {#key warning}<WarnBox login={warning.login} anchor={warning.anchor} send={sendWarn} onclose={() => (warning = null)} />{/key}
   {/if}

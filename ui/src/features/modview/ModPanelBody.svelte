@@ -19,6 +19,9 @@
   import PollCard from '../streammanager/PollCard.svelte';
   import PredictionCard from '../streammanager/PredictionCard.svelte';
   import UnbanQueue from './UnbanQueue.svelte';
+  import WatchedUsers from './WatchedUsers.svelte';
+  import BannedUsers from './BannedUsers.svelte';
+  import ActiveMods from './ActiveMods.svelte';
 
   interface Props {
     id: string;
@@ -84,6 +87,15 @@
   {#key `${account}:${login}`}<PollCard {login} {account} />{/key}
 {:else if id === 'prediction'}
   {#key `${account}:${login}`}<PredictionCard {login} {account} />{/key}
+{:else if id === 'watched'}
+  <!-- V114-10 -->
+  <WatchedUsers {account} {login} list={board.watched} />
+{:else if id === 'banned'}
+  <!-- V114-11 -->
+  {#key `${account}:${login}`}<BannedUsers {account} {login} actions={board.actions} />{/key}
+{:else if id === 'mods'}
+  <!-- V114-12 -->
+  {#key login}<ActiveMods {login} />{/key}
 {:else if id === 'mass'}
   <Card title="Mass actions" flush><MassActions {account} {login} channelId={data.channelId} /></Card>
 {:else if id === 'stream'}

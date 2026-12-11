@@ -106,6 +106,11 @@
   <Toggle label="Check your own messages" checked={s.own} onchange={(v) => sim({ own: v })} />
 </Row>
 
+<SectionHead title="Low-trust users">Monitored and restricted users, in chats you moderate. Their lines keep a small marker either way.</SectionHead>
+<Row setting="highlights.lowTrustTint" label="Tint their lines" hint="A soft tint behind the line. Filters can use flags.monitored and flags.restricted.">
+  <Toggle label="Tint their lines" checked={h.lowTrustTint} onchange={(v) => void settings.patch('highlights', { lowTrustTint: v })} />
+</Row>
+
 <style>
   /* V110-F35 Looks like the Docs link beside it (SectionHead). */
   .doclink {

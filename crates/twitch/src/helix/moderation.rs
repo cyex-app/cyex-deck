@@ -106,15 +106,20 @@ pub async fn automod(http: &Http, auth: Auth<'_>, moderator_id: &str, msg_id: &s
     empty(req).await
 }
 
-#[derive(Deserialize)]
-struct Shield {
-    is_active: bool,
+/// V114-07 Shield Mode as Helix reads it: on or off, and who turned it on last.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct ShieldStatus {
+    pub is_active: bool,
+    #[serde(default)]
+    pub moderator_login: String,
+    #[serde(default)]
+    pub moderator_name: String,
 }
 
-pub async fn shield(http: &Http, auth: Auth<'_>, room: Room<'_>) -> Result<bool> {
+pub async fn shield(http: &Http, auth: Auth<'_>, room: Room<'_>) -> Result<ShieldStatus> {
     let req = get(http, auth, "/moderation/shield_mode").query(&room.query());
-    let d: Data<Shield> = json(req).await?;
-    Ok(d.data.first().is_some_and(|s| s.is_active))
+    let d: Data<ShieldStatus> = json(req).await?;
+    Ok(d.data.into_iter().next().unwrap_or_default())
 }
 
 pub async fn set_shield(http: &Http, auth: Auth<'_>, room: Room<'_>, on: bool) -> Result<()> {
@@ -122,6 +127,48 @@ pub async fn set_shield(http: &Http, auth: Auth<'_>, room: Room<'_>, on: bool) -
         .query(&room.query())
         .json(&json!({ "is_active": on }));
     empty(req).await
+}
+
+/// V114-11 A ban or timeout in the channel, as Get Banned Users lists it.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, TS)]
+#[serde(rename_all(serialize = "camelCase"))]
+#[ts(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BannedUser {
+    pub user_id: String,
+    pub user_login: String,
+    pub user_name: String,
+    /// RFC 3339; empty for a ban, set for a timeout.
+    #[serde(default)]
+    pub expires_at: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default)]
+    pub moderator_login: String,
+    #[serde(default)]
+    pub moderator_name: String,
+}
+
+/// V114-11 One page (up to 100) of the channel's bans and timeouts, newest first, and the
+/// cursor to the next; `user_id` asks for one person only.
+pub async fn banned(
+    http: &Http,
+    auth: Auth<'_>,
+    broadcaster_id: &str,
+    after: Option<&str>,
+    user_id: Option<&str>,
+) -> Result<(Vec<BannedUser>, Option<String>)> {
+    let mut req = get(http, auth, "/moderation/banned").query(&[("broadcaster_id", broadcaster_id), ("first", "100")]);
+    if let Some(a) = after {
+        req = req.query(&[("after", a)]);
+    }
+    if let Some(u) = user_id {
+        req = req.query(&[("user_id", u)]);
+    }
+    let p: super::Page<BannedUser> = json(req).await?;
+    Ok((p.data, p.pagination.cursor.filter(|c| !c.is_empty())))
 }
 
 /// M2 Someone asking to be unbanned.
@@ -220,7 +267,7 @@ pub async fn remove_blocked_term(http: &Http, auth: Auth<'_>, room: Room<'_>, id
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::helix::Page;
+    use crate::helix::{Data, Page};
 
     #[test]
     fn unban_requests_parse() {
@@ -232,6 +279,34 @@ mod tests {
         )
         .unwrap();
         assert_eq!((p.data[0].user_login.as_str(), p.data[0].text.as_str()), ("u", "sorry"));
+    }
+
+    #[test]
+    fn v114_11_banned_users_parse() {
+        let p: Page<BannedUser> = serde_json::from_str(
+            r#"{"data":[{"user_id":"423374343","user_login":"glowillig","user_name":"glowillig","expires_at":"",
+            "created_at":"2022-03-15T02:00:28Z","reason":"Does not like pineapple on pizza.","moderator_id":"141981764",
+            "moderator_login":"twitchdev","moderator_name":"TwitchDev"},{"user_id":"5","user_login":"t","user_name":"T",
+            "expires_at":"2022-03-15T02:00:28Z","created_at":"2022-03-15T01:30:28Z","reason":"","moderator_id":"1",
+            "moderator_login":"m","moderator_name":"M"}],"pagination":{"cursor":"eyJiIjpudWxsLCJhIjp7IkN1cnNvciI6IjEwMDQ3MzA2NDo4NjQwNjU3MToxSVZCVDFKMnY5M1BTOXh3d1E0dUdXMkJOMFcifX0"}}"#,
+        )
+        .unwrap();
+        assert_eq!(p.data[0].expires_at, "", "a ban has no end");
+        assert_eq!(p.data[0].moderator_name, "TwitchDev");
+        assert!(!p.data[1].expires_at.is_empty(), "a timeout ends");
+        assert!(p.pagination.cursor.is_some());
+    }
+
+    #[test]
+    fn v114_07_shield_status_parse() {
+        let d: Data<ShieldStatus> = serde_json::from_str(
+            r#"{"data":[{"is_active":true,"moderator_id":"98765","moderator_name":"SimplySimple","moderator_login":"simplysimple","last_activated_at":"2022-07-26T17:16:03.123Z"}]}"#,
+        )
+        .unwrap();
+        assert!(d.data[0].is_active);
+        assert_eq!(d.data[0].moderator_name, "SimplySimple");
+        let off: Data<ShieldStatus> = serde_json::from_str(r#"{"data":[{"is_active":false,"moderator_id":"","moderator_name":"","moderator_login":"","last_activated_at":""}]}"#).unwrap();
+        assert!(!off.data[0].is_active);
     }
 
     #[test]

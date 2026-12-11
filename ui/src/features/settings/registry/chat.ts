@@ -660,6 +660,13 @@ export const CHAT: Entry[] = [
     description: 'For near-duplicates.',
     keywords: ['similar'],
   },
+  {
+    id: 'highlights.lowTrustTint',
+    page: 'filters',
+    label: 'Tint low-trust users',
+    description: 'Lines of monitored and restricted users get a tint, in chats you moderate.',
+    keywords: ['monitored', 'restricted', 'suspicious', 'low trust', 'moderator'],
+  },
 
   // Commands
   {

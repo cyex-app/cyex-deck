@@ -43,6 +43,7 @@
     withRule,
   } from './modset';
   import { useOwner } from './owner';
+  import AutoModTest from './AutoModTest.svelte';
   import SmProblem from './SmProblem.svelte';
 
   // V109-C04 The stream manager's channel, or the creator dashboard's pick.
@@ -205,6 +206,7 @@
           </div>
         {/each}
       {/if}
+      <AutoModTest />
     </section>
 
     <section>

@@ -150,6 +150,16 @@ mod tests {
     }
 
     #[test]
+    fn v114_09_low_trust_vars_follow_the_flags() {
+        let mut m = msg("@id=1;user-id=7 :bob!bob@bob PRIVMSG #forsen :hi");
+        assert!(check("!flags.monitored && !flags.restricted", &m));
+        m.set(crate::model::Flag::Monitored);
+        assert!(check("flags.monitored && !flags.restricted", &m));
+        m.set(crate::model::Flag::Restricted);
+        assert!(check("flags.restricted", &m));
+    }
+
+    #[test]
     fn filters_match() {
         let m = msg(
             "@badge-info=subscriber/14;badges=subscriber/12,vip/1;display-name=Bob;id=1;user-id=7;bits=100 :bob!bob@bob PRIVMSG #forsen :Hello cheer100 World",

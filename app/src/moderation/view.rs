@@ -8,6 +8,8 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use cyex_moderation::actions::{self, ModLine};
+
+use super::low_trust::{self, LowTrustEntry};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use ts_rs::TS;
@@ -63,6 +65,16 @@ pub struct SuspiciousItem {
     pub text: String,
     #[ts(type = "number")]
     pub ts: i64,
+    /// V114-08 Ban evasion: `unknown`, `possible` or `likely`.
+    pub evasion: String,
+    /// V114-08 `manually_added`, `ban_evader_detector`, `shared_channel_ban`.
+    pub types: Vec<String>,
+    /// V114-08 Channels sharing bans with this one that banned them.
+    pub shared_bans: u32,
+    /// V114-08 The evasion detail in words ("Likely ban evader, banned in 2 shared channels").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub note: Option<String>,
 }
 
 #[derive(Default)]
@@ -127,12 +139,17 @@ pub struct Board0 {
     pub actions: Vec<ModLine>,
     pub held: Vec<HeldItem>,
     pub suspicious: Vec<SuspiciousItem>,
+    /// V114-10 Who is monitored or restricted, newest first, as far as the feed has told
+    /// since the deck started (`low_trust`).
+    pub watched: Vec<LowTrustEntry>,
     /// V103-15 Twitch has older mod actions than these.
     pub older: bool,
 }
 
 pub fn snapshot(app: &AppHandle, channel_id: &str) -> Board0 {
+    let watched = low_trust::list(app, channel_id);
     with(app, channel_id, |b| Board0 {
+        watched,
         activity: b.activity.iter().cloned().collect(),
         actions: b.actions.iter().cloned().collect(),
         held: b.held.clone(),
@@ -210,6 +227,11 @@ pub fn resolve_held(app: &AppHandle, channel_id: &str, message_id: &str) {
 
 pub fn add_suspicious(app: &AppHandle, channel_id: &str, item: SuspiciousItem) {
     with(app, channel_id, |b| push(&mut b.suspicious, item));
+    emit(app, channel_id);
+}
+
+/// V114-10 Someone's treatment changed (`low_trust` has it): the view shows the new list.
+pub fn watched_changed(app: &AppHandle, channel_id: &str) {
     emit(app, channel_id);
 }
 

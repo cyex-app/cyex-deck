@@ -385,6 +385,10 @@ pub enum Flag {
     Similar,
     /// 1.26 A whisper, in the whispers view or inline in chat.
     Whisper,
+    /// V114-09 The sender is monitored in this channel (mods only).
+    Monitored,
+    /// V114-09 The sender is restricted in this channel (mods only).
+    Restricted,
 }
 
 #[cfg(test)]

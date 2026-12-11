@@ -1,6 +1,7 @@
 //! Helix (api.twitch.tv/helix). One file per endpoint group.
 
 pub mod ads;
+pub mod automod_check;
 pub mod blocks;
 pub mod channel;
 mod chat;

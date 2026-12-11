@@ -4,6 +4,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
+import type { BannedPage } from './bindings/BannedPage';
+import type { BannedUser } from './bindings/BannedUser';
 import type { BlockedTerm } from './bindings/BlockedTerm';
 import type { Board0 } from './bindings/Board0';
 import type { ModRole } from './bindings/ModRole';
@@ -13,6 +15,7 @@ import type { MassbanProgress } from './bindings/MassbanProgress';
 import type { ModHistory } from './bindings/ModHistory';
 import type { NukePreview } from './bindings/NukePreview';
 import type { PastUnban } from './bindings/PastUnban';
+import type { Shield } from './bindings/Shield';
 import type { UnbanRequest } from './bindings/UnbanRequest';
 
 export type { ModRole };
@@ -65,4 +68,16 @@ export const modIpc = {
     listen<Board0>(`mod:view:${channelId}`, (e) => handler(e.payload)),
   onMassban: (handler: (p: MassbanProgress) => void) =>
     listen<MassbanProgress>('mod:massban', (e) => handler(e.payload)),
+  /** V114-07 The channel's Shield Mode (`null` while unknown); changes come on `onShield`. */
+  shield: (account: string, channel: string) => invoke<Shield | null>('mod_shield', { account, channel }),
+  /** V114-07 Ask first before turning it on (`ShieldConfirm`); off needs no confirm. */
+  setShield: (account: string, channel: string, on: boolean) => invoke<void>('mod_set_shield', { account, channel, on }),
+  onShield: (handler: (s: Shield) => void) => listen<Shield>('mod:shield', (e) => handler(e.payload)),
+  /** V114-11 A page of the channel's bans and timeouts (Helix), newest first. */
+  banned: (account: string, channel: string, after: string | null = null) =>
+    invoke<BannedPage>('mod_banned', { account, channel, after }),
+  bannedFind: (account: string, channel: string, who: string) =>
+    invoke<BannedUser | null>('mod_banned_find', { account, channel, who }),
+  /** V114-12 The mods in chat now, A-Z. */
+  activeMods: (channel: string) => invoke<string[]>('mod_active_mods', { channel }),
 };

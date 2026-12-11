@@ -97,6 +97,7 @@ impl Room {
     pub(super) fn screen(&mut self, m: &mut ChatMessage, now_ms: i64) -> (bool, Outcome) {
         let rules = self.rules.clone();
         let mut routes = Vec::new();
+        self.flag_low_trust(m);
         self.note_burst(m);
         let recent = rules.burst().and_then(|_| self.bursts.get(m.sender_id()?));
         let ctx = self.ctx(m, recent);

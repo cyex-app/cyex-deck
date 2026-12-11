@@ -104,6 +104,8 @@
   let presenceOpen = $state(false);
   const presenceFold = $derived(foldPresence(presence?.names ?? [], c.minimizePresence, presenceOpen));
   const hl = $derived(highlightStyle(m));
+  /** V114-09 Monitored or restricted sender (mods only: the flag comes with the mod role). */
+  const lowTrust = $derived(has('restricted') ? 'restricted' : has('monitored') ? 'monitored' : null);
   /** V107-Mj Zalgo stays inside its line. */
   const stacked = $derived(lineStacks(m.body, notice?.text, m.sender?.display, m.reply?.parentDisplay, m.reply?.parentBody));
   const client = $derived(c.showClient && m.client ? CLIENTS[m.client] : null);
@@ -137,6 +139,8 @@
   class:picked
   class:history={has('history')}
   class:similar={has('similar')}
+  class:lt={!!lowTrust && settings.v.highlights.lowTrustTint && !hl.cls}
+  class:lt-restricted={lowTrust === 'restricted'}
   class:effect={!!effect}
   class:del-strike={deleted && c.deleted === 'strike'}
   class:del-faded={deleted && c.deleted === 'faded'}
@@ -236,6 +240,11 @@
         </span>
       {/if}
       {#if time}<span class="ts" data-stamp={m.ts}>{time}</span>{/if}
+      {#if lowTrust}<span
+          class="lowtrust"
+          data-tip={lowTrust === 'restricted' ? 'Restricted: only mods see their messages' : 'Monitored: their messages are marked for mods'}
+          ><Icon name={lowTrust === 'restricted' ? 'shield' : 'eye'} size={12} /></span
+        >{/if}
       {#if client}<span class="client" data-tip={client.label}><Icon name={client.icon} size={12} /></span>{/if}
       {#if m.source}<!-- V108-N12 Which channel of the shared chat it was sent in. -->{#if from?.avatar}<img
             class="from"
@@ -531,6 +540,22 @@
   }
   .hl-own {
     --hl: var(--accent-hover);
+  }
+  /* V114-09 A tint only, never a side bar; a highlight's own tint wins. */
+  .lt {
+    background: color-mix(in srgb, var(--yellow) 14%, transparent);
+  }
+  .lt.lt-restricted {
+    background: color-mix(in srgb, var(--red) 14%, transparent);
+  }
+  .lowtrust {
+    display: inline-flex;
+    margin-right: 4px;
+    vertical-align: -1px;
+    color: var(--dim);
+  }
+  .lt-restricted .lowtrust {
+    color: var(--red);
   }
   /* F6 */
   .similar {

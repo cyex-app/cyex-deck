@@ -11,11 +11,14 @@
      tab or another window), in as a whole column while it doesn't; brought back or closed
      by hand, it stays so until "Reset layout". V107-R29 Closed panels sit as icons under the
      layout, each opening a quick menu; any panel pops out into its own window and docks back
-     when that closes. V107-R43 Reward requests, closed at first. -->
+     when that closes. V107-R43 Reward requests, closed at first. V114-07 Shield Mode only in
+     the ⋯ menu, with a confirm box; its on state is a chip by the title. V114-10/11/12
+     Suspicious users, banned users and mods in chat, closed at first. -->
 <script lang="ts">
   import { untrack } from 'svelte';
 
   import IconButton from '../../components/IconButton.svelte';
+  import { openMenu } from '../../components/menu.svelte';
   import { grabFrom, type PanelCtl } from '../../components/panel';
   import PanelLayout from '../../components/PanelLayout.svelte';
   import Button from '../../components/Button.svelte';
@@ -47,6 +50,9 @@
   import { INFO, isModPanel, type ModPanelId as Id } from './panelInfo';
   import { modPopouts } from './popouts.svelte';
   import { entriesOf, keepOut, mineOut, poppedKey, settle, shownTree } from './popped';
+  import { ShieldState } from './shield.svelte';
+  import ShieldChip from './ShieldChip.svelte';
+  import ShieldConfirm from './ShieldConfirm.svelte';
 
   interface Props {
     /** The channel login; `account` mods it. */
@@ -67,7 +73,7 @@
   let { login, account, onpopout, onclose, host = null, ongrab, chatNear = false }: Props = $props();
 
   /** Page order; never changes, so the chat and the stream never restart. */
-  const ORDER: Id[] = ['stream', 'chat', 'activity', 'actions', 'automod', 'unban', 'chatters', 'mass', 'terms', 'rewards', 'poll', 'prediction'];
+  const ORDER: Id[] = ['stream', 'chat', 'activity', 'actions', 'automod', 'unban', 'chatters', 'mass', 'terms', 'rewards', 'poll', 'prediction', 'watched', 'banned', 'mods'];
   /** Where every panel sits by default; a closed one comes back here. */
   const FULL: Node = split(
     'row',
@@ -75,12 +81,17 @@
       split('column', [leaf('stream'), leaf('chat')], [0.4, 0.6]),
       // V110-N13 Poll and Prediction start closed, under the mod actions.
       split('column', [leaf('activity'), leaf('actions'), leaf('terms'), leaf('poll'), leaf('prediction')], [0.28, 0.32, 0.2, 0.1, 0.1]),
-      split('column', [leaf('automod'), leaf('unban'), leaf('rewards'), leaf('chatters'), leaf('mass')], [0.17, 0.21, 0.18, 0.24, 0.2]),
+      // V114-10/11/12 Closed at first, with the queues.
+      split(
+        'column',
+        [leaf('automod'), leaf('unban'), leaf('rewards'), leaf('chatters'), leaf('mass'), leaf('watched'), leaf('banned'), leaf('mods')],
+        [0.17, 0.21, 0.18, 0.24, 0.2, 0.1, 0.1, 0.1],
+      ),
     ],
     [0.34, 0.33, 0.33],
   );
   /** V103-07 Closed until asked for. */
-  const START_CLOSED: string[] = ['stream', 'terms', 'rewards', 'poll', 'prediction'];
+  const START_CLOSED: string[] = ['stream', 'terms', 'rewards', 'poll', 'prediction', 'watched', 'banned', 'mods'];
   /** V103-22 The chat's column in `FULL`, kept when it opens as the only chat. */
   const CHAT_SHARE = 0.34;
   const GAP = 8;
@@ -89,6 +100,8 @@
 
   // svelte-ignore state_referenced_locally
   const data = new ModBoard(() => login, () => account);
+  // svelte-ignore state_referenced_locally
+  const shield = new ShieldState(() => login, () => account);
 
   const mv = $derived(settings.v.modview);
   const locked = $derived(mv.locked);
@@ -228,6 +241,7 @@
     <!-- V107-R46 The hint sits on the title's baseline. -->
     <div class="name">
       <h2>Mod view · {login}</h2>
+      {#if shield.on}<ShieldChip by={shield.by} />{/if}
       {#if !locked}<span class="hint">Drag panels by their title.</span>{/if}
     </div>
     {#if data.problem}
@@ -238,6 +252,12 @@
     {#if mv.layout || mv.hidden.length || mv.chatKept != null}
       <Button hit small variant="link" onclick={resetLayout}>Reset layout</Button>
     {/if}
+    <IconButton
+      icon="more"
+      label="More"
+      size={15}
+      onclick={(e) => openMenu(e.currentTarget as Element, [shield.item()], 'end')}
+    />
     <IconButton
       icon={locked ? 'lock' : 'lockOpen'}
       label={locked ? 'Unlock layout' : 'Lock layout'}
@@ -277,6 +297,10 @@
     {quick}
   />
 </div>
+
+{#if shield.asking}
+  <ShieldConfirm onyes={() => shield.confirm()} onno={() => (shield.asking = false)} />
+{/if}
 
 <style>
   .modview {

@@ -23,6 +23,7 @@ pub mod hypetrain;
 pub mod identity;
 pub mod link_preview;
 pub mod live;
+pub mod low_trust;
 mod alive;
 mod mention;
 pub mod moments;
@@ -431,6 +432,7 @@ fn ensure_room(app: &AppHandle, inner: &mut Inner, key: &RoomKey, me: Option<Me>
     room.set_keep(app.state::<Chat>().scrollback.load(Ordering::Relaxed));
     room.set_rules(rules::current(app));
     rules::stream_into(app, &mut room);
+    low_trust::seed(app, &mut room);
     room.set_hook(crate::plugins::line_hook(app));
     session::ensure(app, inner, identity).client.join(login);
     inner.rooms.insert(
@@ -873,6 +875,18 @@ pub fn mod_line(app: &AppHandle, login: &str, text: &str, links: Vec<NoticeUser>
         }
         vec![room.linked_line(NoticeKind::Moderation, text, links.clone(), now)]
     });
+}
+
+/// V114-13 A warning's line in the rooms of accounts that mod the channel, found again by
+/// [`warn_read`].
+pub fn warn_line(app: &AppHandle, login: &str, user_id: &str, text: &str, links: Vec<NoticeUser>) {
+    let now = now_ms();
+    each_room(app, login, |room, _| room.warn_line(user_id, text, links.clone(), now).into_iter().collect());
+}
+
+/// V114-13 `user_id` accepted their warning: its line says so.
+pub fn warn_read(app: &AppHandle, login: &str, user_id: &str) {
+    each_room(app, login, |room, _| room.warn_read(user_id).into_iter().collect());
 }
 
 /// V111-16 [`notice_line`] with names that open their usercards, in every room.

@@ -88,6 +88,8 @@ pub struct Highlights {
     /// has its global rows put back on the Mentions tab once, as V107-Mq showed them.
     #[serde(default)]
     pub global_routes: bool,
+    /// V114-09 Lines of monitored and restricted users get a tint (mods only; the marker stays).
+    pub low_trust_tint: bool,
 }
 
 impl Default for Highlights {
@@ -121,6 +123,7 @@ impl Default for Highlights {
             mentions_merged: true,
             duplicates_asked: true,
             global_routes: true,
+            low_trust_tint: true,
         }
     }
 }

@@ -200,7 +200,7 @@
   }
 
   // V103-15 The mod actions on your channel: the same board as its mod view.
-  let board = $state<Board0>({ activity: [], actions: [], held: [], suspicious: [], older: false });
+  let board = $state<Board0>({ activity: [], actions: [], held: [], suspicious: [], watched: [], older: false });
   let failed = $state(false);
   let retry = $state(0);
   $effect(() => {
@@ -246,7 +246,7 @@
       <ModActions items={board.actions} older={board.older} filters={cfg.modActions} onflip={flip} account={m.accountId} login={m.login} />
     {:else if id === 'poll'}<PollCard login={m.login} />
     {:else if id === 'prediction'}<PredictionCard login={m.login} />
-    {:else if id === 'modes'}<ModesCard />
+    {:else if id === 'modes'}<ModesCard login={m.login} account={m.accountId} />
     {:else if id === 'ads'}<AdsCard />
     {:else if id === 'raid'}<RaidCard />
     {:else if id === 'markers'}<MarkersCard />

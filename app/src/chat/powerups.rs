@@ -1,7 +1,7 @@
 //! 1.42 Power-ups and 1.43 GIFs for a chat's account. Prices are read fresh before the
 //! confirm in the UI; Twitch refuses a price that changed since (`REWARD_COST_MISMATCH`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -158,30 +158,11 @@ fn power_up_error(code: &str) -> String {
 pub struct GifState {
     /// (account, channel id) → access and when it was asked.
     access: Mutex<HashMap<(String, String), (GifAccess, Instant)>>,
-    /// Channel ids in Shield Mode, as far as the mod feeds tell (mods only).
-    shield: Mutex<HashSet<String>>,
-}
-
-/// 1.43 The mod feeds saw Shield Mode go on or off.
-pub fn shield_changed(app: &AppHandle, channel_id: &str, on: bool) {
-    let Some(g) = app.try_state::<GifState>() else {
-        return;
-    };
-    let mut set = g.shield.lock().unwrap_or_else(|p| p.into_inner());
-    if on {
-        set.insert(channel_id.to_owned());
-    } else {
-        set.remove(channel_id);
-    }
 }
 
 fn room_gate(app: &AppHandle, c: &Ctx) -> RoomGate {
-    let shield = app
-        .state::<GifState>()
-        .shield
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .contains(&c.channel_id);
+    // V114-07 Shield Mode's one state (mods only: the feeds and our own changes keep it).
+    let shield = crate::moderation::shield::is_on(app, &c.channel_id);
     RoomGate {
         emote_only: c.emote_only,
         shield,

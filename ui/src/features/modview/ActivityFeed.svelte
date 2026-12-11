@@ -1,6 +1,7 @@
 <!-- 1.48 The activity feed: follows and unban requests, plus suspicious-user messages (M6),
      newest first. V103-15 Mod actions have their own panel; the list is shared with it.
-     V111-16 A line's person opens their usercard in this channel. -->
+     V111-16 A line's person opens their usercard in this channel. V114-08 Suspicious lines say
+     what Twitch thinks about ban evasion. -->
 <script lang="ts">
   import FeedList from '../../components/FeedList.svelte';
   import UserLink from '../../components/UserLink.svelte';
@@ -17,7 +18,8 @@
     const s: Row[] = suspicious.map((i) => ({
       key: `s-${i.userId}-${i.ts}`,
       ts: i.ts,
-      text: `${i.display} (${i.status === 'restricted' ? 'restricted' : 'monitored'}): ${i.text}`,
+      // V114-08 Twitch's ban-evasion read, when it gave one.
+      text: `${i.display} (${i.status === 'restricted' ? 'restricted' : 'monitored'}): ${i.text}${i.note ? ` · ${i.note}` : ''}`,
       kind: 'suspicious',
       who: { name: i.display, login: i.login },
     }));

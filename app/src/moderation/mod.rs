@@ -4,7 +4,9 @@
 //! feeds live in `feeds`; the mod view in `view`; mass actions in `massban` and `nuke`.
 
 pub mod codes;
+pub mod automod_check;
 pub mod feeds;
+pub mod low_trust;
 pub mod massban;
 pub mod nuke;
 pub mod queue;
@@ -12,9 +14,12 @@ pub mod restack;
 pub mod rewards;
 pub mod roles;
 pub mod run;
+pub mod shield;
 pub mod standing;
+pub mod suspicious;
 pub mod terms;
 pub mod view;
+pub mod banned;
 
 use cyex_chat::model::ModRole;
 use cyex_moderation::command::Need;
@@ -26,6 +31,8 @@ use crate::auth::{self, Auth};
 
 pub fn init(app: &AppHandle) {
     view::init(app);
+    shield::init(app);
+    low_trust::init(app);
     feeds::init(app);
     massban::init(app);
     app.manage(roles::ViewCache::default());
