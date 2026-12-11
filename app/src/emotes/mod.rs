@@ -80,6 +80,9 @@ struct Inner {
     sets_off: Which,
     idle: Which,
     globals: Vec<Arc<EmoteSet>>,
+    /// V114-43 The user's cyex.tv modifiers switch, kept here so tokenizing never takes the
+    /// settings lock (read under this one it hung startup).
+    modifiers_on: bool,
     /// C11 The global sets' lookup, shared by every room (was copied into each channel's).
     global_lookup: Arc<Lookup>,
     /// The global sets are being fetched or asked for again (`retry::globals`).
@@ -174,6 +177,7 @@ pub fn init(app: &AppHandle) {
             priority,
             sets_off: plan.sets_off,
             idle: plan.idle,
+            modifiers_on: chat.cyextv_modifiers,
             ..Inner::default()
         }),
         seventv,
@@ -385,10 +389,7 @@ pub fn room(app: &AppHandle, account: Option<&str>, login: &str) -> RoomEmotes {
         personal: inner.personal.clone(),
         mine: account.and_then(|a| inner.mine.get(a).map(|l| (a.to_owned(), l.clone()))),
         personal_off: channel.filter(|c| c.cyextv_personal_off).map(|_| Provider::Cyextv),
-        modifiers: modifiers(
-            channel.map(|c| c.cyextv_modifiers),
-            app.state::<Settings>().read::<ChatSettings>(Partition::Chat).cyextv_modifiers,
-        ),
+        modifiers: modifiers(channel.map(|c| c.cyextv_modifiers), inner.modifiers_on),
     }
 }
 
@@ -406,7 +407,7 @@ pub fn global(app: &AppHandle) -> RoomEmotes {
         personal: inner.personal.clone(),
         mine: None,
         personal_off: None,
-        modifiers: modifiers(None, app.state::<Settings>().read::<ChatSettings>(Partition::Chat).cyextv_modifiers),
+        modifiers: modifiers(None, inner.modifiers_on),
     }
 }
 
@@ -549,6 +550,7 @@ pub fn on_settings(app: &AppHandle) {
     let plan = providers::plan(&chat);
     let (fetch, joined) = {
         let mut inner = state.lock();
+        inner.modifiers_on = chat.cyextv_modifiers;
         let (was_off, was_idle) = (inner.sets_off, inner.idle);
         if inner.priority == p && was_off == plan.sets_off && was_idle == plan.idle {
             return;
