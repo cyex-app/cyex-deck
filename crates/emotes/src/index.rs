@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use cyex_chat::model::Provider;
-use cyex_chat::tokenize::{Emotes, Found};
+use cyex_chat::tokenize::{Emotes, Found, plus};
 
 use crate::model::{Emote, EmoteSet, Scope};
 
@@ -68,6 +68,8 @@ pub struct RoomEmotes {
     /// V113-20 A service whose personal emotes this channel turned off (cyex.tv's
     /// `allow_personal_emotes`): its personal hits fall through to the channel and global sets.
     pub personal_off: Option<Provider>,
+    /// V114-43 The channel's cyex.tv `modifiers` setting (`KEKW+w`).
+    pub modifiers: plus::Mode,
 }
 
 impl Emotes for RoomEmotes {
@@ -86,6 +88,10 @@ impl Emotes for RoomEmotes {
             }
         }
         self.lookup.get(word).or_else(|| self.global.get(word)).map(|e| e.found())
+    }
+
+    fn modifiers(&self) -> plus::Mode {
+        self.modifiers
     }
 }
 
@@ -169,6 +175,7 @@ mod tests {
                 ])),
             )),
             personal_off: None,
+            modifiers: plus::Mode::All,
         };
         assert!(room.find("p", "7").is_some());
         assert!(room.find("nope", "7").is_none());

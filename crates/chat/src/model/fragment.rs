@@ -33,6 +33,15 @@ pub enum Fragment {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         unlisted: Option<bool>,
+        /// V114-43 cyex.tv modifier codes drawn on it (`KEKW+w+f` → `w`, `f`), the channel's
+        /// setting and the per-message cap applied. Moving ones stop under reduced motion (UI).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        codes: Option<Vec<String>>,
+        /// V114-43 What followed the name as typed (`+w+w`): copied, and shown when hidden.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        post: Option<String>,
         #[serde(flatten)]
         look: EmoteLook,
     },
@@ -171,6 +180,14 @@ pub struct Layer {
     pub provider: Provider,
     pub id: String,
     pub name: String,
+    /// V114-43 An `o` (Over) emote's other cyex.tv modifier codes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub codes: Option<Vec<String>>,
+    /// V114-43 What followed the name as typed (`+o+sm`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub post: Option<String>,
     #[serde(flatten)]
     pub look: EmoteLook,
 }
@@ -243,6 +260,8 @@ impl Fragment {
             mods: None,
             pre: None,
             unlisted: None,
+            codes: None,
+            post: None,
             look: EmoteLook::default(),
         }
     }
@@ -255,10 +274,9 @@ impl Fragment {
             | Fragment::Channel { text, .. }
             | Fragment::Link { text, .. }
             | Fragment::Span { text, .. } => text.clone(),
-            Fragment::Emote { name, pre, .. } => match pre {
-                Some(pre) => format!("{pre}{name}"),
-                None => name.clone(),
-            },
+            Fragment::Emote { name, pre, post, .. } => {
+                format!("{}{name}{}", pre.as_deref().unwrap_or(""), post.as_deref().unwrap_or(""))
+            }
             Fragment::Cheer { prefix, amount } => format!("{prefix}{amount}"),
             Fragment::Gif { url, .. } => url.clone(),
             Fragment::Image { alt, .. } => alt.clone(),

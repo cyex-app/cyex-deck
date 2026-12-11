@@ -182,6 +182,14 @@ pub fn personal_allowed(channel_answer: &Value) -> bool {
     channel_answer["channel"]["allow_personal_emotes"].as_bool().unwrap_or(true)
 }
 
+/// V114-43 The channel's emote modifier setting (`modifiers`: `all`, `still` or `off`); `all`
+/// when cyex.tv doesn't know the channel or doesn't say.
+pub fn modifiers(channel_answer: &Value) -> cyex_chat::tokenize::plus::Mode {
+    channel_answer["channel"]["modifiers"]
+        .as_str()
+        .map_or_else(Default::default, cyex_chat::tokenize::plus::Mode::parse)
+}
+
 /// The key of an emote's picture folder, `https://cdn.cyex.tv/emotes/<key>`; `None` for
 /// anything else: not https, another host, a user or port, another path.
 pub fn picture_key(host: &str) -> Option<&str> {
@@ -669,6 +677,16 @@ mod tests {
         let mut v = fixture("channel_no_set.json");
         v["channel"]["allow_personal_emotes"] = json!(false);
         assert!(!personal_allowed(&v));
+    }
+
+    #[test]
+    fn v114_43_the_channel_s_modifier_setting() {
+        use cyex_chat::tokenize::plus::Mode;
+        assert_eq!(modifiers(&fixture("channel.json")), Mode::All, "older answers lack it");
+        assert_eq!(modifiers(&Value::Null), Mode::All, "no cyex.tv channel");
+        for (v, mode) in [("all", Mode::All), ("still", Mode::Still), ("off", Mode::Off), ("new", Mode::All)] {
+            assert_eq!(modifiers(&json!({ "channel": { "modifiers": v }, "set": null })), mode, "{v}");
+        }
     }
 
     #[test]

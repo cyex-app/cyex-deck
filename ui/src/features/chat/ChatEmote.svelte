@@ -2,7 +2,9 @@
      Shown as its name when its kind is turned off (2.3), it's unlisted and hidden (2.4) or
      the user hid it (E4). Clicks and the bigger hover picture (E6) go through the list.
      One picture URL per emote and moving modifiers on one clock keep copies in step (V105-08).
-     V114-02 A moving emote shows its still until its file is in, then moves from its first frame. -->
+     V114-02 A moving emote shows its still until its file is in, then moves from its first frame.
+     V114-43 cyex.tv modifiers (`KEKW+w`, plus.ts): sizes, flips and moves on the picture; `o` ones
+     sit on the emote before, bottom-aligned, taking no width. -->
 <script lang="ts">
   import type { Fragment } from '../../ipc/bindings/Fragment';
   import type { Layer } from '../../ipc/bindings/Layer';
@@ -12,6 +14,7 @@
   import { settings } from '../../lib/settings.svelte';
   import { cyextvOn } from '../../lib/cyextv';
   import { PROVIDER_NAMES, emoteRatio, modLook, type ModLook } from '../emotes/emotes';
+  import { plusLook, plusNames, type PlusLook } from '../emotes/plus';
   import { hidden } from '../emotes/hidden.svelte';
   import { inStep, moves } from '../emotes/phase';
   import { fetchMoving, firstLoop } from '../emotes/firstLoop.svelte';
@@ -83,6 +86,10 @@
   const look = $derived(modLook(c.emoteEffects ? f.mods : undefined, f.size));
   const pre = $derived(c.emoteEffects && visible ? '' : (f.pre ?? ''));
   const layers = $derived((f.stack ?? []).filter((l) => shows(l.provider, l.id)));
+  /** V114-43 Width over height as drawn without cyex.tv's codes. */
+  const own = (e: Layer, fx: ModLook | null = null) => fx?.ratio ?? (e.size && e.size[1] > 0 ? e.size[0] / e.size[1] : 1);
+  /** V114-43 The names of every cyex.tv code on it and on what sits on it, for the tip. */
+  const plusTip = $derived(plusNames([...(f.codes ?? []), ...layers.flatMap((l) => l.codes ?? [])], layers.some((l) => l.post != null)));
   const card = $derived(
     JSON.stringify({
       emote: { provider: f.provider, id: f.id, name: f.name, animated: f.animated, size: f.size },
@@ -94,37 +101,39 @@
 
 <!-- V111-20 `fx`: the base emote's modifiers. `copy`: FFZ Slide's second picture, right behind the first.
      V111-44 `on`: the base under a zero-width emote, whose height it takes. -->
-{#snippet picture(e: Layer, classes: string, fx: ModLook | null = null, copy = false, on: Layer | null = null)}
+{#snippet picture(e: Layer, classes: string, fx: ModLook | null = null, copy = false, on: Layer | null = null, plus: PlusLook = plusLook(e.codes, own(e, fx)))}
   {@const img = emoteImg(e.provider, e.id, theme, { animated: e.animated, still, scale: fileFor(e, on) })}
   {@const held = e.animated && !still ? emoteImg(e.provider, e.id, theme, { animated: true, still: true, scale: fileFor(e, on) }).src : img.src}
   {@const src = firstLoop(img.src, held)}
   {@const eh = share(on ?? e)}
-  {@const anim = fx?.animation ? (copy ? fx.animation.replace('emote-slide ', 'emote-slide-2 ') : fx.animation) : ''}
+  {@const c7 = fx?.animation ? (copy ? fx.animation.replace('emote-slide ', 'emote-slide-2 ') : fx.animation) : ''}
+  {@const anim = [c7, plus.animation].filter(Boolean).join(', ')}
   <img
-    class="emote {classes}"
+    class="emote {classes} {plus.classes}"
     class:p-28={(on ?? e).provider === 'bttv' || (on ?? e).provider === 'twitch'}
     class:smiley={e.provider === 'twitch' && smileys.has(e.id)}
     class:fx-move={anim !== ''}
     class:short={eh < 1}
     {src}
-    alt={bare || copy ? '' : e.name}
+    alt={bare || copy ? '' : `${e.name}${e.post ?? ''}`}
     aria-hidden={copy ? 'true' : undefined}
     onload={(ev) => {
       if (src !== img.src) fetchMoving(img.src);
       return e.provider === 'twitch' ? smiley(ev.currentTarget as HTMLImageElement, e.id) : !on && small(ev.currentTarget as HTMLImageElement, e);
     }}
-    style:aspect-ratio={fx?.ratio ? `${fx.ratio} / 1` : emoteRatio(e.size)}
+    style:aspect-ratio={plus.ratio ? `${plus.ratio} / 1` : fx?.ratio ? `${fx.ratio} / 1` : emoteRatio(e.size)}
+    style:--tvh={plus.height !== 1 ? String(plus.height) : undefined}
     style:--fx-anim={anim || undefined}
     style:--sh={e.provider === 'twitch' && smileys.has(e.id) ? `${smileys.get(e.id)}px` : undefined}
     style:--eh={eh < 1 ? String(eh) : undefined}
     onerror={bare ? (ev) => ((ev.currentTarget as HTMLImageElement).hidden = true) : undefined}
     loading="lazy"
     decoding="async"
-    use:inStep={moves(classes)}
+    use:inStep={moves(classes) || plus.animation !== ''}
   />
 {/snippet}
 
-{#if !visible}{#if !bare}{pre}{f.name}{/if}{#if !bare}{#each f.stack ?? [] as l, i (i)}{' '}{l.name}{/each}{/if}{:else}
+{#if !visible}{#if !bare}{pre}{f.name}{f.post ?? ''}{/if}{#if !bare}{#each f.stack ?? [] as l, i (i)}{' '}{l.name}{l.post ?? ''}{/each}{/if}{:else}
   {@const unlisted = f.unlisted && c.unlistedEmotes === 'blur'}
   {@const base = `${look.classes}${unlisted ? ' unlisted' : ''}`}
   {pre}<span
@@ -136,9 +145,9 @@
     data-unlisted={f.unlisted ? '' : undefined}
     data-tip={[c.emoteEffects && f.pre?.trim(), f.name, ...layers.map((l) => l.name)].filter(Boolean).join(' ')}
     data-tip-img={emoteLarge(f.provider, f.id, theme, { animated: f.animated, still })}
-    data-hint={PROVIDER_NAMES[f.provider]}
+    data-hint={[PROVIDER_NAMES[f.provider], plusTip].filter(Boolean).join(' · ')}
     >{#if look.slide}<span class="slide-box">{@render picture(f, base, look)}{@render picture(f, base, look, true)}</span
-      >{:else}{@render picture(f, base, look)}{/if}{#each layers as l, i (i)}{@render picture(l, '', null, false, f)}{/each}</span
+      >{:else}{@render picture(f, base, look)}{/if}{#each layers as l, i (i)}{@render picture(l, l.post != null ? 'tvm-over' : '', null, false, f)}{/each}</span
   >
 {/if}
 

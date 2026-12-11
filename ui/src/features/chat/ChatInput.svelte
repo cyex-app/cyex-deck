@@ -328,8 +328,8 @@
     const word = wordAt(text, caret);
     const command = commandAt(text, word);
     if (command !== null) return void suggestCommand(word, command, seq);
-    const { items, more } = sources.list(word);
-    suggest = items.length ? { word, items, index: 0, more } : null;
+    const { items, more, arg: plus } = sources.list(word);
+    suggest = items.length ? { word, items, index: 0, more, ...(plus && { arg: true }) } : null;
   }
 
   /** The commands this chat can run, asked once and kept (unless it failed or came back empty). */

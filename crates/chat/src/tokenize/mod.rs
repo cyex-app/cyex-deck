@@ -1,9 +1,10 @@
 //! Message text to fragments (ARCHITECTURE §8): tag ranges first (Twitch emotes, GIFs),
-//! then words: provider emotes (with zero-width stacking and modifiers, C7), mentions,
-//! cheers, links.
+//! then words: provider emotes (with zero-width stacking and modifiers, C7; V114-43 cyex.tv's
+//! `Name+code` modifiers), mentions, cheers, links.
 
 mod embed;
 mod links;
+pub mod plus;
 mod ranges;
 pub mod roster;
 mod targets;
@@ -32,6 +33,11 @@ pub struct Input<'a> {
 pub trait Emotes {
     /// `sender`: the sender's user id, empty when unknown.
     fn find(&self, word: &str, sender: &str) -> Option<Found>;
+
+    /// V114-43 Which cyex.tv modifiers (`KEKW+w`) this chat shows: the channel's setting.
+    fn modifiers(&self) -> plus::Mode {
+        plus::Mode::All
+    }
 }
 
 pub struct NoEmotes;
@@ -130,6 +136,9 @@ pub fn tokenize_with(input: &Input<'_>, me: &[String], emotes: &dyn Emotes, know
         known,
         base: None,
         held: None,
+        plus_mode: emotes.modifiers(),
+        plus_table: None,
+        plus_left: plus::MAX_PER_MESSAGE,
     };
     if found.is_empty() {
         b.words(text);
@@ -174,6 +183,24 @@ struct Builder<'a> {
     base: Option<usize>,
     /// C7 BTTV modifier words, held until we know an emote follows.
     held: Option<Held>,
+    /// V114-43 The channel's choice of cyex.tv modifiers.
+    plus_mode: plus::Mode,
+    /// V114-43 The modifier table, read at the first word with a `+`.
+    plus_table: Option<std::sync::Arc<[plus::Code]>>,
+    /// V114-43 Modified emotes this message may still show.
+    plus_left: usize,
+}
+
+/// V114-43 A `Name+code` word that is an emote: what goes on it.
+struct Plus {
+    /// The base name's length in the word.
+    base: usize,
+    /// Codes drawn, without `o`.
+    codes: Vec<String>,
+    /// The `+…` as typed.
+    post: String,
+    /// `o`: on the emote before it.
+    over: bool,
 }
 
 struct Held {
@@ -235,7 +262,13 @@ impl Builder<'_> {
             }
             return;
         }
-        if let Some(found) = self.emotes.find(word, self.sender) {
+        // V114-43 A whole-word emote wins over a `Name+code` reading of it.
+        let hit = match self.emotes.find(word, self.sender) {
+            Some(found) => Some((found, None)),
+            None => self.plus(word).map(|(f, p)| (f, Some(p))),
+        };
+        if let Some((found, plus)) = hit {
+            let name = &word[..plus.as_ref().map_or(word.len(), |p| p.base)];
             let plain = found.provider != Provider::Twitch && !found.zero_width && found.modifier.is_none();
             match self.held.take() {
                 Some(h) if plain => {
@@ -250,7 +283,7 @@ impl Builder<'_> {
                     pre.push_str(&h.text);
                     pre.push_str(&tail);
                     self.base = None;
-                    self.emote(found, word);
+                    self.emote(found, name, plus);
                     if let Some(Fragment::Emote { mods: m, pre: p, .. }) = self.out.last_mut() {
                         *m = Some(h.flags);
                         *p = Some(pre);
@@ -260,7 +293,7 @@ impl Builder<'_> {
                     if let Some(h) = held {
                         self.release(h);
                     }
-                    self.emote(found, word);
+                    self.emote(found, name, plus);
                 }
             }
             return;
@@ -319,9 +352,45 @@ impl Builder<'_> {
         self.pending.push_str(word);
     }
 
-    fn emote(&mut self, found: Found, name: &str) {
+    /// V114-43 `word` as `Name+code` on an emote of this chat, codes the channel and the
+    /// per-message cap allow. Past the cap, or with every code left off, the plain emote.
+    fn plus(&mut self, word: &str) -> Option<(Found, Plus)> {
+        if self.plus_mode == plus::Mode::Off || !word.contains('+') {
+            return None;
+        }
+        let table = self.plus_table.get_or_insert_with(plus::table).clone();
+        let (base, post, codes) = plus::parse(word, &table)?;
+        let mut found = self.emotes.find(base, self.sender)?;
+        // Drawn as an emote of its own; only `o` puts it on another.
+        found.zero_width = false;
+        found.modifier = None;
+        let mut codes = plus::allowed(codes, self.plus_mode);
+        if self.plus_left == 0 {
+            codes.clear();
+        }
+        if !codes.is_empty() {
+            self.plus_left -= 1;
+        }
+        let over = codes.iter().any(|c| c.code == plus::OVER);
+        let codes = codes.iter().filter(|c| c.code != plus::OVER).map(|c| c.code.to_owned()).collect();
+        Some((
+            found,
+            Plus {
+                base: base.len(),
+                codes,
+                post: post.to_owned(),
+                over,
+            },
+        ))
+    }
+
+    fn emote(&mut self, found: Found, name: &str, plus: Option<Plus>) {
+        let (codes, post, over) = match plus {
+            Some(p) => ((!p.codes.is_empty()).then_some(p.codes), Some(p.post), p.over),
+            None => (None, None, false),
+        };
         if let Some(i) = self.base {
-            let on_top = found.zero_width || found.modifier.is_some();
+            let on_top = over || found.zero_width || found.modifier.is_some();
             if on_top && let Some(Fragment::Emote { stack, mods: base_mods, .. }) = self.out.get_mut(i) {
                 // The spaces between belong to the stack now.
                 self.pending.clear();
@@ -334,6 +403,8 @@ impl Builder<'_> {
                         provider: found.provider,
                         id: found.id,
                         name: name.to_owned(),
+                        codes,
+                        post,
                         look: found.look,
                     });
                 }
@@ -348,6 +419,8 @@ impl Builder<'_> {
             mods: None,
             pre: None,
             unlisted: found.unlisted.then_some(true),
+            codes,
+            post,
             look: found.look,
         });
     }
@@ -875,6 +948,128 @@ mod tests {
         assert_eq!(again.len(), 4);
         assert!(matches!(&again[2], Fragment::Emote { id, .. } if id == "mine"));
         assert!(retokenize(&body, "8", &Stack).is_none());
+    }
+
+    /// V114-43 A chat with KEKW (7TV), pepeHands (BTTV), an emote literally named `a+w`, and
+    /// the channel's modifier setting.
+    struct Tv(plus::Mode);
+    impl Emotes for Tv {
+        fn find(&self, word: &str, _: &str) -> Option<Found> {
+            match word {
+                "KEKW" | "a+w" => Some(Found::plain(Provider::Seventv, word)),
+                "pepeHands" => Some(Found::plain(Provider::Bttv, word)),
+                "RainTime" => Some(Found {
+                    zero_width: true,
+                    ..Found::plain(Provider::Seventv, word)
+                }),
+                _ => None,
+            }
+        }
+        fn modifiers(&self) -> plus::Mode {
+            self.0
+        }
+    }
+
+    fn tv(text: &str, mode: plus::Mode) -> Vec<Fragment> {
+        let input = Input { text, sender: "", emotes: "", gifs: "", bits: 0 };
+        tokenize(&input, &[], &Tv(mode)).body
+    }
+
+    /// (id, name, codes, post) of an emote.
+    fn tv_of(f: &Fragment) -> (&str, &str, Option<Vec<&str>>, Option<&str>) {
+        match f {
+            Fragment::Emote { id, name, codes, post, .. } => (
+                id,
+                name,
+                codes.as_ref().map(|c| c.iter().map(String::as_str).collect()),
+                post.as_deref(),
+            ),
+            _ => panic!("not an emote: {f:?}"),
+        }
+    }
+
+    #[test]
+    fn v114_43_name_plus_codes_modify_the_emote() {
+        use plus::Mode::All;
+        let body = tv("KEKW+w", All);
+        assert_eq!(body.len(), 1, "{body:?}");
+        assert_eq!(tv_of(&body[0]), ("KEKW", "KEKW", Some(vec!["w"]), Some("+w")));
+        let body = tv("hi KEKW+f+rb !", All);
+        assert_eq!(body[0], Fragment::text("hi "));
+        assert_eq!(tv_of(&body[1]), ("KEKW", "KEKW", Some(vec!["f", "rb"]), Some("+f+rb")));
+        assert_eq!(body[2], Fragment::text(" !"));
+        // Copied as typed, repeats included.
+        assert_eq!(crate::model::plain(&tv("a KEKW+w+w b", All)), "a KEKW+w+w b");
+        assert_eq!(tv_of(&tv("KEKW+w+w", All)[0]).2, Some(vec!["w"]));
+        // A zero-width emote with codes is drawn on its own.
+        let body = tv("KEKW RainTime+w", All);
+        assert_eq!(body.len(), 3, "{body:?}");
+        assert_eq!(tv_of(&body[2]).2, Some(vec!["w"]));
+    }
+
+    #[test]
+    fn v114_43_bad_words_stay_plain_text() {
+        use plus::Mode::All;
+        for text in [
+            "KEKW+zz", "KEKW+w+f+s+t", "KEKW+W", "KEKW+", "+w", "KEKW++w", "KEKW+w+", "notAnEmote+w", "kekw+w",
+        ] {
+            assert_eq!(tv(text, All), [Fragment::text(text)], "{text}");
+        }
+    }
+
+    #[test]
+    fn v114_43_whole_word_emotes_win() {
+        let body = tv("a+w", plus::Mode::All);
+        assert_eq!(tv_of(&body[0]), ("a+w", "a+w", None, None));
+    }
+
+    #[test]
+    fn v114_43_over_stacks_on_the_emote_before() {
+        use plus::Mode::All;
+        let body = tv("pepeHands KEKW+o", All);
+        assert_eq!(body.len(), 1, "the space went with it: {body:?}");
+        let Fragment::Emote { id, stack: Some(stack), codes: None, .. } = &body[0] else { panic!("{body:?}") };
+        assert_eq!(id, "pepeHands");
+        assert_eq!((stack[0].id.as_str(), stack[0].codes.as_deref(), stack[0].post.as_deref()), ("KEKW", None, Some("+o")));
+        // Keeps its other codes; several stack on the same base, modified or not.
+        let body = tv("KEKW+w KEKW+o+sm  pepeHands+o", All);
+        assert_eq!(body.len(), 1, "{body:?}");
+        let Fragment::Emote { stack: Some(stack), codes, .. } = &body[0] else { panic!("{body:?}") };
+        assert_eq!(codes.as_deref(), Some(&["w".to_owned()][..]));
+        assert_eq!(stack.len(), 2);
+        assert_eq!(stack[0].codes.as_deref(), Some(&["sm".to_owned()][..]));
+        // Nothing to sit on: the plain emote, with the rest of its codes.
+        let body = tv("hello KEKW+o+f", All);
+        assert_eq!(body[0], Fragment::text("hello "));
+        assert_eq!(tv_of(&body[1]), ("KEKW", "KEKW", Some(vec!["f"]), Some("+o+f")));
+        assert_eq!(tv_of(&tv("KEKW+o", All)[0]).2, None);
+    }
+
+    #[test]
+    fn v114_43_the_channel_setting() {
+        use plus::Mode::{Off, Still};
+        // Still: the still codes apply, the moving ones are dropped.
+        assert_eq!(tv_of(&tv("KEKW+w", Still)[0]).2, Some(vec!["w"]));
+        assert_eq!(tv_of(&tv("KEKW+w+s", Still)[0]).2, Some(vec!["w"]));
+        assert_eq!(tv_of(&tv("KEKW+s", Still)[0]), ("KEKW", "KEKW", None, Some("+s")));
+        // Off: plain text, but whole-word emotes stay.
+        assert_eq!(tv("KEKW+w", Off), [Fragment::text("KEKW+w")]);
+        assert_eq!(tv_of(&tv("a+w", Off)[0]).1, "a+w");
+    }
+
+    #[test]
+    fn v114_43_at_most_eight_modified_emotes_a_message() {
+        let text = ["KEKW+w"; 10].join(" ");
+        let body = tv(&text, plus::Mode::All);
+        let emotes: Vec<_> = body.iter().filter(|f| matches!(f, Fragment::Emote { .. })).map(tv_of).collect();
+        assert_eq!(emotes.len(), 10);
+        assert!(emotes[..8].iter().all(|e| e.2 == Some(vec!["w"])));
+        assert!(emotes[8..].iter().all(|e| e.2.is_none() && e.3 == Some("+w")), "past the eighth: the plain emote");
+        assert_eq!(crate::model::plain(&body), text);
+        // A word whose codes were all left off doesn't use the budget.
+        let text = format!("{} KEKW+w", ["KEKW+s"; 9].join(" "));
+        let body = tv(&text, plus::Mode::Still);
+        assert_eq!(tv_of(body.last().unwrap()).2, Some(vec!["w"]));
     }
 
     // V111-48

@@ -208,6 +208,10 @@ fn put(c: &mut Channel, came: Which, got: Fetched) {
         if let Some(allowed) = got.cyextv_personal {
             c.cyextv_personal_off = !allowed;
         }
+        // V114-43 Likewise the modifier setting.
+        if let Some(mode) = got.cyextv_modifiers {
+            c.cyextv_modifiers = mode;
+        }
     }
     if let Some(b) = got.badges {
         c.ffz_badges = b;
@@ -399,6 +403,7 @@ mod tests {
             seventv_user: None,
             seventv_switch: 0,
             cyextv_personal_off: false,
+            cyextv_modifiers: Default::default(),
             ffz_badges: Default::default(),
             lookup: Arc::default(),
             whole: false,
@@ -498,6 +503,7 @@ mod tests {
             seventv_user: None,
             seventv_switch: 0,
             cyextv_personal_off: false,
+            cyextv_modifiers: Default::default(),
             ffz_badges: Default::default(),
             lookup: Arc::default(),
             whole: false,

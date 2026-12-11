@@ -6,6 +6,14 @@ import type { Provider } from "./Provider";
  */
 export type Layer = { provider: Provider, id: string, name: string, 
 /**
+ * V114-43 An `o` (Over) emote's other cyex.tv modifier codes.
+ */
+codes?: Array<string>, 
+/**
+ * V114-43 What followed the name as typed (`+o+sm`).
+ */
+post?: string, 
+/**
  * E2 Has a still frame to show while the window isn't focused.
  */
 animated?: boolean, 

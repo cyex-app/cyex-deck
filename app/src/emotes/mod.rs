@@ -135,6 +135,8 @@ struct Channel {
     ffz_badges: cyex_emotes::ffz::api::RoomBadges,
     /// V113-20 The channel turned cyex.tv's personal and event emotes off (`allow_personal_emotes`).
     cyextv_personal_off: bool,
+    /// V114-43 The channel's cyex.tv emote modifier setting (`KEKW+w`).
+    cyextv_modifiers: cyex_chat::tokenize::plus::Mode,
     lookup: Arc<Lookup>,
     /// `lookup` has the global sets in it too, so the shared one is skipped.
     whole: bool,
@@ -383,6 +385,7 @@ pub fn room(app: &AppHandle, account: Option<&str>, login: &str) -> RoomEmotes {
         personal: inner.personal.clone(),
         mine: account.and_then(|a| inner.mine.get(a).map(|l| (a.to_owned(), l.clone()))),
         personal_off: channel.filter(|c| c.cyextv_personal_off).map(|_| Provider::Cyextv),
+        modifiers: modifiers(channel.map(|c| c.cyextv_modifiers)),
     }
 }
 
@@ -400,6 +403,17 @@ pub fn global(app: &AppHandle) -> RoomEmotes {
         personal: inner.personal.clone(),
         mine: None,
         personal_off: None,
+        modifiers: modifiers(None),
+    }
+}
+
+/// V114-43 The cyex.tv modifiers a chat shows: its channel's choice, all without one, none while
+/// cyex.tv isn't ready.
+fn modifiers(channel: Option<cyex_chat::tokenize::plus::Mode>) -> cyex_chat::tokenize::plus::Mode {
+    if cyex_core::CYEXTV_READY {
+        channel.unwrap_or_default()
+    } else {
+        cyex_chat::tokenize::plus::Mode::Off
     }
 }
 
@@ -436,6 +450,7 @@ fn join(app: &AppHandle, login: &str, channel_id: &str, generation: u64) {
                     seventv_user: None,
                     seventv_switch: 0,
                     cyextv_personal_off: false,
+                    cyextv_modifiers: Default::default(),
                     ffz_badges: Default::default(),
                     lookup: Arc::new(Lookup::default()),
                     whole: false,
@@ -785,6 +800,7 @@ mod tests {
             seventv_user: None,
             seventv_switch: 0,
             cyextv_personal_off: false,
+            cyextv_modifiers: Default::default(),
             ffz_badges: Default::default(),
             lookup: Arc::new(Lookup::default()),
             whole: false,

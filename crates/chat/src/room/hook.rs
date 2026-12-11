@@ -146,6 +146,11 @@ impl Emotes for Known<'_> {
             None => self.emotes.find(word, sender),
         }
     }
+
+    /// V114-43 The channel's choice still holds for edited text.
+    fn modifiers(&self) -> crate::tokenize::plus::Mode {
+        self.emotes.modifiers()
+    }
 }
 
 #[cfg(test)]
