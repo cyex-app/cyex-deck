@@ -9,7 +9,7 @@ use crate::build;
 use crate::model::{NoticeKind, NoticeUser, RoomEvent};
 
 /// What an acknowledged warning's line gets at its end.
-pub const ACCEPTED: &str = " · Accepted";
+pub const ACCEPTED: &str = " · Acknowledged";
 
 /// The id every warning line of `user_id` starts with. It keeps the `local-` start of the
 /// deck's own lines, so nothing treats it as a Twitch message id (logs links, jump checks).
@@ -82,7 +82,7 @@ mod tests {
         assert!(r.warn_read("7").is_none(), "a second feed adds nothing");
         let t = text(&r);
         assert!(t.contains(&"Kuni warned Bob: caps".to_owned()), "only the newest one");
-        assert!(t.contains(&"Kuni warned Bob: spam · Accepted".to_owned()), "{t:?}");
+        assert!(t.contains(&"Kuni warned Bob: spam · Acknowledged".to_owned()), "{t:?}");
     }
 
     #[test]

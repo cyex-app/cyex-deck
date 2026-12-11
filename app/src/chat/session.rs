@@ -649,6 +649,8 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
         }
         if !outcome.routes.is_empty() {
             super::feeds::route(app, channel, &m, &outcome.routes);
+            // V114-44 In Mentions now: the global tab leaves it out.
+            super::global::direct_mention(app, &m.id, &outcome.routes);
         }
     }
     if let Some(events) = moderated {

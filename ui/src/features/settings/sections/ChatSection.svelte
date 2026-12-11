@@ -376,11 +376,10 @@
 <Row
   setting="chat.showLinkTarget"
   label="Show where short links lead"
-  hint="A link that ends up on another site shows that address as its text. Needs Previews."
+  hint="A link that ends up on another site shows that address as its text."
 >
   <Toggle
     label="Show where short links lead"
-    disabled={!c.linkPreviews}
     checked={c.showLinkTarget}
     onchange={(v) => settings.patch('chat', { showLinkTarget: v })}
   />

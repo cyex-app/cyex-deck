@@ -28,6 +28,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 use ts_rs::TS;
 
+use super::overlap::{self, Overlap};
 use crate::settings::Settings;
 
 const EVENT: &str = "mentions:global";
@@ -75,6 +76,8 @@ struct Shared {
     gate: Mutex<Gate>,
     /// V111-12 The reader for chat lines (open chats and role reads), made on first use.
     irc: Mutex<Option<Reader>>,
+    /// V114-44 What Mentions and the global destination each have, so one leaves it out.
+    overlap: Mutex<Overlap>,
 }
 
 /// V111-12 One message counts once, whichever path brings it first (the firehose, an open
@@ -133,6 +136,25 @@ pub fn irc_line(app: &AppHandle, raw: &str) {
     }
     let mut irc = shared.irc.lock().unwrap_or_else(|p| p.into_inner());
     irc.get_or_insert_with(|| Reader::new(app.clone())).line(shared, raw);
+}
+
+/// V114-44 An open chat put this message in Mentions (`routes`). With a Mentions tab, the
+/// global destination leaves it out, or lets go of the copy it showed first.
+pub fn direct_mention(app: &AppHandle, id: &str, routes: &[String]) {
+    let Some(global) = app.try_state::<Global>() else { return };
+    let shared = &global.shared;
+    if !shared.active.load(Ordering::Acquire) || !overlap::to_mentions(routes) || !mentions_tab(app) {
+        return;
+    }
+    let shown = shared.overlap.lock().unwrap_or_else(|p| p.into_inner()).direct(id, Instant::now());
+    let dest = shared.dest.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    if shown && let Some(dest) = dest {
+        super::feeds::remove_id(app, &dest, id);
+    }
+}
+
+fn mentions_tab(app: &AppHandle) -> bool {
+    overlap::mentions_tab(&app.state::<Settings>().read(Partition::Tabs))
 }
 
 pub fn status(app: &AppHandle) -> GlobalStatus {
@@ -386,7 +408,17 @@ impl Reader {
         let m = Arc::new(m);
         // V107-H16 V108-GM The global tab (or its feed) when the row asks for it, plus any feed of its own.
         out.routes = place(std::mem::take(&mut out.routes), self.dest.as_deref());
+        // V114-44 Already in Mentions from an open chat: not in the global tab too, no second alert.
+        let dest = self.dest.as_deref();
+        let wants = dest.is_some_and(|d| out.routes.iter().any(|r| r.trim().eq_ignore_ascii_case(d.trim())));
+        let tab = wants && mentions_tab(&self.app);
+        let mut lap = shared.overlap.lock().unwrap_or_else(|p| p.into_inner());
+        let left_out = overlap::leave_out(&mut out.routes, dest, tab, &mut lap, &m.id, Instant::now());
+        drop(lap);
         super::feeds::route_global(&self.app, channel, &m, &out.routes);
+        if left_out {
+            return;
+        }
         // C27 Silent chats stay silent here too; pings come at most every few seconds.
         if out.pings()
             && !rules.muted(channel)

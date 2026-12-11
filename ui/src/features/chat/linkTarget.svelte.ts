@@ -1,12 +1,13 @@
 // V114-42 Links in view are asked once where they lead (three at a time, Rust keeps the
-// answers), only while the setting and link previews are on. Svelte action `revealTarget`
+// answers), only while the setting is on and streamer mode isn't hiding links. It works with
+// Link previews off too. Svelte action `revealTarget`
 // on a link's `<a>`; `targets` is what the answers say, by link.
 
 import { SvelteMap } from 'svelte/reactivity';
 
 import { chatIpc } from '../../ipc/chat';
 import { settings } from '../../lib/settings.svelte';
-import { cardsShown } from './linkPreviews';
+import { streamer } from '../../lib/streamer.svelte';
 import { linkQueue } from './linkQueue';
 import { movedTo } from './linkTarget';
 
@@ -20,9 +21,9 @@ export function targetOf(url: string): string | null {
   return targets.get(url) || null;
 }
 
-/** On: the setting is, and previews are (a lookup is what a preview is). */
+/** On: the setting is, and streamer mode isn't hiding links (as for previews). Previews may be off. */
 export function revealing(): boolean {
-  return !!settings.v.chat?.showLinkTarget && cardsShown();
+  return !!settings.v.chat?.showLinkTarget && !streamer.hides('hideLinkPreviews');
 }
 
 let seen: IntersectionObserver | null = null;

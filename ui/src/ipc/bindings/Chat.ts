@@ -56,6 +56,10 @@ cyextvEmotes: boolean,
  */
 cyextvCosmetics: boolean, 
 /**
+ * V114-43 cyex.tv emote modifiers (`KEKW+w`). Off: such words stay plain text.
+ */
+cyextvModifiers: boolean, 
+/**
  * 2.4
  */
 unlistedEmotes: UnlistedEmotes, 

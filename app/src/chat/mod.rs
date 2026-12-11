@@ -28,6 +28,7 @@ pub mod live;
 pub mod low_trust;
 mod alive;
 mod mention;
+mod overlap;
 pub mod moments;
 mod park;
 pub mod peek;

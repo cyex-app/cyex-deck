@@ -64,6 +64,8 @@ pub struct Chat {
     pub cyextv_emotes: bool,
     /// V112-12 cyex.tv paints and badges on other people's names. Off: they aren't looked up.
     pub cyextv_cosmetics: bool,
+    /// V114-43 cyex.tv emote modifiers (`KEKW+w`). Off: such words stay plain text.
+    pub cyextv_modifiers: bool,
     /// V110-E13 The one switch from before for all three: read once, then the three take over.
     /// Never written back.
     #[serde(rename = "thirdPartyEmotes", skip_serializing)]
@@ -234,6 +236,7 @@ impl Default for Chat {
             ffz_emotes: true,
             cyextv_emotes: true,
             cyextv_cosmetics: true,
+            cyextv_modifiers: true,
             old_third_party_emotes: None,
             unlisted_emotes: UnlistedEmotes::Blur,
             unlisted_chosen: false,
@@ -828,6 +831,8 @@ mod tests {
         assert!(c.cyextv_cosmetics && !c.seventv_emotes);
         let off: Chat = serde_json::from_str(r#"{"cyextvCosmetics":false}"#).unwrap();
         assert!(!off.cyextv_cosmetics);
+        // V114-43 The modifiers switch starts on for old files.
+        assert!(c.cyextv_modifiers);
     }
 
     #[test]

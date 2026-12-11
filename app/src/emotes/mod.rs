@@ -385,7 +385,10 @@ pub fn room(app: &AppHandle, account: Option<&str>, login: &str) -> RoomEmotes {
         personal: inner.personal.clone(),
         mine: account.and_then(|a| inner.mine.get(a).map(|l| (a.to_owned(), l.clone()))),
         personal_off: channel.filter(|c| c.cyextv_personal_off).map(|_| Provider::Cyextv),
-        modifiers: modifiers(channel.map(|c| c.cyextv_modifiers)),
+        modifiers: modifiers(
+            channel.map(|c| c.cyextv_modifiers),
+            app.state::<Settings>().read::<ChatSettings>(Partition::Chat).cyextv_modifiers,
+        ),
     }
 }
 
@@ -403,14 +406,14 @@ pub fn global(app: &AppHandle) -> RoomEmotes {
         personal: inner.personal.clone(),
         mine: None,
         personal_off: None,
-        modifiers: modifiers(None),
+        modifiers: modifiers(None, app.state::<Settings>().read::<ChatSettings>(Partition::Chat).cyextv_modifiers),
     }
 }
 
 /// V114-43 The cyex.tv modifiers a chat shows: its channel's choice, all without one, none while
-/// cyex.tv isn't ready.
-fn modifiers(channel: Option<cyex_chat::tokenize::plus::Mode>) -> cyex_chat::tokenize::plus::Mode {
-    if cyex_core::CYEXTV_READY {
+/// cyex.tv isn't ready or the user's own switch is off.
+fn modifiers(channel: Option<cyex_chat::tokenize::plus::Mode>, wanted: bool) -> cyex_chat::tokenize::plus::Mode {
+    if cyex_core::CYEXTV_READY && wanted {
         channel.unwrap_or_default()
     } else {
         cyex_chat::tokenize::plus::Mode::Off

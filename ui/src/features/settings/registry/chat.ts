@@ -252,7 +252,7 @@ export const CHAT: Entry[] = [
     id: 'chat.showLinkTarget',
     page: 'chat',
     label: 'Show where short links lead',
-    description: 'A link that ends up on another site shows that address as its text. Needs Link previews.',
+    description: 'A link that ends up on another site shows that address as its text.',
     keywords: ['short', 'shortener', 'bit.ly', 'redirect', 'unshorten', 'url', 'target'],
   },
   {
@@ -428,6 +428,14 @@ export const CHAT: Entry[] = [
     label: 'cyex.tv paints and badges',
     description: tv('Colorful names and badges from cyex.tv. A name with a 7TV paint too shows the cyex.tv one.'),
     keywords: ['paint', 'badge', 'name color', 'gradient', 'cosmetics', 'cyex.tv', 'cyextv'],
+  },
+  // V114-43 cyex.tv emote modifiers (KEKW+w).
+  {
+    id: 'chat.cyextvModifiers',
+    page: 'emotes',
+    label: 'cyex.tv emote modifiers',
+    description: tv('Emote+code words like KEKW+w change the emote instead of staying text.'),
+    keywords: ['modifier', 'emote', 'plus', 'cyex.tv', 'cyextv'],
   },
   {
     id: 'chat.unlistedEmotes',

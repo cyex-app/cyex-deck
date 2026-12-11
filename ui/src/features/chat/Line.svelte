@@ -197,7 +197,7 @@
     </div>
     {#if recipients.length && c.giftSubs === 'names'}
       <!-- C16 V114-36 A row of who got a sub, a long list folded. "One summary" leaves it out. -->
-      <p class="recipients">Gifted to: {#each fold.shown as r, i (i)}{#if i}{', '}{/if}{#if r.login}<span class="who" role="link" tabindex="-1" data-user={r.login}>{r.name}</span>{:else}{r.name}{/if}{/each}{#if fold.hidden}{' '}<button class="more fold" onclick={() => (recipientsOpen = true)}>+{formatNumber(fold.hidden)} more</button>{/if}</p>
+      <div class="recipients">{#each fold.shown as r, i (i)}<div class="rcp">{#if r.login}<span class="who" role="link" tabindex="-1" data-user={r.login}>{r.name}</span>{:else}{r.name}{/if}</div>{/each}{#if fold.hidden}<button class="more fold" onclick={() => (recipientsOpen = true)}>+{formatNumber(fold.hidden)} more</button>{/if}</div>
     {/if}
   {/if}
   {#if m.plugin && !sender && !notice}
@@ -437,6 +437,9 @@
     padding: 0 0 0 10px;
     color: var(--dim);
     line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .recipients .rcp {
     overflow-wrap: anywhere;
   }
   .recipients .fold {
