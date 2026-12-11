@@ -118,6 +118,9 @@
     alt={bare || copy ? '' : `${e.name}${e.post ?? ''}`}
     aria-hidden={copy ? 'true' : undefined}
     onload={(ev) => {
+      // A line dropped while its picture loaded (scrolled out, chat resumed): its state is gone
+      // (Svelte's derived_inert), and the size it would note is for a picture no one sees.
+      if (!(ev.currentTarget as HTMLElement).isConnected) return;
       if (src !== img.src) fetchMoving(img.src);
       return e.provider === 'twitch' ? smiley(ev.currentTarget as HTMLImageElement, e.id) : !on && small(ev.currentTarget as HTMLImageElement, e);
     }}

@@ -10,6 +10,7 @@
   import { focus } from '../../lib/focus.svelte';
   import { uniqueKeys } from '../../lib/keys';
   import { settings } from '../../lib/settings.svelte';
+  import { srcset } from '../../lib/srcset';
   import { CYEXTV_READY } from '../../lib/cyextv';
   import { badgeOn } from '../emotes/badgeSets';
   import { looks } from '../emotes/looks.svelte';
@@ -106,7 +107,7 @@
     class:tile={!!b.color}
     style:background-color={b.color}
     src={still && b.still ? b.still : badgeSrc(b, density.scale)}
-    srcset={still && b.still ? undefined : badgeSet(b)}
+    use:srcset={still && b.still ? undefined : badgeSet(b)}
     alt={b.title}
     data-tip={b.title}
     data-tip-img={badgeTip(b, still)}
@@ -130,7 +131,7 @@
         <img
           class="badge pale-edge"
           src={badgeSrc(b, density.scale)}
-          srcset={badgeSet(b)}
+          use:srcset={badgeSet(b)}
           alt={b.title}
           data-tip={b.title}
           data-tip-img={badgeLarge(b)}

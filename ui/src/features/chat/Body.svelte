@@ -9,6 +9,7 @@
   import { density } from '../../lib/density.svelte';
   import { formatNumber } from '../../lib/format';
   import { settings } from '../../lib/settings.svelte';
+  import { srcset } from '../../lib/srcset';
   import { catalogs } from './catalog.svelte';
   import { splitEmoji } from '../emotes/emoji/split';
   import ChatEmote from './ChatEmote.svelte';
@@ -120,7 +121,7 @@
       class:round={f.round}
       class:act={!!f.act}
       src={f.src}
-      srcset={f.srcset}
+      use:srcset={f.srcset}
       alt={f.alt}
       width={size?.width}
       height={size?.height}

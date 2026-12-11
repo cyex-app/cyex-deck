@@ -10,6 +10,7 @@
   import { systemIpc } from '../../ipc/system';
   import { errorText } from '../../lib/errors';
   import { reduced } from '../../lib/motion';
+  import { srcset } from '../../lib/srcset';
   import { toast } from '../../lib/toast.svelte';
   import { menuSheet } from '../cosmetics/sheet';
   import { tvSignIn } from './cyextvSignIn.svelte';
@@ -115,7 +116,7 @@
             {@const on = owned.badgeId === b.id}
             <button class="cell" role="radio" aria-checked={on} class:on class:locked={b.locked} aria-disabled={b.locked} disabled={saving !== null} use:tooltip={{ label: b.locked ? `${b.tooltip || b.name} · ${LOCKED}` : b.tooltip || b.name }} onclick={() => !b.locked && void pick('badge', b.id)}>
               {#if b.picture}
-                <img class="pic" src={reduced() && b.picture.still ? b.picture.still : b.picture.src} srcset={reduced() && b.picture.still ? undefined : b.picture.srcset} width="18" height="18" alt="" decoding="async" />
+                <img class="pic" src={reduced() && b.picture.still ? b.picture.still : b.picture.src} use:srcset={reduced() && b.picture.still ? undefined : b.picture.srcset} width="18" height="18" alt="" decoding="async" />
               {:else}
                 <span class="pic none"></span>
               {/if}

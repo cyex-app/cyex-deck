@@ -10,6 +10,7 @@
   import { usercardIpc } from '../../ipc/rules';
   import { density } from '../../lib/density.svelte';
   import { settings } from '../../lib/settings.svelte';
+  import { srcset } from '../../lib/srcset';
   import Badges from '../chat/Badges.svelte';
   import { badgeSet, badgeSrc } from '../chat/urls';
   import { cardBadges } from './badgeLine';
@@ -65,7 +66,7 @@
       <img
         class="badge pale-edge"
         src={badgeSrc(b, density.scale)}
-        srcset={badgeSet(b)}
+        use:srcset={badgeSet(b)}
         alt={b.title}
         loading="lazy"
         decoding="async"
