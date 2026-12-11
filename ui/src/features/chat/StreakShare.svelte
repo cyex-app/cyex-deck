@@ -2,13 +2,8 @@
      Share posts Twitch's own streak notice (no message: Twitch's share takes none); nothing is
      sent until it's pressed. The x, or Escape while focus is in it, hides it for the run.
      V114-05 Laid out like the resub banner in its own colour, with no countdown: it stays until
-     shared or dismissed, and waits while the resub banner is up (`held`). -->
-<script module lang="ts">
-  import { SvelteSet } from 'svelte/reactivity';
-
-  /** Milestones the user waved off or shared, for this run (any chat). */
-  const waved = new SvelteSet<string>();
-</script>
+     shared or dismissed, and waits while the resub banner is up (`held`).
+     V114-06 Says what it offers to the Bits menu (`banners`), which can bring a waved one back. -->
 
 <script lang="ts">
   import Icon from '../../components/Icon.svelte';
@@ -22,6 +17,7 @@
   import { latest } from '../../lib/latest';
   import { toast } from '../../lib/toast.svelte';
   import { tabs } from '../tabs/tabs.svelte';
+  import { bannerKey, banners, waved } from './streakBanner.svelte';
   import { shown, streakShort, streakText } from './streakShare';
 
   interface Props {
@@ -47,9 +43,16 @@
   const ready = $derived(account !== null && accounts.can('subs', account));
   /** Who the shown answer was asked for. */
   let asked = $state({ account: null as string | null, login: '' });
-  const milestone = $derived(
-    shown(streak, { ...asked, channelId: null }, { account, login, channelId }, (id) => waved.has(id)),
-  );
+  /** V114-06 What the row would offer, waved off or not. */
+  const offer = $derived(shown(streak, { ...asked, channelId: null }, { account, login, channelId }, () => false));
+  const milestone = $derived(offer && !waved.has(offer.id) ? offer : null);
+
+  // V114-06 Tells the Bits menu what this chat's banner is doing.
+  $effect(() => {
+    const key = bannerKey(account, login);
+    banners.set(key, { id: offer?.id ?? null, visible: !!milestone && !held, held });
+    return () => banners.delete(key);
+  });
 
   async function load() {
     const [a, l] = [account, login];

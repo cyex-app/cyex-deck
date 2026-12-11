@@ -21,6 +21,9 @@ use crate::whispers::GqlCall;
 mod resub_mock;
 #[cfg(feature = "mocks")]
 mod streak_mock;
+mod streak_status;
+
+pub use streak_status::{StreakStatus, status as streak_status};
 
 const NO_GQL: &str = crate::needs::NEEDS_GQL;
 
@@ -152,6 +155,8 @@ fn make_room<K: Clone + Eq + std::hash::Hash, V, A: Ord>(map: &mut HashMap<K, V>
 #[derive(Default)]
 struct StreakBook {
     reads: HashMap<(String, String), (Instant, Read)>,
+    /// V114-06 The Bits menu's status reads, kept and dropped like `reads`.
+    status: HashMap<(String, String), (Instant, cyex_twitch::gql::watch_streak::StreakRead)>,
     seen: HashMap<(String, String), Seen>,
     /// Ids shared or refused, and when.
     gone: HashMap<String, Instant>,
@@ -185,6 +190,7 @@ impl StreakBook {
     fn forget(&mut self, account: &str, channel_id: &str) {
         *self.generation.entry(account.to_owned()).or_default() += 1;
         self.reads.retain(|(a, _), (_, r)| a != account || r.channel_id.as_deref() != Some(channel_id));
+        self.status.retain(|(a, _), (_, r)| a != account || r.channel_id.as_deref() != Some(channel_id));
     }
 
     fn seen(&mut self, account: &str, channel_id: &str) -> &mut Seen {

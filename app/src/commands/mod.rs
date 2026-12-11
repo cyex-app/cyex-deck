@@ -106,6 +106,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         subs::subs_channel,
         subs::subs_share_resub,
         subs::subs_streak,
+        subs::subs_streak_status,
         subs::subs_share_streak,
         subs::subs_watch_streak,
         subs::subs_prime,

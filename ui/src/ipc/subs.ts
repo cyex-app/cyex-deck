@@ -7,6 +7,7 @@ import type { ChannelSub } from './bindings/ChannelSub';
 import type { MySubs } from './bindings/MySubs';
 import type { Streak } from './bindings/Streak';
 import type { StreakChanged } from './bindings/StreakChanged';
+import type { StreakStatus } from './bindings/StreakStatus';
 
 /** Twitch pages the app opens in its Twitch window. */
 export type TwitchPage = 'wallet' | 'subscriptions' | 'bits' | 'subscribe' | 'gift';
@@ -18,6 +19,8 @@ export const subsIpc = {
     invoke<void>('subs_share_resub', { account, login, tokenId, message, streak }),
   /** V108-N23 The watch streak the account can share in a channel, if any. */
   streak: (account: string, login: string) => invoke<Streak>('subs_streak', { account, login }),
+  /** V114-06 The streak for the Bits menu: count, streams to the next share, earned. */
+  streakStatus: (account: string, login: string) => invoke<StreakStatus>('subs_streak_status', { account, login }),
   /** V108-N23 Posts it to chat as Twitch's own notice. Only from a click. */
   shareStreak: (account: string, channelId: string, milestoneId: string, value: number) =>
     invoke<void>('subs_share_streak', { account, channelId, milestoneId, value }),

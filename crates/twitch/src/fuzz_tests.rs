@@ -9,7 +9,9 @@ use crate::fuzz::{Rng, byte_prefixes};
 use crate::fuzz_json::{dictionary, tree, tweak};
 use crate::gql::dashboard::content::{clips, videos};
 use crate::gql::dashboard::rewards;
-use crate::gql::{drops, hypetrain, milestones, miner, modlogs, notifications, polls, predictions, smilies, standing, whispers};
+use crate::gql::{
+    drops, hypetrain, milestones, miner, modlogs, notifications, polls, predictions, smilies, standing, watch_streak, whispers,
+};
 use crate::{clock, embed, uploader};
 
 const DROPS_INVENTORY: &str = r#"{"currentUser":{"inventory":{"dropCampaignsInProgress":[{"id":"c","name":"Fall drops",
@@ -53,6 +55,7 @@ fn run_all(v: &Value) {
     let _ = hypetrain::event_of(v);
     let _ = hypetrain::user_event_of(v);
     let _ = milestones::update_of(v);
+    let _ = watch_streak::parse(v);
     let _ = notifications::from_hermes(v);
     let _ = whispers::from_hermes(v);
     let _ = polls::Poll::from_hermes(v, vec!["c".into()]);

@@ -36,6 +36,12 @@ pub async fn subs_streak(app: AppHandle, account: String, login: String) -> CmdR
     subs::streak(&app, &account, &login).await
 }
 
+/// V114-06 The watch streak for the Bits menu: count, streams to the next share, earned.
+#[tauri::command]
+pub async fn subs_streak_status(app: AppHandle, account: String, login: String) -> CmdResult<subs::StreakStatus> {
+    subs::streak_status(&app, &account, &login).await
+}
+
 /// V108-N23 Shares the streak in chat. Only the Share button calls this.
 #[tauri::command]
 pub async fn subs_share_streak(
