@@ -26,6 +26,15 @@ impl<T: Clone> Ring<T> {
         self.items.remove(at)
     }
 
+    /// V114-37 [`Self::push`] unless an item `same` already holds this one. `None`: it was a
+    /// duplicate and nothing changed; `Some(dropped)`: it was added.
+    pub fn push_unique(&mut self, item: T, same: impl Fn(&T) -> bool, keep: impl Fn(&T) -> bool) -> Option<Option<T>> {
+        if self.items.iter().any(same) {
+            return None;
+        }
+        Some(self.push(item, keep))
+    }
+
     /// Changes the first item `hit` finds; returns the changed copy.
     pub fn update(&mut self, hit: impl Fn(&T) -> bool, f: impl FnOnce(&mut T)) -> Option<T> {
         let item = self.items.iter_mut().find(|i| hit(i))?;
@@ -101,6 +110,14 @@ mod tests {
         // All protected: the oldest goes.
         assert_eq!(r.push(5, |i| i % 2 == 1), Some(1));
         assert_eq!(r.items(), [3, 5]);
+    }
+
+    #[test]
+    fn push_unique_skips_a_repeat() {
+        let mut r = Ring::new(3);
+        assert_eq!(r.push_unique(1, |i| *i == 1, |_| false), Some(None));
+        assert_eq!(r.push_unique(1, |i| *i == 1, |_| false), None);
+        assert_eq!(r.items(), [1]);
     }
 
     #[test]

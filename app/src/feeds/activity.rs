@@ -9,7 +9,7 @@ use serde::Serialize;
 use tauri::AppHandle;
 use ts_rs::TS;
 
-use super::{FeedEntry, push};
+use super::{FeedEntry, push, push_unique};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -45,7 +45,7 @@ pub struct ActivityEntry {
 /// A live chat line: it goes in the feed when it is one of the kinds above.
 pub fn seen(app: &AppHandle, channel: &str, m: &ChatMessage) {
     if let Some(entry) = entry(channel, m) {
-        push(app, FeedKind::Activity, FeedEntry::Activity(entry), |_| false);
+        push_unique(app, FeedKind::Activity, FeedEntry::Activity(entry), |_| false);
     }
 }
 

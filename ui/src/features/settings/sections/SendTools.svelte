@@ -1,6 +1,7 @@
 <!-- V114-39 V114-40 What happens to what you send: shorter links and a name colour that moves on
      after each message. Both off. Sits in the Chat page after Links. -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import FormField from '../FormField.svelte';
   import GateFlag from '../../../components/GateFlag.svelte';
   import NumberField from '../../../components/NumberField.svelte';
@@ -25,19 +26,28 @@
   ];
 
   let badTemplate = $state(false);
+  /** "Your own" was picked and its address is still to be typed; nothing is saved before that. */
+  let wantsOwn = $state(false);
+  const showTemplate = $derived(s.service === 'custom' || !!s.template || wantsOwn);
   function saveTemplate(e: Event & { currentTarget: HTMLInputElement }) {
     const template = e.currentTarget.value.trim();
     badTemplate = template !== '' && !validTemplate(template);
     // A typed non-address is flagged, not kept.
-    if (!badTemplate) void settings.patch('chat', { shortenLinks: { template } });
+    if (badTemplate) return;
+    // The service turns on once a valid address is in.
+    if (wantsOwn && template) {
+      wantsOwn = false;
+      void settings.patch('chat', { shortenLinks: { template, service: 'custom' } });
+    } else void settings.patch('chat', { shortenLinks: { template } });
   }
   function pickService(service: ShortenService) {
     // Your own service needs its address first.
     if (service === 'custom' && !validTemplate(s.template)) {
-      badTemplate = true;
-      document.querySelector<HTMLElement>('[data-setting="chat.shortenLinks.template"] input')?.focus();
+      wantsOwn = true;
+      void tick().then(() => document.querySelector<HTMLElement>('[data-setting="chat.shortenLinks.template"] input')?.focus());
       return;
     }
+    wantsOwn = false;
     void settings.patch('chat', { shortenLinks: { service } });
   }
 
@@ -75,7 +85,7 @@
     />
   </Row>
 {/if}
-{#if s.service === 'custom' || s.template}
+{#if showTemplate}
   <FormField
     setting="chat.shortenLinks.template"
     label="Your service’s address"

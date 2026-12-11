@@ -11,8 +11,10 @@ use crate::model::{NoticeKind, NoticeUser, RoomEvent};
 /// What an acknowledged warning's line gets at its end.
 pub const ACCEPTED: &str = " · Accepted";
 
+/// The id every warning line of `user_id` starts with. It keeps the `local-` start of the
+/// deck's own lines, so nothing treats it as a Twitch message id (logs links, jump checks).
 fn prefix(user_id: &str) -> String {
-    format!("warn:{user_id}:")
+    format!("local-warn-{user_id}-")
 }
 
 impl Room {
@@ -23,7 +25,7 @@ impl Room {
         }
         self.colour(&mut links);
         let mut m = build::system(NoticeKind::Moderation, text, now_ms);
-        m.id = format!("{}{}", prefix(user_id), m.id);
+        m.id = format!("{}{}", prefix(user_id), m.id.trim_start_matches("local-"));
         if let Some(n) = m.notice.as_mut() {
             n.links = links;
         }
@@ -73,6 +75,9 @@ mod tests {
         assert!(r.warn_line("7", "Kuni warned Bob: caps", who.clone(), 5).is_some());
         assert!(r.warn_line("7", "Kuni warned Bob: spam", who.clone(), 6).is_some());
         assert!(r.warn_read("8").is_none(), "someone else's warning");
+        assert!(r.snapshot().messages.iter().all(|m| m.id.starts_with("local-warn-7-")), "still the deck's own id");
+        assert!(r.warn_line("71", "x", Vec::new(), 7).is_some());
+        assert!(r.warn_read("8").is_none());
         assert!(matches!(r.warn_read("7"), Some(RoomEvent::Update { .. })));
         assert!(r.warn_read("7").is_none(), "a second feed adds nothing");
         let t = text(&r);

@@ -169,6 +169,25 @@ pub(crate) fn push(app: &AppHandle, kind: FeedKind, entry: FeedEntry, keep: impl
     );
 }
 
+/// V114-37 [`push`] unless an entry with the same key is there (the same notice reaches the
+/// feed once per identity that has the chat open; the list's keys must stay unique).
+pub(crate) fn push_unique(app: &AppHandle, kind: FeedKind, entry: FeedEntry, keep: impl Fn(&FeedEntry) -> bool) {
+    let key = entry.key().to_owned();
+    change(
+        app,
+        kind,
+        |r| r.push_unique(entry.clone(), |e| e.key() == key, keep),
+        |added| match added {
+            None => Vec::new(),
+            Some(dropped) => {
+                let mut events = vec![KindEvent::Add { entry: entry.clone() }];
+                events.extend(removed(dropped.as_ref()));
+                events
+            }
+        },
+    );
+}
+
 /// Changes the first entry `hit` finds. Returns whether one was found.
 pub(crate) fn update(
     app: &AppHandle,

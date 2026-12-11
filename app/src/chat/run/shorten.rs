@@ -3,15 +3,17 @@
 //! looked up. A link the service can't shorten, or an answer that takes over `GIVE_UP`, leaves
 //! the message as it was typed.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::ops::Range;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use cyex_settings::Partition;
 use cyex_settings::schema::{Chat, ShortenLinks, ShortenService};
 use tauri::{AppHandle, Manager};
 
+use super::RoomKey;
 use crate::settings::Settings;
 
 /// The whole lookup, for every link of a message.
@@ -29,6 +31,15 @@ static CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
         .build()
         .ok()
 });
+
+/// V114-40 One turn at a time per room for typed lines, held from the lookup to the queueing.
+static TURNS: LazyLock<std::sync::Mutex<HashMap<RoomKey, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Default::default);
+
+/// Waits for this room's turn (first come, first served). Dropping the guard ends it.
+pub async fn turn(key: &RoomKey) -> tokio::sync::OwnedMutexGuard<()> {
+    let lock = TURNS.lock().unwrap_or_else(|p| p.into_inner()).entry(key.clone()).or_default().clone();
+    lock.lock_owned().await
+}
 
 /// `text` with its long links shortened, as Settings says. Off: `text` itself, at once.
 pub async fn outgoing(app: &AppHandle, text: &str) -> String {
@@ -159,6 +170,21 @@ mod tests {
     use super::*;
 
     const LONG: &str = "https://example.com/a/very/long/path/that/goes/on/and/on?with=query&and=more";
+
+    #[test]
+    fn a_room_takes_one_line_at_a_time() {
+        use crate::chat::Identity;
+        tauri::async_runtime::block_on(async {
+            let key = (Identity::Anon, "turns-test".to_owned());
+            let other = (Identity::Anon, "turns-test-2".to_owned());
+            let first = turn(&key).await;
+            // The same room waits; another room doesn't.
+            assert!(tokio::time::timeout(Duration::from_millis(50), turn(&key)).await.is_err());
+            drop(turn(&other).await);
+            drop(first);
+            assert!(tokio::time::timeout(Duration::from_millis(50), turn(&key)).await.is_ok());
+        });
+    }
 
     #[test]
     fn finds_long_links_and_leaves_punctuation_out() {

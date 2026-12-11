@@ -85,7 +85,7 @@ async fn poll(app: &AppHandle) {
 
     let tab_cards = tab_channels(app);
     let watched = app.state::<Settings>().read::<Browse>(Partition::Browse).watched_categories;
-    let (alerts, flips, switched) = {
+    let (alerts, flips, switched, first) = {
         let mut seen = lock(app);
         if seen.account.as_deref() != Some(account.as_str()) {
             return; // the default account changed while we asked
@@ -112,8 +112,9 @@ async fn poll(app: &AppHandle) {
                 Some((c.id.clone(), known))
             })
             .collect();
+        let first = seen.fresh;
         seen.fresh = false;
-        (alerts, flips, switched)
+        (alerts, flips, switched, first)
     };
     // The feed first: it doesn't wait on the go-live messages.
     for f in flips {
@@ -121,15 +122,28 @@ async fn poll(app: &AppHandle) {
     }
     // Only read the messages when a card or pop-up will show them.
     let mut said = if n.cards.live || n.live.toast { messages(app, &alerts).await } else { HashMap::new() };
+    // V114-38 Discord posts: none on the first poll (everything live then isn't news), few per poll.
+    let mut posted = 0;
     for card in alerts {
         let message = said.remove(&card.id);
         let mark = watched_game(&watched, &card).map_or(Mark::None, |g| Mark::Watched(g.to_owned()));
-        alert(app, &n, card, message, mark);
+        let hook = discord_turn(first, posted);
+        posted += usize::from(hook);
+        alert(app, &n, card, message, mark, hook);
     }
     for card in switched {
         let mark = watched_game(&watched, &card).map_or(Mark::None, |g| Mark::Switched(g.to_owned()));
-        alert(app, &n, card, None, mark);
+        alert(app, &n, card, None, mark, false);
     }
+}
+
+/// V114-38 Most go-live posts to Discord one poll makes.
+const DISCORD_PER_POLL: usize = 5;
+
+/// V114-38 Whether the next alert of this poll may post to Discord: not on the first poll after
+/// start or an account switch, and not past [`DISCORD_PER_POLL`].
+fn discord_turn(first_poll: bool, posted: usize) -> bool {
+    !first_poll && posted < DISCORD_PER_POLL
 }
 
 /// Followed channels live now, each with its Twitch bell. `None` when nothing can say.
@@ -396,12 +410,12 @@ fn alert_title(name: &str, mark: &Mark) -> String {
     }
 }
 
-fn alert(app: &AppHandle, n: &Notifications, card: ChannelCard, message: Option<String>, mark: Mark) {
+fn alert(app: &AppHandle, n: &Notifications, card: ChannelCard, message: Option<String>, mark: Mark, discord: bool) {
     if n.live.sound && !crate::tabs::mute::hushes_id(app, &card.id) {
         crate::sound::alert(app, None);
     }
     // V114-38 Your own Discord webhook, when one is set.
-    if !matches!(mark, Mark::Switched(_)) {
+    if discord && !matches!(mark, Mark::Switched(_)) {
         crate::discord::go_live(app, &card, message.as_deref());
     }
     let text = alert_text(&card, message);
@@ -448,6 +462,14 @@ mod tests {
     use cyex_settings::schema::LiveScope;
 
     use super::*;
+
+    #[test]
+    fn discord_waits_out_the_first_poll_and_caps_a_burst() {
+        assert!(!discord_turn(true, 0));
+        assert!(discord_turn(false, 0));
+        assert!(discord_turn(false, DISCORD_PER_POLL - 1));
+        assert!(!discord_turn(false, DISCORD_PER_POLL));
+    }
 
     fn live(id: &str, started: &str) -> (ChannelCard, bool) {
         let card = ChannelCard {

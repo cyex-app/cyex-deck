@@ -88,7 +88,7 @@ pub async fn read(app: &AppHandle, account: &str, ids: Vec<String>) -> Result<Ve
                 (id, got)
             });
         }
-        while let Some(Ok((id, got))) = set.join_next().await {
+        while let Some((id, got)) = next_done(&mut set).await {
             match got {
                 Ok(parts) => {
                     let value = tile(&id, &parts);
@@ -105,6 +105,17 @@ pub async fn read(app: &AppHandle, account: &str, ids: Vec<String>) -> Result<Ve
     Ok(found)
 }
 
+/// V114-26 The next finished task of `set`, skipping ones that panicked or were cancelled
+/// (one channel's failure doesn't end the rest). `None` once the set is empty.
+async fn next_done<T: 'static>(set: &mut tokio::task::JoinSet<T>) -> Option<T> {
+    while let Some(joined) = set.join_next().await {
+        if let Ok(v) = joined {
+            return Some(v);
+        }
+    }
+    None
+}
+
 /// One channel's recap parts, oldest first, for the story player.
 pub async fn stories(app: &AppHandle, account: &str, channel_id: &str) -> Result<Vec<Story>, String> {
     let (tok, client) = token(app, account).ok_or(crate::needs::NEEDS_GQL)?;
@@ -116,6 +127,22 @@ pub async fn stories(app: &AppHandle, account: &str, channel_id: &str) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v114_26_a_failed_task_doesnt_end_the_drain() {
+        tauri::async_runtime::block_on(async {
+            let mut set = tokio::task::JoinSet::new();
+            set.spawn(async { 1 });
+            set.spawn(async { panic!("one channel blew up") });
+            set.spawn(async { 3 });
+            let mut got = Vec::new();
+            while let Some(v) = next_done(&mut set).await {
+                got.push(v);
+            }
+            got.sort();
+            assert_eq!(got, [1, 3]);
+        });
+    }
 
     fn part(created: &str, image: Option<&str>) -> Story {
         Story {

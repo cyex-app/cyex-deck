@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use cyex_moderation::command::ModCommand;
 use cyex_twitch::helix::moderation as hm;
@@ -29,8 +30,13 @@ pub struct Shield {
     pub by: Option<String>,
 }
 
+/// V114-07 How long a view trusts what is kept before it reads Helix again (a feed that
+/// dropped, or a channel we stopped watching, can't say it ended).
+const FRESH: Duration = Duration::from_secs(300);
+
+/// What is kept for a channel and when it was last confirmed.
 #[derive(Default)]
-pub struct ShieldState(Mutex<HashMap<String, Shield>>);
+pub struct ShieldState(Mutex<HashMap<String, (Shield, Instant)>>);
 
 pub fn init(app: &AppHandle) {
     app.manage(ShieldState::default());
@@ -39,7 +45,18 @@ pub fn init(app: &AppHandle) {
 fn known(app: &AppHandle, channel_id: &str) -> Option<Shield> {
     let s = app.try_state::<ShieldState>()?;
     let map = s.0.lock().unwrap_or_else(|p| p.into_inner());
-    map.get(channel_id).cloned()
+    map.get(channel_id).map(|(sh, _)| sh.clone())
+}
+
+/// [`known`] only while it was confirmed within [`FRESH`].
+fn known_fresh(app: &AppHandle, channel_id: &str) -> Option<Shield> {
+    let s = app.try_state::<ShieldState>()?;
+    let map = s.0.lock().unwrap_or_else(|p| p.into_inner());
+    map.get(channel_id).filter(|(_, at)| is_fresh(*at, Instant::now())).map(|(sh, _)| sh.clone())
+}
+
+fn is_fresh(at: Instant, now: Instant) -> bool {
+    now.saturating_duration_since(at) < FRESH
 }
 
 /// 1.43 Whether the channel is in Shield Mode (unknown counts as off).
@@ -54,9 +71,17 @@ pub fn changed(app: &AppHandle, channel_id: &str, on: bool, by: Option<String>) 
     let next = Shield { channel_id: channel_id.to_owned(), on, by: by.filter(|b| on && !b.is_empty()) };
     let told = {
         let mut map = s.0.lock().unwrap_or_else(|p| p.into_inner());
-        let merged = merge(map.get(channel_id).cloned(), next);
-        if let Some(m) = &merged {
-            map.insert(channel_id.to_owned(), m.clone());
+        let merged = merge(map.get(channel_id).map(|(sh, _)| sh.clone()), next);
+        match &merged {
+            Some(m) => {
+                map.insert(channel_id.to_owned(), (m.clone(), Instant::now()));
+            }
+            // Unchanged, but confirmed again.
+            None => {
+                if let Some(e) = map.get_mut(channel_id) {
+                    e.1 = Instant::now();
+                }
+            }
         }
         merged
     };
@@ -79,15 +104,15 @@ fn merge(old: Option<Shield>, mut next: Shield) -> Option<Shield> {
     Some(next)
 }
 
-/// The channel's Shield Mode for a view: what's known, else read once over Helix. `None`:
+/// The channel's Shield Mode for a view: what's known and fresh, else read over Helix. `None`:
 /// unknown (no Twitch sign-in with the read scope, or Twitch said no).
 pub async fn read(app: &AppHandle, account: &str, login: &str) -> Result<Option<Shield>, String> {
     let actor = super::actor(app, account, login)?;
-    if let Some(s) = known(app, &actor.channel_id) {
+    if let Some(s) = known_fresh(app, &actor.channel_id) {
         return Ok(Some(s));
     }
-    let Some(h) = actor.helix_scoped(app, READ) else { return Ok(None) };
-    let Ok(st) = hm::shield(&http(app), h, actor.room()).await else { return Ok(None) };
+    let Some(h) = actor.helix_scoped(app, READ) else { return Ok(known(app, &actor.channel_id)) };
+    let Ok(st) = hm::shield(&http(app), h, actor.room()).await else { return Ok(known(app, &actor.channel_id)) };
     let by = if st.moderator_name.is_empty() { st.moderator_login } else { st.moderator_name };
     changed(app, &actor.channel_id, st.is_active, Some(by));
     Ok(known(app, &actor.channel_id))
@@ -104,6 +129,14 @@ mod tests {
 
     fn sh(on: bool, by: Option<&str>) -> Shield {
         Shield { channel_id: "1".into(), on, by: by.map(str::to_owned) }
+    }
+
+    #[test]
+    fn v114_07_a_kept_state_goes_stale_after_five_minutes() {
+        let t0 = Instant::now();
+        assert!(is_fresh(t0, t0 + Duration::from_secs(299)));
+        assert!(!is_fresh(t0, t0 + Duration::from_secs(300)));
+        assert!(is_fresh(t0 + Duration::from_secs(5), t0), "a clock that stepped back isn't stale");
     }
 
     #[test]

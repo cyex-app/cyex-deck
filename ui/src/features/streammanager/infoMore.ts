@@ -8,11 +8,13 @@ export const LABELS: { id: string; label: string }[] = [
   { id: 'DebatedSocialIssuesAndPolitics', label: 'Politics and social issues' },
   { id: 'DrugsIntoxication', label: 'Drugs and intoxication' },
   { id: 'Gambling', label: 'Gambling' },
-  { id: 'MatureGame', label: 'Mature-rated game' },
   { id: 'ProfanityVulgarity', label: 'Profanity and vulgarity' },
   { id: 'SexualThemes', label: 'Sexual themes' },
   { id: 'ViolentGraphic', label: 'Violent and graphic' },
 ];
+
+/** Twitch sets this one from the category; it can be shown but not written (Helix ignores it). */
+export const READ_ONLY_LABEL = { id: 'MatureGame', label: 'Mature-rated game' };
 
 /** The stream languages Twitch takes, by their two-letter code. */
 export const LANGUAGES: { value: string; label: string }[] = [

@@ -6,7 +6,7 @@
   import ConfirmButton from '../../components/ConfirmButton.svelte';
   import { firstField, focusScope } from '../../lib/focusScope';
   import { layer } from '../../lib/escape';
-  import { termProblem } from '../modview/terms';
+  import { oneLine, termProblem } from '../modview/terms';
   import { warnSpot } from './warnBox';
 
   interface Props {
@@ -22,7 +22,7 @@
   let { text, anchor, send, onclose }: Props = $props();
 
   let box = $state<HTMLElement>();
-  let draft = $state(untrack(() => text.trim()));
+  let draft = $state(untrack(() => oneLine(text).trim()));
   let busy = $state(false);
   let spot = $state({ left: 0, top: 0 });
 
@@ -44,7 +44,7 @@
   async function go() {
     if (problem || busy) return;
     busy = true;
-    const ok = await send(draft.trim());
+    const ok = await send(oneLine(draft).trim());
     busy = false;
     if (ok) onclose();
   }
@@ -68,7 +68,21 @@
   onsubmit={(e) => e.preventDefault()}
 >
   <label class="cap" for="blockphrase">Trim it to the phrase to block</label>
-  <textarea id="blockphrase" class="field" data-autofocus rows="3" maxlength="500" bind:value={draft}></textarea>
+  <!-- One line: Enter moves to Block (a second Enter arms it), pasted newlines turn into spaces. -->
+  <textarea
+    id="blockphrase"
+    class="field"
+    data-autofocus
+    rows="3"
+    maxlength="500"
+    value={draft}
+    oninput={(e) => (draft = oneLine(e.currentTarget.value))}
+    onkeydown={(e) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      box?.querySelector<HTMLElement>('.foot button')?.focus();
+    }}
+  ></textarea>
   <div class="foot">
     <span class="count" class:bad={!!problem && count > 0}>{problem && count > 0 ? problem : `${count} / 500`}</span>
     <ConfirmButton label="Block" icon="ban" variant="danger" confirm="Click to block this phrase" disabled={!!problem || busy} onconfirm={() => void go()} />

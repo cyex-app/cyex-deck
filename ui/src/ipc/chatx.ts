@@ -45,7 +45,7 @@ export const chatxIpc = {
   /** V114-30 The account (user id) a reply to this feed line goes out as; null when no signed-in chat has it. */
   replyAccount: (channel: string, id: string) => invoke<string | null>('chat_reply_account', { channel, id }),
   /** V114-30 Replies to a feed line in its own chat. */
-  feedReply: (channel: string, id: string, text: string) => invoke<void>('chat_feed_reply', { channel, id, text }),
+  feedReply: (channel: string, id: string, account: string, text: string) => invoke<void>('chat_feed_reply', { channel, id, account, text }),
   onShared: (cb: (e: SharedChatUpdate) => void) => listen<SharedChatUpdate>('chat:shared', (e) => cb(e.payload)),
   recordings: () => invoke<RecordingMeta[]>('recordings_list'),
   /** X6 Meta and pictures; the events come over `onEvents` in parts, in order. */

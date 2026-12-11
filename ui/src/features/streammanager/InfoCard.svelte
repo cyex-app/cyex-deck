@@ -16,7 +16,7 @@
   import Card from '../../components/PanelCard.svelte';
   import SmProblem from './SmProblem.svelte';
   import { errorText } from '../../lib/errors';
-  import { addTag, LABELS, labelChanges, LANGUAGES, languageValue, MAX_TAGS, sameList, TAG_MAX } from './infoMore';
+  import { addTag, LABELS, READ_ONLY_LABEL, labelChanges, LANGUAGES, languageValue, MAX_TAGS, sameList, TAG_MAX } from './infoMore';
   import { useOwner } from './owner';
 
   const TITLE_MAX = 140;
@@ -72,6 +72,9 @@
         language = saved.language;
         tags = [...i.tags];
         if (more) loadExtras();
+        // Undo puts labels and branded back from what was read, whether or not More is open.
+        labels = extras?.contentClassificationLabels ?? [];
+        branded = extras?.isBrandedContent ?? false;
         loaded = true;
       })
       .catch((e) => {
@@ -240,7 +243,9 @@
               onchange={(on) => (labels = on ? [...labels, l.id] : labels.filter((x) => x !== l.id))}
             />
           {/each}
+          <Checkbox label={READ_ONLY_LABEL.label} checked={extras.contentClassificationLabels.includes(READ_ONLY_LABEL.id)} disabled onchange={() => {}} />
         </div>
+        <p class="note">Mature-rated follows the category.</p>
         <div class="line">
           <Toggle label="Branded content" checked={branded} onchange={(v) => (branded = v)} />
           <span>Branded content</span>
@@ -323,7 +328,7 @@
     display: inline-flex;
     padding: 1px;
     border: 0;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius);
     background: transparent;
     color: var(--dim);
     cursor: pointer;

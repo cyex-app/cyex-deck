@@ -1,7 +1,8 @@
 //! V114-38 Go-live alerts to your own Discord webhook. When a channel alerts (`alerts::alert`)
 //! and Settings has a webhook, one small embed (channel, title, category, link) is posted to
-//! it. The webhook link is a secret: it isn't logged, errors never carry it, and it isn't in
-//! share codes or exports (`cyex_settings::store::without_private`).
+//! it. The webhook link is a secret: it isn't logged, errors never carry it, and it lives in the
+//! credential store (`Settings::discord_webhook`) and isn't in share codes or exports
+//! (`cyex_settings::store::without_private`).
 
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -32,7 +33,9 @@ static CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
 /// A channel alerted: posts it, off the alert's way. `message` is the streamer's own go-live
 /// message, which reads better than the title when there is one.
 pub fn go_live(app: &AppHandle, card: &ChannelCard, message: Option<&str>) {
-    let hook = app.state::<Settings>().read::<Notifications>(Partition::Notifications).discord;
+    // The link lives in the credential store, the rest of the setting in the partition.
+    let mut hook = app.state::<Settings>().read::<Notifications>(Partition::Notifications).discord;
+    hook.url = app.state::<Settings>().discord_webhook();
     if hook.url.is_empty() {
         return;
     }

@@ -50,6 +50,13 @@ pub fn uploader_headers(settings: State<Settings>) -> String {
     settings.uploader_headers()
 }
 
+/// V114-38 The Discord webhook link comes from the credential store, like the uploader's headers;
+/// writing it goes through `settings_patch` (`discord.url`).
+#[tauri::command]
+pub fn discord_webhook(settings: State<Settings>) -> String {
+    settings.discord_webhook()
+}
+
 /// V105-12 The settings page was left: empty rules go. Returns the partitions it looks at.
 #[tauri::command]
 pub fn settings_prune_blank(app: AppHandle, settings: State<Settings>) -> CmdResult<BTreeMap<Partition, Value>> {

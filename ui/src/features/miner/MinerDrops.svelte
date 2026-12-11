@@ -199,7 +199,7 @@
     flex: 1;
   }
   .ready {
-    color: var(--accent-text);
+    color: var(--green);
     font-size: 0.82rem;
     font-weight: 600;
   }

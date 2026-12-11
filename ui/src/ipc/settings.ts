@@ -100,6 +100,8 @@ export const settingsIpc = {
   pruneBlank: () => invoke<Partial<SettingsValues>>('settings_prune_blank'),
   /** V105-11 The image uploader's headers (kept in the credential store, not in settings). */
   uploaderHeaders: () => invoke<string>('uploader_headers'),
+  /** V114-38 The Discord webhook link (kept in the credential store, not in settings). */
+  discordWebhook: () => invoke<string>('discord_webhook'),
   reset: <P extends Partition>(partition: P) => invoke<SettingsValues[P]>('settings_reset', { partition }),
   exportFile: (partitions: Partition[]) => invoke<boolean>('settings_export_file', { partitions }),
   importFile: () => invoke<Imported>('settings_import_file'),

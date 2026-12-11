@@ -172,9 +172,18 @@ fn read_error(e: &cyex_twitch::Error) -> String {
     }
 }
 
+/// V114-23 The account that claims `instance`: the one the view was read with when it lists
+/// that drop (the mining account may have changed since), else `now`.
+fn claim_account(cached: Option<&Cached>, instance: &str, now: Option<String>) -> Option<String> {
+    cached
+        .filter(|c| c.view.inventory.iter().flat_map(|i| &i.drops).any(|d| d.instance.as_deref() == Some(instance)))
+        .map(|c| c.account.clone())
+        .or(now)
+}
+
 /// Claims one earned drop. False when Twitch said no (usually the game account isn't linked).
 pub async fn claim(app: &AppHandle, instance: &str) -> Result<bool, String> {
-    let account = account(app).ok_or("Sign in first.")?;
+    let account = claim_account(cache().as_ref(), instance, account(app)).ok_or("Sign in first.")?;
     let (token, client_id) = crate::auth::gql_token(app, &account).ok_or("This account needs the full sign-in.")?;
     let http = http(app);
     let ok = super::source::claim(app, &http, gql_auth(&token, &client_id), instance)
@@ -283,6 +292,39 @@ fn drop_of(d: &RawDrop) -> DropsDrop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v114_23_a_claim_uses_the_account_the_view_was_read_with() {
+        let view = DropsView {
+            campaigns: Vec::new(),
+            inventory: vec![DropsInventory {
+                id: "c".into(),
+                name: "C".into(),
+                game: None,
+                art: None,
+                ends_at: 0,
+                link_url: None,
+                linked: None,
+                drops: vec![InventoryDrop {
+                    id: "d".into(),
+                    name: "D".into(),
+                    image: None,
+                    minutes: 10,
+                    required: 10,
+                    instance: Some("inst".into()),
+                    claimed: false,
+                }],
+            }],
+            history: Vec::new(),
+            read_at: 0,
+        };
+        let cached = Cached { at: Instant::now(), account: "read-with".into(), view };
+        assert_eq!(claim_account(Some(&cached), "inst", Some("other".into())).as_deref(), Some("read-with"));
+        // A drop the view doesn't list, or no view: the current account.
+        assert_eq!(claim_account(Some(&cached), "nope", Some("other".into())).as_deref(), Some("other"));
+        assert_eq!(claim_account(None, "inst", Some("other".into())).as_deref(), Some("other"));
+        assert_eq!(claim_account(None, "inst", None), None);
+    }
     use cyex_twitch::gql::drops::{Allowed, CampaignExtra, Earned};
 
     fn drop(id: &str, need: u32, got: u32, instance: Option<&str>, claimed: bool) -> RawDrop {

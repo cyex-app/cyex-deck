@@ -156,7 +156,8 @@ impl Edit {
             m.insert("tags".into(), tags.clone().into());
         }
         if let Some(labels) = &self.labels {
-            let list = labels.iter().map(|l| serde_json::json!({ "id": l.id, "is_enabled": l.is_enabled }));
+            // MatureGame follows the category; Twitch rejects or ignores it here.
+            let list = labels.iter().filter(|l| l.id != "MatureGame").map(|l| serde_json::json!({ "id": l.id, "is_enabled": l.is_enabled }));
             m.insert("content_classification_labels".into(), list.collect::<Vec<_>>().into());
         }
         if let Some(b) = self.branded {
@@ -246,6 +247,16 @@ mod tests {
         assert_eq!(b["content_classification_labels"][0]["is_enabled"], false);
         assert_eq!(b["is_branded_content"], false);
         assert!(!b.contains_key("title"));
+        let mature = Edit {
+            labels: Some(vec![
+                LabelChange { id: "MatureGame".into(), is_enabled: true },
+                LabelChange { id: "Gambling".into(), is_enabled: true },
+            ]),
+            ..Edit::default()
+        };
+        let l = &mature.body()["content_classification_labels"];
+        assert_eq!(l.as_array().unwrap().len(), 1);
+        assert_eq!(l[0]["id"], "Gambling");
     }
 
     #[test]

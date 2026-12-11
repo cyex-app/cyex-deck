@@ -17,6 +17,7 @@
   import { formatNumber } from '../../lib/format';
   import { ARROWS, nearest } from '../../lib/gridNav';
   import { gate } from '../../lib/gate.svelte';
+  import { everyShown } from '../../lib/awake';
   import { settings } from '../../lib/settings.svelte';
   import { toast } from '../../lib/toast.svelte';
   import EmotePick from './EmotePick.svelte';
@@ -86,6 +87,13 @@
   let page = $state<'points' | 'bits'>('points');
   /** V114-29 This channel's pinned rewards, read when the menu opens. */
   let pins = $state<string[]>([]);
+  /** V114-29 The clock cooldown reasons are judged by; ticks while the menu is open. */
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!open) return;
+    now = Date.now();
+    return everyShown(() => (now = Date.now()), 15_000);
+  });
 
   const canRedeem = $derived(room.account !== null && accounts.can('points', room.account));
   const name = $derived(points?.name ?? seen.pointsName ?? 'Channel points');
@@ -105,7 +113,7 @@
         prompt: null,
         needsText: AUTOMATIC[r.kind].needsText,
         emote: AUTOMATIC[r.kind].emote,
-        reason: whyNot(r.reason, r.cooldownUntil, Date.now()),
+        reason: whyNot(r.reason, r.cooldownUntil, now),
       }));
     const custom = points.custom.map((r) => ({
       id: r.id,
@@ -115,7 +123,7 @@
       image: r.image,
       prompt: r.prompt,
       needsText: r.inputRequired,
-      reason: whyNot(r.reason, r.cooldownUntil, Date.now()),
+      reason: whyNot(r.reason, r.cooldownUntil, now),
     }));
     // V114-29 Pinned first, then by cost; the ones that can't be redeemed now come last, greyed with why.
     return ordered([...auto, ...custom], pins);

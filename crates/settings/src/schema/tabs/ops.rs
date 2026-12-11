@@ -372,14 +372,19 @@ impl Tabs {
                 if !self.tabs.iter().any(|t| tabs.contains(&t.id)) {
                     return Err(NO_TABS);
                 }
-                // Unpinning keeps the place, which is the front of the unpinned. Pinning moves the tab
-                // to the end, so the sort puts it behind the tabs pinned before.
+                // Unpinning keeps the place, which is the front of the unpinned. V114-31 Pinning keeps
+                // the place too (so a group, even of one tab, doesn't jump to the bar's end), except
+                // behind the tabs of its group (or the bar) pinned before, for pin order.
                 if pinned {
-                    let (mut moving, keep): (Vec<Tab>, Vec<Tab>) =
-                        std::mem::take(&mut self.tabs).into_iter().partition(|t| tabs.contains(&t.id) && !t.pinned);
-                    self.tabs = keep;
-                    moving.iter_mut().for_each(|t| t.pinned = true);
-                    self.tabs.append(&mut moving);
+                    let moving: Vec<String> =
+                        self.tabs.iter().filter(|t| tabs.contains(&t.id) && !t.pinned).map(|t| t.id.clone()).collect();
+                    for id in moving {
+                        let from = self.tabs.iter().position(|t| t.id == id).expect("listed above");
+                        let mut tab = self.tabs.remove(from);
+                        tab.pinned = true;
+                        let behind = self.tabs.iter().rposition(|t| t.pinned && t.group == tab.group).map(|i| i + 1);
+                        self.tabs.insert(behind.unwrap_or(from), tab);
+                    }
                 } else {
                     for t in self.tabs.iter_mut().filter(|t| tabs.contains(&t.id)) {
                         t.pinned = false;

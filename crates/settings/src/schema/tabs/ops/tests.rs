@@ -705,6 +705,19 @@ fn pins_stay_inside_their_group_and_survive_a_round_trip() {
 }
 
 #[test]
+fn pinning_keeps_a_group_where_it_is() {
+    let mut t = tabs(&["a", "b", "c", "d"]);
+    apply(&mut t, TabOp::NewGroup { tabs: ids(&["b"]), name: "g".into(), color: GroupColor::Blue });
+    apply(&mut t, TabOp::NewGroup { tabs: ids(&["c", "d"]), name: "h".into(), color: GroupColor::Red });
+    apply(&mut t, TabOp::Pin { tabs: ids(&["b"]), pinned: true });
+    assert_eq!(order(&t), ["a", "b", "c", "d"]);
+    apply(&mut t, TabOp::Pin { tabs: ids(&["c", "d"]), pinned: true });
+    assert_eq!(order(&t), ["a", "b", "c", "d"]);
+    apply(&mut t, TabOp::Pin { tabs: ids(&["a"]), pinned: true });
+    assert_eq!(order(&t), ["a", "b", "c", "d"]);
+}
+
+#[test]
 fn a_tab_colour_is_set_cleared_and_kept_apart_from_its_group() {
     let mut t = tabs(&["a", "b"]);
     apply(&mut t, TabOp::NewGroup { tabs: ids(&["a"]), name: "g".into(), color: GroupColor::Blue });

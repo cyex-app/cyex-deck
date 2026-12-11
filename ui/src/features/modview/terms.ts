@@ -27,6 +27,9 @@ export function termProblem(text: string, list: BlockedTerm[]): string | null {
   return null;
 }
 
+/** A typed or pasted phrase on one line: runs of spaces and newlines become one space. */
+export const oneLine = (text: string): string => text.replace(/\s+/g, ' ');
+
 /** Rust's words for a blocked term added or removed (`moderation::actions`, V107-R44). */
 const TERM_WORDS = ['added the blocked term', 'removed the blocked term'];
 

@@ -210,10 +210,10 @@ pub fn chat_reply_account(app: AppHandle, channel: String, id: String) -> Option
     chat::feed_reply::account(&app, &channel, &id)
 }
 
-/// V114-30 Replies to a feed line in its own chat, as that account.
+/// V114-30 Replies to a feed line in its own chat, as `account` (refused if it lost the chat).
 #[tauri::command]
-pub async fn chat_feed_reply(app: AppHandle, channel: String, id: String, text: String) -> CmdResult<()> {
-    chat::feed_reply::send(&app, &channel, &id, &text).await
+pub async fn chat_feed_reply(app: AppHandle, channel: String, id: String, account: String, text: String) -> CmdResult<()> {
+    chat::feed_reply::send(&app, &channel, &id, &account, &text).await
 }
 
 /// V111-53 The line is still in a joined room of the channel, so a feed tab can show it in its chat.

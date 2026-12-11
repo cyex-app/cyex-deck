@@ -7,6 +7,7 @@
   import type { DiscordScope } from '../../../ipc/bindings/DiscordScope';
   import { settings } from '../../../lib/settings.svelte';
   import FormField from '../FormField.svelte';
+  import { settingsIpc } from '../../../ipc/settings';
   import { validWebhook } from '../outgoing';
   import SectionHead from '../SectionHead.svelte';
 
@@ -19,12 +20,17 @@
 
   let show = $state(false);
   let bad = $state(false);
+  // The link lives in the credential store; the settings value is always empty.
+  let url = $state('');
+  $effect(() => void settingsIpc.discordWebhook().then((u) => (url = u)));
 
   function save(e: Event & { currentTarget: HTMLInputElement }) {
-    const url = e.currentTarget.value.trim();
-    bad = url !== '' && !validWebhook(url);
+    const typed = e.currentTarget.value.trim();
+    bad = typed !== '' && !validWebhook(typed);
     // A typed non-webhook is flagged, not kept.
-    if (!bad) void settings.patch('notifications', { discord: { url } });
+    if (bad) return;
+    url = typed;
+    void settings.patch('notifications', { discord: { url: typed } });
   }
 </script>
 
@@ -41,14 +47,14 @@
       type={show ? 'text' : 'password'}
       spellcheck="false"
       autocomplete="off"
-      value={d.url}
+      value={url}
       oninput={() => (bad = false)}
       onchange={save}
     />
     <IconButton icon={show ? 'eyeOff' : 'eye'} label={show ? 'Hide' : 'Show'} onclick={() => (show = !show)} />
   </div>
 </FormField>
-{#if d.url}
+{#if url}
   <Row setting="notifications.discord.scope" label="Post for" hint="Posts follow your live alerts above. Favorites are the channels you starred in Discover.">
     <Segmented label="Post for" options={SCOPES} value={d.scope} onchange={(v) => void settings.patch('notifications', { discord: { scope: v as DiscordScope } })} />
   </Row>

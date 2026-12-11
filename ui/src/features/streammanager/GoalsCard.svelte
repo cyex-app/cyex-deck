@@ -39,9 +39,14 @@
     return () => void off.then((f) => f());
   });
   $effect(() => everyShown(load, 60_000));
-  $effect(() => everyShown(() => (now = Date.now()), 1000));
-
   const hype = $derived(data?.hype?.current ?? null);
+  // The clock only runs while a train is shown.
+  const trainShown = $derived(hype !== null);
+  $effect(() => {
+    if (!trainShown) return;
+    now = Date.now();
+    return everyShown(() => (now = Date.now()), 1000);
+  });
   const left = $derived(hype ? hypeLeft(hype.expiresAt, now) : null);
   const empty = $derived(!!data && !data.goals.length && !hype && !data.charity);
 </script>
@@ -123,7 +128,7 @@
   }
   .bar {
     height: 6px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius);
     background: var(--elevated);
     overflow: hidden;
   }

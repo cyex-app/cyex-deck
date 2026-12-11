@@ -413,7 +413,9 @@ async fn send(app: &AppHandle, place: &Place, text: &str, reply_to: Option<Strin
     let text = crate::plugins::calls::sending(app, place.channel(), text).await?;
     // V111-30 The chat view's own line is done once queued; how it went shows in the chat.
     if place.ui {
-        // V114-40 Typed links become short ones, when Settings says so.
+        // V114-40 Typed links become short ones, when Settings says so. V114-40 The room's
+        // turn is held across the wait, so a later plain line can't overtake this one.
+        let _turn = shorten::turn(&place.key).await;
         let text = shorten::outgoing(app, &text).await;
         return super::send::send_queued(app, &place.key, &text, reply_to);
     }

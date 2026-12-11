@@ -163,6 +163,15 @@
   let replyAs = $state.raw<{ key: string; account: string } | null>(null);
   /** The line being replied to. */
   let replying = $state.raw<{ key: string; account: string } | null>(null);
+  /** Closes the reply box and puts focus back on that row's Reply button. */
+  function closeReply(key: string) {
+    replying = null;
+    void tick().then(() => {
+      for (const row of document.querySelectorAll<HTMLElement>('[data-line]')) {
+        if (row.dataset.line === key) row.querySelector<HTMLElement>('button[aria-label="Reply"]')?.focus();
+      }
+    });
+  }
   const canReply = (l: FeedLine) => !!l.message.sender && !l.message.notice;
   function probeReply(l: FeedLine) {
     if (!canReply(l)) return;
@@ -215,7 +224,7 @@
   >
     {#each drawn as l (`${l.channel}/${l.message.id}`)}
       {@const logs = logsOf(l)}
-      <div class="row" {...{ [FEED_CHAN]: l.channel }} onpointerenter={() => (probe(l), probeReply(l))} onfocusin={() => (probe(l), probeReply(l))}>
+      <div class="row" data-line={lineKey(l)} {...{ [FEED_CHAN]: l.channel }} onpointerenter={() => (probe(l), probeReply(l))} onfocusin={() => (probe(l), probeReply(l))}>
         <div class="chan">
           <button class="room" use:tooltip={'Open this chat'} onclick={(e) => (e.stopPropagation(), openRoom(l.channel))}>
             #{l.channel}
@@ -241,7 +250,7 @@
             id={l.message.id}
             to={l.message.sender?.display ?? ''}
             account={replying.account}
-            ondone={() => (replying = null)}
+            ondone={() => closeReply(lineKey(l))}
           />
         {/if}
       </div>

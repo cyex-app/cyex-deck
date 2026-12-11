@@ -39,7 +39,7 @@
     if (!t || busy) return;
     busy = true;
     try {
-      await chatxIpc.feedReply(channel, id, t);
+      await chatxIpc.feedReply(channel, id, account, t);
       ondone();
     } catch (e) {
       toast.error(errorText(e));

@@ -152,10 +152,17 @@ pub async fn shoutout(app: &AppHandle, login: String) -> Result<(), String> {
 /// When the last automatic shoutout was tried, and for whom.
 static LAST_RAID_SO: Mutex<Option<(Instant, String)>> = Mutex::new(None);
 
-/// V114-19 Whether to try a shoutout for `login` now: not for the same person twice in a row,
-/// and not inside Twitch's gap since the last attempt.
+/// V114-19 How long the same raider isn't tried again (Twitch lets one person be shouted out
+/// once an hour); after that a new raid from them is tried afresh.
+const SAME_RAIDER: Duration = Duration::from_secs(3600);
+
+/// V114-19 Whether to try a shoutout for `login` now: not inside Twitch's gap since the last
+/// attempt, and not for the same person within [`SAME_RAIDER`].
 fn may_try(last: Option<&(Instant, String)>, now: Instant, login: &str) -> bool {
-    last.is_none_or(|(at, who)| now.duration_since(*at) >= SHOUTOUT_GAP && !who.eq_ignore_ascii_case(login))
+    last.is_none_or(|(at, who)| {
+        let since = now.duration_since(*at);
+        since >= SHOUTOUT_GAP && (since >= SAME_RAIDER || !who.eq_ignore_ascii_case(login))
+    })
 }
 
 /// V114-19 A raid line reached the feed. With "Shout out raiders" on, the raider gets one
@@ -197,5 +204,7 @@ mod tests {
         assert!(!may_try(Some(&last), t0 + Duration::from_secs(30), "b"));
         assert!(!may_try(Some(&last), t0 + Duration::from_secs(300), "A"));
         assert!(may_try(Some(&last), t0 + Duration::from_secs(300), "b"));
+        // The same raider a day later isn't refused for ever.
+        assert!(may_try(Some(&last), t0 + Duration::from_secs(3600), "a"));
     }
 }
