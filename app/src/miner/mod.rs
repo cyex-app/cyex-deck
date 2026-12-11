@@ -23,6 +23,7 @@ pub mod log;
 mod realtime;
 mod source;
 pub mod stats;
+pub mod view;
 mod tabs;
 mod watch;
 

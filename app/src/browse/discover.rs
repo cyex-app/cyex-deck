@@ -39,7 +39,7 @@ pub async fn streams(
     after: Option<&str>,
 ) -> Result<Page<ChannelCard>, String> {
     let t = token(app, after.is_some())?;
-    let http = app.state::<Auth>().http.clone();
+    let http = super::http(app);
     gql::top_streams(&http, auth(&t), filter, after)
         .await
         .map_err(error_text)
@@ -60,7 +60,7 @@ pub async fn category(
     after: Option<&str>,
 ) -> Result<Option<CategoryStreams>, String> {
     let t = token(app, after.is_some())?;
-    let http = app.state::<Auth>().http.clone();
+    let http = super::http(app);
     gql::category(&http, auth(&t), slug, filter, after)
         .await
         .map_err(error_text)

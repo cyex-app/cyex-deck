@@ -6,6 +6,7 @@ pub mod blocks;
 pub mod cheer;
 mod cards;
 mod channels;
+pub mod chapters;
 mod chat;
 pub mod clip_create;
 mod clips;
@@ -13,6 +14,7 @@ pub mod connection;
 mod comments;
 pub mod dashboard;
 mod directory;
+mod game_clips;
 pub mod drops;
 mod emotes;
 mod follows;
@@ -38,6 +40,7 @@ mod search;
 pub mod smilies;
 pub mod standing;
 mod stories;
+pub mod teams;
 pub mod subs;
 mod users;
 mod videos;
@@ -46,10 +49,11 @@ pub mod watch_streak;
 pub mod whispers;
 
 pub use about::{About, LastStream, Panel, Social, about};
-pub use cards::{Category, ChannelCard, GameRef, LiveStream, Page, cards};
+pub use cards::{Category, ChannelCard, ContentLabel, GameRef, LiveStream, Page, cards};
 pub use channels::{ChannelInfo, StreamInfo, channels_by_ids, lookup};
 pub use clips::{Clip, ClipPeriod, ClipPlayback, ClipQuality, ClipSort, ClipState, channel_clips, clip, clip_info, clip_state};
 pub use comments::{Comment, comments};
+pub use game_clips::{category_clips, trending_clips};
 pub use directory::{CategoryStreams, StreamFilter, StreamSort, category, top_categories, top_streams};
 pub use emotes::{
     BitsEmote, ChannelEmotes, EmoteKind, EmoteOwner, EmoteSet, SubTier, TwitchEmote, TwitchEmoteInfo, available_emotes,
@@ -74,7 +78,7 @@ pub use follows::{
 };
 pub use playback::{AccessToken, Player, stream_token, video_token};
 pub use search::{SearchResults, search, search_channels};
-pub use stories::{Story, StoryRing, mark_seen, stories, story_ring};
+pub use stories::{Story, StoryRing, mark_seen, recaps, stories, story_ring};
 pub use users::{GqlUser, Profile, Suspension, ids_by_login, profile, user_by_id};
 
 use std::sync::OnceLock;

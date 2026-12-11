@@ -22,6 +22,7 @@
   import { follow } from '../features/bell/follow';
   import ConnectionCounter from '../features/accounts/ConnectionCounter.svelte';
   import DiscoverView from '../features/discover/DiscoverView.svelte';
+  import { discover } from '../features/discover/discover.svelte';
   import HomeView from '../features/home/HomeView.svelte';
   import { miner } from '../features/miner/miner.svelte';
   import ModViewPanel from '../features/modview/ModViewPanel.svelte';
@@ -397,6 +398,11 @@
   // 1.46 The shield on a chat here: that channel's mod view.
   $effect(() => {
     if (modviewPlace.asks) untrack(() => show('modview'));
+  });
+
+  // V114-27 A channel's About asked for a team's page: Discover shows it.
+  $effect(() => {
+    if (discover.reveal) untrack(() => show('discover'));
   });
 
   // V102-16 Views popped out of here, by route: what they were and where this window went.

@@ -23,6 +23,8 @@ export interface PlayerMenu {
   /** Left out where the player can't. */
   pip?: { on: boolean; toggle: () => void };
   speed?: { now: number; set: (s: number) => void };
+  /** V114-25 VODs: the chapters, in time order; picking one seeks. Left out when the video has none. */
+  chapters?: ChapterRow[];
   stats?: { on: boolean; toggle: () => void };
   reload?: () => void;
   /** The stream, video or clip on twitch.tv. */
@@ -43,6 +45,15 @@ export interface PlayerMenu {
   popChat?: () => void;
   /** V110-U66 Streams in a tab: theatre mode. */
   theatre?: { hint?: string; run: () => void };
+}
+
+/** V114-25 One chapter in the list: its box art, name and start. */
+export interface ChapterRow {
+  time: string;
+  text: string;
+  art?: string;
+  current: boolean;
+  seek: () => void;
 }
 
 /** V108-N25 One moment in the list: when and what; each action only where it can be done. */
@@ -104,6 +115,17 @@ export const PLAYER_DEF: MenuDef<PlayerMenu> = {
           }
         : null;
     }, { when: 'videos and clips' }),
+    // V114-25
+    row('chapters', 'Chapters', 'list', (m) => {
+      const rows = m.chapters;
+      if (!rows?.length) return null;
+      return {
+        label: 'Chapters',
+        icon: 'list',
+        hint: String(rows.length),
+        items: rows.map((r): MenuEntry => ({ label: r.text, avatar: r.art ?? '', hint: r.time, checked: r.current, run: r.seek })),
+      };
+    }, { when: 'videos' }),
     row('pip', 'Picture in picture', 'layers', (m) => (m.pip ? { label: 'Picture in picture', icon: 'layers', checked: m.pip.on, run: m.pip.toggle } : null)),
     row(
       'fullscreen',
@@ -157,6 +179,7 @@ export const PLAYER_DEF: MenuDef<PlayerMenu> = {
     item('clipLive'),
     SEP,
     item('speed'),
+    item('chapters'),
     item('pip'),
     item('moments'),
     item('popChat'),
@@ -184,6 +207,10 @@ export function playerSample(_who: Who): PlayerMenu {
     toggleFullscreen: noop,
     pip: { on: false, toggle: noop },
     speed: { now: 1, set: noop },
+    chapters: [
+      { time: '0:00', text: 'Just Chatting', art: 'https://static-cdn.jtvnw.net/ttv-boxart/509658-40x53.jpg', current: true, seek: noop },
+      { time: '1:12:05', text: 'Fortnite', art: 'https://static-cdn.jtvnw.net/ttv-boxart/33214-40x53.jpg', current: false, seek: noop },
+    ],
     stats: { on: false, toggle: noop },
     reload: noop,
     link: 'https://www.twitch.tv/videos/1',

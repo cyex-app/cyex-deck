@@ -43,6 +43,24 @@ pub async fn details(
     drops::details(http, auth, user_id, ids).await
 }
 
+/// V114-23 Campaign details with art and link, for the Drops view.
+pub async fn details_view(
+    app: &AppHandle,
+    http: &Http,
+    auth: Auth<'_>,
+    user_id: &str,
+    ids: &[String],
+) -> Result<Vec<Campaign>> {
+    mocked!(app, |dir| super::drops_mock::details(&dir, ids));
+    drops::details_view(http, auth, user_id, ids).await
+}
+
+/// V114-23 The inventory with art, link and earned names, for the Drops view.
+pub async fn inventory_view(app: &AppHandle, http: &Http, auth: Auth<'_>) -> Result<Inventory> {
+    mocked!(app, |dir| super::drops_mock::inventory(&dir));
+    drops::inventory_view(http, auth).await
+}
+
 pub async fn inventory(app: &AppHandle, http: &Http, auth: Auth<'_>) -> Result<Inventory> {
     mocked!(app, |dir| super::drops_mock::inventory(&dir));
     drops::inventory_full(http, auth).await

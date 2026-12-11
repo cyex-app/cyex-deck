@@ -106,6 +106,19 @@ pub fn miner_badges_auto(app: AppHandle, on: bool) -> CmdResult<()> {
     Ok(())
 }
 
+/// V114-23 The Drops view: campaigns, the inventory and what was earned. Read again
+/// when a minute has passed or `force` is set; never starts the miner.
+#[tauri::command]
+pub async fn miner_drops(app: AppHandle, force: bool) -> CmdResult<m::view::DropsView> {
+    m::view::read(&app, force).await
+}
+
+/// V114-23 Claims one earned drop from the Drops view. False when Twitch said no.
+#[tauri::command]
+pub async fn miner_drop_claim(app: AppHandle, instance: String) -> CmdResult<bool> {
+    m::view::claim(&app, &instance).await
+}
+
 /// 1.44 Puts a channel among the two mined first, or takes it off with `on` false.
 /// Returns the name of the channel that made room, if one did.
 #[tauri::command]

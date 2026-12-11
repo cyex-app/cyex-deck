@@ -14,6 +14,7 @@
   import { statusLine } from './badges';
   import { miner } from './miner.svelte';
   import MinerChannels from './MinerChannels.svelte';
+  import MinerDrops from './MinerDrops.svelte';
   import MinerLog from './MinerLog.svelte';
   import MinerStats from './MinerStats.svelte';
 
@@ -24,9 +25,10 @@
 
   let { onsettings }: Props = $props();
 
-  type Page = 'channels' | 'stats' | 'log';
+  type Page = 'channels' | 'drops' | 'stats' | 'log';
   const PAGES: { value: Page; label: string }[] = [
     { value: 'channels', label: 'Channels' },
+    { value: 'drops', label: 'Drops' },
     { value: 'stats', label: 'Stats' },
     { value: 'log', label: 'Log' },
   ];
@@ -90,6 +92,8 @@
       </div>
     {:else if page === 'channels'}
       <MinerChannels />
+    {:else if page === 'drops'}
+      <MinerDrops />
     {:else if page === 'stats'}
       <MinerStats />
     {:else}

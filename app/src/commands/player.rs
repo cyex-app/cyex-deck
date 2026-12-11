@@ -81,6 +81,19 @@ pub async fn player_storyboard(app: AppHandle, id: String) -> CmdResult<Option<S
     gql::storyboard(&http(&app), &id).await.map_err(message)
 }
 
+/// V114-25 A VOD's chapters, in time order; empty when it has none. Mocks builds with
+/// `CYEX_HLS_MOCK` ask the mock's `/gql` (the one the HLS mock stands in for).
+#[tauri::command]
+pub async fn player_chapters(app: AppHandle, id: String) -> CmdResult<Vec<gql::chapters::Chapter>> {
+    let http = http(&app);
+    #[cfg(feature = "mocks")]
+    let http = match crate::player::mock::base(&app) {
+        Some(base) => http.mocked(&base),
+        None => http,
+    };
+    gql::chapters::chapters(&http, &id).await.map_err(message)
+}
+
 /// P8 Chat from `offset` seconds on, as chat lines.
 #[tauri::command]
 pub async fn player_comments(app: AppHandle, video_id: String, offset: u32) -> CmdResult<Vec<ChatMessage>> {

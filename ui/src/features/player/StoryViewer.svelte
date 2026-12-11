@@ -6,6 +6,7 @@
   import Avatar from '../../components/Avatar.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { Story } from '../../ipc/bindings/Story';
+  import { recapsIpc } from '../../ipc/browse';
   import { channelIpc } from '../../ipc/player';
   import { layer } from '../../lib/escape';
   import { focusScope } from '../../lib/focusScope';
@@ -28,9 +29,11 @@
     muted?: boolean;
     /** V106-25 The tile it plays over, for the tab's sound badge. */
     tileId?: string;
+    /** V114-26 The channel's Stream Recap parts instead of its stories; none are marked seen. */
+    recaps?: boolean;
   }
 
-  let { channelId, account, name, avatar, onclose, muted = false, tileId }: Props = $props();
+  let { channelId, account, name, avatar, onclose, muted = false, tileId, recaps = false }: Props = $props();
 
   let storyVideo = $state<HTMLVideoElement>();
   // V1051-01 Stories play on the streams' device too.
@@ -55,8 +58,7 @@
   let fill = $state<HTMLElement>();
 
   // svelte-ignore state_referenced_locally
-  channelIpc
-    .stories(channelId, account)
+  (recaps ? recapsIpc.stories(account, channelId) : channelIpc.stories(channelId, account))
     .then((list) => (stories = list))
     .catch((e) => (problem = errorText(e)));
 
@@ -72,7 +74,7 @@
   });
 
   onDestroy(() => {
-    if (seenUpTo) void channelIpc.storiesSeen(channelId, account, seenUpTo);
+    if (seenUpTo && !recaps) void channelIpc.storiesSeen(channelId, account, seenUpTo);
   });
 
   function next() {
@@ -110,7 +112,7 @@
 <!-- The dimmed area closes the stories; arrows and Escape work too. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="overlay" onmousedown={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="phone" bind:this={phone} role="dialog" aria-modal="true" aria-label="Stories" tabindex="-1">
+  <div class="phone" bind:this={phone} role="dialog" aria-modal="true" aria-label={recaps ? 'Recap' : 'Stories'} tabindex="-1">
     {#if stories?.length && story}
       <div class="bars">
         {#each stories as s, i (s.id)}
@@ -149,7 +151,7 @@
       <button class="half left" aria-label="Back" onclick={prev}></button>
       <button class="half right" aria-label="Next" onclick={next}></button>
     {:else}
-      {#if !problem && !stories}<Loading video />{:else}<p class="empty">{problem ?? 'No stories right now.'}</p>{/if}
+      {#if !problem && !stories}<Loading video />{:else}<p class="empty">{problem ?? (recaps ? 'No recap right now.' : 'No stories right now.')}</p>{/if}
     {/if}
   </div>
 </div>

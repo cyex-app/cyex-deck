@@ -1,7 +1,9 @@
 <!-- The timeline of a VOD or clip. Hovering shows the time and, for VODs, a picture of
      that moment from Twitch's storyboard (P6). Drag or click to seek. -->
 <script lang="ts">
+  import type { Chapter } from '../../ipc/bindings/Chapter';
   import type { Storyboard } from '../../ipc/bindings/Storyboard';
+  import { boundaries, chapterAt } from './chapters';
   import { type BarMark, isClick, markAt } from './seekMarks';
   import { clock } from './time';
 
@@ -25,9 +27,11 @@
     minText?: string;
     /** V108-N25 Moments: small ticks on the rail; a click on one seeks to it, a hover names it. */
     marks?: BarMark[];
+    /** V114-25 VOD chapters: a faint divider where each starts, its name in the hover tip. */
+    chapters?: Chapter[];
   }
 
-  let { duration, time, buffered, storyboard, onwantpreview, onseek, format = clock, tone = 'accent', valueText, min = 0, minText, marks = [] }: Props = $props();
+  let { duration, time, buffered, storyboard, onwantpreview, onseek, format = clock, tone = 'accent', valueText, min = 0, minText, marks = [], chapters = [] }: Props = $props();
 
   let track = $state<HTMLElement>();
   let hover = $state<number | null>(null);
@@ -89,6 +93,8 @@
     dragging = false;
   }
 
+  const dividers = $derived(boundaries(chapters, duration));
+  const chapter = $derived(hover === null ? null : chapterAt(chapters, hover));
   const hit = $derived(hover === null || dragging ? null : near(hover));
   const tip = (t: number) => (t < min && minText ? minText : format(Math.max(min, t)));
 </script>
@@ -115,6 +121,9 @@
     <div class="buffered" style:transform="scaleX({frac(buffered)})"></div>
     <div class="played" class:neutral={tone === 'neutral'} style:transform="scaleX({frac(shown)})"></div>
     {#if min > 0}<div class="gone" style:transform="scaleX({frac(min)})"></div>{/if}
+    {#each dividers as t (t)}
+      <i class="cut" style:left={pct(t)} aria-hidden="true"></i>
+    {/each}
     {#each marks as m (m.id)}
       <i class="mark" class:event={m.kind !== 'spike'} class:on={hit?.id === m.id} style:left={pct(m.t)} aria-hidden="true"></i>
     {/each}
@@ -135,6 +144,7 @@
         ></div>
       {/if}
       {#if hit}<span class="mark-text">{hit.text}</span>{/if}
+      {#if chapter}<span class="mark-text chapter">{chapter.title}</span>{/if}
       <span>{tip(hit?.t ?? hover)}</span>
     </div>
   {/if}
@@ -221,6 +231,17 @@
     box-shadow: 0 0 0 1px var(--scrim-strong);
     pointer-events: none;
   }
+  /* V114-25 A chapter starts here: a thin dark notch through the rail, not as tall or bright as a moment. */
+  .cut {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--scrim-strong);
+    pointer-events: none;
+  }
   .mark.event {
     top: -4px;
     bottom: -4px;
@@ -254,6 +275,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .tip .chapter {
+    color: var(--on-video-dim, var(--on-video));
   }
   .thumb {
     border: 1px solid color-mix(in srgb, var(--on-video) 50%, transparent);

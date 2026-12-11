@@ -10,7 +10,7 @@ use url::Url;
 use super::{Auth, nullable, query};
 use crate::{Error, Http, Result};
 
-const FIELDS: &str = "fragment C on Clip { slug title viewCount createdAt durationSeconds \
+pub(super) const FIELDS: &str = "fragment C on Clip { slug title viewCount createdAt durationSeconds \
     thumbnailURL(width: 480, height: 272) broadcaster { login displayName } curator { displayName } \
     game { displayName } }";
 
@@ -22,6 +22,18 @@ pub enum ClipPeriod {
     Week,
     Month,
     All,
+}
+
+impl ClipPeriod {
+    /// V114-24 Twitch's name for it, shared with the category lists.
+    pub(super) fn gql(self) -> &'static str {
+        match self {
+            ClipPeriod::Day => "LAST_DAY",
+            ClipPeriod::Week => "LAST_WEEK",
+            ClipPeriod::Month => "LAST_MONTH",
+            ClipPeriod::All => "ALL_TIME",
+        }
+    }
 }
 
 /// Newest first fails signed out ("server error").
@@ -54,6 +66,15 @@ pub struct Clip {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub edit_restricted: Option<bool>,
+}
+
+impl ClipSort {
+    pub(super) fn gql(self) -> &'static str {
+        match self {
+            ClipSort::Views => "VIEWS_DESC",
+            ClipSort::Trending => "TRENDING",
+        }
+    }
 }
 
 /// A clip and its video files, best first. Plain MP4s that play in a `<video>`.
@@ -103,16 +124,7 @@ pub struct ClipQuality {
 
 /// Up to 100 of a channel's clips. Empty if the channel doesn't exist.
 pub async fn channel_clips(http: &Http, login: &str, period: ClipPeriod, sort: ClipSort) -> Result<Vec<Clip>> {
-    let period = match period {
-        ClipPeriod::Day => "LAST_DAY",
-        ClipPeriod::Week => "LAST_WEEK",
-        ClipPeriod::Month => "LAST_MONTH",
-        ClipPeriod::All => "ALL_TIME",
-    };
-    let sort = match sort {
-        ClipSort::Views => "VIEWS_DESC",
-        ClipSort::Trending => "TRENDING",
-    };
+    let (period, sort) = (period.gql(), sort.gql());
     let q = format!(
         "query($login: String!) {{ user(login: $login) {{ clips(first: 100, criteria: {{period: {period}, \
          sort: {sort}}}) {{ edges {{ node {{ ...C }} }} }} }} }} {FIELDS}"
@@ -284,18 +296,18 @@ struct ListUser {
 }
 
 #[derive(Deserialize)]
-struct Connection {
-    edges: Option<Vec<Edge>>,
+pub(super) struct Connection {
+    pub(super) edges: Option<Vec<Edge>>,
 }
 
 #[derive(Deserialize)]
-struct Edge {
-    node: Option<RawClip>,
+pub(super) struct Edge {
+    pub(super) node: Option<RawClip>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RawClip {
+pub(super) struct RawClip {
     slug: String,
     title: Option<String>,
     view_count: Option<u32>,

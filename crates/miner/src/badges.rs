@@ -394,6 +394,7 @@ mod tests {
             starts_at: 0,
             ends_at: NOW + 10_000,
             drops,
+            extra: Default::default(),
         }
     }
 
@@ -507,6 +508,7 @@ mod tests {
         let inv = Inventory {
             campaigns: vec![campaign("c", vec![drop("30", 30, true, 0)])],
             earned: Vec::new(),
+            history: Vec::new(),
         };
         assert_eq!(add_from_inventory(&mut badges, &inv, NOW), ["name 30"]);
         assert!(badges[0].from_inventory);
@@ -528,6 +530,7 @@ mod tests {
         let inv = Inventory {
             campaigns: vec![p],
             earned: Vec::new(),
+            history: Vec::new(),
         };
         assert!(apply_inventory(&mut b, &inv, NOW, who).is_empty());
         assert_eq!(
@@ -538,6 +541,7 @@ mod tests {
         let inv = Inventory {
             campaigns: Vec::new(),
             earned: vec!["b-30".into()],
+            history: Vec::new(),
         };
         let e = apply_inventory(&mut b, &inv, NOW + 60, who);
         assert_eq!(e.len(), 1);
@@ -561,6 +565,7 @@ mod tests {
         let inv = Inventory {
             campaigns: Vec::new(),
             earned: vec!["b-30".into()],
+            history: Vec::new(),
         };
         assert!(apply_inventory(&mut b, &inv, NOW, |_| None).is_empty());
         assert!(b[0].earned);

@@ -119,6 +119,7 @@ test('the other menus keep their size', () => {
     'Clip at current time',
     'Clip',
     'Speed',
+    'Chapters',
     'Picture in picture',
     'Moments',
     'Pop out chat',

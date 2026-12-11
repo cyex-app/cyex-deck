@@ -1,5 +1,6 @@
 // A list Twitch hands out a page at a time (1.7). Later pages need a GQL sign-in.
 
+import type { ContentLabel } from '../../ipc/bindings/ContentLabel';
 import type { Page } from '../../ipc/bindings/Page';
 import { accounts } from '../../lib/accounts.svelte';
 import { errorText } from '../../lib/errors';
@@ -10,6 +11,8 @@ export class Paged<T extends { id: string }> {
   cursor = $state<string | null>(null);
   loading = $state(false);
   error = $state<string | null>(null);
+  /** V114-28 Content labels of the streams listed, by channel id. */
+  labels = $state.raw<Record<string, ContentLabel[]>>({});
   /** A reset starts a new list, so answers to an older one are dropped. */
   private readonly runs = latest();
 
@@ -24,6 +27,7 @@ export class Paged<T extends { id: string }> {
     if (load) this.load = load;
     const run = this.runs.begin();
     this.items = [];
+    this.labels = {};
     this.cursor = null;
     this.error = null;
     await this.fetch(run, null);
@@ -44,6 +48,7 @@ export class Paged<T extends { id: string }> {
       const seen = new Set(this.items.map((x) => x.id));
       this.items = [...this.items, ...page.items.filter((x) => !seen.has(x.id) && seen.add(x.id))];
       this.cursor = page.cursor;
+      if (page.labels && Object.keys(page.labels).length) this.labels = { ...this.labels, ...page.labels };
     } catch (e) {
       if (!run()) return;
       this.error = errorText(e);

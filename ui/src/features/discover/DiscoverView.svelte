@@ -20,10 +20,12 @@
   import Peek from '../browse/Peek.svelte';
   import PickedBar from '../browse/PickedBar.svelte';
   import CategoryList from './CategoryList.svelte';
+  import ClipsList from './ClipsList.svelte';
   import { discover } from './discover.svelte';
   import LanguagePicker from './LanguagePicker.svelte';
   import SearchResults from './SearchResults.svelte';
   import StreamList from './StreamList.svelte';
+  import TeamPage from './TeamPage.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import { keepScroll } from '../../lib/keepScroll';
 
@@ -39,6 +41,12 @@
   const TABS = [
     { value: 'streams', label: 'Streams' },
     { value: 'categories', label: 'Categories' },
+    { value: 'clips', label: 'Clips' },
+  ] as const;
+  /** V114-24 A category shows its streams or its clips. */
+  const VIEWS = [
+    { value: 'streams', label: 'Streams' },
+    { value: 'clips', label: 'Clips' },
   ] as const;
 
   const place = $derived(discover.place);
@@ -54,11 +62,16 @@
     tag: discover.tag,
   });
   const filterKey = $derived(JSON.stringify(filter));
-  const lists = $derived(place.kind === 'streams' || place.kind === 'category');
-  /** Neither is lit while searching. */
-  const tabValue = $derived((place.kind === 'search' ? '' : place.kind === 'categories' ? 'categories' : 'streams') as
-    | 'streams'
-    | 'categories');
+  /** Where sort, language and tag apply: the stream lists, not a category's clips. */
+  const lists = $derived(place.kind === 'streams' || (place.kind === 'category' && !place.clips));
+  /** None is lit while searching or on a team's page. */
+  const tabValue = $derived(
+    (place.kind === 'search' || place.kind === 'team'
+      ? ''
+      : place.kind === 'categories' || place.kind === 'clips'
+        ? place.kind
+        : 'streams') as 'streams' | 'categories' | 'clips',
+  );
 
   // Leaving search from elsewhere (back, a category) empties the box.
   $effect(() => {
@@ -142,6 +155,10 @@
       />
     {:else if place.kind === 'categories'}
       <CategoryList />
+    {:else if place.kind === 'clips'}
+      <ClipsList />
+    {:else if place.kind === 'team'}
+      {#key place.name}<TeamPage name={place.name} display={place.display} {nav} oncategory={category} ontag={tag} />{/key}
     {:else if place.kind === 'category'}
       {@const slug = place.slug}
       <div class="cat-head">
@@ -155,13 +172,20 @@
           {/if}
         </div>
       </div>
-      <StreamList
-        key="category {slug} {filterKey}"
-        load={(after) => loadCategory(slug, after)}
-        {nav}
-        ontag={tag}
-        showGame={false}
-      />
+      <div class="views">
+        <Segmented label="Category" options={VIEWS} value={place.clips ? 'clips' : 'streams'} onchange={(v) => discover.showClips(v === 'clips')} />
+      </div>
+      {#if place.clips}
+        {#key slug}<ClipsList {slug} />{/key}
+      {:else}
+        <StreamList
+          key="category {slug} {filterKey}"
+          load={(after) => loadCategory(slug, after)}
+          {nav}
+          ontag={tag}
+          showGame={false}
+        />
+      {/if}
     {:else}
       <SearchResults text={place.text} {nav} />
     {/if}
@@ -232,6 +256,9 @@
     align-items: center;
     gap: 14px;
     margin-bottom: 18px;
+  }
+  .views {
+    margin-bottom: 14px;
   }
   .cat-head img {
     width: 72px;

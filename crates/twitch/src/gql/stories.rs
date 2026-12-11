@@ -65,9 +65,19 @@ pub async fn story_ring(http: &Http, auth: Auth<'_>, channel_id: &str) -> Result
 
 /// The channel's stories, oldest first.
 pub async fn stories(http: &Http, auth: Auth<'_>, channel_id: &str) -> Result<Vec<Story>> {
+    list(http, auth, channel_id, false).await
+}
+
+/// V114-26 The channel's Stream Recaps (the highlight reel of its last stream) only: the
+/// same list with `includesOnlyRecaps` set, oldest first.
+pub async fn recaps(http: &Http, auth: Auth<'_>, channel_id: &str) -> Result<Vec<Story>> {
+    list(http, auth, channel_id, true).await
+}
+
+async fn list(http: &Http, auth: Auth<'_>, channel_id: &str, only_recaps: bool) -> Result<Vec<Story>> {
     let vars = json!({
         "channelID": channel_id, "first": 20, "after": "",
-        "capabilities": CAPABILITIES, "includesOnlyRecaps": false,
+        "capabilities": CAPABILITIES, "includesOnlyRecaps": only_recaps,
     });
     let data: ListData = persisted(http, auth, LIST.0, LIST.1, vars).await?;
     let edges = data.stories_for_viewers.map(|c| c.edges).unwrap_or_default();

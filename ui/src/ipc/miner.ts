@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
 import type { BalanceUpdate } from './bindings/BalanceUpdate';
+import type { DropsView } from './bindings/DropsView';
 import type { LogLine } from './bindings/LogLine';
 import type { MinedChannel } from './bindings/MinedChannel';
 import type { MinerStatus } from './bindings/MinerStatus';
@@ -31,6 +32,10 @@ export const minerIpc = {
   badgePick: (campaign: string, on: boolean) => invoke<void>('miner_badge_pick', { campaign, on }),
   /** V110-U68 "All": earn every open badge on its own. */
   badgesAuto: (on: boolean) => invoke<void>('miner_badges_auto', { on }),
+  /** V114-23 The Drops page: campaigns, inventory, history. Rust reads again after a minute, or at once with `force`. */
+  drops: (force: boolean) => invoke<DropsView>('miner_drops', { force }),
+  /** V114-23 Claims one earned drop; false when Twitch said no. */
+  dropClaim: (instance: string) => invoke<boolean>('miner_drop_claim', { instance }),
   onStatus: (handler: (s: MinerStatus) => void) => listen<MinerStatus>('miner:status', (e) => handler(e.payload)),
   onLog: (handler: (l: LogLine) => void) => listen<LogLine>('miner:log', (e) => handler(e.payload)),
   onLogCleared: (handler: () => void) => listen('miner:log:cleared', () => handler()),

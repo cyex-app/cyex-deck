@@ -8,6 +8,7 @@
   import Icon from '../../components/Icon.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import { useClipArm } from './clipArm.svelte';
+  import type { Chapter } from '../../ipc/bindings/Chapter';
   import type { PlayerSession } from '../../ipc/bindings/PlayerSession';
   import type { Storyboard } from '../../ipc/bindings/Storyboard';
   import type { Tile } from '../../ipc/bindings/Tile';
@@ -30,6 +31,7 @@
   import Stats from './Stats.svelte';
   import { rememberStats, statsWanted } from './statsPref';
   import { clock, linkTime } from './time';
+  import { chapterRows } from './chapters';
   import { ownVideo, vodClipOffset } from './vodClip';
   import { watchPip, copyText, openLink, pipFor, playerKeys } from './tools';
   import Volume from './Volume.svelte';
@@ -77,6 +79,8 @@
   let session: PlayerSession | null = null;
   let info = $state<Video | null>(null);
   let board = $state<Storyboard | null>(null);
+  // V114-25
+  let chapters = $state<Chapter[]>([]);
   let time = $state(0);
   let duration = $state(0);
   let buffered = $state(0);
@@ -103,6 +107,7 @@
     const e = new Engine(video, false, false);
     engine = e;
     info = null;
+    chapters = [];
     if (session) void playerIpc.close(session.id);
     session = null;
     const current = starts.begin();
@@ -117,6 +122,8 @@
         if (!current()) return void playerIpc.close(s.id);
         session = s;
         info = meta;
+        // V114-25 After the video starts loading; a failure just leaves the bar plain.
+        void playerIpc.chapters(id).then((c) => current() && (chapters = c)).catch(() => {});
         // v1.07 No saved spot: the start. -1 put a VOD still recording at its live end.
         await e.start(s, settings.v.player.quality, last ?? 0);
       } catch {
@@ -253,6 +260,7 @@
         shell?.fullscreen();
       },
       speed: { now: speed, set: (s) => (speed = s) },
+      chapters: chapters.length ? chapterRows(chapters, video?.currentTime ?? 0, seek) : undefined,
       pip: pipFor(video),
       stats: { on: stats, toggle: () => setStats(!stats) },
       reload: () => void reload(),
@@ -328,7 +336,7 @@
     {#snippet bar()}
       {#if !mini}
         <div class="rows">
-          <SeekBar {duration} {time} {buffered} storyboard={board} onwantpreview={() => void playerIpc.storyboard(id).then((b) => (board = b)).catch(() => {})} onseek={seek} />
+          <SeekBar {duration} {time} {buffered} {chapters} storyboard={board} onwantpreview={() => void playerIpc.storyboard(id).then((b) => (board = b)).catch(() => {})} onseek={seek} />
           <div class="row">
             <button class="ctl" aria-label={engine?.playing ? 'Pause' : 'Play'} use:tooltip={key('player.playPause', engine?.playing ? 'Pause' : 'Play')} onclick={controls.togglePlay}>
               <Icon name={engine?.playing ? 'pause' : 'play'} size={18} />
