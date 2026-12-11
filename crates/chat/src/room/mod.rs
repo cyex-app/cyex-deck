@@ -790,6 +790,10 @@ impl Room {
     /// C16 Adds a single gift to its mass gift's line, or the notice as its own line.
     fn gift(&mut self, message: ChatMessage, gift: GiftLink, now_ms: i64, emotes: &dyn Emotes) -> Option<RoomEvent> {
         self.gifts.retain(|g| g.expires_ms > now_ms);
+        // V114-36 "Each notice": no merging, every gift is its own line.
+        if self.rules.gifts_each {
+            return self.add(message, now_ms, emotes);
+        }
         match gift {
             GiftLink::Mass { origin, count } => {
                 self.gifts.push(GiftGroup {

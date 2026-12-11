@@ -4,4 +4,8 @@
  * Twitch's built-in rewards: `SEND_HIGHLIGHTED_MESSAGE`, `SINGLE_MESSAGE_BYPASS_SUB_MODE`,
  * `RANDOM_SUB_EMOTE_UNLOCK`, `CHOSEN_SUB_EMOTE_UNLOCK`, `CHOSEN_MODIFIED_SUB_EMOTE_UNLOCK`.
  */
-export type AutoReward = { id: string, kind: string, cost: number, color: string, image: string | null, available: boolean, hiddenForSubs: boolean, cooldownUntil: string | null, };
+export type AutoReward = { id: string, kind: string, cost: number, color: string, image: string | null, available: boolean, 
+/**
+ * V114-29 Why it isn't available.
+ */
+reason: string | null, hiddenForSubs: boolean, cooldownUntil: string | null, };

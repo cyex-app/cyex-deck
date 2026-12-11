@@ -82,6 +82,14 @@ pub struct Tab {
     pub columns: Vec<Column>,
     /// V108-N19 This tab's chats look different from Settings.
     pub look: TabLook,
+    /// V114-31 Pinned tabs stay at the front of their group (or the bar), in pin order.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub pinned: bool,
+    /// V114-32 The tab's own colour: a tint and the underline, over its group's colour. `None`
+    /// follows the group. The highlight mark (V108-N11) is separate.
+    #[ts(optional = nullable)]
+    pub color: Option<GroupColor>,
 }
 
 /// V108-N19 Per-tab chat look. `None` follows Settings (`general.chatFontSize`,
@@ -234,6 +242,8 @@ pub enum FeedKind {
     Live,
     Automod,
     Whispers,
+    /// V114-37
+    Activity,
 }
 
 /// By hand: an unknown kind loads as `Rules` (serde's `other` must be the last variant).
@@ -243,6 +253,7 @@ impl<'de> Deserialize<'de> for FeedKind {
             "live" => Self::Live,
             "automod" => Self::Automod,
             "whispers" => Self::Whispers,
+            "activity" => Self::Activity,
             _ => Self::Rules,
         })
     }
@@ -256,6 +267,7 @@ impl FeedKind {
             Self::Live => Some("Live notifications"),
             Self::Automod => Some("AutoMod"),
             Self::Whispers => Some("Whispers"),
+            Self::Activity => Some("Activity"),
         }
     }
 }
@@ -414,6 +426,7 @@ impl Schema for Tabs {
         let used: HashSet<&str> = self.tabs.iter().filter_map(|t| t.group.as_deref()).collect();
         self.groups.retain(|g| used.contains(g.id.as_str()));
         order::group_together(&mut self.tabs);
+        order::pins_first(&mut self.tabs);
         if self.active.as_ref().is_some_and(|a| self.tab(a).is_none()) {
             self.active = None;
         }

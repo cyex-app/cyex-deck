@@ -69,6 +69,8 @@ pub fn on_user_event(app: &AppHandle, e: &Event) {
 }
 
 fn balance_changed(app: &AppHandle, account: &str, channel_id: &str, balance: u64) {
+    // V114-35
+    crate::chat::points_history::note(app, account, channel_id, balance);
     let _ = app.emit(
         BALANCE_EVENT,
         BalanceUpdate {

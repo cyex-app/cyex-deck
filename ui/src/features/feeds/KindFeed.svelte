@@ -6,6 +6,7 @@
   import { SvelteSet } from 'svelte/reactivity';
 
   import Button from '../../components/Button.svelte';
+  import FilterChips from '../../components/FilterChips.svelte';
   import FeedList from '../../components/FeedList.svelte';
   import type { FeedEntry } from '../../ipc/bindings/FeedEntry';
   import type { FeedKind } from '../../ipc/bindings/FeedKind';
@@ -13,6 +14,8 @@
   import { feedsIpc } from '../../ipc/feeds';
   import { streamer } from '../../lib/streamer.svelte';
   import { whispers } from '../whispers/whispers.svelte';
+  import ActivityRow from './ActivityRow.svelte';
+  import { chipsFor, dotKind, flip, offKinds, saveOffKinds } from './activity';
   import { ClearUndo } from './clearUndo.svelte';
   import { apply, keyOf, tsOf } from './entries';
   import FeedHeader from './FeedHeader.svelte';
@@ -70,7 +73,14 @@
     (keys) => feedsIpc.clear(kind, keys),
     (gone) => (entries = entries.filter((e) => !gone.has(keyOf(e)))),
   );
-  const shown = $derived(undo.hidden ? entries.filter((e) => undo.shows(keyOf(e))) : entries);
+  /** V114-37 The Activity feed's kinds that are switched off (kept per browser). */
+  let off = $state.raw(offKinds());
+  const kept = $derived(undo.hidden ? entries.filter((e) => undo.shows(keyOf(e))) : entries);
+  const shown = $derived(kind === 'activity' ? kept.filter((e) => e.type !== 'activity' || !off.has(e.kind)) : kept);
+  function flipKind(k: string) {
+    off = flip(off, k as Parameters<typeof flip>[1]);
+    saveOffKinds(off);
+  }
 
   onDestroy(() => {
     undo.flush();
@@ -82,23 +92,26 @@
 <section class="feed">
   <FeedHeader icon={info.icon} {name} {actions} {onheaderdown}>
     {#snippet extra()}
-      {#if shown.length > 0}
+      {#if kept.length > 0}
         <Button small variant="ghost" onclick={undo.clear}>Clear</Button>
       {/if}
     {/snippet}
   </FeedHeader>
+  {#if kind === 'activity' && entries.length > 0}
+    <div class="chips"><FilterChips chips={chipsFor(off)} onflip={flipKind} /></div>
+  {/if}
   <div class="body">
     {#if shown.length === 0}
       <p class="empty">
         {#if failed}
           Couldn’t load this feed. <Button variant="link" small onclick={open}>Retry</Button>
         {:else}
-          {info.empty}
+          {kept.length > 0 ? 'Nothing in the kinds you picked.' : info.empty}
           {#if kind === 'whispers'}<Button variant="link" small onclick={() => whispers.show()}>Open whispers</Button>{/if}
         {/if}
       </p>
     {:else}
-      <FeedList rows={shown.map((e) => ({ key: keyOf(e), ts: tsOf(e), kind: e.type, e }))} empty="">
+      <FeedList rows={shown.map((e) => ({ key: keyOf(e), ts: tsOf(e), kind: e.type === 'activity' ? dotKind(e.kind) : e.type, e }))} empty="">
         {#snippet row(r)}
           {#if r.e.type === 'live'}
             <LiveRow entry={r.e} />
@@ -111,6 +124,8 @@
               by={r.e.by}
               channel={r.e.channel}
             />
+          {:else if r.e.type === 'activity'}
+            <ActivityRow entry={r.e} />
           {:else}
             {@const w = r.e}
             <WhisperRow
@@ -137,6 +152,10 @@
   .body {
     flex: 1;
     overflow-y: auto;
+  }
+  .chips {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
   }
   .empty {
     margin: 0;

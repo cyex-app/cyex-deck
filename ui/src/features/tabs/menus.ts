@@ -65,6 +65,8 @@ export function tabCtx(tab: Tab, targets: Tab[]): TabCtx {
     look: one && !feed ? lookEntry(tab) : null,
     mineFirst: one && !feed ? mineFirstEntry(list.map((t) => t.channel)) : null,
     group: groupEntry(one ? 'Group' : `Group ${targets.length} tabs`, targets),
+    pin: pinAct(targets),
+    colour: colourEntry(targets),
     onlyLive: onlyLiveSwitch(),
     lock: lockSwitch(),
     closeLabel: one ? 'Close' : `Close ${targets.length} tabs`,
@@ -251,6 +253,31 @@ function closePopsPart() {
 /** U10 */
 function reopenPart() {
   return { can: tabs.reopenable, hint: bindingOf('tabs.reopen') || undefined, run: () => void tabs.reopen() };
+}
+
+/** V114-31 */
+function pinAct(targets: Tab[]) {
+  const pinned = targets.every((t) => t.pinned);
+  const ids = targets.map((t) => t.id);
+  const many = targets.length > 1;
+  const label = pinned ? (many ? `Unpin ${targets.length} tabs` : 'Unpin tab') : many ? `Pin ${targets.length} tabs` : 'Pin tab';
+  return { pinned, label, run: () => void tabs.apply({ op: 'pin', tabs: ids, pinned: !pinned }) };
+}
+
+/** V114-32 The tab's own colour, from the group palette; none follows the group. */
+function colourEntry(targets: Tab[]): MenuEntry {
+  const ids = targets.map((t) => t.id);
+  const same = targets.every((t) => (t.color ?? null) === (targets[0].color ?? null)) ? (targets[0].color ?? null) : undefined;
+  const set = (color: Tab['color']) => void tabs.apply({ op: 'colour', tabs: ids, color: color ?? null });
+  return {
+    label: 'Colour',
+    icon: 'palette',
+    swatch: same ? GROUP_COLORS[same].css : undefined,
+    items: [
+      { label: 'None', icon: 'x', checked: same === null, run: () => set(null) },
+      ...COLOR_ORDER.map((c) => ({ label: GROUP_COLORS[c].name, swatch: GROUP_COLORS[c].css, checked: same === c, run: () => set(c) })),
+    ],
+  };
 }
 
 /** V110-N4 No groups yet: the one row (New group) itself, not a submenu of one. */

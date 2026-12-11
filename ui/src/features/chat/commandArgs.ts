@@ -1,11 +1,11 @@
-// V1051-04 Tab after `/combo`, `/paint` and `/badge` completes their argument: combo names and
+// V114-41 `/settheme` completes theme names. V1051-04 Tab after `/combo`, `/paint` and `/badge` completes their argument: combo names and
 // sub-commands, paint and badge names. I106-3 `/remove` and `/rename` complete the first word only: the
 // channel’s 7TV emote names. V111-03 `#` completes channels on all the 7TV emote commands. Ranked with the one helper (`complete`).
 
 import { complete } from './completion.ts';
 
 export interface ArgSpot {
-  command: 'combo' | 'paint' | 'badge' | 'add' | 'remove' | 'rename' | 'steal' | 'yoink' | 'whoadded';
+  command: 'combo' | 'paint' | 'badge' | 'add' | 'remove' | 'rename' | 'steal' | 'yoink' | 'whoadded' | 'settheme';
   sub: string | null;
   start: number;
   typed: string;
@@ -21,7 +21,7 @@ interface Arg {
 
 /** `/combo` sub-commands. Never quoted. */
 const SUBS = ['list', 'save', 'delete', 'rename'];
-const COMMAND = /^\/(combo|paint|badge|add|remove|rename|steal|yoink|whoadded) /i;
+const COMMAND = /^\/(combo|paint|badge|add|remove|rename|steal|yoink|whoadded|settheme) /i;
 const OPEN_QUOTE = /["“]/;
 const CLOSE_QUOTE = /["”]/;
 

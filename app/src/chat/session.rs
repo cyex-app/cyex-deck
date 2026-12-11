@@ -639,6 +639,10 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
         super::moments::announce(app, channel, moments);
     }
     let muted = super::rules::current(app).muted(channel);
+    // V114-37 Subs, raids, Bits and the like also go to the Activity feed.
+    for m in &live {
+        crate::feeds::activity::seen(app, channel, m);
+    }
     for (m, outcome) in outcomes {
         if outcome.pings() && !muted {
             mention::notify(app, channel, &m, &outcome, false);

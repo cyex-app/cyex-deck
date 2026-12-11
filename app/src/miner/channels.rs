@@ -392,6 +392,8 @@ async fn contexts(app: &AppHandle, account: &str, s: &MinerSettings) {
                         c.context_at = now;
                     }
                 }
+                // V114-35 After the lock: it writes a file.
+                crate::chat::points_history::note(app, account, &id, ctx.balance);
                 if let Some(claim) = &ctx.claim {
                     super::claims::bonus(app, account, &id, claim).await;
                 }

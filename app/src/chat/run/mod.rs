@@ -8,7 +8,9 @@ mod cyextv_edit;
 mod emote_route;
 mod guard;
 mod refused;
+mod settheme;
 mod seventv_edit;
+mod shorten;
 mod spam;
 pub use builtin::{block_user, reserved};
 pub use cyextv_edit::{CyextvMenuOptions, menu_add as cyextv_menu_add, menu_options as cyextv_menu_options};
@@ -183,6 +185,13 @@ pub async fn input(
 ) -> Result<Option<UiAction>, String> {
     let place = place_of(app, view, true)?;
     line(app, &place, text, reply_to, true, 0).await
+}
+
+/// V114-30 A reply typed outside a chat view (a feed line's): a line like any typed one,
+/// but with no window to act on, so what would be a pop-up is a line in the room.
+pub async fn input_in(app: &AppHandle, key: RoomKey, text: &str, reply_to: Option<String>) -> Result<(), String> {
+    let place = Place { view: None, key, automation: false, ui: false, plugins: Vec::new(), taint: false, menu: None };
+    line(app, &place, text, reply_to, true, 0).await.map(drop)
 }
 
 /// S1 A menu entry or usercard button: its command is filled in, then run.
@@ -404,6 +413,8 @@ async fn send(app: &AppHandle, place: &Place, text: &str, reply_to: Option<Strin
     let text = crate::plugins::calls::sending(app, place.channel(), text).await?;
     // V111-30 The chat view's own line is done once queued; how it went shows in the chat.
     if place.ui {
+        // V114-40 Typed links become short ones, when Settings says so.
+        let text = shorten::outgoing(app, &text).await;
         return super::send::send_queued(app, &place.key, &text, reply_to);
     }
     super::send_to(app, &place.key, &text, reply_to).await

@@ -21,6 +21,7 @@
   import type { CardTarget } from '../emotes/emotes';
   import { FEED_CHAN, feedEvents } from './feedLines';
   import { lineTips } from './lineEvents';
+  import FeedReply from './FeedReply.svelte';
   import Line from './Line.svelte';
   import { GLOBAL_FEED, feedKey, isMentionsFeed, whenText } from './mentionsTab';
   import { roomRoute } from './roomRoute';
@@ -158,6 +159,19 @@
       else if (here?.key === key) here = null;
     });
   }
+  /** V114-30 The row's Reply: the account that has the line's chat, found on hover like Show in chat. */
+  let replyAs = $state.raw<{ key: string; account: string } | null>(null);
+  /** The line being replied to. */
+  let replying = $state.raw<{ key: string; account: string } | null>(null);
+  const canReply = (l: FeedLine) => !!l.message.sender && !l.message.notice;
+  function probeReply(l: FeedLine) {
+    if (!canReply(l)) return;
+    const key = lineKey(l);
+    void chatxIpc.replyAccount(l.channel, l.message.id).then((account) => {
+      if (account) replyAs = { key, account };
+      else if (replyAs?.key === key) replyAs = null;
+    });
+  }
   const logsOf = (l: FeedLine) => (l.message.sender && !l.message.notice ? jumpInLogs(l.channel, l.message)[0] : undefined);
 
   /** The emote card on screen, with the channel of the line it came from. */
@@ -201,7 +215,7 @@
   >
     {#each drawn as l (`${l.channel}/${l.message.id}`)}
       {@const logs = logsOf(l)}
-      <div class="row" {...{ [FEED_CHAN]: l.channel }} onpointerenter={() => probe(l)} onfocusin={() => probe(l)}>
+      <div class="row" {...{ [FEED_CHAN]: l.channel }} onpointerenter={() => (probe(l), probeReply(l))} onfocusin={() => (probe(l), probeReply(l))}>
         <div class="chan">
           <button class="room" use:tooltip={'Open this chat'} onclick={(e) => (e.stopPropagation(), openRoom(l.channel))}>
             #{l.channel}
@@ -212,11 +226,24 @@
               {@const spot = here.spot}
               <IconButton icon="chat" label="Show in chat" size={13} onclick={(e) => (e.stopPropagation(), showIn(spot, l.message.id)())} />
             {/if}
+            {#if replyAs?.key === lineKey(l)}
+              {@const acct = replyAs.account}
+              <IconButton icon="reply" label="Reply" size={13} onclick={(e) => (e.stopPropagation(), (replying = replying?.key === lineKey(l) ? null : { key: lineKey(l), account: acct }))} />
+            {/if}
             {#if logs}<IconButton icon="scroll" label="Show in logs" size={13} onclick={(e) => (e.stopPropagation(), logs.run())} />{/if}
           </span>
           <span class="when">{whenText(l.message.ts, stamped)}</span>
         </div>
         <Line m={l.message} channel={l.channel} />
+        {#if replying?.key === lineKey(l)}
+          <FeedReply
+            channel={l.channel}
+            id={l.message.id}
+            to={l.message.sender?.display ?? ''}
+            account={replying.account}
+            ondone={() => (replying = null)}
+          />
+        {/if}
       </div>
     {:else}
       <p class="empty">

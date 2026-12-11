@@ -198,12 +198,14 @@ export function lineTips(root: () => HTMLElement | undefined) {
       { label: 'Copy link', run: () => void copy(url, 'Link') },
       { label: 'Open in browser', run: () => void systemIpc.openChatLink(url).catch((err) => toast.error(errorText(err))) },
     ];
-    showTip(el, { label: `Opens ${host}`, actions, ...(shown && { card: { state: 'loading' } }) });
+    // V114-42 A link shown as where it leads keeps what was written in its tip.
+    const written = el.dataset.orig ? `, written as ${el.dataset.orig}` : '';
+    showTip(el, { label: `Opens ${host}${written}`, actions, ...(shown && { card: { state: 'loading' } }) });
     links
       .get(url)
       .then((p) => {
         const finalHost = p?.finalUrl ? hostOf(p.finalUrl) : '';
-        if (finalHost && finalHost !== host) retitleTip(el, `Opens ${host}, ends up on ${finalHost}`);
+        if (finalHost && finalHost !== host) retitleTip(el, `Opens ${host}, ends up on ${finalHost}${written}`);
         if (!shown) return;
         if (!p) return previewTip(el, { state: 'none' });
         const thumbWidth = PREVIEW_PX[settings.v.chat.linkThumbnails];

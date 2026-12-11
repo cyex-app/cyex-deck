@@ -1,7 +1,7 @@
 //! V1041-01 What Tab completes after `/` in a chat: the app's and Twitch's commands this
 //! chat can use (`builtin::usable`), your own for its channel (1.8) and plugins' (S5).
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use super::{builtin, list, place_of};
 
@@ -29,6 +29,11 @@ pub async fn args(app: &AppHandle, view: u32, command: &str, sub: Option<&str>) 
 
     use crate::cosmetics::{self, Kind, lookup};
 
+    // V114-41 `/settheme` names the app's themes; no account needed.
+    if command == "settheme" {
+        let a = app.state::<crate::settings::Settings>().read(cyex_settings::Partition::Appearance);
+        return Ok(super::settheme::names(&a));
+    }
     let place = place_of(app, view, false)?;
     // V111-03 The 7TV emote commands: `sub` "#" asks for channels, else it is the `#channel`
     // typed (or none), whose emote names come back.

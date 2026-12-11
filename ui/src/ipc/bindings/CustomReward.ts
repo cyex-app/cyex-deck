@@ -4,4 +4,8 @@ export type CustomReward = { id: string, title: string, prompt: string | null, c
 /**
  * Enabled, not paused, in stock.
  */
-available: boolean, cooldownUntil: string | null, };
+available: boolean, 
+/**
+ * V114-29 Why it isn't: "Off right now", "Paused", "Out of stock".
+ */
+reason: string | null, cooldownUntil: string | null, };

@@ -64,6 +64,13 @@ export const APP: Entry[] = [
     keywords: ['hide', 'tag', 'label', 'content', 'mature', 'nsfw', 'block', 'home', 'discover'],
   },
   {
+    id: 'browse.watchedCategories',
+    page: 'general',
+    label: 'Watched categories',
+    description: 'A live channel in one gets a star on its tab, and its alert says so.',
+    keywords: ['watch', 'category', 'game', 'star', 'favourite', 'favorite', 'live', 'alert', 'tab', 'mark'],
+  },
+  {
     id: 'general.updates.check',
     page: 'about',
     label: 'Check for updates',

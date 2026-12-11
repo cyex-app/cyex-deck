@@ -195,12 +195,9 @@
         >{/if}{#if notice.unsent}{' '}<span class="unsent">“<bdi>{notice.unsent.text}</bdi>”</span>{#if notice.unsent.retry}<button class="more" data-retry>Retry</button
           >{/if}<button class="more" data-unsent-copy>Copy</button>{/if}
     </div>
-    {#if recipients.length}
-      <!-- C16 One recipient per line, the long lists folded. -->
-      <ul class="recipients" aria-label="Recipients">
-        {#each fold.shown as r, i (i)}<li>{#if r.login}<span class="who" role="link" tabindex="-1" data-user={r.login}>{r.name}</span>{:else}{r.name}{/if}</li>{/each}
-      </ul>
-      {#if fold.hidden}<button class="more" onclick={() => (recipientsOpen = true)}>+{formatNumber(fold.hidden)} more</button>{/if}
+    {#if recipients.length && c.giftSubs === 'names'}
+      <!-- C16 V114-36 A row of who got a sub, a long list folded. "One summary" leaves it out. -->
+      <p class="recipients">Gifted to: {#each fold.shown as r, i (i)}{#if i}{', '}{/if}{#if r.login}<span class="who" role="link" tabindex="-1" data-user={r.login}>{r.name}</span>{:else}{r.name}{/if}{/each}{#if fold.hidden}{' '}<button class="more fold" onclick={() => (recipientsOpen = true)}>+{formatNumber(fold.hidden)} more</button>{/if}</p>
     {/if}
   {/if}
   {#if m.plugin && !sender && !notice}
@@ -438,12 +435,12 @@
   .recipients {
     margin: 2px 0 0;
     padding: 0 0 0 10px;
-    list-style: none;
     color: var(--dim);
     line-height: 1.3;
-  }
-  .recipients li {
     overflow-wrap: anywhere;
+  }
+  .recipients .fold {
+    margin: 0;
   }
   .more {
     margin: 2px 0 0 10px;

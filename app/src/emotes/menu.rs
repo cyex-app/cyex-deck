@@ -53,6 +53,8 @@ pub struct MenuEmote {
     pub locked: Option<String>,
     /// 1.40 Twitch sub emotes: the tier, 1 to 3.
     pub tier: Option<u8>,
+    /// V114-33 Twitch emotes: what kind it is, for the headings inside a section.
+    pub kind: Option<EmoteKind>,
 }
 
 fn open(emotes: impl IntoIterator<Item = Emote>) -> Vec<MenuEmote> {
@@ -62,6 +64,7 @@ fn open(emotes: impl IntoIterator<Item = Emote>) -> Vec<MenuEmote> {
             emote,
             locked: None,
             tier: None,
+            kind: None,
         })
         .collect()
 }
@@ -237,6 +240,7 @@ fn twitch_sections(
                 emote,
                 locked: why.map(str::to_owned),
                 tier,
+                kind: Some(e.kind),
             };
             let owner = set.owner.as_ref().filter(|_| {
                 matches!(
@@ -277,21 +281,22 @@ fn twitch_sections(
                 c.owner.avatar.clone(),
             )
         });
-        let mut lock = |e: &gql::TwitchEmote, why: String, tier: Option<u8>| {
+        let mut lock = |e: &gql::TwitchEmote, why: String, tier: Option<u8>, kind: EmoteKind| {
             if !owned.contains(e.id.as_str()) && !here.emotes.iter().any(|m| m.emote.id == e.id) {
                 here.emotes.push(MenuEmote {
                     emote: load::twitch_emote(e),
                     locked: Some(why),
                     tier,
+                    kind: Some(kind),
                 });
             }
         };
         for e in &c.follower {
-            lock(e, "Follow to use".into(), None);
+            lock(e, "Follow to use".into(), None, EmoteKind::Follower);
         }
         for t in &c.tiers {
             for e in &t.emotes {
-                lock(e, format!("Tier {} sub", t.tier), Some(t.tier));
+                lock(e, format!("Tier {} sub", t.tier), Some(t.tier), EmoteKind::Subscription);
             }
         }
         for b in &c.bits {
@@ -302,6 +307,7 @@ fn twitch_sections(
                     cyex_core::number::grouped(u64::from(b.bits))
                 ),
                 None,
+                EmoteKind::Bits,
             );
         }
         if here.emotes.is_empty() {

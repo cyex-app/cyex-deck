@@ -72,6 +72,10 @@ pub async fn points(app: &AppHandle, view: u32, fresh: bool) -> Result<Option<Po
         let http = http(app, mock.as_ref());
         let auth = crate::auth::gql_auth(&token, &client_id);
         p.balance = gql::balance(&http, auth, &login).await.ok().flatten();
+        // V114-35 A mock's channel isn't a real one: no history for it.
+        if let (Some(balance), Some(account), None) = (p.balance, account.as_deref(), mock.as_ref()) {
+            super::points_history::note(app, account, &c.channel_id, balance);
+        }
     }
     Ok(Some(p))
 }

@@ -430,6 +430,23 @@ fn gift_subs_merge_into_their_mass_gift() {
     assert_eq!(s.messages[0].notice.as_ref().unwrap().recipients, [NoticeUser::new("R1", "r1"), NoticeUser::new("R2", "r2")]);
 }
 
+// V114-36 "Each notice": the single gifts keep their own lines.
+#[test]
+fn v114_36_each_notice_does_not_merge_gifts() {
+    use crate::rules::Rules;
+    use cyex_settings::schema::Highlights;
+    let mut r = room();
+    let mut rules = Rules::new(&Highlights::default());
+    rules.gifts_each = true;
+    r.set_rules(Arc::new(rules));
+    feed(&mut r, r"@id=g0;login=a;msg-id=submysterygift;msg-param-mass-gift-count=2;msg-param-origin-id=77;system-msg=Asissgiftings2;user-id=9 :tmi.twitch.tv USERNOTICE #chan");
+    let ev = feed(&mut r, r"@id=g1;login=a;msg-id=subgift;msg-param-community-gift-id=77;msg-param-origin-id=77;msg-param-recipient-display-name=R1;msg-param-recipient-user-name=r1;system-msg=Asgifted;user-id=9 :tmi.twitch.tv USERNOTICE #chan");
+    assert!(matches!(&ev[0], RoomEvent::Message { .. }));
+    let s = r.snapshot();
+    assert_eq!(s.messages.len(), 2);
+    assert!(s.messages[0].notice.as_ref().unwrap().recipients.is_empty());
+}
+
 #[test]
 fn cooldowns_from_slow_mode_and_timeouts() {
     let mut r = room();

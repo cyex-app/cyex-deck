@@ -3,4 +3,4 @@
 /**
  * V106-07 What a feed tab shows. `Rules` is F4's named feed (Mentions and Custom feeds).
  */
-export type FeedKind = "rules" | "live" | "automod" | "whispers";
+export type FeedKind = "rules" | "live" | "automod" | "whispers" | "activity";

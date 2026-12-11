@@ -58,6 +58,10 @@ pub enum TabOp {
     /// 1.22 `None` goes back to the channel names.
     Rename { tab: String, alias: Option<String> },
     Activate { tab: Option<String> },
+    /// V114-31 Pin or unpin tabs. A newly pinned tab goes behind the tabs pinned before it.
+    Pin { tabs: Vec<String>, pinned: bool },
+    /// V114-32 The tabs' own colour. `None` follows the group.
+    Colour { tabs: Vec<String>, color: Option<GroupColor> },
     /// V108-N19 The tab's chat text and emote size. `None` follows Settings.
     Look { tab: String, look: TabLook },
     /// U5 One tab or several.
@@ -362,6 +366,34 @@ impl Tabs {
             TabOp::Look { tab, look } => {
                 let i = self.tab_index(&tab)?;
                 self.tabs[i].look = look;
+                Ok(None)
+            }
+            TabOp::Pin { tabs, pinned } => {
+                if !self.tabs.iter().any(|t| tabs.contains(&t.id)) {
+                    return Err(NO_TABS);
+                }
+                // Unpinning keeps the place, which is the front of the unpinned. Pinning moves the tab
+                // to the end, so the sort puts it behind the tabs pinned before.
+                if pinned {
+                    let (mut moving, keep): (Vec<Tab>, Vec<Tab>) =
+                        std::mem::take(&mut self.tabs).into_iter().partition(|t| tabs.contains(&t.id) && !t.pinned);
+                    self.tabs = keep;
+                    moving.iter_mut().for_each(|t| t.pinned = true);
+                    self.tabs.append(&mut moving);
+                } else {
+                    for t in self.tabs.iter_mut().filter(|t| tabs.contains(&t.id)) {
+                        t.pinned = false;
+                    }
+                }
+                Ok(None)
+            }
+            TabOp::Colour { tabs, color } => {
+                if !self.tabs.iter().any(|t| tabs.contains(&t.id)) {
+                    return Err(NO_TABS);
+                }
+                for t in self.tabs.iter_mut().filter(|t| tabs.contains(&t.id)) {
+                    t.color = color;
+                }
                 Ok(None)
             }
             TabOp::Activate { tab } => {

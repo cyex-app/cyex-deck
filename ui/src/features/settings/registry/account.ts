@@ -94,6 +94,22 @@ export const ACCOUNT: Entry[] = [
     anchor: 'notifications.live.enabled',
   },
   {
+    // V114-38
+    id: 'notifications.discord.url',
+    page: 'notifications',
+    label: 'Discord go-live posts',
+    description: 'Posts a small message to your own Discord webhook when a channel goes live. Stays on this PC; never in exports or share codes.',
+    keywords: ['webhook', 'discord', 'announce', 'go live', 'post'],
+  },
+  {
+    id: 'notifications.discord.scope',
+    page: 'notifications',
+    label: 'Discord posts for',
+    description: 'Every live alert, or only channels in your favorites.',
+    keywords: ['webhook', 'discord', 'favorites'],
+    anchor: 'notifications.discord.url',
+  },
+  {
     id: 'notifications.cards.live',
     page: 'notifications',
     label: 'Live card',

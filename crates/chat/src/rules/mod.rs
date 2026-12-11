@@ -110,6 +110,8 @@ pub struct Rules {
     pub repeat: Option<RepeatCheck>,
     /// V111-48 Names typed without `@` open the usercard when the room knows them.
     pub plain_names: bool,
+    /// V114-36 Gift notices stay separate lines instead of merging into their mass gift's.
+    pub gifts_each: bool,
 }
 
 impl Rules {
@@ -186,6 +188,7 @@ impl Rules {
             similar_own: s.own,
             repeat: None,
             plain_names: false,
+            gifts_each: false,
         }
     }
 

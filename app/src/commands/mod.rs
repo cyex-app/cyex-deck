@@ -26,6 +26,7 @@ mod modset;
 mod notify;
 mod player;
 mod plugins;
+mod points_history;
 mod profile_images;
 mod raid;
 mod rewards;
@@ -160,6 +161,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         chat::chat_source_badges,
         chat::chat_badge_missing,
         chat::chat_points,
+        points_history::chat_points_history,
         chat::chat_viewers,
         chat::chat_redeem,
         chat::chat_emote_choices,
@@ -189,6 +191,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         chat_extra::chat_recording_state,
         chat_extra::chat_shared_state,
         chat_extra::chat_has_line,
+        chat_extra::chat_reply_account,
+        chat_extra::chat_feed_reply,
         chat_extra::recordings_list,
         chat_extra::recording_load,
         chat_extra::recording_delete,

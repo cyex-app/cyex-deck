@@ -12,6 +12,7 @@
   import { MAX_HIDDEN_TAGS, withoutHidden, withTag } from '../../discover/hidden';
   import FontPicker from '../FontPicker.svelte';
   import ResetSection from '../ResetSection.svelte';
+  import WatchedCategories from './WatchedCategories.svelte';
 
   const g = $derived(settings.v.general);
   const b = $derived(settings.v.browse);
@@ -137,6 +138,8 @@
     </div>
   {/if}
 </Row>
+
+<WatchedCategories />
 
 <ResetSection partition="general" page="general" />
 

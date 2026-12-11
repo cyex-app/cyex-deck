@@ -7,12 +7,14 @@
 pub mod badge_refresh;
 pub mod catalog;
 pub mod channels;
+mod colorcycle;
 pub mod cheer;
 #[cfg(feature = "mocks")]
 pub mod chat_mock;
 #[cfg(feature = "mocks")]
 mod mods_mock;
 mod creds;
+pub mod feed_reply;
 pub mod feeds;
 mod flush;
 pub mod global;
@@ -30,6 +32,7 @@ pub mod moments;
 mod park;
 pub mod peek;
 pub mod points;
+pub mod points_history;
 pub mod powerups;
 pub mod raid;
 #[cfg(feature = "mocks")]

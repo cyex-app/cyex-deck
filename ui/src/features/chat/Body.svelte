@@ -1,5 +1,5 @@
 <!-- Message fragments (1.8): text (emoji named on hover, V102-07), emotes, mentions,
-     `#channel` (V102-05), links (X2), cheers, GIFs (1.43),
+     `#channel` (V102-05), links (X2, V114-42 shown as where they lead), cheers, GIFs (1.43),
      and plugins' spans, pictures and line breaks (S7, S10). A gigantified message (1.42)
      draws its last Twitch emote big. Clicks and tooltips are handled by the list through
      data attributes. -->
@@ -15,6 +15,8 @@
   import EmojiImg from './EmojiImg.svelte';
   import { actTip, picSize, spanColor } from './pluginLine';
   import { preloadLink } from './preloadLink';
+  import { revealing, revealTarget, targetOf } from './linkTarget.svelte';
+  import { targetText } from './linkTarget';
   import { splitMarked } from './wordMarks';
   import { saved } from './saved';
   import { cheerImg, cheerTier } from './urls';
@@ -67,14 +69,17 @@
     >{:else if f.t === 'channel'}<span class="channel" role="link" tabindex="-1" data-channel={f.login} data-tip="Open this chat"
       >{f.text}</span
     >
-  {:else if f.t === 'link'}<a
+  {:else if f.t === 'link'}
+    {@const moved = revealing() ? targetOf(f.url) : null}<a
       class="link"
       use:preloadLink={f.embed ? f.url : ''}
+      use:revealTarget={revealing() && !f.target ? f.url : ''}
       href={f.url}
       data-link={f.url}
       data-host={f.host}
+      data-orig={moved ? f.text : undefined}
       data-target={f.target ? JSON.stringify(f.target) : undefined}
-      >{#each breakable(f.text) as part, i (i)}{part}<wbr />{/each}</a
+      >{#each breakable(moved ? targetText(moved) : f.text) as part, i (i)}{part}<wbr />{/each}</a
     >
   {:else if f.t === 'cheer'}
     {@const c = catalogs.cheermote(channel, f.prefix)}

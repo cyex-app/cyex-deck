@@ -27,6 +27,10 @@ export interface TabCtx {
   mineFirst: MenuEntry | null;
   /** The Group submenu, labelled for one tab or several. */
   group: MenuEntry;
+  /** V114-31 Pin tab / Unpin tab (all the selected tabs are pinned). */
+  pin: (Act & { pinned: boolean; label: string }) | null;
+  /** V114-32 The Colour submenu. */
+  colour: MenuEntry | null;
   onlyLive: Switch;
   lock: Switch;
   /** "Close" or "Close 3 tabs". */
@@ -81,6 +85,8 @@ export const TAB_DEF: MenuDef<TabCtx> = {
     row('look', 'Chat look', 'chat', (c) => c.look),
     row('mineFirst', 'Mine first', 'pickaxe', (c) => c.mineFirst, { when: 'miner accounts' }),
     row('group', 'Group', 'tag', (c) => c.group, { renamable: false }),
+    row('pin', 'Pin tab', 'pin', (c) => (c.pin ? { label: c.pin.label, icon: c.pin.pinned ? 'pinOff' : 'pin', run: c.pin.run } : null), { renamable: false }),
+    row('colour', 'Colour', 'palette', (c) => c.colour, { renamable: false }),
     switchRow('onlyLive', 'Only live tabs', 'filter', (c) => c.onlyLive),
     switchRow('lock', 'Lock tabs', 'lock', (c) => c.lock),
     row('close', 'Close', 'x', (c) => ({ label: c.closeLabel, icon: 'x', run: c.close.run }), { renamable: false }),
@@ -109,6 +115,8 @@ export const TAB_DEF: MenuDef<TabCtx> = {
     SEP,
     group('view', 'View', [item('hideChat'), item('hideStream'), item('panels'), item('reset'), item('look')], 'layout'),
     item('group'),
+    item('pin'),
+    item('colour'),
     item('lock'),
     SEP,
     item('close'),
@@ -132,6 +140,8 @@ export function tabSample(who: Who): TabCtx {
     look: { label: 'Chat look', icon: 'chat', items: [{ label: 'Text size', run: noop }] },
     mineFirst: a ? { label: 'Mine first', icon: 'pickaxe', checked: false, run: noop } : null,
     group: { label: 'Group', icon: 'tag', items: [{ label: 'New group', icon: 'plus', run: noop }, { label: 'Blue', swatch: '#145aff', run: noop }] },
+    pin: { label: 'Pin tab', pinned: false, run: noop },
+    colour: { label: 'Colour', icon: 'palette', items: [{ label: 'None', icon: 'x', checked: true, run: noop }, { label: 'Blue', swatch: '#145aff', run: noop }] },
     onlyLive: { on: false, run: noop },
     lock: { on: false, run: noop },
     closeLabel: 'Close',

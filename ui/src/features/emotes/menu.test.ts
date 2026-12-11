@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { EmoteMenu } from '../../ipc/bindings/EmoteMenu';
 import type { MenuEmote } from '../../ipc/bindings/MenuEmote';
-import { cellHint, cellKey, pick, search, searchCapped, tierMark, usable } from './menu.ts';
+import { cellHint, cellKey, pick, runs, search, searchCapped, tierMark, twitchGroup, usable } from './menu.ts';
 
 function e(
   provider: MenuEmote['provider'],
@@ -18,6 +18,7 @@ function e(
     name,
     locked,
     tier,
+    kind: null,
     original: null,
     zeroWidth: false,
     modifier: null,
@@ -135,4 +136,39 @@ test('V107-H7 the "Showing 200" hint only when matches were cut', () => {
   const c = searchCapped(menu, 'l', total - 1);
   assert.equal(c.cut, true);
   assert.equal(c.groups.reduce((n, x) => n + x.emotes.length, 0), total - 1);
+});
+
+// V114-33
+test('a Twitch section is split by kind and tier, in a fixed order', () => {
+  const k = (id: string, kind: MenuEmote['kind'], tier: number | null = null) => ({ ...e('twitch', id, id, null, tier), kind });
+  const list = [k('b', 'bits'), k('f', 'follower'), k('t2', 'subscription', 2), k('t1', 'subscription', 1), k('h', 'hypeTrain'), k('o', 'other'), k('g', 'global')];
+  const r = runs('twitch', list);
+  assert.deepEqual(
+    r.map((x) => x.heading),
+    ['Global', 'Tier 1', 'Tier 2', 'Follower', 'Bits', 'Hype Train', 'Other'],
+  );
+  assert.equal(r.flatMap((x) => x.emotes).length, list.length);
+  assert.equal(twitchGroup(k('x', 'subscription')), 'Subscriber');
+  assert.equal(twitchGroup(k('x', null)), 'Other');
+});
+
+test('a section with one kind gets no heading', () => {
+  const k = (id: string) => ({ ...e('twitch', id, id), kind: 'global' as const });
+  assert.deepEqual(runs('twitch', [k('a'), k('b')]), [{ heading: null, emotes: [k('a'), k('b')] }]);
+  assert.equal(runs('bttv', [e('bttv', 'a', 'a')]).length, 1);
+});
+
+test('7TV lists zero-width emotes first under their own heading', () => {
+  const z = { ...e('seventv', 'z', 'z'), zeroWidth: true };
+  const n = e('seventv', 'n', 'n');
+  const r = runs('seventv', [n, z]);
+  assert.deepEqual(
+    r.map((x) => [x.heading, x.emotes.map((m) => m.id)]),
+    [
+      ['Zero-width', ['z']],
+      ['Emotes', ['n']],
+    ],
+  );
+  assert.equal(runs('seventv', [n])[0].heading, null);
+  assert.equal(runs('seventv', [z])[0].heading, null);
 });

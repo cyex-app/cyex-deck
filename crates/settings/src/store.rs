@@ -677,6 +677,8 @@ fn keep_local(p: Partition, mut incoming: Value, current: &Value) -> Value {
         Partition::Chat => &[SHARE_PRESENCE, PRESENCE_ON_ONCE],
         Partition::StreamManager => &["obs"],
         Partition::General => &["recentSearches"],
+        // V114-38 A share code can't bring or take away your Discord webhook.
+        Partition::Notifications => &["discord"],
         _ => return incoming,
     };
     if let (Value::Object(map), Value::Object(mine)) = (&mut incoming, current) {
@@ -694,6 +696,10 @@ fn keep_local(p: Partition, mut incoming: Value, current: &Value) -> Value {
 fn without_private(p: Partition, mut v: Value) -> Value {
     if let (Partition::General, Value::Object(map)) = (p, &mut v) {
         map.remove("recentSearches");
+    }
+    // V114-38 The Discord webhook link is a secret.
+    if let (Partition::Notifications, Value::Object(map)) = (p, &mut v) {
+        map.remove("discord");
     }
     // V110-F87 Running `/timer -r` timers belong to this PC's session.
     if let (Partition::Commands, Value::Object(map)) = (p, &mut v) {

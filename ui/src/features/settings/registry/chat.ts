@@ -249,6 +249,27 @@ export const CHAT: Entry[] = [
     keywords: ['resolver', 'chatterino', 'embed', 'cards', 'source', 'server'],
   },
   {
+    id: 'chat.showLinkTarget',
+    page: 'chat',
+    label: 'Show where short links lead',
+    description: 'A link that ends up on another site shows that address as its text. Needs Link previews.',
+    keywords: ['short', 'shortener', 'bit.ly', 'redirect', 'unshorten', 'url', 'target'],
+  },
+  {
+    id: 'chat.giftSubs',
+    page: 'chat',
+    label: 'Gift subs',
+    description: 'A gift wave as each notice, one summary, or the summary with who got a sub.',
+    keywords: ['gifted', 'subs', 'mass gift', 'recipients', 'merge', 'names'],
+  },
+  {
+    id: 'chat.rewardsClose',
+    page: 'chat',
+    label: 'Close rewards after redeeming',
+    description: 'The rewards menu closes once you redeem one. Off keeps it open for the next.',
+    keywords: ['channel points', 'redeem', 'menu', 'stay open'],
+  },
+  {
     id: 'chat.gifs',
     page: 'chat',
     label: 'GIFs',
