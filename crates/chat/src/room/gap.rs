@@ -40,33 +40,39 @@ impl Room {
 
     /// Puts in what was missed, by time. Lines already here are skipped.
     pub fn fill_gap(&mut self, lines: &[String], now_ms: i64, emotes: &dyn Emotes) -> Vec<Arc<ChatMessage>> {
-        let known: HashSet<String> = self.buffer.iter().map(|m| m.id.clone()).collect();
-        let mut added: Vec<ChatMessage> = Vec::new();
-        for raw in lines {
-            let Some(line) = Line::parse(raw) else { continue };
-            let incoming = {
+        // V114-M7 Built first against borrowed ids (no copy of each), then screened in order.
+        let mut built: Vec<Incoming> = Vec::new();
+        {
+            let known: HashSet<&str> = self.buffer.iter().map(|m| m.id.as_str()).collect();
+            for raw in lines {
+                let Some(line) = Line::parse(raw) else { continue };
                 let mut ctx = Ctx::new(self.me.as_ref(), &mut self.colors, now_ms);
                 ctx.emotes = emotes;
                 ctx.roster = self.rules.plain_names.then_some(&self.roster);
-                build::build(&line, &mut ctx)
-            };
+                match build::build(&line, &mut ctx) {
+                    Some(
+                        Incoming::Message(m) | Incoming::Clear { notice: m } | Incoming::Gift { message: m, .. },
+                    ) if known.contains(m.id.as_str()) => {}
+                    Some(i) => built.push(i),
+                    None => {}
+                }
+            }
+        }
+        let mut added: Vec<ChatMessage> = Vec::new();
+        for incoming in built {
             match incoming {
-                Some(
-                    Incoming::Message(mut m)
-                    | Incoming::Clear { notice: mut m }
-                    | Incoming::Gift { message: mut m, .. },
-                ) => {
+                Incoming::Message(mut m) | Incoming::Clear { notice: mut m } | Incoming::Gift { message: mut m, .. } => {
                     m.flags.retain(|f| *f != Flag::History);
-                    if !known.contains(&m.id) && self.screen_old(&mut m) {
+                    if self.screen_old(&mut m) {
                         added.push(m);
                     }
                 }
-                Some(Incoming::Delete { id }) => {
+                Incoming::Delete { id } => {
                     if let Some(m) = added.iter_mut().find(|m| m.id == id) {
                         m.mark_gone(&Gone::new(GoneHow::Deleted, None));
                     }
                 }
-                Some(Incoming::ClearUser { user_id, secs, .. }) => {
+                Incoming::ClearUser { user_id, secs, .. } => {
                     let gone = Gone::new(super::cleared(secs), None).with_secs(secs);
                     for m in added
                         .iter_mut()

@@ -10,6 +10,9 @@ export const FIRST = 100;
 export const STEP = 150;
 /** Lines drawn above the one a jump goes to, so it doesn't sit at the very top. */
 export const JUMP_MARGIN = 50;
+/** V114 Lines drawn at most while chat doesn't follow (scrolled up or paused): a pause in a busy
+ *  chat drew every line that came in, up to the whole scrollback (about 30 KB a line). */
+export const CAP = 700;
 /** Following this long shrinks the window back. */
 export const SHRINK_MS = 1500;
 
@@ -42,8 +45,23 @@ export function older(list: readonly Item[], from: From, step = STEP, size = WIN
   return fromAt(list, Math.max(0, start - step));
 }
 
-/** A window that includes line `index` (a jump), or `undefined` when it's drawn already. */
-export function around(list: readonly Item[], from: From, index: number, margin = JUMP_MARGIN, size = WINDOW): From | undefined {
-  if (index < 0 || index >= startOf(list, from, size)) return undefined;
+/** Index after the last drawn line: `cap` lines from the first at most. */
+export function endOf(list: readonly Item[], from: From, size = WINDOW, cap = Infinity): number {
+  return Math.min(list.length, startOf(list, from, size) + cap);
+}
+
+/** A window that includes line `index` (a jump), or `undefined` when it's drawn already. V114 With a
+ *  `cap`, a line below the window isn't drawn either. */
+export function around(list: readonly Item[], from: From, index: number, margin = JUMP_MARGIN, size = WINDOW, cap = Infinity): From | undefined {
+  const start = startOf(list, from, size);
+  if (index < 0 || (index >= start && index < start + cap)) return undefined;
   return fromAt(list, Math.max(0, index - margin));
+}
+
+/** V114 `step` newer lines for a capped window (its oldest drop off), or `undefined` when nothing
+ *  is cut off below it. Never past the newest `cap` lines. */
+export function newer(list: readonly Item[], from: From, step = STEP, size = WINDOW, cap = Infinity): From | undefined {
+  const start = startOf(list, from, size);
+  if (start + cap >= list.length) return undefined;
+  return fromAt(list, Math.max(0, Math.min(start + step, list.length - cap)));
 }

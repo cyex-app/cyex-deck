@@ -5,6 +5,7 @@
 // it at least the text's x-height. Twitch emotes keep the smiley rule (smiley.ts).
 
 import type { Provider } from '../../ipc/bindings/Provider';
+import { CappedMap } from '../../lib/capped.ts';
 
 /** Widest an emote draws, in full emote heights (7TV's 96 / 32). */
 export const WIDE_MAX = 3;
@@ -47,4 +48,4 @@ export function height1x(provider: Provider, src: string, naturalHeight: number)
 
 /** Small emotes seen this session by `provider:id`, with their share, so a line drawn again starts
  *  at the right size (the provider's size can't tell: 7TV's is from the aspect ratio). */
-export const smallSeen = new Map<string, number>();
+export const smallSeen = new CappedMap<string, number>(2000);

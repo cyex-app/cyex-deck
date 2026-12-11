@@ -721,6 +721,25 @@ fn v111_48_bare_names_follow_chatters_and_joins() {
 }
 
 #[test]
+fn v114_m2_the_roster_fills_only_while_bare_names_are_on() {
+    use crate::rules::Rules;
+    use cyex_settings::schema::Highlights;
+    let mut r = room();
+    feed(&mut r, &msg("1", "777"));
+    r.presence("joiner".into(), true, 2_000);
+    assert!(r.roster.is_empty(), "off: nothing kept");
+    let mut on = Rules::new(&Highlights::default());
+    on.plain_names = true;
+    r.set_rules(Arc::new(on));
+    assert_eq!(r.roster.len(), 1, "on: who is in the buffer");
+    let evs = feed(&mut r, "@id=2;user-id=8;tmi-sent-ts=5 :u8!u@u PRIVMSG #chan :hi u777");
+    assert!(evs.iter().any(|e| matches!(e, RoomEvent::Message { message }
+        if message.body.iter().any(|f| matches!(f, crate::model::Fragment::Mention { login, .. } if login == "u777")))));
+    r.set_rules(Arc::new(Rules::new(&Highlights::default())));
+    assert!(r.roster.is_empty(), "off again: it goes");
+}
+
+#[test]
 fn v111_59_latest_from_is_their_newest_chat_line_here() {
     let mut r = room();
     feed(&mut r, "@id=a1;user-id=7;tmi-sent-ts=5 :bob!bob@bob PRIVMSG #chan :first");

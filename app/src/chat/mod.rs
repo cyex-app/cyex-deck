@@ -364,6 +364,10 @@ pub fn open(
         let skip = snapshot.messages.len().saturating_sub(lines);
         snapshot.messages.drain(..skip);
     }
+    // V114 The open carries the newest lines only; the older ones follow as history on this
+    // view alone, drawn a piece per frame (historyDrip.ts), so a tab switch isn't one big parse.
+    let older = split_open(&mut snapshot.messages, OPEN_TAIL);
+    let early = (!older.is_empty()).then(|| view.clone());
     entry.views.push(Sink { id, view, filters });
     // V107-R16 Polls and predictions follow the first view (`votes`).
     chat.channels.view_opened(app, &login, account_of(&identity));
@@ -377,6 +381,10 @@ pub fn open(
         snapshot,
     };
     drop(inner);
+    // Before the answer: the view holds batches that come early and applies them after the snapshot.
+    if let Some(early) = early {
+        let _ = early.send(vec![RoomEvent::History { messages: older }]);
+    }
     if !follows {
         shown::changed(app);
     }
@@ -397,6 +405,15 @@ pub fn open(
         crate::emotes::presence::touch(app, a, &login, crate::emotes::presence::Why::Opened, &[]);
     }
     Ok(opened)
+}
+
+/// V114 Lines a chat_open answer carries; the rest of the scrollback follows as one `History` event.
+const OPEN_TAIL: usize = 300;
+
+/// V114 Keeps the newest `tail` of `messages` and returns the older ones, oldest first.
+fn split_open(messages: &mut Vec<Arc<ChatMessage>>, tail: usize) -> Vec<Arc<ChatMessage>> {
+    let cut = messages.len().saturating_sub(tail);
+    messages.drain(..cut).collect()
 }
 
 /// A room that was just joined.
@@ -1039,14 +1056,65 @@ pub fn probe(app: &AppHandle) -> serde_json::Value {
     let chat = app.state::<Chat>();
     let inner = chat.lock();
     let (mut outbox, mut delayed, mut sinks) = (0, 0, 0);
-    for e in inner.rooms.values() {
+    // V114-M9 Queue depth and kept lines, so a soak sees what grows.
+    let (mut queued, mut queued_max, mut lines, mut small) = (0, 0, 0, 0);
+    let mut top: Vec<(usize, &str, &Room)> = Vec::new();
+    for ((_, login), e) in &inner.rooms {
         outbox += e.outbox.capacity();
         delayed += e.delayed.len();
         sinks += e.views.len();
+        queued += e.outbox.len() + e.delayed.len();
+        queued_max = queued_max.max(e.outbox.len() + e.delayed.len());
+        lines += e.room.kept();
+        small += usize::from(e.room.background());
+        top.push((e.room.kept(), login, &e.room));
     }
+    top.sort_unstable_by_key(|t| std::cmp::Reverse(t.0));
+    top.truncate(5);
+    // Bytes as JSON, measured on the biggest rooms only (cheap enough for a probe).
+    let top: Vec<serde_json::Value> = top
+        .iter()
+        .map(|(n, login, r)| {
+            let bytes = serde_json::to_vec(&r.snapshot().messages).map_or(0, |v| v.len());
+            serde_json::json!({ "channel": login, "lines": n, "jsonBytes": bytes })
+        })
+        .collect();
     serde_json::json!({
         "rooms": inner.rooms.len(), "sessions": inner.sessions.len(), "views": inner.views.len(),
         "held": inner.held.len(), "parked": inner.parked.len(), "parkedLines": inner.parked.lines(),
         "channels": chat.channels.count(), "sinks": sinks, "outboxCap": outbox, "delayed": delayed,
+        "queued": queued, "queuedMax": queued_max, "lines": lines, "shrunk": small, "biggest": top,
     })
+}
+
+#[cfg(test)]
+mod open_tests {
+    use super::*;
+    use cyex_chat::irc::Line;
+    use cyex_chat::tokenize::NoEmotes;
+
+    fn lines(n: usize) -> Vec<Arc<ChatMessage>> {
+        let mut r = Room::new("chan", None);
+        r.set_keep(1000);
+        for i in 0..n {
+            let raw = format!("@id=m{i};tmi-sent-ts={i};user-id=7 :a!a@a PRIVMSG #chan :hi");
+            r.handle_line(&Line::parse(&raw).unwrap(), i as i64, &NoEmotes);
+        }
+        r.snapshot().messages
+    }
+
+    #[test]
+    fn v114_open_carries_the_newest_lines_and_hands_back_the_older() {
+        let mut all = lines(1000);
+        let older = split_open(&mut all, OPEN_TAIL);
+        assert_eq!(all.len(), OPEN_TAIL);
+        assert_eq!(all[0].id, "m700");
+        assert_eq!(all.last().unwrap().id, "m999");
+        assert_eq!(older.len(), 700);
+        assert_eq!(older[0].id, "m0", "oldest first, like a history chunk");
+        assert_eq!(older.last().unwrap().id, "m699");
+        let mut few = lines(50);
+        assert!(split_open(&mut few, OPEN_TAIL).is_empty());
+        assert_eq!(few.len(), 50);
+    }
 }

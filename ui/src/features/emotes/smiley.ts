@@ -2,9 +2,11 @@
 // pictures (about 18 px tall at 1.0 against 28 for an emote). Drawn at emote height they look
 // blown up, so chat draws them a bit smaller (user, 2026/11/13). Told apart by the picture's size.
 
+import { CappedMap } from '../../lib/capped.ts';
+
 /** Twitch emote ids seen to be small this session, with their 1x height in px (V113-27), so a
  *  line drawn again starts at the right size. */
-export const smileys = new Map<string, number>();
+export const smileys = new CappedMap<string, number>(2000);
 
 /** Pixel height of a full-size Twitch emote at each CDN scale (`…/1.0`, `/2.0`, `/3.0`). */
 const FULL: Record<string, number> = { '1': 28, '2': 56, '3': 112 };

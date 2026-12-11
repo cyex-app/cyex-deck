@@ -5,13 +5,27 @@ import { SvelteMap } from 'svelte/reactivity';
 
 import type { RoomBadges } from '../../ipc/bindings/RoomBadges';
 import { emotesIpc } from '../../ipc/emotes';
+import { Recent } from '../../lib/capped';
+
+/** V114 Channels whose FFZ badge pictures are kept: the ones drawn last. One dropped is asked again. */
+const MAX_ROOMS = 30;
 
 class Rooms {
   private badges = new SvelteMap<string, RoomBadges>();
   private asked = new Set<string>();
   private started = false;
+  private recent = new Recent<string>(MAX_ROOMS);
+  private last = '';
 
   get(login: string): RoomBadges | undefined {
+    // Every badge of every line asks; only a change of channel counts as a use.
+    if (login !== this.last) {
+      this.last = login;
+      for (const old of this.recent.use(login)) {
+        this.asked.delete(old);
+        queueMicrotask(() => !this.asked.has(old) && this.badges.delete(old));
+      }
+    }
     if (!this.asked.has(login)) {
       this.asked.add(login);
       this.start();

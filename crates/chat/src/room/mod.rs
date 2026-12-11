@@ -19,7 +19,7 @@ mod stack;
 mod warned;
 
 pub use hook::{LineChange, LineHook};
-pub use keep::BACKGROUND;
+pub use keep::{BACKGROUND, history_ask};
 pub use sends::CONFIRM_MS;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -547,7 +547,8 @@ impl Room {
         let mut events = Vec::new();
         match incoming {
             Incoming::Message(m) => {
-                if let Some(s) = &m.sender {
+                // V114-M2 Only while names without `@` are on (`set_rules` fills it then).
+                if let Some(s) = m.sender.as_ref().filter(|_| self.rules.plain_names) {
                     self.roster.add(&s.login);
                 }
                 // V111-08 A live line from the channel: the room still hears it.
@@ -713,7 +714,8 @@ impl Room {
             ClearUser { user_id: String, secs: Option<u64>, notice: ChatMessage },
             Delete(String),
         }
-        let known: HashSet<String> = self.buffer.iter().map(|m| m.id.clone()).collect();
+        // V114-M7 Borrowed ids: no copy of each kept line's id.
+        let known: HashSet<&str> = self.buffer.iter().map(|m| m.id.as_str()).collect();
         let mut steps: Vec<Step> = Vec::new();
         for raw in lines {
             let Some(line) = Line::parse(raw) else { continue };
@@ -729,7 +731,7 @@ impl Room {
                     | Incoming::Clear { notice: mut m }
                     | Incoming::Gift { message: mut m, .. },
                 ) => {
-                    if before.is_some_and(|b| m.ts >= b) || known.contains(&m.id) {
+                    if before.is_some_and(|b| m.ts >= b) || known.contains(m.id.as_str()) {
                         continue;
                     }
                     self.mark_old(&mut m, before.is_some());

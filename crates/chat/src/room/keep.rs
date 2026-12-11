@@ -10,8 +10,15 @@ use crate::build::Me;
 use crate::model::{ChatMessage, ConnStatus, Flag};
 use crate::tokenize::Emotes;
 
-/// Lines a hidden room keeps once the line budget shrank it.
-pub const BACKGROUND: usize = 150;
+/// Lines a hidden room keeps once the line budget shrank it. V114-M1 Two screens' worth on a
+/// 4K monitor: a reopened chat looks full at once, then refills (`backfill`).
+pub const BACKGROUND: usize = 100;
+
+/// V114-M1 History lines asked for a room's first load: a room no view shows asks only for
+/// what it keeps hidden.
+pub fn history_ask(limit: usize, hidden: bool) -> usize {
+    if hidden { limit.min(BACKGROUND) } else { limit }
+}
 
 impl Room {
     /// Most lines kept right now.
@@ -65,6 +72,29 @@ impl Room {
         let first = self.buffer.iter().find(|m| m.sender.is_some()).or(self.buffer.front());
         let before = first.map(|m| m.ts);
         self.older(lines, before, now_ms, emotes)
+    }
+
+    /// V114-M1 The first history of a room no view showed when it was asked for (`asked`,
+    /// fewer than the user's `limit`). Still hidden, it shrinks to `BACKGROUND` first; a full
+    /// page means the service had more, so shown, it refills.
+    pub fn first_history(
+        &mut self,
+        lines: &[String],
+        asked: usize,
+        limit: usize,
+        hidden: bool,
+        now_ms: i64,
+        emotes: &dyn Emotes,
+    ) -> Vec<Arc<ChatMessage>> {
+        if hidden {
+            self.set_background(true);
+        }
+        let more = asked < limit && lines.len() >= asked;
+        let out = self.history(lines, now_ms, emotes);
+        if more {
+            self.trimmed = true;
+        }
+        out
     }
 
     /// Lines in the buffer now.
@@ -131,7 +161,7 @@ mod tests {
         assert_eq!(r.limit(), 1000);
         r.set_background(true);
         assert_eq!((r.limit(), ids(&r).len()), (BACKGROUND, BACKGROUND));
-        assert_eq!(ids(&r)[0], "m650", "the newest stay");
+        assert_eq!(ids(&r)[0], "m700", "the newest stay");
         feed(&mut r, "x", 5_000);
         assert_eq!(ids(&r).len(), BACKGROUND, "still capped");
         r.set_background(false);
@@ -152,11 +182,11 @@ mod tests {
         let mut r = room_with(300);
         r.set_background(true);
         r.set_background(false);
-        // The service has m0..m299: the kept ones (m150..) come again and are skipped.
+        // The service has m0..m299: the kept ones (m200..) come again and are skipped.
         let lines: Vec<String> = (0..300).map(|i| line(&format!("m{i}"), 1_000 + i)).collect();
         let added = r.backfill(&lines, 9_000, &NoEmotes);
-        assert_eq!(added.len(), 150);
-        assert_eq!((added[0].id.as_str(), added[149].id.as_str()), ("m0", "m149"));
+        assert_eq!(added.len(), 200);
+        assert_eq!((added[0].id.as_str(), added[199].id.as_str()), ("m0", "m199"));
         let all = ids(&r);
         assert_eq!(all.len(), 300);
         assert!(all.iter().enumerate().all(|(i, id)| *id == format!("m{i}")), "in order");
@@ -215,6 +245,27 @@ mod tests {
     }
 
     #[test]
+    fn v114_m1_a_hidden_room_loads_its_first_history_at_background_size() {
+        assert_eq!((history_ask(500, true), history_ask(500, false)), (BACKGROUND, 500));
+        let page: Vec<String> = (0..BACKGROUND).map(|i| line(&format!("h{i}"), 1_000 + i as i64)).collect();
+        // Live lines came first; hidden, the room shrinks and keeps the page.
+        let mut r = room_with(300);
+        assert_eq!(r.first_history(&page, BACKGROUND, 500, true, 9_000, &NoEmotes).len(), 0);
+        assert!(r.background() && r.kept() == BACKGROUND && r.trimmed());
+        let mut r = room_with(0);
+        assert_eq!(r.first_history(&page, BACKGROUND, 500, true, 9_000, &NoEmotes).len(), BACKGROUND);
+        assert!(r.background() && r.trimmed(), "a full page: shown, it refills");
+        // A short page is all the service has.
+        let mut r = room_with(0);
+        r.first_history(&page[..40], BACKGROUND, 500, true, 9_000, &NoEmotes);
+        assert!(!r.trimmed());
+        // Shown by the time it landed: full size, refilled since it asked for less.
+        let mut r = room_with(0);
+        r.first_history(&page, BACKGROUND, 500, false, 9_000, &NoEmotes);
+        assert!(!r.background() && r.trimmed());
+    }
+
+    #[test]
     fn v108_01_a_resumed_room_fills_from_when_it_was_parked() {
         let mut r = room_with(0);
         r.set_status(ConnStatus::Joined, 500);
@@ -269,9 +320,9 @@ mod tests {
         let mut r = room_with(300);
         r.set_background(true);
         r.set_background(false);
-        // 150 kept, 500 history lines: 650, under the 1000 scrollback.
-        assert_eq!(r.refill_want(500), 650);
-        assert_eq!(r.refill_want(50), 200);
+        // 100 kept, 500 history lines: 600, under the 1000 scrollback.
+        assert_eq!(r.refill_want(500), 600);
+        assert_eq!(r.refill_want(50), 150);
         r.set_keep(500);
         assert_eq!(r.refill_want(500), 500, "never more than the buffer takes");
     }

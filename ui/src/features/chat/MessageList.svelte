@@ -390,16 +390,34 @@
     });
   }
 
+  /** V114 At the bottom of a capped window, newer lines went in below and the oldest drawn ones
+   * left the top: the view stays on the same lines. */
+  function anchorNewer() {
+    const anchor = lines?.lastElementChild;
+    const top = anchor?.getBoundingClientRect().top ?? 0;
+    void tick().then(() => {
+      scroll.grew();
+      const moved = anchor?.isConnected ? anchor.getBoundingClientRect().top - top : 0;
+      if (list && Math.abs(moved) >= 1) list.scrollTop += moved;
+      measure();
+    });
+  }
+
   $effect(() => userMenus.track());
 
-  /** C25 Messages that start a new day, by id. */
-  const dayStarts = $derived(findDayStarts(shown, Date.now()));
+  /** C25 Messages that start a new day, by id. V114 Over the drawn lines only, from the day of the
+   *  line above them: the same rows as over the whole chat, without a pass over every line per batch. */
+  const dayStarts = $derived.by(() => {
+    const first = drawn[0];
+    const at = first ? shown.indexOf(first) : -1;
+    return findDayStarts(drawn, at > 0 ? shown[at - 1].ts : Date.now());
+  });
 
-  /** V101-01 Stripe per line, kept while it's shown. */
+  /** V101-01 Stripe per line, kept while it's drawn (V114: not over every line of the chat). */
   let striped = new Map<string, boolean>();
   const stripe = $derived.by(() => {
     if (!c.alternateLines) return null;
-    striped = stripes(shown.map((m) => m.id), striped);
+    striped = stripes(drawn.map((m) => m.id), striped);
     return striped;
   });
 
@@ -432,6 +450,7 @@
     const next = scroll.scrolled(metrics(list));
     if (next === 'bottom') toBottom();
     else if (next === 'older') anchorOlder();
+    else if (next === 'newer') anchorNewer();
   }
 
   function leave() {
@@ -890,6 +909,8 @@
     if (list) stopScroll(list);
     const target = list?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
     if (!target) {
+      // V114 Still queued as history (a chat that just opened): it all goes in now.
+      room.reveal(id);
       // V107-M6 Not drawn yet: draw down from a little above it, then go there.
       if (scroll.drawAround(id)) void tick().then(() => jump(id, smooth));
       // V110-F93 The parent is no longer in the chat: say so instead of doing nothing.

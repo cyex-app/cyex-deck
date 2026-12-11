@@ -109,7 +109,7 @@ mod tests {
         cut.set_background(false);
         assert!(wanted(false, &cut));
         assert!(!wanted(true, &cut), "hidden again");
-        assert_eq!(cut.refill_want(500).min(SERVICE_MAX), 650, "history lines above the 150 kept");
+        assert_eq!(cut.refill_want(500).min(SERVICE_MAX), 600, "history lines above the 100 kept");
     }
 
     #[test]

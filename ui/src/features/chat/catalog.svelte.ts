@@ -9,6 +9,7 @@ import type { BadgeInfo } from '../../ipc/bindings/BadgeInfo';
 import type { CatalogUpdate } from '../../ipc/bindings/CatalogUpdate';
 import type { Cheermote } from '../../ipc/bindings/Cheermote';
 import { BadgeMisses, RetryGate, missScope } from './badgeMiss';
+import { Recent } from '../../lib/capped';
 import type { BadgeRef } from './sharedBadges';
 
 interface Catalog {
@@ -17,6 +18,10 @@ interface Catalog {
 }
 
 const empty = (): Catalog => ({ badges: new Map(), cheermotes: new Map() });
+
+/** V114 Channel catalogs kept: the chats opened last. Each is a channel's badges and cheermotes;
+ *  200 tabs switched through kept all 200 for the whole run. */
+export const MAX_CHANNELS = 30;
 
 function index(badges: BadgeInfo[], cheermotes: Cheermote[]): Catalog {
   return {
@@ -34,6 +39,8 @@ class Catalogs {
   /** V110-F84 Channels asked for: a push for one of them lands even while the answer is out or was empty. */
   private asked = new Set<string>();
   private sourceFails = new RetryGate();
+  /** V114 Channels by last open; one pushed out drops its catalog and is asked again next time. */
+  private recent = new Recent<string>(MAX_CHANNELS);
 
   async loadGlobal(): Promise<void> {
     if (this.loading.has('')) return;
@@ -52,12 +59,20 @@ class Catalogs {
   }
 
   async loadChannel(login: string): Promise<void> {
+    for (const old of this.recent.use(login)) {
+      this.channels.delete(old);
+      this.loading.delete(old);
+      this.asked.delete(old);
+    }
     if (this.loading.has(login)) return;
     this.loading.add(login);
     this.asked.add(login);
     try {
       const c = await chatIpc.channelCatalog(login);
-      if (c) this.channels.set(login, index(c.badges, c.cheermotes));
+      // V114 Not when it was pushed out while the answer was on its way.
+      if (c) {
+        if (this.loading.has(login)) this.channels.set(login, index(c.badges, c.cheermotes));
+      }
       // V110-F84 No answer yet: a later open asks again; the push fills it meanwhile.
       else this.loading.delete(login);
     } catch {

@@ -32,6 +32,7 @@
   import { chatJump } from './chatJump.svelte';
   import { chatSpot, inChatCheck, newestFirst, ordered, type ChatSpot } from './feedJump';
   import { jumpInLogs } from './inLogs';
+  import { applyFeed, FEED_DRAW, FEED_STEP, feedTail } from './feedList';
 
   interface Props {
     name: string;
@@ -45,6 +46,8 @@
 
   const KEEP = 500;
   let lines = $state.raw<FeedLine[]>([]);
+  /** V114 Lines drawn: the newest FEED_DRAW, more as the reader scrolls toward the older end. */
+  let size = $state(FEED_DRAW);
   let list = $state<HTMLElement>();
   let view = 0;
   let closed = false;
@@ -63,7 +66,23 @@
   );
   const shown = $derived(undo.hidden ? lines.filter((l) => undo.shows(lineKey(l))) : lines);
   const newest = $derived(newestFirst(name));
-  const drawn = $derived(ordered(shown, newest));
+  const drawn = $derived(ordered(feedTail(shown, size), newest));
+
+  /** V114 Near the older end (the bottom when newest come first, else the top): draw more. Lines put
+   *  in above stay out of the way: the row at the top keeps its place. */
+  function onscroll() {
+    if (!list || size >= shown.length) return;
+    const left = newest ? list.scrollHeight - list.scrollTop - list.clientHeight : list.scrollTop;
+    if (left > list.clientHeight) return;
+    const anchor = newest ? null : list.firstElementChild;
+    const top = anchor?.getBoundingClientRect().top ?? 0;
+    size = Math.min(shown.length, size + FEED_STEP);
+    if (anchor)
+      void tick().then(() => {
+        const moved = anchor.isConnected ? anchor.getBoundingClientRect().top - top : 0;
+        if (list && Math.abs(moved) >= 1) list.scrollTop += moved;
+      });
+  }
 
   /** V111-53 Newest first: the row at the top of the view, to keep in place while lines come in
    *  above it. None at the very top, where new lines are meant to show. The browser's scroll
@@ -86,15 +105,11 @@
   async function apply(events: FeedEvent[]) {
     const follow = !newest && atBottom();
     const keep = newest ? topRow() : null;
-    let next = lines;
-    for (const e of events) {
-      if (e.type === 'line') next = [...next, e.line].slice(-KEEP);
-      else if (e.type === 'remove') {
-        const gone = new Set(e.keys);
-        next = next.filter((l) => !gone.has(lineKey(l)));
-      } else next = next.map((l) => (l.message.id === e.line.message.id ? e.line : l));
-    }
-    lines = next;
+    lines = applyFeed(lines, events, KEEP);
+    // V114 Back at the newest end: only the newest lines stay drawn. Elsewhere the window takes the
+    // new lines on, so the oldest drawn ones (maybe the ones being read) don't drop out of it.
+    if (follow || (newest && !keep)) size = FEED_DRAW;
+    else size = Math.min(KEEP, size + events.filter((e) => e.type === 'line').length);
     if (follow) {
       await tick();
       list?.scrollTo({ top: list.scrollHeight });
@@ -217,6 +232,7 @@
   <div
     class="lines"
     bind:this={list}
+    {onscroll}
     onclick={(e) => ((lastChannel = chanOf(e)), events.onclick(e))}
     oncontextmenu={(e) => ((lastChannel = chanOf(e)), events.oncontextmenu(e))}
     onmouseover={tips.onmouseover}

@@ -8,8 +8,9 @@ import { SvelteSet } from 'svelte/reactivity';
 /** Moving pictures fully loaded in this window. */
 const loaded = new SvelteSet<string>();
 const loading = new Set<string>();
-/** Past this many the list starts again (a long session's pictures, mostly out of the cache by then). */
-const MAX = 4000;
+/** Past this many the older half goes (a long session's pictures, mostly out of the cache by then).
+ *  V114 Only the older half: clearing all of it put every moving emote on screen back to its still. */
+export const MAX = 4000;
 
 /** The picture to show now: the moving one once its file is in, else the still. */
 export function firstLoop(moving: string, still: string): string {
@@ -19,7 +20,13 @@ export function firstLoop(moving: string, still: string): string {
 /** Loads the moving picture off screen; called once its still is near the view (lazy). */
 export function fetchMoving(moving: string): void {
   if (loaded.has(moving) || loading.has(moving)) return;
-  if (loaded.size >= MAX) loaded.clear();
+  if (loaded.size >= MAX) {
+    let drop = loaded.size - MAX / 2;
+    for (const k of [...loaded]) {
+      if (drop-- <= 0) break;
+      loaded.delete(k);
+    }
+  }
   loading.add(moving);
   const img = new Image();
   // A failed load hands over too: the picture then fails as it did before.

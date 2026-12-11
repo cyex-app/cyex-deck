@@ -193,8 +193,15 @@ type Moved = HashMap<(String, String), (Instant, bool)>;
 static MOVED: LazyLock<Mutex<Moved>> = LazyLock::new(Mutex::default);
 static SEEN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
 
+/// V114-M8 Topic types logged at most; the topic sends a handful, the cap guards against junk.
+const MAX_KINDS: usize = 64;
+
 fn first_of(kind: &str) -> bool {
-    SEEN.lock().unwrap_or_else(|p| p.into_inner()).insert(kind.to_owned())
+    first_in(&mut SEEN.lock().unwrap_or_else(|p| p.into_inner()), kind)
+}
+
+fn first_in(seen: &mut HashSet<String>, kind: &str) -> bool {
+    seen.len() < MAX_KINDS && !seen.contains(kind) && seen.insert(kind.to_owned())
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -339,6 +346,16 @@ pub mod mock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v114_m8_logged_topic_types_stay_bounded() {
+        let mut seen = HashSet::new();
+        assert!(first_in(&mut seen, "a") && !first_in(&mut seen, "a"));
+        for i in 0..1000 {
+            first_in(&mut seen, &format!("k{i}"));
+        }
+        assert_eq!(seen.len(), MAX_KINDS);
+    }
 
     #[test]
     fn v110_f58_old_pairs_are_forgotten() {

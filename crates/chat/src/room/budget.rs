@@ -5,8 +5,9 @@
 
 use super::keep::BACKGROUND;
 
-/// Lines kept over all hidden and parked chats.
-pub const LINE_BUDGET: usize = 150_000;
+/// Lines kept over all hidden and parked chats. V114-M1 200 hidden chats at `BACKGROUND` take
+/// 20.000; the rest keeps the full scrollback of the ten or so shown last.
+pub const LINE_BUDGET: usize = 30_000;
 /// Closed chats kept at most, however few lines they have.
 pub const PARKED_MAX: usize = 32;
 
@@ -126,5 +127,16 @@ mod tests {
             cuts(&rooms, LINE_BUDGET, 0),
             [Cut::Drop(1), Cut::Drop(2), Cut::Drop(0)]
         );
+    }
+
+    #[test]
+    fn v114_m1_two_hundred_shrunk_chats_fit_with_room_for_recent_ones() {
+        const { assert!(LINE_BUDGET <= 40_000, "binds at 200 chats") };
+        const { assert!(200 * BACKGROUND + 10 * crate::room::BUFFER <= LINE_BUDGET) };
+        // 200 chats at a 1.000-line scrollback: all but the eleven shown last shrink.
+        let rooms: Vec<Held> = (0..200).map(|i| hidden(1000, i)).collect();
+        let cut = cuts(&rooms, LINE_BUDGET, PARKED_MAX);
+        assert_eq!(cut.len(), 189);
+        assert!(cut.iter().all(|c| matches!(c, Cut::Shrink(i) if *i < 189)));
     }
 }

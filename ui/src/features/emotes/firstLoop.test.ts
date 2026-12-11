@@ -33,3 +33,14 @@ test('V114-02 a failed load hands over; a still emote is never held', () => {
   assert.equal(firstLoop('b.webp', 'b_static.webp'), 'b.webp');
   assert.equal(firstLoop('c.webp', 'c.webp'), 'c.webp');
 });
+
+test('V114 past the cap only the older half goes; newer moving emotes keep playing', async () => {
+  const { MAX } = await import('./firstLoop.svelte.ts');
+  for (let i = 0; i < MAX + 1; i++) {
+    fetchMoving(`cap${i}.webp`);
+    made.at(-1)?.onload?.();
+  }
+  assert.equal(firstLoop(`cap${MAX}.webp`, 's'), `cap${MAX}.webp`, 'the newest is in');
+  assert.equal(firstLoop(`cap${MAX - 1}.webp`, 's'), `cap${MAX - 1}.webp`, 'one loaded just before the cap stays');
+  assert.equal(firstLoop('cap0.webp', 's'), 's', 'the oldest went');
+});

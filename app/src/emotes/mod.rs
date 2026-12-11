@@ -57,6 +57,9 @@ type SharedLookup = (Vec<Arc<EmoteSet>>, Arc<Lookup>);
 
 /// V107-R1 Users with personal emotes kept at most (as `Cosmetics`' 7TV users).
 const MAX_PERSONAL_USERS: usize = 20_000;
+/// V114-M5 Emotes in personal sets kept at most: past it, the users read least recently go
+/// with the sets only they had, down to nine tenths. A few big sets weigh more than many users.
+const MAX_PERSONAL_EMOTES: usize = 40_000;
 /// V107-R1 7TV profile pictures kept; past this the cache starts over.
 const MAX_AVATARS: usize = 2_000;
 
@@ -330,8 +333,40 @@ impl Inner {
     /// a batch, so the batch's own users (just stamped) are never the ones dropped.
     fn trim_personal(&mut self) {
         let gone = self.user_sets.trim();
+        let mut changed = self.drop_personal(gone);
+        if self.personal_emotes() > MAX_PERSONAL_EMOTES {
+            let gone = self.over_emote_cap(MAX_PERSONAL_EMOTES * 9 / 10);
+            let gone = gone.into_iter().filter_map(|u| self.user_sets.remove(&u).map(|s| (u, s))).collect();
+            changed |= self.drop_personal(gone);
+        }
+        if changed {
+            self.prune_lookups();
+        }
+    }
+
+    /// V114-M5 Users to drop so the sets of those left hold at most `keep` emotes: newest
+    /// first, each set counted once, so a user whose sets are all kept anyway costs nothing.
+    fn over_emote_cap(&self, keep: usize) -> Vec<String> {
+        let mut counted: HashSet<&str> = HashSet::new();
+        let mut total = 0;
+        let mut gone = Vec::new();
+        for (user, sets) in self.user_sets.newest_first() {
+            let new: Vec<&str> = sets.iter().map(String::as_str).filter(|s| !counted.contains(s)).collect();
+            let add: usize = new.iter().filter_map(|s| self.personal_sets.get(*s)).map(|s| s.emotes.len()).sum();
+            if total + add > keep {
+                gone.push(user.clone());
+                continue;
+            }
+            total += add;
+            counted.extend(new);
+        }
+        gone
+    }
+
+    /// Drops these users' personal emotes and the sets no user left has. False: none.
+    fn drop_personal(&mut self, gone: Vec<(String, Vec<String>)>) -> bool {
         if gone.is_empty() {
-            return;
+            return false;
         }
         let mut dropped_sets: HashSet<String> = HashSet::new();
         let map = Arc::make_mut(&mut self.personal);
@@ -344,7 +379,12 @@ impl Inner {
         for id in dropped_sets {
             self.personal_sets.remove(&id);
         }
-        self.prune_lookups();
+        true
+    }
+
+    /// V114-M5 Emotes over every personal set kept.
+    fn personal_emotes(&self) -> usize {
+        self.personal_sets.values().map(|s| s.emotes.len()).sum()
     }
 
     /// V107-R1 A channel's chat left: its entry, and every cache keyed by a channel id no
@@ -946,6 +986,37 @@ mod tests {
         assert!(inner.personal["u1"].get("z").is_none());
         inner.prune_lookups();
         assert_eq!(inner.personal_lookups.len(), 2);
+    }
+
+    #[test]
+    fn v114_m5_personal_sets_stop_at_the_emote_cap() {
+        let mut inner = Inner::default();
+        let names: Vec<String> = (0..100).map(|i| format!("e{i}")).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        // 5.000 users with 100 emotes each: far under the user cap, far over the emote cap.
+        for i in 0..5_000 {
+            let (u, s) = (format!("u{i}"), format!("s{i}"));
+            personal_set(&mut inner, &s, &names);
+            inner.user_sets.insert(u.clone(), vec![s]);
+            inner.rebuild_personal(&u);
+            inner.trim_personal();
+        }
+        assert!(inner.personal_emotes() <= MAX_PERSONAL_EMOTES, "{}", inner.personal_emotes());
+        assert!(inner.user_sets.len() >= MAX_PERSONAL_EMOTES * 9 / 10 / 100);
+        assert!(inner.user_sets.contains_key("u4999") && !inner.user_sets.contains_key("u0"));
+        assert_eq!(inner.personal.len(), inner.user_sets.len());
+        assert_eq!(inner.personal_sets.len(), inner.user_sets.len());
+        // One big set everybody has counts once: nobody goes for it.
+        let mut inner = Inner::default();
+        let big: Vec<String> = (0..MAX_PERSONAL_EMOTES - 10).map(|i| format!("b{i}")).collect();
+        personal_set(&mut inner, "event", &big.iter().map(String::as_str).collect::<Vec<_>>());
+        for i in 0..3_000 {
+            let u = format!("u{i}");
+            inner.user_sets.insert(u.clone(), vec!["event".into()]);
+            inner.rebuild_personal(&u);
+            inner.trim_personal();
+        }
+        assert_eq!(inner.user_sets.len(), 3_000);
     }
 
     #[test]

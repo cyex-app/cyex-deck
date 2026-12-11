@@ -15,7 +15,8 @@ import type { Word } from './completion';
 import { settings } from '../../lib/settings.svelte';
 import { matchPeople, mentionName, mentionRank, type Person } from './people';
 import type { ChatRoom } from './room.svelte';
-import { commandItems, emoteList, type EmoteName, type Item, viewerLevel } from './suggestions';
+import { commandItems, emoteList, seenEmotes, type EmoteName, type Item, viewerLevel } from './suggestions';
+import type { ChatMessage } from '../../ipc/bindings/ChatMessage';
 import { plusCompletions } from '../emotes/plus';
 
 export class Sources {
@@ -33,6 +34,8 @@ export class Sources {
   private emoji: EmojiGroup[] | null = null;
   private commands: BotCommand[] | null = null;
   private loading = false;
+  /** V114 Emotes seen in the lines, worked out once per batch of lines, not per keystroke. */
+  private seen: { lines: readonly ChatMessage[]; emotes: EmoteName[] } | null = null;
 
   constructor(private readonly room: ChatRoom) {}
 
@@ -91,13 +94,9 @@ export class Sources {
 
   /** Usable emotes plus ones seen in this chat (V107-F10: seen Twitch emotes only when yours). */
   emotes(): EmoteName[] {
-    const seen: EmoteName[] = [];
-    for (const m of this.room.messages) {
-      for (const f of m.body) {
-        if (f.t === 'emote') seen.push({ name: f.name, provider: f.provider, id: f.id, animated: f.animated });
-      }
-    }
-    return completionEmotes(this.slot.value, seen, this.gone);
+    const lines = this.room.messages;
+    if (this.seen?.lines !== lines) this.seen = { lines, emotes: seenEmotes(lines) };
+    return completionEmotes(this.slot.value, this.seen.emotes, this.gone);
   }
 
   /** Suggestions for the word at the caret. */

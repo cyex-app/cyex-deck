@@ -3,10 +3,13 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { untrack } from 'svelte';
 
+import { Recent } from '../../lib/capped';
 import { close, EMPTY_STRIP, hide, reopen, settle, type ChatEvent, type StripState } from './eventStrip';
 
 class EventStrip {
   private readonly byChannel = new SvelteMap<string, StripState>();
+  /** V114 Channels kept, by last change: a channel's state is a few small sets, but every channel ever shown kept one. */
+  private readonly recent = new Recent<string>(100);
 
   of(channel: string): StripState {
     return this.byChannel.get(channel) ?? EMPTY_STRIP;
@@ -30,7 +33,9 @@ class EventStrip {
   }
 
   private put(channel: string, next: StripState): void {
-    if (next !== this.of(channel)) this.byChannel.set(channel, next);
+    if (next === this.of(channel)) return;
+    this.byChannel.set(channel, next);
+    for (const old of this.recent.use(channel)) this.byChannel.delete(old);
   }
 }
 

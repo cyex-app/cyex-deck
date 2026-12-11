@@ -32,13 +32,22 @@ static CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
         .ok()
 });
 
+type Turns = HashMap<RoomKey, Arc<tokio::sync::Mutex<()>>>;
+
 /// V114-40 One turn at a time per room for typed lines, held from the lookup to the queueing.
-static TURNS: LazyLock<std::sync::Mutex<HashMap<RoomKey, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Default::default);
+static TURNS: LazyLock<std::sync::Mutex<Turns>> = LazyLock::new(Default::default);
 
 /// Waits for this room's turn (first come, first served). Dropping the guard ends it.
 pub async fn turn(key: &RoomKey) -> tokio::sync::OwnedMutexGuard<()> {
-    let lock = TURNS.lock().unwrap_or_else(|p| p.into_inner()).entry(key.clone()).or_default().clone();
+    let lock = turn_lock(&mut TURNS.lock().unwrap_or_else(|p| p.into_inner()), key);
     lock.lock_owned().await
+}
+
+/// This room's turn lock. V114-M8 Locks nobody holds or waits on go, so rooms typed in
+/// once don't stay.
+fn turn_lock(turns: &mut Turns, key: &RoomKey) -> Arc<tokio::sync::Mutex<()>> {
+    turns.retain(|_, l| Arc::strong_count(l) > 1);
+    turns.entry(key.clone()).or_default().clone()
 }
 
 /// `text` with its long links shortened, as Settings says. Off: `text` itself, at once.
@@ -168,6 +177,19 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+
+    #[test]
+    fn v114_m8_turns_of_rooms_typed_in_once_go() {
+        let mut turns = Turns::new();
+        let key = |l: &str| (crate::chat::Identity::Anon, l.to_owned());
+        for i in 0..100 {
+            drop(turn_lock(&mut turns, &key(&format!("c{i}"))));
+        }
+        let held = turn_lock(&mut turns, &key("busy"));
+        let again = turn_lock(&mut turns, &key("busy"));
+        assert!(Arc::ptr_eq(&held, &again), "one lock per room while it's in use");
+        assert_eq!(turns.len(), 1);
+    }
 
     const LONG: &str = "https://example.com/a/very/long/path/that/goes/on/and/on?with=query&and=more";
 

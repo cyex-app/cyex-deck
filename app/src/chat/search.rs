@@ -2,7 +2,8 @@
 //! only `cyex_chat::BACKGROUND` lines (V108-C01), so for ones that dropped lines the search also
 //! reads the history service, best effort, up to the scrollback. Those lines come back as
 //! history, like any other loaded from the service. Fetched lines are kept briefly, so
-//! typing a query doesn't fetch again on every key.
+//! typing a query doesn't fetch again on every key. V114-M4 Kept up to `KEEP_LINES` over all
+//! chats; past that, only a fetch's hits stay.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
@@ -28,6 +29,9 @@ const KEEP: Duration = Duration::from_secs(30);
 const WAIT: Duration = Duration::from_secs(3);
 /// The history service keeps no more.
 const SERVICE_MAX: usize = 800;
+/// V114-M4 Fetched lines kept at most, over all chats (an all-chats search over 200 shrunk
+/// ones fetched 160.000).
+const KEEP_LINES: usize = 8_000;
 
 type Lines = Arc<Vec<Arc<ChatMessage>>>;
 
@@ -83,11 +87,7 @@ pub async fn search(app: &AppHandle, view: Option<u32>, query: &str) -> Result<V
     back.sort_unstable();
     back.dedup();
     if !back.is_empty() && app.state::<crate::settings::Settings>().read::<ChatSettings>(Partition::Chat).history {
-        for (login, lines) in older(app, back, scrollback.min(SERVICE_MAX)).await {
-            for m in lines.iter().filter(|m| q.matches(m, &login)) {
-                out.push(FeedLine { channel: login.clone(), message: m.clone(), global: false });
-            }
-        }
+        out.extend(older(app, back, scrollback.min(SERVICE_MAX), &q).await);
     }
     Ok(finish(out))
 }
@@ -102,9 +102,9 @@ fn finish(out: Vec<FeedLine>) -> Vec<FeedLine> {
     out
 }
 
-/// History service lines of these channels, from the last `KEEP` or fetched now. A
-/// channel that fails or takes too long is left out.
-async fn older(app: &AppHandle, logins: Vec<String>, limit: usize) -> Vec<(String, Lines)> {
+/// Lines of these channels from the history service that match `q`, from the last `KEEP` or
+/// fetched now. A channel that fails or takes too long is left out.
+async fn older(app: &AppHandle, logins: Vec<String>, limit: usize, q: &Query) -> Vec<FeedLine> {
     let mut out = Vec::new();
     let mut missing = Vec::new();
     {
@@ -113,7 +113,7 @@ async fn older(app: &AppHandle, logins: Vec<String>, limit: usize) -> Vec<(Strin
         map.retain(|_, (at, _)| at.elapsed() < KEEP);
         for login in logins {
             match map.get(&login) {
-                Some((_, lines)) => out.push((login, lines.clone())),
+                Some((_, lines)) => out.extend(hits(q, &login, lines)),
                 None => missing.push(login),
             }
         }
@@ -126,19 +126,15 @@ async fn older(app: &AppHandle, logins: Vec<String>, limit: usize) -> Vec<(Strin
             Some((login, lines))
         });
     }
-    let mut fresh = Vec::new();
+    let mut kept_any = false;
+    // V114-M4 Each fetch is searched as it lands; its lines stay only while under the cap.
     while let Some(done) = set.join_next().await {
-        if let Ok(Some(got)) = done {
-            fresh.push(got);
-        }
-    }
-    if !fresh.is_empty() {
+        let Ok(Some((login, lines))) = done else { continue };
+        out.extend(hits(q, &login, &lines));
         let fetched = app.state::<Fetched>();
-        let mut map = fetched.0.lock().unwrap_or_else(|p| p.into_inner());
-        for (login, lines) in &fresh {
-            map.insert(login.clone(), (Instant::now(), lines.clone()));
-        }
-        drop(map);
+        kept_any |= keep(&mut fetched.0.lock().unwrap_or_else(|p| p.into_inner()), login, lines);
+    }
+    if kept_any {
         // Let go of them once they're stale, searched again or not.
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -147,8 +143,25 @@ async fn older(app: &AppHandle, logins: Vec<String>, limit: usize) -> Vec<(Strin
             fetched.0.lock().unwrap_or_else(|p| p.into_inner()).retain(|_, (at, _)| at.elapsed() < KEEP);
         });
     }
-    out.extend(fresh);
     out
+}
+
+fn hits(q: &Query, login: &str, lines: &[Arc<ChatMessage>]) -> Vec<FeedLine> {
+    lines
+        .iter()
+        .filter(|m| q.matches(m, login))
+        .map(|m| FeedLine { channel: login.to_owned(), message: m.clone(), global: false })
+        .collect()
+}
+
+/// V114-M4 Keeps a fetch for later queries if all kept stay under `KEEP_LINES`.
+fn keep(map: &mut HashMap<String, (Instant, Lines)>, login: String, lines: Lines) -> bool {
+    let kept: usize = map.values().map(|(_, l)| l.len()).sum();
+    if kept + lines.len() > KEEP_LINES {
+        return false;
+    }
+    map.insert(login, (Instant::now(), lines));
+    true
 }
 
 /// One channel's history lines, read the way the chat would show them (the user's rules
@@ -207,5 +220,17 @@ mod tests {
         let many: Vec<FeedLine> = (0..400).map(|i| line(&format!("m{i}"), i)).collect();
         let out = finish(many);
         assert_eq!((out.len(), out[0].message.id.as_str()), (MAX, "m100"), "the newest");
+    }
+
+    #[test]
+    fn v114_m4_fetched_lines_kept_stay_under_the_cap() {
+        let page: Lines = Arc::new(room(SERVICE_MAX).snapshot().messages);
+        let mut map = HashMap::new();
+        let mut kept = 0;
+        for i in 0..200 {
+            kept += usize::from(keep(&mut map, format!("c{i}"), page.clone()));
+        }
+        assert_eq!(kept, KEEP_LINES / SERVICE_MAX);
+        assert!(map.values().map(|(_, l)| l.len()).sum::<usize>() <= KEEP_LINES);
     }
 }

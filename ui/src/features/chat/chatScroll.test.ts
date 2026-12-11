@@ -6,7 +6,7 @@ const g = globalThis as unknown as { $state: { <T>(v?: T): T | undefined; raw: <
 g.$state = Object.assign(<T>(v?: T) => v, { raw: <T>(v: T) => v });
 const mod = await import('./chatScroll.svelte.ts');
 const { ChatScroll } = mod;
-const { FIRST, SHRINK_MS, STEP, WINDOW } = await import('./lineWindow.ts');
+const { CAP, FIRST, SHRINK_MS, STEP, WINDOW } = await import('./lineWindow.ts');
 
 /** Timers that run only when told. */
 class FakeClock {
@@ -166,7 +166,12 @@ test('a jump while following, then back down, shrinks again', () => {
   const { s, clock } = setup(1000);
   s.drawAround('m120');
   s.jumped();
-  s.scrolled(bottom());
+  // V114 The capped window draws newer lines at its bottom until it reaches the newest.
+  for (let i = 0; i < 10 && !s.following; i++) {
+    s.scrolled(bottom());
+    s.grew();
+  }
+  assert.equal(s.following, true);
   clock.advance(SHRINK_MS);
   assert.equal(s.drawn.length, WINDOW);
 });
@@ -414,4 +419,79 @@ test('V113-02 starting a reply from a line jumped to goes back to live', () => {
   s.toNewest();
   assert.equal(s.following, true);
   assert.equal(s.pill, false);
+});
+
+test('V114 a pause in a busy chat draws CAP lines at most', () => {
+  const { s, add } = setup(1000, { pauseOnHover: true, pauseStillTenths: 0 });
+  s.scrolled(bottom());
+  s.landed();
+  s.enter(5, 5);
+  assert.equal(s.paused, true);
+  const first = s.drawn[0].id;
+  add(5000);
+  assert.equal(s.drawn.length, CAP, 'capped, not every line that came');
+  assert.equal(s.drawn[0].id, first, 'what is drawn stays put');
+  assert.equal(s.fresh, 5000, 'the pill still counts all of them');
+  s.measured(bottom());
+  assert.equal(s.pill, true, 'at the bottom of a cut window the pill still shows');
+});
+
+test('V114 following again after a capped pause goes straight to the newest lines', () => {
+  const { s, add, shrinks } = setup(1000, { pauseOnHover: true, pauseStillTenths: 0 });
+  s.scrolled(bottom());
+  s.landed();
+  s.enter(5, 5);
+  add(3000);
+  s.exit();
+  assert.equal(s.paused, false);
+  assert.equal(s.drawn.length, WINDOW);
+  assert.equal(s.drawn.at(-1)!.id, 'm3999');
+  assert.equal(shrinks(), 1, 'the list goes back to the bottom');
+});
+
+test('V114 scrolled up, new lines past the cap wait below; the bottom draws STEP newer ones', () => {
+  const { s, add, msgs } = setup(1000);
+  s.scrolled(bottom());
+  s.leave();
+  const first = s.drawn[0].id;
+  add(2000);
+  assert.equal(s.drawn.length, CAP);
+  assert.equal(s.drawn[0].id, first);
+  assert.equal(s.scrolled(bottom()), 'newer');
+  assert.equal(s.following, false, 'the bottom of a cut window is not the newest line');
+  assert.equal(s.drawn.length, CAP);
+  assert.equal(s.drawn[0].id, msgs[750 + STEP].id);
+  assert.equal(s.scrolled(bottom()), null, 'one step at a time');
+  s.grew();
+  assert.equal(s.scrolled(bottom()), 'newer');
+});
+
+test('V114 toNewest from a capped window draws the newest lines', () => {
+  const { s, add, shrinks } = setup(1000);
+  s.scrolled(bottom());
+  s.leave();
+  add(2000);
+  s.toNewest();
+  assert.equal(s.drawn.at(-1)!.id, 'm2999');
+  assert.equal(s.drawn.length, WINDOW);
+  assert.equal(shrinks(), 1);
+});
+
+test('V114 a jump to a line below a capped window draws it', () => {
+  const { s, add } = setup(1000);
+  s.scrolled(bottom());
+  s.leave();
+  add(2000);
+  assert.ok(!s.drawn.some((m) => m.id === 'm2500'));
+  assert.equal(s.drawAround('m2500'), true);
+  assert.ok(s.drawn.some((m) => m.id === 'm2500'));
+  assert.ok(s.drawn.length <= CAP);
+});
+
+test('V114 a jump far up while following stays capped', () => {
+  const { s } = setup(5000);
+  assert.equal(s.drawAround('m100'), true);
+  assert.equal(s.following, false);
+  assert.equal(s.drawn.length, CAP);
+  assert.equal(s.drawn[0].id, 'm50');
 });

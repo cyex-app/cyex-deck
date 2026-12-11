@@ -16,9 +16,10 @@ export function nextPiece<T extends Item>(queue: T[][], n = PIECE): T[] {
   return piece;
 }
 
-/** `piece` above `list`, without lines it has already. */
-export function prepend<T extends Item>(list: T[], piece: T[]): T[] {
-  const known = new Set(list.map((m) => m.id));
+/** `piece` above `list`, without lines it has already. V114 `known`: the ids of `list`, kept by
+ *  the room (the new ones are added), so a piece doesn't build a Set of every line. */
+export function prepend<T extends Item>(list: T[], piece: T[], known: Set<string> = new Set(list.map((m) => m.id))): T[] {
   const fresh = piece.filter((m) => !known.has(m.id));
+  for (const m of fresh) known.add(m.id);
   return fresh.length ? [...fresh, ...list] : list;
 }

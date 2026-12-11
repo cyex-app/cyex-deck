@@ -11,7 +11,20 @@ use crate::similar::{SimilarCheck, dice, lcs_ratio, normalize};
 impl Room {
     /// New rules apply to messages from now on.
     pub fn set_rules(&mut self, rules: Arc<Rules>) {
-        self.rules = rules;
+        let old = std::mem::replace(&mut self.rules, rules);
+        // V114-M2 Names without `@` on: the roster starts from who is in the buffer; off, it goes.
+        if self.rules.plain_names != old.plain_names {
+            self.roster = crate::tokenize::roster::Roster::new();
+            if self.rules.plain_names {
+                for s in self.buffer.iter().filter_map(|m| m.sender.as_ref()) {
+                    self.roster.add(&s.login);
+                }
+            }
+        }
+        // V114-M3 Repeat counts off: their streaks go.
+        if self.rules.repeat.is_none() && old.repeat.is_some() {
+            self.repeats = Default::default();
+        }
     }
 
     /// V109-C01 Follows or unfollows the thread that starts at message `thread`.

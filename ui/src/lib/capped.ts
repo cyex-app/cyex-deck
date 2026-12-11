@@ -49,3 +49,56 @@ export class CappedMap<K, V> extends Map<K, V> {
     return this;
   }
 }
+
+/** V114 Keys in order of last use, at most `max`: `use` returns the ones it pushed out, oldest first,
+ *  so a store drops everything it keeps for them (a value map plus its "asked" and "loading" sets). */
+export class Recent<K> {
+  private readonly order = new Set<K>();
+  private readonly max: number;
+
+  constructor(max: number) {
+    this.max = max;
+  }
+
+  get size(): number {
+    return this.order.size;
+  }
+
+  use(key: K): K[] {
+    this.order.delete(key);
+    this.order.add(key);
+    const out: K[] = [];
+    for (const k of this.order) {
+      if (this.order.size - out.length <= this.max) break;
+      out.push(k);
+    }
+    for (const k of out) this.order.delete(k);
+    return out;
+  }
+
+  delete(key: K): void {
+    this.order.delete(key);
+  }
+}
+
+/** V114 A Set that keeps at most `max` keys; an add makes its key the newest. */
+export class CappedSet<K> extends Set<K> {
+  private readonly max: number;
+
+  constructor(max: number) {
+    super();
+    this.max = max;
+  }
+
+  override add(key: K): this {
+    super.delete(key);
+    super.add(key);
+    let extra = this.size - Math.max(0, this.max);
+    if (extra > 0)
+      for (const k of this.keys()) {
+        super.delete(k);
+        if (--extra <= 0) break;
+      }
+    return this;
+  }
+}

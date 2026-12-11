@@ -115,6 +115,11 @@ const MAX_BTTV_USERS: usize = 20_000;
 /// answers repeats without a fetch).
 const MAX_ART_ASKED: usize = 20_000;
 
+/// V114-M6 Paint definitions kept at most; past it, 7TV paints nobody kept wears go.
+const MAX_PAINTS: usize = 2_000;
+/// V114-M6 Unknown cyex.tv ids logged at most; later ones aren't logged.
+const MAX_UNKNOWN_SEEN: usize = 1_000;
+
 /// V108-C10 Pictures already handed to the app for a print, and the new ones waiting.
 #[derive(Default)]
 struct ArtAsks {
@@ -165,8 +170,20 @@ impl Cosmetics {
         if self.paints.get(&p.id) == Some(&p) {
             return false;
         }
+        let id = p.id.clone();
         self.paints.insert(p.id.clone(), p);
+        if self.paints.len() > MAX_PAINTS {
+            self.prune_paints(&id);
+        }
         true
+    }
+
+    /// V114-M6 Drops the 7TV paints no kept user wears, but `fresh`: its entitlement may be
+    /// on the way. cyex.tv's come from its catalog and stay.
+    fn prune_paints(&mut self, fresh: &str) {
+        let worn: HashSet<&str> = self.seventv.values().filter_map(|u| u.paint.as_deref()).collect();
+        let ours = crate::cyextv::cosmetics::PAINT_PREFIX;
+        self.paints.retain(|id, _| id == fresh || id.starts_with(ours) || worn.contains(id.as_str()));
     }
 
     /// V108-BD True when the badge is new or changed.
@@ -274,7 +291,8 @@ impl Cosmetics {
         }
         ids.sort_unstable();
         ids.dedup();
-        ids.retain(|id| self.cyextv_unknown_seen.insert(id.clone()));
+        let seen = &mut self.cyextv_unknown_seen;
+        ids.retain(|id| seen.len() < MAX_UNKNOWN_SEEN && seen.insert(id.clone()));
         ids
     }
 
@@ -872,5 +890,30 @@ mod tests {
         assert!(c.set_cyextv_user("1", None, None));
         assert_eq!(c.cyextv_users(), 0);
         assert!(!c.set_cyextv_user("1", None, None));
+    }
+
+    #[test]
+    fn v114_m6_paints_stop_at_the_cap_and_keep_the_worn() {
+        let mut c = Cosmetics::default();
+        let paint = |id: String| PaintStyle { id, name: "p".into(), css: "color:red".into(), still: None };
+        c.add_paint(paint("worn".into()));
+        c.set_seventv("u", SevenChange::Paint(Some("worn")));
+        for i in 0..MAX_PAINTS * 2 {
+            c.add_paint(paint(format!("p{i}")));
+        }
+        assert!(c.paints.len() <= MAX_PAINTS);
+        assert!(c.paints.contains_key("worn"));
+        assert!(c.paints.contains_key(&format!("p{}", MAX_PAINTS * 2 - 1)), "the newest stays");
+    }
+
+    #[test]
+    fn v114_m6_unknown_ids_seen_stay_bounded() {
+        let mut c = Cosmetics::default();
+        for i in 0..MAX_UNKNOWN_SEEN * 2 {
+            c.set_cyextv_user(&format!("u{i}"), Some(&format!("b{i}")), None);
+        }
+        assert_eq!(c.take_cyextv_unknown().len(), MAX_UNKNOWN_SEEN);
+        assert!(c.take_cyextv_unknown().is_empty());
+        assert_eq!(c.cyextv_unknown_seen.len(), MAX_UNKNOWN_SEEN);
     }
 }

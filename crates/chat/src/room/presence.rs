@@ -51,7 +51,7 @@ fn fill(notice: &mut Notice, joined: bool, list: &[String]) {
 
 impl Room {
     pub(super) fn presence(&mut self, login: String, joined: bool, now_ms: i64) -> Option<RoomEvent> {
-        if joined {
+        if joined && self.rules.plain_names {
             self.roster.add(&login);
         }
         let slot = if joined { &mut self.presence.joined } else { &mut self.presence.parted };
