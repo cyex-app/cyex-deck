@@ -12,8 +12,11 @@ pub fn set(app: &AppHandle, login: &str, user_id: &str, status: Option<LowTrust>
     });
 }
 
-/// A room opening starts with what the feed last said for its channel.
-pub fn seed(app: &AppHandle, room: &mut Room) {
-    let all = crate::moderation::low_trust::of_login(app, &room.login);
+/// A room opening starts with what the feed last said for its channel. `channel_id` comes from
+/// the caller, which holds the chat lock: looking it up here took that lock again and hung the
+/// first join of every start.
+pub fn seed(app: &AppHandle, room: &mut Room, channel_id: Option<&str>) {
+    let Some(id) = channel_id else { return };
+    let all: Vec<_> = crate::moderation::low_trust::list(app, id).into_iter().map(|e| (e.user_id.clone(), e.status())).collect();
     room.replace_low_trust(all);
 }

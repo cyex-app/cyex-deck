@@ -436,7 +436,8 @@ fn ensure_room(app: &AppHandle, inner: &mut Inner, key: &RoomKey, me: Option<Me>
     room.set_keep(app.state::<Chat>().scrollback.load(Ordering::Relaxed));
     room.set_rules(rules::current(app));
     rules::stream_into(app, &mut room);
-    low_trust::seed(app, &mut room);
+    let channel_id = known_channel_id(app, inner, login);
+    low_trust::seed(app, &mut room, channel_id.as_deref());
     room.set_hook(crate::plugins::line_hook(app));
     session::ensure(app, inner, identity).client.join(login);
     inner.rooms.insert(
@@ -734,6 +735,16 @@ pub fn reload_view(app: &AppHandle, view: u32) -> bool {
 }
 
 /// The channel id for a login: the registry's, else whichever open room knows it.
+/// A channel's id while the caller already holds the chat lock (`inner`).
+fn known_channel_id(app: &AppHandle, inner: &Inner, login: &str) -> Option<String> {
+    let login = login.to_ascii_lowercase();
+    app.state::<Chat>()
+        .channels
+        .id(&login)
+        .or_else(|| inner.rooms.iter().find(|((_, l), _)| *l == login).and_then(|(_, e)| e.room.state.channel_id.clone()))
+        .or_else(|| catalog::cached(app, &login).map(|c| c.channel_id.clone()))
+}
+
 pub fn channel_id_of(app: &AppHandle, login: &str) -> Option<String> {
     let chat = app.try_state::<Chat>()?;
     let login = login.to_ascii_lowercase();

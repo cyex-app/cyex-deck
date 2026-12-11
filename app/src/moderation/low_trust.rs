@@ -105,12 +105,6 @@ pub fn list(app: &AppHandle, channel_id: &str) -> Vec<LowTrustEntry> {
     out
 }
 
-/// For a room opening: (user id, status) of its channel.
-pub fn of_login(app: &AppHandle, login: &str) -> Vec<(String, LowTrust)> {
-    let Some(id) = super::channel_id(app, login) else { return Vec::new() };
-    list(app, &id).into_iter().map(|e| (e.user_id.clone(), e.status())).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
