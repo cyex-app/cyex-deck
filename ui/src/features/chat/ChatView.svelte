@@ -81,6 +81,7 @@
   import { plugins } from '../plugins/plugins.svelte';
   import { pluginsIpc } from '../../ipc/plugins';
   import ResubBanner from '../subs/ResubBanner.svelte';
+  import StreakShare from './StreakShare.svelte';
   import type { SendOverride } from './sendOverride';
   import SubDialog from '../subs/SubDialog.svelte';
   import type { TabLook } from '../../ipc/bindings/TabLook';
@@ -197,6 +198,8 @@
   let replyTo = $state<ChatMessage | null>(null);
   /** V113-07 The resub share takes over the message box's send while it is open. */
   let sendOverride = $state<SendOverride | null>(null);
+  /** V114-05 The resub banner is up: the watch streak banner waits until it's shared or dismissed. */
+  let resubUp = $state(false);
   /** V111-33 The search is a window of its own (one per chat) showing the chat as it was when it opened. */
   function search(query = '', all?: boolean) {
     openSearch({ view: room.view, channel: login, account: account ?? null, query, all, lines: () => room.messages });
@@ -733,7 +736,10 @@
     {/if}
     {#if cosmeticsOpen && account}<CosmeticsPopup {account} onclose={closeCosmetics} />{/if}
   </div>
-  <ResubBanner {account} {login} bind:share={sendOverride} />
+  <ResubBanner {account} {login} bind:share={sendOverride} bind:active={resubUp} />
+  {#if room.account !== null && accounts.can('sendChat', room.account)}
+    <StreakShare account={room.account} login={room.login} channelId={room.state.channelId} held={resubUp} />
+  {/if}
   <ChatInput bind:this={input} {room} bind:replyTo {onsignin} {onaction} override={sendOverride} />
   {#if askLength}
     <ModeLengthDialog

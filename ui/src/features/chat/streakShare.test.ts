@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import { shown, streakShort, streakText } from './streakShare.ts';
 
 test('V108-N23 row words', () => {
-  assert.equal(streakText(5), '5-stream watch streak');
-  assert.equal(streakText(1234, () => '1.234'), '1.234-stream watch streak');
-  assert.equal(streakText(0), 'Watch streak');
+  assert.equal(streakText(5), 'You’re on a 5-stream watch streak!');
+  assert.equal(streakText(1234, () => '1.234'), 'You’re on a 1.234-stream watch streak!');
+  assert.equal(streakText(0), 'You’re on a watch streak!');
   assert.equal(streakShort(5), '5-stream streak');
   assert.equal(streakShort(1234, () => '1.234'), '1.234-stream streak');
   assert.equal(streakShort(0), 'Streak');

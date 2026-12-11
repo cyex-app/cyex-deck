@@ -19,6 +19,8 @@ use crate::whispers::GqlCall;
 
 #[cfg(feature = "mocks")]
 mod resub_mock;
+#[cfg(feature = "mocks")]
+mod streak_mock;
 
 const NO_GQL: &str = crate::needs::NEEDS_GQL;
 
@@ -262,11 +264,17 @@ pub async fn streak(app: &AppHandle, account: &str, login: &str) -> Result<Strea
         }
     };
     let milestone = streaks().offer(account, &read);
+    #[cfg(feature = "mocks")]
+    let milestone = streak_mock::patch(app, login, milestone);
     Ok(Streak { milestone, live, channel_id: read.channel_id })
 }
 
 /// V108-N23 Only from the user's click on Share. `value` is the shown streak's count.
 pub async fn share_streak(app: &AppHandle, account: &str, channel_id: &str, milestone_id: &str, value: u32) -> Result<(), String> {
+    #[cfg(feature = "mocks")]
+    if let Some(answer) = streak_mock::share(milestone_id).await {
+        return answer;
+    }
     let c = call(app, account)?;
     let out = milestones::share(&c.http, c.auth(), channel_id, milestone_id).await;
     let mut book = streaks();

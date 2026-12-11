@@ -42,7 +42,6 @@
   import RewardsMenu from './RewardsMenu.svelte';
   import type { ChatRoom } from './room.svelte';
   import { MAX_CHARS, sendLength } from './sendLength';
-  import StreakShare from './StreakShare.svelte';
   import { SideFold } from './sideFold.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import { Sources } from './sources.svelte';
@@ -693,8 +692,6 @@
       <button aria-label="Cancel reply" onclick={() => (replyTo = null)}><Icon name="x" size={13} /></button>
     </div>
   {/if}
-  <!-- V108-N23 -->
-  {#if canChat}<StreakShare account={room.account} login={room.login} channelId={room.state.channelId} />{/if}
   {#if suggest}
     <SuggestList id={listId} items={suggest.items} more={suggest.more ?? 0} index={suggest.index} onpick={accept} anchor={row} style={styleNow} />
   {/if}

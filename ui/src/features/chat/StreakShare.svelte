@@ -1,6 +1,8 @@
-<!-- V108-N23 A slim row above the message box, styled like the reply row, when the account has a
-     watch streak it can share here. Share posts Twitch's own streak notice; nothing is sent
-     until the button is pressed. The x, or Escape while focus is in the row, hides it for the run. -->
+<!-- V108-N23 Above the message box when the account has a watch streak it can share here.
+     Share posts Twitch's own streak notice (no message: Twitch's share takes none); nothing is
+     sent until it's pressed. The x, or Escape while focus is in it, hides it for the run.
+     V114-05 Laid out like the resub banner in its own colour, with no countdown: it stays until
+     shared or dismissed, and waits while the resub banner is up (`held`). -->
 <script module lang="ts">
   import { SvelteSet } from 'svelte/reactivity';
 
@@ -27,9 +29,11 @@
     login: string;
     /** The chat's channel id; the share needs it. */
     channelId: string | null;
+    /** V114-05 The resub banner is showing: this one waits behind it. */
+    held?: boolean;
   }
 
-  let { account, login, channelId }: Props = $props();
+  let { account, login, channelId, held = false }: Props = $props();
 
   /** Re-read every minute while the channel is live (the app’s live state), as a fallback
    * to the PubSub topic. A failed read doesn’t stop it. */
@@ -117,9 +121,9 @@
     box?.focus();
   }
 
-  /** The message box, when focus is inside the row. */
+  /** The message box, when focus is inside the banner. */
   function focusedBox() {
-    return row?.contains(document.activeElement) ? row.closest('.input')?.querySelector('textarea') : null;
+    return row?.contains(document.activeElement) ? row.parentElement?.querySelector<HTMLTextAreaElement>('.input textarea') : null;
   }
 
   function onkeydown(e: KeyboardEvent) {
@@ -131,10 +135,10 @@
   }
 </script>
 
-{#if milestone}
+{#if milestone && !held}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div class="streak" role="group" aria-label="Watch streak" bind:this={row} {onkeydown}>
-    <Icon name="zap" size={13} />
+  <div class="banner" role="group" aria-label="Watch streak" bind:this={row} {onkeydown}>
+    <span class="zap"><Icon name="zap" size={14} /></span>
     <span class="text"><span class="long">{streakText(milestone.value, formatNumber)}</span><span class="short">{streakShort(milestone.value, formatNumber)}</span></span>
     <button
       class="share"
@@ -143,21 +147,37 @@
       use:tooltip={{ label: 'Share in chat', hint: 'Twitch posts it in this chat for everyone.' }}
       onclick={share}>{busy ? 'Sharing' : 'Share'}</button
     >
-    <button class="close" aria-label="Not now" use:tooltip={'Not now'} onclick={dismiss}><Icon name="x" size={13} /></button>
+    <button class="icon" aria-label="Not now" use:tooltip={{ label: 'Not now', hint: 'Esc' }} onclick={dismiss}><Icon name="x" size={13} /></button>
   </div>
 {/if}
 
 <style>
-  /* Same row as the reply bar (ChatInput .reply-bar): no fill, dim text, 22px controls. */
-  .streak {
+  /* V114-05 The resub banner's layout (subs/ResubBanner.svelte) in the streak's warm colour. */
+  .banner {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-bottom: 6px;
-    color: var(--dim);
+    gap: 8px;
+    margin: 0 10px 6px;
+    padding: 6px 6px 6px 10px;
+    background: color-mix(in srgb, var(--yellow) 8%, var(--surface));
+    border-radius: var(--radius);
     font-size: 0.8rem;
     animation: in var(--base) ease-out;
     container-type: inline-size;
+  }
+  .zap {
+    display: grid;
+    flex: none;
+    color: var(--yellow);
+  }
+  .text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .short {
     display: none;
@@ -170,13 +190,6 @@
     .short {
       display: inline;
     }
-  }
-  .text {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .share {
     flex: none;
@@ -203,8 +216,7 @@
   .share:disabled {
     color: var(--dim);
   }
-  .close {
-    position: relative;
+  .icon {
     display: grid;
     place-items: center;
     flex: none;
@@ -213,17 +225,13 @@
     padding: 0;
     background: none;
     border: 0;
+    border-radius: var(--radius);
     color: var(--dim);
   }
-  .close::before {
-    content: "";
-    position: absolute;
-    inset: -1px;
-  }
-  .close:hover {
+  .icon:hover {
     color: var(--text);
   }
-  .close:active {
+  .icon:active {
     opacity: 0.6;
     transition: none;
   }
@@ -233,7 +241,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .streak {
+    .banner {
       animation: none;
     }
   }
