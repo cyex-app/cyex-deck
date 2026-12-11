@@ -32,6 +32,8 @@ pub struct StreamManager {
     /// V108-C38 The Stream card's numbers hidden by a click (`viewers`, `uptime`, `followers`,
     /// `subs`, `subPoints`), like Twitch's stream manager. Empty until one is hidden.
     pub hidden_stats: Vec<String>,
+    /// V114-19 Give an incoming raider of your channel a shoutout. Off by default.
+    pub shout_raiders: bool,
 }
 
 impl Default for StreamManager {
@@ -46,6 +48,7 @@ impl Default for StreamManager {
             mod_actions: ModActionFilters::default(),
             chat_kept: None,
             hidden_stats: Vec::new(),
+            shout_raiders: false,
         }
     }
 }

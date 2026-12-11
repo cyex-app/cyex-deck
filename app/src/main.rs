@@ -18,6 +18,7 @@ mod connections;
 mod crash;
 mod cyex;
 mod cyextv;
+mod dashboard;
 mod emotes;
 mod feeds;
 mod hermes;

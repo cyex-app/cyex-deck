@@ -14,6 +14,13 @@ const hide = (field: string, label: string, description: string): Entry => ({
 export const STREAMING: Entry[] = [
   // Stream manager
   {
+    id: 'streammanager.shoutRaiders',
+    page: 'streammanager',
+    label: 'Shout out raiders',
+    description: 'A shoutout for each channel that raids you, while the stream manager is open.',
+    keywords: ['raid', 'shoutout', 'welcome'],
+  },
+  {
     id: 'streammanager.obs.enabled',
     page: 'streammanager',
     label: 'Write status files',

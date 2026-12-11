@@ -280,6 +280,8 @@ pub fn for_broadcaster(broadcaster_id: &str, moderator_id: &str) -> Vec<(&'stati
         ("channel.cheer", "1", b()),
         ("channel.raid", "1", json!({ "to_broadcaster_user_id": broadcaster_id })),
         ("channel.channel_points_custom_reward_redemption.add", "1", b()),
+        // V114-17 An ad break starting (`channel:read:ads`): the Ads card reads the schedule again.
+        ("channel.ad_break.begin", "1", b()),
     ]
 }
 
@@ -323,7 +325,7 @@ mod tests {
     #[test]
     fn broadcaster_conditions() {
         let subs = for_broadcaster("1", "2");
-        assert_eq!(subs.len(), 7);
+        assert_eq!(subs.len(), 8);
         // follow names the moderator; a raid names the channel it comes in to.
         assert_eq!(subs[0].2["moderator_user_id"].as_str(), Some("2"));
         let raid = &subs.iter().find(|(k, _, _)| *k == "channel.raid").unwrap().2;

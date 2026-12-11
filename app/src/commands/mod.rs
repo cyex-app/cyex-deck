@@ -12,6 +12,7 @@ mod content;
 mod cosmetics;
 mod cyex;
 mod cyextv;
+mod dashboard;
 mod emotes;
 pub mod feeds;
 pub mod highlights;
@@ -273,6 +274,10 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         streammanager::sm_close,
         streammanager::sm_info,
         streammanager::sm_set_info,
+        streammanager::sm_info_extras,
+        streammanager::sm_goals,
+        streammanager::sm_announce,
+        streammanager::sm_shoutout,
         streammanager::sm_categories,
         streammanager::sm_marker,
         streammanager::sm_markers,
@@ -295,6 +300,20 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         modset::modset_add_term,
         modset::modset_remove_term,
         modset::modset_automod_check,
+        dashboard::dash_schedule,
+        dashboard::dash_segment_create,
+        dashboard::dash_segment_update,
+        dashboard::dash_segment_delete,
+        dashboard::dash_vacation,
+        dashboard::dash_categories,
+        dashboard::dash_subs,
+        dashboard::dash_bits,
+        dashboard::dash_power_ups,
+        dashboard::dash_power_up_check,
+        dashboard::dash_power_up_create,
+        dashboard::dash_power_up_update,
+        dashboard::dash_power_up_switch,
+        dashboard::dash_power_up_delete,
         streammanager::sm_set_mode,
         streammanager::sm_commercial,
         streammanager::sm_ad_schedule,

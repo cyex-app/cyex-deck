@@ -48,4 +48,8 @@ chatKept?: boolean | null,
  * V108-C38 The Stream card's numbers hidden by a click (`viewers`, `uptime`, `followers`,
  * `subs`, `subPoints`), like Twitch's stream manager. Empty until one is hidden.
  */
-hiddenStats: Array<string>, };
+hiddenStats: Array<string>, 
+/**
+ * V114-19 Give an incoming raider of your channel a shoutout. Off by default.
+ */
+shoutRaiders: boolean, };

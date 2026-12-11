@@ -48,9 +48,11 @@ pub const HELIX: &[&str] = &[
     "channel:manage:guest_star",
     "channel:manage:moderators", // 1.50
     "channel:manage:polls",
+    "channel:manage:power_ups", // V114-22 custom Power-ups (open beta)
     "channel:manage:predictions",
     "channel:manage:raids",
     "channel:manage:redemptions", // 1.48
+    "channel:manage:schedule",    // V114-20 schedule editor
     "channel:manage:vips",        // 1.50
     "channel:read:ads",
     "channel:read:charity",

@@ -66,6 +66,30 @@ pub async fn sm_set_info(app: AppHandle, edit: channel::Edit) -> Result<(), Stri
     actions::set_info(&app, edit).await
 }
 
+/// V114-16 The labels and branded flag; null when the sign-in lacks the scope.
+#[tauri::command]
+pub async fn sm_info_extras(app: AppHandle) -> Result<Option<channel::Extras>, String> {
+    streammanager::creator::info_extras(&app).await
+}
+
+/// V114-18 Creator goals, hype train and charity progress for the Goals panel.
+#[tauri::command]
+pub async fn sm_goals(app: AppHandle) -> Result<streammanager::creator::Overview, String> {
+    streammanager::creator::overview(&app).await
+}
+
+/// V114-19 An announcement on your channel.
+#[tauri::command]
+pub async fn sm_announce(app: AppHandle, color: String, text: String) -> Result<(), String> {
+    streammanager::creator::announce(&app, color, text).await
+}
+
+/// V114-19 A shoutout from your channel.
+#[tauri::command]
+pub async fn sm_shoutout(app: AppHandle, login: String) -> Result<(), String> {
+    streammanager::creator::shoutout(&app, login).await
+}
+
 #[tauri::command]
 pub async fn sm_categories(app: AppHandle, query: String) -> Result<Vec<channel::Category>, String> {
     actions::categories(&app, query).await

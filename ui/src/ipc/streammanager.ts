@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 import type { AdSchedule } from './bindings/AdSchedule';
+import type { BroadcastExtras } from './bindings/BroadcastExtras';
 import type { BroadcastInfo } from './bindings/BroadcastInfo';
 import type { CategoryHit } from './bindings/CategoryHit';
 import type { ChannelEdit } from './bindings/ChannelEdit';
@@ -15,6 +16,7 @@ import type { SmActivity } from './bindings/SmActivity';
 import type { SmAdEdit } from './bindings/SmAdEdit';
 import type { SmAdSettings } from './bindings/SmAdSettings';
 import type { SmBroadcaster } from './bindings/SmBroadcaster';
+import type { SmGoals } from './bindings/SmGoals';
 import type { SmMode } from './bindings/SmMode';
 import type { SmOpen } from './bindings/SmOpen';
 import type { SmPoll } from './bindings/SmPoll';
@@ -35,6 +37,13 @@ export const smIpc = {
   close: () => invoke<void>('sm_close'),
   info: () => invoke<BroadcastInfo>('sm_info'),
   setInfo: (edit: ChannelEdit) => invoke<void>('sm_set_info', { edit }),
+  /** V114-16 Content labels and branded content; null when the sign-in lacks the scope. */
+  infoExtras: () => invoke<BroadcastExtras | null>('sm_info_extras'),
+  /** V114-18 Creator goals, hype train and charity progress. */
+  goals: () => invoke<SmGoals>('sm_goals'),
+  /** V114-19 An announcement (`primary`, `blue`, `green`, `orange`, `purple`) and a shoutout. */
+  announce: (color: string, text: string) => invoke<void>('sm_announce', { color, text }),
+  shoutout: (login: string) => invoke<void>('sm_shoutout', { login }),
   categories: (query: string) => invoke<CategoryHit[]>('sm_categories', { query }),
   marker: (description: string) => invoke<void>('sm_marker', { description }),
   markers: () => invoke<string[]>('sm_markers'),
