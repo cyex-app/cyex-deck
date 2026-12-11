@@ -5,7 +5,7 @@
 //! picture holds until the stream is back.
 
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use cyex_twitch::{Error, Result};
 use serde::Serialize;
@@ -43,6 +43,10 @@ pub enum AdState {
     Showing,
 }
 
+/// V114-45 How long fetched variants serve a new master request: the one fetched when the
+/// player opened serves hls.js's first ask, a reload a while later asks usher again.
+const REUSE: Duration = Duration::from_secs(10);
+
 pub struct Live<F> {
     fetch: F,
     login: String,
@@ -55,6 +59,8 @@ pub struct Live<F> {
 struct State {
     /// The stream's variants, best first.
     variants: Option<Vec<Variant>>,
+    /// V114-45 When `variants` came from usher.
+    loaded: Option<Instant>,
     /// What each variant's player got so far.
     out: HashMap<usize, Stitcher>,
     backups: Backups,
@@ -74,6 +80,7 @@ impl<F: Fetch> Live<F> {
             options,
             state: Mutex::new(State {
                 variants: None,
+                loaded: None,
                 out: HashMap::new(),
                 backups,
                 ad: AdState::None,
@@ -114,8 +121,17 @@ impl<F: Fetch> Live<F> {
     /// usher's reason, e.g. `Can not find channel` when offline.
     pub async fn master(&self) -> Result<String> {
         let mut st = self.state.lock().await;
-        let variants = self.load(&mut st).await?;
+        let variants = match st.variants.as_ref().filter(|_| reusable(st.loaded, Instant::now())) {
+            Some(v) => v.clone(),
+            None => self.load(&mut st).await?,
+        };
         Ok(master::render(&variants, |i| format!("{i}.m3u8")))
+    }
+
+    /// V114-45 Fetches the token and the variants now, before hls.js asks: its master request
+    /// waits on this one (same lock) and reuses what it got. A failure is left to that request.
+    pub async fn prefetch(&self) {
+        let _ = self.master().await;
     }
 
     /// P1 A master with only the audio, for players set to audio only.
@@ -214,6 +230,7 @@ impl<F: Fetch> Live<F> {
             return Err(gone("no qualities"));
         }
         st.variants = Some(variants.clone());
+        st.loaded = Some(Instant::now());
         Ok(variants)
     }
 
@@ -263,6 +280,11 @@ impl<F: Fetch> Live<F> {
         st.backups.pause(now);
         None
     }
+}
+
+/// V114-45 Variants loaded at `loaded` still serve a master request at `now`.
+fn reusable(loaded: Option<Instant>, now: Instant) -> bool {
+    loaded.is_some_and(|t| now.saturating_duration_since(t) < REUSE)
 }
 
 /// usher's answer for a channel that isn't live.
@@ -362,6 +384,47 @@ mod tests {
         let text = live.master().await.unwrap();
         assert!(text.contains("\n0.m3u8\n") && text.contains("\n1.m3u8\n"));
         assert!(!text.contains("https://"), "the player never sees Twitch's addresses");
+    }
+
+    #[test]
+    fn variants_are_reused_for_ten_seconds() {
+        // V114-45
+        let t = Instant::now();
+        assert!(!reusable(None, t));
+        assert!(reusable(Some(t), t));
+        assert!(reusable(Some(t), t + Duration::from_millis(9_999)));
+        assert!(!reusable(Some(t), t + REUSE));
+        assert!(reusable(Some(t + Duration::from_secs(1)), t), "a clock read before the load still reuses");
+    }
+
+    #[tokio::test]
+    async fn the_prefetched_master_serves_the_first_ask_then_expires() {
+        // V114-45 One usher call for open + hls.js's master, a fresh one past the window.
+        let s = script();
+        let live = Live::new(&s, "xqc", OPTIONS);
+        live.prefetch().await;
+        let first = live.master().await.unwrap();
+        live.audio_master().await.unwrap();
+        assert_eq!(*s.asked.lock().unwrap(), ["master:popout"]);
+        live.state.lock().await.loaded = Instant::now().checked_sub(REUSE);
+        s.masters.lock().unwrap().insert("popout", master_for("popout2"));
+        let second = live.master().await.unwrap();
+        assert_eq!(*s.asked.lock().unwrap(), ["master:popout", "master:popout"]);
+        assert_eq!(first, second, "the player sees indexes only");
+        let st = live.state.lock().await;
+        assert!(st.variants.as_ref().unwrap()[0].uri.contains("popout2"), "the fresh variants are kept");
+    }
+
+    #[tokio::test]
+    async fn a_failed_prefetch_is_asked_again() {
+        // V114-45 Offline at open: nothing is kept, the master request asks usher itself.
+        let s = script();
+        s.masters.lock().unwrap().remove("popout");
+        let live = Live::new(&s, "xqc", OPTIONS);
+        live.prefetch().await;
+        s.masters.lock().unwrap().insert("popout", master_for("popout"));
+        assert!(live.master().await.is_ok());
+        assert_eq!(s.asked.lock().unwrap().len(), 2);
     }
 
     #[tokio::test]

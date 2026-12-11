@@ -68,6 +68,16 @@ struct Session {
     live: Option<(String, Option<String>)>,
     /// V108-N24 The player's replay key.
     replay: Option<String>,
+    /// V114-45 The master fetch started at open; stopped with the session.
+    warm: Option<tauri::async_runtime::JoinHandle<()>>,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(task) = self.warm.take() {
+            task.abort();
+        }
+    }
 }
 
 /// What a player loads: `url` is the master playlist for hls.js, `audio` the one with
@@ -162,7 +172,13 @@ pub fn open_live(app: &AppHandle, window: &str, login: &str, account: Option<&st
         live = live.with_replay(replay_ring(app, k, &login, s.replay_minutes));
     }
     let who = Some((login, account.map(str::to_owned)));
-    open(app, window, Kind::Live(Arc::new(live)), "live", who, key)
+    let live = Arc::new(live);
+    // V114-45 Token and usher start now, not when hls.js gets to asking for the master.
+    let warm = {
+        let live = live.clone();
+        tauri::async_runtime::spawn(async move { live.prefetch().await })
+    };
+    open(app, window, Kind::Live(live), "live", who, key, Some(warm))
 }
 
 /// V108-N24 The replay for `key`: the one there for this channel, else a new one.
@@ -192,7 +208,7 @@ fn prune_replays(app: &AppHandle) {
 
 pub fn open_vod(app: &AppHandle, window: &str, id: &str, account: Option<&str>) -> PlayerSession {
     let vod = Vod::new(fetch(app, account), id);
-    open(app, window, Kind::Vod(Arc::new(vod)), "vod", None, None)
+    open(app, window, Kind::Vod(Arc::new(vod)), "vod", None, None, None)
 }
 
 /// W1 Live streams playing now (hls.js asked for their playlist in the last 15 s), as
@@ -222,6 +238,7 @@ fn open(
     path: &str,
     live: Option<(String, Option<String>)>,
     replay: Option<String>,
+    warm: Option<tauri::async_runtime::JoinHandle<()>>,
 ) -> PlayerSession {
     let id = random_id();
     lock(app).insert(
@@ -234,6 +251,7 @@ fn open(
             ad_ends: None,
             live,
             replay,
+            warm,
         },
     );
     let base = format!("{}{path}/{id}/", protocol::base());

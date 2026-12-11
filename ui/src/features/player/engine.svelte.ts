@@ -7,7 +7,7 @@ import type { ErrorData, HlsConfig } from 'hls.js';
 
 import type { PlayerSession } from '../../ipc/bindings/PlayerSession';
 import type { Quality } from '../../ipc/bindings/Quality';
-import { delayVideo } from './avsync';
+import { delayVideo, justStarted } from './avsync';
 import { onShown, pageHidden } from '../../lib/awake';
 import { platform, steersSpeed } from '../../lib/platform';
 import { settings } from '../../lib/settings.svelte';
@@ -49,7 +49,7 @@ import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } fr
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
 import { type Owed, owePlay, oweToggle } from './soundGate';
 import { soundGate } from './soundGate.svelte';
-import { park } from '../../lib/park';
+import { handOff, park } from '../../lib/park';
 import { isTorn, tornDue, tornStart } from './torn';
 
 let hlsModule: Promise<typeof HlsType> | null = null;
@@ -527,12 +527,21 @@ export class Engine {
     this.loads += 1;
     this.offPlayer();
     this.offBack();
-    this.dropHls();
+    // L151 Linux: the teardown waits on the sound server on the main thread, so a tab switch
+    // only stops this one loading; it goes once the new tab's player plays (park.ts handOff).
+    const handoff = platform.os === 'linux' && !soundGate.blocked && this.hls !== null;
+    if (handoff) {
+      this.hls!.stopLoad();
+      this.doomed.push(this.hls!);
+      this.hls = null;
+    } else this.dropHls();
     // L148 Taken out of the page, WebKit pauses the video, and the teardown waits on the
     // server: while it doesn't answer the video waits in the document, torn down once it's back.
     if (this.doomed.length) {
       const doomed = this.doomed.splice(0);
-      park(this.video, () => doomed.forEach((h) => h.destroy()));
+      const release = () => doomed.forEach((h) => h.destroy());
+      if (handoff) handOff(this.video, release);
+      else park(this.video, release);
     }
   }
 
@@ -901,6 +910,10 @@ export class Engine {
     const H = this.H;
     if (this.hls !== hls || !H || !hls.loadingEnabled || hls.loadLevel < 0) return false;
     const v = this.video;
+    // L152 Linux: not in the first second played. The output latency shows up just after the
+    // start, and the flush then restarted the stream it had just started; the delay is taken
+    // on by the next appends instead.
+    if (platform.os === 'linux' && justStarted(v.played)) return false;
     if (!hls.bufferingEnabled) {
       hls.resumeBuffering();
       // rd-2 Only a pause that is still on: a jump after the play pauses the element too, and
