@@ -52,18 +52,19 @@ pub fn on_user_event(app: &AppHandle, e: &Event) {
             gain,
             reason,
         } => {
-            balance_changed(app, &account, &channel_id, balance);
+            // V114-50 First: the balance before a session's first gain counts from there.
             if mining {
                 earned(app, &account, &channel_id, balance, gain, &reason);
             }
+            balance_changed(app, &account, &channel_id, balance);
         }
         MinerEvent::Spent { channel_id, balance } => balance_changed(app, &account, &channel_id, balance),
         MinerEvent::BetResult {
             channel_id,
+            event_id,
             result,
             won,
-            ..
-        } if mining => bet_result(app, &account, &channel_id, &result, won),
+        } if mining => bet_result(app, &account, &channel_id, &event_id, &result, won),
         _ => {}
     }
 }
@@ -85,6 +86,7 @@ fn balance_changed(app: &AppHandle, account: &str, channel_id: &str, balance: u6
         match st.channels.iter_mut().find(|c| c.id == channel_id) {
             Some(c) if mining && c.balance != Some(balance) => {
                 c.balance = Some(balance);
+                c.session.note_balance(balance);
                 true
             }
             _ => false,
@@ -97,10 +99,16 @@ fn balance_changed(app: &AppHandle, account: &str, channel_id: &str, balance: u6
 
 fn earned(app: &AppHandle, account: &str, channel_id: &str, balance: u64, gain: u64, reason: &str) {
     let kind = StatKind::from_reason(reason);
-    if kind == StatKind::Streak {
+    {
         let mut st = lock(app);
         if let Some(c) = st.channels.iter_mut().find(|c| c.id == channel_id) {
-            c.streak.earned();
+            if kind == StatKind::Streak {
+                c.streak.earned();
+            }
+            // V114-50 This session's earnings by reason. The balance before it is the
+            // session's first when none was seen yet.
+            c.session.note_balance(balance.saturating_sub(gain));
+            c.session.earn(kind, gain as i64);
         }
     }
     let rec = Record {
@@ -120,7 +128,11 @@ fn earned(app: &AppHandle, account: &str, channel_id: &str, balance: u64, gain: 
     log::add(app, LogKind::Points, Some(&name), format!("+{} {what}.", grouped(gain)));
 }
 
-fn bet_result(app: &AppHandle, account: &str, channel_id: &str, result: &str, won: u64) {
+fn bet_result(app: &AppHandle, account: &str, channel_id: &str, event_id: &str, result: &str, won: u64) {
+    // V114-52
+    if cyex_miner::recent::resolve(&mut lock(app).recent_bets, event_id, result, won) {
+        super::emit_bets(app);
+    }
     let (kind, text) = match result {
         "WIN" => (StatKind::Won, format!("Won {} points on a bet.", grouped(won))),
         "LOSE" => (StatKind::Lost, "Lost a bet.".to_owned()),
@@ -140,7 +152,9 @@ pub fn on_channel_event(app: &AppHandle, e: &Event) {
         let st = lock(app);
         // V110-U68 Idle channels follow only their stream topic, to wake the miner.
         let idle = e.topic.kind == Kind::Playback && st.idle_topics.contains(&id);
-        st.account.clone().filter(|_| st.followed.contains(&id) || idle)
+        // V114-52 Predictions of every live listed channel, for bets.
+        let bets = e.topic.kind == Kind::Predictions && st.bet_topics.contains(&id);
+        st.account.clone().filter(|_| st.followed.contains(&id) || idle || bets)
     }) else {
         return;
     };
@@ -168,13 +182,25 @@ pub fn on_channel_event(app: &AppHandle, e: &Event) {
             }
             super::emit_status(app);
         }
-        MinerEvent::Raid { raid_id, target } if s.join_raids && lock(app).slots.contains(&id) => {
+        MinerEvent::Viewers(n) => {
+            // V114-50 Fresher than the minute's poll.
+            if let Some(stream) = lock(app)
+                .channels
+                .iter_mut()
+                .find(|c| c.id == id)
+                .and_then(|c| c.stream.as_mut())
+            {
+                stream.viewers = n;
+            }
+        }
+        // V114-53 Each channel's own raids and moments switches.
+        MinerEvent::Raid { raid_id, target } if s.switches(&id).raids && lock(app).slots.contains(&id) => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 super::claims::raid(&app, &account, &id, &raid_id, &target).await;
             });
         }
-        MinerEvent::Moment { moment_id } if s.claim_moments => {
+        MinerEvent::Moment { moment_id } if s.switches(&id).moments => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 super::claims::moment(&app, &account, &id, &moment_id).await;

@@ -1,14 +1,16 @@
 //! V110-U68 Badge drops at run time: which live channels can earn a wanted badge (focus
-//! goes to the best one, `watch.rs`), helper channels found when none in the list can (5 per
-//! campaign, 10 adds per campaign per session, looked for again after 30 minutes, kept in
-//! memory only and shown as "For a badge"), and what the inventory says was earned.
+//! goes to the best one, `watch.rs`), helper channels found when none in the list can,
+//! looked for again after 30 minutes and shown as "For a badge", and what the inventory says
+//! was earned. V114-49: up to 10 helpers per campaign (5 per search), kept across restarts
+//! (`helpers.rs`), let go after 10 minutes offline or on another game, and "Add channels"
+//! looks for one badge now (`find_now`).
 
 use cyex_miner::badges::{self as core, Badge, Helper, StreamInfo};
 use cyex_settings::schema::Miner as MinerSettings;
 use cyex_twitch::gql::drops::Inventory;
 use cyex_twitch::gql::miner as gm;
 use cyex_twitch::gql::{self as gql, StreamFilter};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use super::log::{self, LogKind};
 use super::{State, gql_auth, http, lock, now_ms};
@@ -20,9 +22,7 @@ const DIRECTORY_FIRST: usize = 30;
 /// Earned badges kept for the view.
 const EARNED_MAX: usize = 200;
 /// Minutes in a row a helper's stream can't be reached before it is let go.
-const HELPER_FAILS: u32 = 3;
-/// A helper not seen live within this long after it was added is let go.
-const HELPER_GRACE_SECS: i64 = 3 * 60;
+pub(super) const HELPER_FAILS: u32 = 3;
 /// Campaigns looked for per channel refresh; the rest wait for the next one.
 const FIND_PER_ROUND: usize = 3;
 
@@ -112,25 +112,37 @@ pub(super) fn helper_channels(st: &State) -> Vec<(String, String, String)> {
         .collect()
 }
 
-/// Lets go of helpers no longer needed: badge earned, campaign over or unpicked, stream
-/// offline, or unreachable.
+/// Helpers to let go of now. V114-49 With the miner off or no account none: the kept ones
+/// stay (memory and file) for when it is on again; `set_account` swaps them with the account.
+fn helper_drops(st: &mut State, s: &MinerSettings, now: i64) -> Vec<String> {
+    if !s.enabled || st.account.is_none() {
+        return Vec::new();
+    }
+    let mut drop = core::helpers_to_drop(&st.helpers, &st.badges, s, now, st.badges_loaded);
+    let mut helpers = std::mem::take(&mut st.helpers);
+    for h in &mut helpers {
+        let c = st.channels.iter().find(|c| c.id == h.channel_id);
+        let live = c.is_some_and(|c| c.stream.is_some());
+        let offline = h.offline_too_long(live, now);
+        let game = c.and_then(|c| c.stream.as_ref()).and_then(|s| s.game.as_ref()).map(|g| g.0.as_str());
+        let off_game = live
+            && core::current(&st.badges, &h.campaign_id).is_some_and(|b| !core::game_fits(b, game));
+        let failing = c.is_some_and(|c| c.fails >= HELPER_FAILS);
+        if (offline || off_game || failing) && !drop.contains(&h.channel_id) {
+            drop.push(h.channel_id.clone());
+        }
+    }
+    st.helpers = helpers;
+    drop
+}
+
+/// Lets go of helpers no longer needed: badge earned, campaign over or unpicked, offline for
+/// 10 minutes, on another game (V114-49), or unreachable.
 pub(super) fn prune(app: &AppHandle, s: &MinerSettings) {
     let gone: Vec<(String, String)> = {
         let mut st = lock(app);
-        let mut drop = core::helpers_to_drop(&st.helpers, &st.badges, s, now_secs());
-        if !s.enabled || st.account.is_none() {
-            drop = st.helpers.iter().map(|h| h.channel_id.clone()).collect();
-        }
         let now = now_secs();
-        for h in &st.helpers {
-            let c = st.channels.iter().find(|c| c.id == h.channel_id);
-            // A new helper gets a few minutes for its first live check.
-            let offline = c.is_none_or(|c| c.stream.is_none()) && now - h.added_at >= HELPER_GRACE_SECS;
-            let failing = c.is_some_and(|c| c.fails >= HELPER_FAILS);
-            if (offline || failing) && !drop.contains(&h.channel_id) {
-                drop.push(h.channel_id.clone());
-            }
-        }
+        let drop = helper_drops(&mut st, s, now);
         let mut gone = Vec::new();
         for id in drop {
             if let Some(c) = st.channels.iter().find(|c| c.id == id)
@@ -165,6 +177,7 @@ pub(super) fn prune(app: &AppHandle, s: &MinerSettings) {
         );
     }
     if !gone.is_empty() {
+        super::helpers::save(app);
         super::watch::topics(app);
         super::emit_status(app);
     }
@@ -204,65 +217,141 @@ pub(super) async fn find(app: &AppHandle, account: &str, s: &MinerSettings) {
         if i > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(400)).await;
         }
-        let found = candidates(app, &b).await;
-        let known: Vec<String> = {
+        let room = {
             let st = lock(app);
-            st.channels
-                .iter()
-                .map(|c| c.id.clone())
-                .chain(st.helper_skip.iter().cloned())
-                .collect()
-        };
-        let fresh: Vec<(String, String)> = found.into_iter().filter(|(id, _)| !known.contains(id)).collect();
-        if fresh.is_empty() {
-            continue;
-        }
-        let ids: Vec<String> = fresh.iter().map(|f| f.0.clone()).collect();
-        let running = match super::source::channels(app, &http(app), gql_auth(&token, &client_id), &ids).await
-        {
-            Ok(r) => r,
-            Err(e) => {
-                eprintln!("miner: badge channels: {e}");
-                continue;
-            }
-        };
-        let picked: Vec<(String, String)> = {
-            let mut st = lock(app);
             let adds = st.helper_adds.get(&b.campaign_id).copied().unwrap_or(0);
-            let room = core::helpers_wanted(&st.helpers, &b.campaign_id, adds, s);
-            let picked: Vec<(String, String)> = fresh
-                .into_iter()
-                .filter(|(id, _)| {
-                    running
-                        .iter()
-                        .any(|(c, camps)| c == id && camps.contains(&b.campaign_id))
-                })
-                .take(room)
-                .collect();
-            for (id, login) in &picked {
-                st.helpers.push(Helper {
-                    channel_id: id.clone(),
-                    login: login.clone(),
-                    campaign_id: b.campaign_id.clone(),
-                    added_at: now,
-                });
-            }
-            *st.helper_adds.entry(b.campaign_id.clone()).or_default() += picked.len() as u32;
-            picked
+            core::helpers_wanted(&st.helpers, &b.campaign_id, adds, s)
         };
-        for (_, login) in &picked {
-            log::add(
-                app,
-                LogKind::Badge,
-                Some(login),
-                format!("Found for the {}.", core::phrase(&b.name)),
-            );
-            added = true;
-        }
+        added |= !add_for(app, &token, &client_id, &b, room).await.is_empty();
     }
     if added {
+        super::helpers::save(app);
         super::channels::nudge(app);
     }
+}
+
+/// Finds up to `room` live channels not known yet that can earn `b` and keeps them as
+/// helpers. Returns their logins.
+async fn add_for(app: &AppHandle, token: &str, client_id: &str, b: &Badge, room: usize) -> Vec<String> {
+    if room == 0 {
+        return Vec::new();
+    }
+    // V114-49 The account the search began for: helpers belong to it.
+    let account = lock(app).account.clone();
+    let found = candidates(app, b).await;
+    let known: Vec<String> = {
+        let st = lock(app);
+        st.channels
+            .iter()
+            .map(|c| c.id.clone())
+            .chain(st.helpers.iter().map(|h| h.channel_id.clone()))
+            .chain(st.helper_skip.iter().cloned())
+            .collect()
+    };
+    let fresh: Vec<(String, String)> = found.into_iter().filter(|(id, _)| !known.contains(id)).collect();
+    if fresh.is_empty() {
+        return Vec::new();
+    }
+    let ids: Vec<String> = fresh.iter().map(|f| f.0.clone()).collect();
+    let running = match super::source::channels(app, &http(app), gql_auth(token, client_id), &ids).await {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("miner: badge channels: {e}");
+            return Vec::new();
+        }
+    };
+    let now = now_secs();
+    let picked: Vec<(String, String)> = {
+        let mut st = lock(app);
+        if st.account != account {
+            return Vec::new();
+        }
+        let picked = pick_new(&mut st.helpers, fresh, &running, &b.campaign_id, room, now);
+        *st.helper_adds.entry(b.campaign_id.clone()).or_default() += picked.len() as u32;
+        picked
+    };
+    for (_, login) in &picked {
+        log::add(
+            app,
+            LogKind::Badge,
+            Some(login),
+            format!("Found for the {}.", core::phrase(&b.name)),
+        );
+    }
+    picked.into_iter().map(|p| p.1).collect()
+}
+
+/// V114-49 Keeps up to `room` of the `fresh` channels that run `campaign` as helpers, read
+/// under the lock: ones kept meanwhile (the finder and "Add channels" race) are skipped and
+/// the cap is checked again.
+fn pick_new(
+    helpers: &mut Vec<Helper>,
+    fresh: Vec<(String, String)>,
+    running: &[(String, Vec<String>)],
+    campaign: &str,
+    room: usize,
+    now: i64,
+) -> Vec<(String, String)> {
+    let room = room.min(core::helper_room(helpers, campaign));
+    let picked: Vec<(String, String)> = fresh
+        .into_iter()
+        .filter(|(id, _)| !helpers.iter().any(|h| h.channel_id == *id && h.campaign_id == campaign))
+        .filter(|(id, _)| running.iter().any(|(c, camps)| c == id && camps.iter().any(|x| x == campaign)))
+        .take(room)
+        .collect();
+    for (id, login) in &picked {
+        helpers.push(Helper::new(id, login, campaign, now));
+    }
+    picked
+}
+
+/// V114-49 "Add channels": looks for live channels for one badge now, past the finder's
+/// timer and session count (still 10 per campaign), and picks the badge when auto is off.
+/// The logins added, or what to tell the user.
+pub(crate) async fn find_now(app: &AppHandle, campaign_id: &str) -> Result<Vec<String>, String> {
+    let Some((_, token, client_id)) = super::signed_in(app) else {
+        return Err("Sign in to mine.".into());
+    };
+    let now = now_secs();
+    let (b, room) = {
+        let st = lock(app);
+        let Some(b) = core::current(&st.badges, campaign_id).cloned() else {
+            return Err("That badge isn’t running anymore.".into());
+        };
+        if b.earned {
+            return Err(format!("The {} is earned already.", core::phrase(&b.name)));
+        }
+        if !b.open(now) {
+            return Err("That badge isn’t running anymore.".into());
+        }
+        let room = core::helper_room(&st.helpers, campaign_id);
+        (b, room)
+    };
+    if room == 0 {
+        return Err(format!(
+            "The {} has {} channels already.",
+            core::phrase(&b.name),
+            core::HELPERS_PER_CAMPAIGN
+        ));
+    }
+    let added = add_for(app, &token, &client_id, &b, room).await;
+    lock(app).helper_tried.insert(campaign_id.to_owned(), now);
+    if added.is_empty() {
+        return Err(format!(
+            "Nothing live that isn’t in your list can earn the {} right now.",
+            core::phrase(&b.name)
+        ));
+    }
+    let s = super::settings(app);
+    if !s.badges.wants(campaign_id) {
+        let _ = app
+            .state::<crate::settings::Settings>()
+            .update::<MinerSettings>(app, cyex_settings::Partition::Miner, |m| m.badges.pick(campaign_id, true));
+    }
+    super::helpers::save(app);
+    super::channels::nudge(app);
+    super::emit_status(app);
+    Ok(added)
 }
 
 /// Live channels that may earn `b`: its allow list, else its game's directory by viewers.
@@ -384,5 +473,57 @@ pub(super) fn reached(app: &AppHandle, channel_id: &str, ok: bool) {
     let mut st = lock(app);
     if let Some(c) = st.channels.iter_mut().find(|c| c.id == channel_id) {
         c.fails = if ok { 0 } else { c.fails + 1 };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kept(id: &str, camp: &str) -> Helper {
+        Helper::new(id, id, camp, 0)
+    }
+
+    #[test]
+    fn v114_49_kept_helpers_are_not_let_go_with_the_miner_off_or_without_an_account() {
+        let mut st = State {
+            account: Some("me".into()),
+            helpers: vec![kept("1", "c")],
+            ..State::default()
+        };
+        let mut s = MinerSettings {
+            enabled: false,
+            ..MinerSettings::default()
+        };
+        assert!(helper_drops(&mut st, &s, 1_000).is_empty());
+        s.enabled = true;
+        st.account = None;
+        assert!(helper_drops(&mut st, &s, 1_000).is_empty());
+        assert_eq!(st.helpers.len(), 1);
+        // On, with a loaded campaign list that has no such campaign: let go for real.
+        st.account = Some("me".into());
+        st.badges_loaded = true;
+        assert_eq!(helper_drops(&mut st, &s, 1_000), ["1"]);
+    }
+
+    #[test]
+    fn v114_49_a_search_skips_helpers_kept_meanwhile_and_checks_the_cap_again() {
+        let running = |ids: &[&str]| -> Vec<(String, Vec<String>)> {
+            ids.iter().map(|i| ((*i).to_owned(), vec!["c".to_owned()])).collect()
+        };
+        let fresh = |ids: &[&str]| -> Vec<(String, String)> {
+            ids.iter().map(|i| ((*i).to_owned(), format!("l{i}"))).collect()
+        };
+        let mut helpers = vec![kept("1", "c")];
+        let got = pick_new(&mut helpers, fresh(&["1", "2"]), &running(&["1", "2"]), "c", 5, 0);
+        assert_eq!(got, [("2".to_owned(), "l2".to_owned())]);
+        assert_eq!(helpers.len(), 2);
+        // The same ids again (the other search finished second): nothing twice.
+        assert!(pick_new(&mut helpers, fresh(&["1", "2"]), &running(&["1", "2"]), "c", 5, 0).is_empty());
+        // The cap holds even when `room` was read before others were added.
+        let mut full: Vec<Helper> = (0..9).map(|i| kept(&format!("h{i}"), "c")).collect();
+        let got = pick_new(&mut full, fresh(&["x", "y", "z"]), &running(&["x", "y", "z"]), "c", 5, 0);
+        assert_eq!(got.len(), 1);
+        assert_eq!(full.len(), 10);
     }
 }

@@ -13,8 +13,10 @@
   import { settings } from '../../lib/settings.svelte';
   import { statusLine } from './badges';
   import { miner } from './miner.svelte';
+  import MinerBets from './MinerBets.svelte';
   import MinerChannels from './MinerChannels.svelte';
   import MinerDrops from './MinerDrops.svelte';
+  import MinerHeaderStats from './MinerHeaderStats.svelte';
   import MinerLog from './MinerLog.svelte';
   import MinerStats from './MinerStats.svelte';
 
@@ -25,10 +27,11 @@
 
   let { onsettings }: Props = $props();
 
-  type Page = 'channels' | 'drops' | 'stats' | 'log';
+  type Page = 'channels' | 'drops' | 'bets' | 'stats' | 'log';
   const PAGES: { value: Page; label: string }[] = [
     { value: 'channels', label: 'Channels' },
     { value: 'drops', label: 'Drops' },
+    { value: 'bets', label: 'Bets' },
     { value: 'stats', label: 'Stats' },
     { value: 'log', label: 'Log' },
   ];
@@ -44,7 +47,7 @@
     if (!s.enabled) return ''; // the Mining switch already says so
     if (!st) return '';
     if (st.problem) return st.problem;
-    const badge = statusLine({ badges: miner.badges, focus: miner.focus, channels: st.channels });
+    const badge = statusLine({ badges: miner.badges, focus: miner.focus, channels: st.channels, streakBreak: st.streakBreak });
     if (badge) return badge;
     const mining = miner.mining;
     const watching = st.channels.filter((c) => c.watching).map((c) => c.name);
@@ -85,6 +88,8 @@
     <IconButton icon="settings" label="Miner settings" hint="Which channels win, raids, bets and drops." onclick={onsettings} />
   </header>
 
+  {#if s.enabled && able.length && miner.status?.header}<MinerHeaderStats header={miner.status.header} />{/if}
+
   <div class="scroll">
     {#if !able.length}
       <div class="note">
@@ -94,6 +99,8 @@
       <MinerChannels />
     {:else if page === 'drops'}
       <MinerDrops />
+    {:else if page === 'bets'}
+      <MinerBets {onsettings} />
     {:else if page === 'stats'}
       <MinerStats />
     {:else}
@@ -113,6 +120,8 @@
   header {
     display: flex;
     align-items: center;
+    /* V114-52 Five pages: in a narrow window the page switch takes a row of its own. */
+    flex-wrap: wrap;
     gap: 10px;
     padding: 12px 20px;
     border-bottom: 1px solid var(--border);
@@ -141,6 +150,8 @@
     background: var(--surface-hover);
   }
   .status {
+    /* Takes what is left and is cut there; it never pushes the header onto a new row. */
+    flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
     color: var(--dim);

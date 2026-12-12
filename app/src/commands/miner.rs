@@ -1,9 +1,11 @@
-//! Miner commands (08): status, log (W4), stats (1.32), adding a channel (1.34) and
-//! picking the two mined first (1.44). The list itself is edited as settings.
+//! Miner commands (08): status, log (W4), stats (1.32), adding a channel (1.34), stars
+//! (V114-47), per-channel switches (V114-53), "Add channels" for a badge (V114-49) and recent
+//! bets (V114-52). The list itself is edited as settings.
 
+use cyex_miner::recent::Bet as RecentBet;
 use cyex_miner::stats::Stats;
 use cyex_settings::Partition;
-use cyex_settings::schema::{MAX_PICKED, Miner, TabChannel};
+use cyex_settings::schema::{ChannelSwitches, MAX_MINER_CHANNELS, MAX_PICKED, Miner, TabChannel};
 use tauri::{AppHandle, Manager};
 
 use crate::miner::log::LogLine;
@@ -119,21 +121,57 @@ pub async fn miner_drop_claim(app: AppHandle, instance: String) -> CmdResult<boo
     m::view::claim(&app, &instance).await
 }
 
-/// 1.44 Puts a channel among the two mined first, or takes it off with `on` false.
-/// Returns the name of the channel that made room, if one did.
+/// V114-47 Stars or unstars a channel (no limit of 2 since; capped like the list).
+#[tauri::command]
+pub fn miner_star(app: AppHandle, channel: TabChannel, on: bool) -> CmdResult<()> {
+    star(&app, channel, on)
+}
+
+fn star(app: &AppHandle, channel: TabChannel, on: bool) -> CmdResult<()> {
+    let mut full = false;
+    app.state::<Settings>()
+        .update::<Miner>(app, Partition::Miner, |s| {
+            let before = s.starred.len();
+            full = !s.star(channel, on);
+            s.starred.len() != before
+        })?;
+    if full {
+        return Err(format!("You can star up to {} channels.", cyex_core::number::grouped(MAX_MINER_CHANNELS as u64)));
+    }
+    Ok(())
+}
+
+/// 1.44 The old "Mine first": now a star (V114-47). Nothing makes room anymore, so it
+/// always returns null. Kept until the UI calls `miner_star`.
 #[tauri::command]
 pub fn miner_first(app: AppHandle, channel: TabChannel, on: bool) -> CmdResult<Option<String>> {
-    let mut out = None;
+    star(&app, channel, on).map(|()| None)
+}
+
+/// V114-53 Sets one channel's switches; values equal to the global settings aren't kept.
+#[tauri::command]
+pub fn miner_switches(app: AppHandle, channel: String, switches: ChannelSwitches) -> CmdResult<()> {
+    let mut full = false;
     app.state::<Settings>()
         .update::<Miner>(&app, Partition::Miner, |s| {
-            if on {
-                out = s.put_first(channel).map(|c| c.name);
-                true
-            } else {
-                let before = s.first.len();
-                s.first.retain(|c| c.id != channel.id);
-                s.first.len() != before
-            }
+            let before = s.overrides.clone();
+            full = !s.set_switches(&channel, switches);
+            s.overrides != before
         })?;
-    Ok(out)
+    if full {
+        return Err("Too many channels have their own switches.".into());
+    }
+    Ok(())
+}
+
+/// V114-49 "Add channels": live channels that can earn this badge, found now. Their logins.
+#[tauri::command]
+pub async fn miner_badge_find(app: AppHandle, campaign: String) -> CmdResult<Vec<String>> {
+    m::badges::find_now(&app, &campaign).await
+}
+
+/// V114-52 Bets placed this run, newest first (100 at most).
+#[tauri::command]
+pub fn miner_bets(app: AppHandle) -> Vec<RecentBet> {
+    m::bets(&app)
 }

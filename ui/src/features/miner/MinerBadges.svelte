@@ -4,25 +4,42 @@
 <script lang="ts">
   import Checkbox from '../../components/Checkbox.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
+  import IconButton from '../../components/IconButton.svelte';
   import Icon from '../../components/Icon.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import { minerIpc } from '../../ipc/miner';
   import { errorText } from '../../lib/errors';
   import { settings } from '../../lib/settings.svelte';
   import { toast } from '../../lib/toast.svelte';
-  import { endDate, percent, progress } from './badges';
+  import { addedText, endDate, HELPER_MAX, percent, progress } from './badges';
   import { miner } from './miner.svelte';
 
   const auto = $derived(settings.v.miner.badges?.auto ?? true);
   const list = $derived(miner.badges);
   const earned = $derived(miner.earned);
   let fold = $state(false);
+  /** V114-49 Campaigns whose Add channels search is running. */
+  let finding = $state<string[]>([]);
 
   async function run(job: Promise<void>) {
     try {
       await job;
     } catch (e) {
       toast.error(errorText(e));
+    }
+  }
+
+  /** V114-49 Looks for live channels for one badge now; says who was added, or why not. */
+  async function find(b: { campaignId: string; name: string }) {
+    if (finding.includes(b.campaignId)) return;
+    finding = [...finding, b.campaignId];
+    try {
+      const added = await minerIpc.badgeFind(b.campaignId);
+      if (added.length) toast.success(addedText(added, b.name));
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      finding = finding.filter((x) => x !== b.campaignId);
     }
   }
 </script>
@@ -53,6 +70,17 @@
       <span class="bar"><span style:width="{percent(b)}%"></span></span>
       <span class="mins">{progress(b)}</span>
       <span class="ends" use:tooltip={'Last day to earn it'}>{endDate(b.endsAt)}</span>
+      <!-- V114-49 Wrapped so the tooltip also shows while the button is disabled. -->
+      <span class="add" use:tooltip={b.helperChannels >= HELPER_MAX ? `This badge has ${HELPER_MAX} channels already` : ''}>
+        <IconButton
+          icon="plus"
+          label="Add channels"
+          hint="Find live channels for this badge"
+          size={14}
+          disabled={b.helperChannels >= HELPER_MAX || finding.includes(b.campaignId)}
+          onclick={() => void find(b)}
+        />
+      </span>
     </div>
   {:else}
     <div class="none"><EmptyState icon="chatBadge" text="No badges to earn right now. The miner looks again every half hour." /></div>
@@ -104,7 +132,7 @@
   }
   .badge {
     display: grid;
-    grid-template-columns: 28px minmax(0, 1fr) 140px 11ch 10ch;
+    grid-template-columns: 28px minmax(0, 1fr) 140px 11ch 10ch 30px;
     align-items: center;
     gap: 10px;
     padding: 6px 8px;
@@ -166,6 +194,9 @@
     font-size: 0.82rem;
     font-variant-numeric: tabular-nums;
     text-align: right;
+  }
+  .add {
+    display: grid;
   }
   .fold {
     display: flex;

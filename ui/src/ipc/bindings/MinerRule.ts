@@ -3,4 +3,4 @@
 /**
  * What takes a watch slot before the rest (the reference script's priorities).
  */
-export type MinerRule = "streak" | "drops" | "multiplier" | "fewestPoints" | "mostPoints";
+export type MinerRule = "starred" | "streak" | "longestStreak" | "drops" | "multiplier" | "fewestPoints" | "mostPoints" | "listOrder";

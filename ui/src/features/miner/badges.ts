@@ -39,6 +39,8 @@ export interface LineInput {
   badges: readonly BadgeView[] | undefined;
   focus: string | null | undefined;
   channels: readonly Pick<MinedChannel, 'name' | 'mining' | 'watching'>[];
+  /** V114-48 The slots are a break for pending watch streaks; the badge waits. */
+  streakBreak?: boolean;
   /** When the miner looks again, already formatted (24-hour), if known. */
   retry?: string;
 }
@@ -50,9 +52,27 @@ export function phrase(name: string): string {
   return n.toLowerCase().endsWith('badge') ? n : `${n} badge`;
 }
 
+/** V114-48 "A", "A and B", "A, B and C". */
+export function joinNames(names: readonly string[]): string {
+  if (names.length < 2) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** V114-49 Helper channels one badge can have. */
+export const HELPER_MAX = 10;
+
+/** V114-49 Toast after Add channels: "Added A, B and C for the X badge." */
+export function addedText(logins: readonly string[], badgeName: string): string {
+  return `Added ${joinNames(logins)} for the ${phrase(badgeName)}.`;
+}
+
 /** The header line for badges, or '' when none is wanted. */
-export function statusLine({ badges, focus, channels, retry }: LineInput): string {
+export function statusLine({ badges, focus, channels, retry, streakBreak }: LineInput): string {
   const list = badges ?? [];
+  if (streakBreak) {
+    const names = channels.filter((c) => c.mining).map((c) => c.name);
+    return `Badge paused for watch streaks${names.length ? ` on ${joinNames(names)}` : ''}`;
+  }
   if (focus) {
     const b = list.find((x) => x.campaignId === focus);
     if (b) {

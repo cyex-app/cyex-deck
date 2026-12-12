@@ -22,7 +22,7 @@ pub struct StatsChannel {
 }
 
 /// Ids are digits; anything else never becomes a path.
-fn digits(id: &str) -> bool {
+pub(super) fn digits(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_digit())
 }
 

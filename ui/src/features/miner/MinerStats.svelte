@@ -1,7 +1,6 @@
 <!-- 1.32 Miner stats: pick a channel (A-Z) or all of them; points this session and in
      total, the balance over time, where the points came from, bets and drops. -->
 <script lang="ts">
-  import type { StatKind } from '../../ipc/bindings/StatKind';
   import type { Stats } from '../../ipc/bindings/Stats';
   import type { StatsChannel } from '../../ipc/bindings/StatsChannel';
   import { minerIpc } from '../../ipc/miner';
@@ -15,21 +14,7 @@
   import Select from '../../components/Select.svelte';
   import ConfirmButton from '../../components/ConfirmButton.svelte';
 
-  const KINDS: Record<StatKind, string> = {
-    watch: 'Watching',
-    chest: 'Bonus chests',
-    streak: 'Watch streaks',
-    raid: 'Raids',
-    moment: 'Moments',
-    bet: 'Bets placed',
-    won: 'Bets won',
-    lost: 'Bets lost',
-    refund: 'Bets refunded',
-    drop: 'Drops',
-    goal: 'Community goals',
-    watched: 'Watched',
-    other: 'Other',
-  };
+  import { KIND_LABELS as KINDS } from './kindLabels';
 
   let channels = $state.raw<StatsChannel[]>([]);
   let channel = $state<string | null>(null);

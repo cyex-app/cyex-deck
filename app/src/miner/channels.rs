@@ -1,5 +1,5 @@
-//! The miner's channels (1.31, W3): the two picked first (1.44), then your list or your
-//! follows. Looked up once a minute (and when Hermes says a stream went up) for who's
+//! The miner's channels (1.31, W3): starred ones not in the list (V114-47), then your list
+//! or your follows. Looked up once a minute (and when Hermes says a stream went up) for who's
 //! live; each live one's points context is read on going live and every 30 minutes.
 
 use std::collections::HashSet;
@@ -95,8 +95,8 @@ async fn refresh(app: &AppHandle, follows: &mut Follows) {
     let mut wanted = wanted(&s, &follows.list);
     // V110-U68 Helper channels for badges come after the list.
     for h in super::badges::helper_channels(&lock(app)) {
-        if !wanted.iter().any(|w| w.0 == h.0) {
-            wanted.push(h);
+        if !wanted.iter().any(|w| w.named.0 == h.0) {
+            wanted.push(Wanted { named: h, place: None });
         }
     }
     let Some(account) = account else {
@@ -104,7 +104,7 @@ async fn refresh(app: &AppHandle, follows: &mut Follows) {
         super::emit_status(app);
         return;
     };
-    let ids: Vec<String> = wanted.iter().map(|w| w.0.clone()).collect();
+    let ids: Vec<String> = wanted.iter().map(|w| w.named.0.clone()).collect();
     let found = match gm::streams(&http(app), &ids).await {
         Ok(found) => Some(found),
         Err(e) => {
@@ -122,7 +122,8 @@ async fn refresh(app: &AppHandle, follows: &mut Follows) {
     }
     super::emit_status(app);
     super::tabs::sync_presence(app);
-    super::idle::topics(app);
+    // V114-52 Who went live or offline changes whose predictions are followed.
+    super::watch::topics(app);
 }
 
 /// The account set in the miner if it has a GQL sign-in, else the default account, else
@@ -152,6 +153,13 @@ fn pick_account(app: &AppHandle, s: &MinerSettings) -> Result<String, String> {
 }
 
 fn set_account(app: &AppHandle, account: Option<String>, problem: Option<String>) {
+    // V114-49 The new account's kept helpers, read before the lock (a file).
+    let changed = lock(app).account != account;
+    let kept = match (&account, changed) {
+        (Some(a), true) => super::helpers::load(app, a),
+        _ => Vec::new(),
+    };
+    let mut bets_cleared = false;
     let old = {
         let mut st = lock(app);
         st.problem = problem;
@@ -160,21 +168,35 @@ fn set_account(app: &AppHandle, account: Option<String>, problem: Option<String>
             st.slots.clear();
             // V110-U68 Badge progress and helpers belong to the account.
             st.badges.clear();
-            st.helpers.clear();
+            st.badges_loaded = false;
+            st.helpers = kept;
             st.helper_adds.clear();
             st.helper_tried.clear();
             st.focus = None;
+            st.streak_break = false;
+            st.break_since = None;
+            st.break_spent.clear();
+            // V114-51/52 A new session.
+            st.started_at = account.as_ref().map(|_| now_ms());
+            st.recent_bets.clear();
+            bets_cleared = true;
             for c in &mut st.channels {
                 c.balance = None;
                 c.context_at = 0;
                 c.drops_at = 0;
                 c.token = None;
+                c.streak_count = None;
+                c.session = Default::default();
             }
         }
         old
     };
     if old == account {
         return;
+    }
+    // V114-52 The view's list of bets goes with the old session.
+    if bets_cleared {
+        super::emit_bets(app);
     }
     for kind in USER_KINDS {
         if let Some(o) = &old {
@@ -210,31 +232,42 @@ async fn load_follows(app: &AppHandle, account: &str, f: &mut Follows) {
     }
 }
 
-/// The two picked first, then the list or the follows (minus skipped ones).
-fn wanted(s: &MinerSettings, follows: &[Named]) -> Vec<Named> {
+/// A channel to mine and its place in the list (V114-50).
+struct Wanted {
+    named: Named,
+    place: Option<u32>,
+}
+
+/// V114-47 Starred channels not in the list, then the list or the follows (minus skipped
+/// ones). Starred channels in the list keep their place.
+fn wanted(s: &MinerSettings, follows: &[Named]) -> Vec<Wanted> {
+    let skip: HashSet<&str> = match s.source {
+        MineSource::List => HashSet::new(),
+        MineSource::Follows => s.skip.iter().map(|c| c.id.as_str()).collect(),
+    };
+    let listed: Vec<Named> = match s.source {
+        MineSource::List => s
+            .channels
+            .iter()
+            .map(|c| (c.id.clone(), c.login.clone(), c.name.clone()))
+            .collect(),
+        MineSource::Follows => follows.iter().filter(|f| !skip.contains(f.0.as_str())).cloned().collect(),
+    };
+    let ids: HashSet<&str> = listed.iter().map(|l| l.0.as_str()).collect();
     let mut seen = HashSet::new();
     let mut out = Vec::new();
-    let mut push = |id: &str, login: &str, name: &str| {
-        if seen.insert(id.to_owned()) {
-            out.push((id.to_owned(), login.to_owned(), name.to_owned()));
+    // V114-47 A skipped follow isn't mined even when starred (the view hides it).
+    for c in s.starred.iter().filter(|c| !ids.contains(c.id.as_str()) && !skip.contains(c.id.as_str())) {
+        if seen.insert(c.id.clone()) {
+            let named = (c.id.clone(), c.login.clone(), c.name.clone());
+            out.push(Wanted { named, place: None });
         }
-    };
-    for c in &s.first {
-        push(&c.id, &c.login, &c.name);
     }
-    match s.source {
-        MineSource::List => {
-            for c in &s.channels {
-                push(&c.id, &c.login, &c.name);
-            }
-        }
-        MineSource::Follows => {
-            let skip: HashSet<&str> = s.skip.iter().map(|c| c.id.as_str()).collect();
-            for (id, login, name) in follows {
-                if !skip.contains(id.as_str()) {
-                    push(id, login, name);
-                }
-            }
+    let mut place = 0;
+    for named in listed {
+        if seen.insert(named.0.clone()) {
+            place += 1;
+            out.push(Wanted { named, place: Some(place) });
         }
     }
     out
@@ -242,7 +275,7 @@ fn wanted(s: &MinerSettings, follows: &[Named]) -> Vec<Named> {
 
 /// Puts the channels in order, keeping what's known about each. `found` is the live
 /// check, when it worked.
-fn set_channels(app: &AppHandle, wanted: &[Named], found: Option<&[MinerChannel]>) {
+fn set_channels(app: &AppHandle, wanted: &[Wanted], found: Option<&[MinerChannel]>) {
     let now = now_ms();
     let mut st = lock(app);
     let helper_of: std::collections::HashMap<String, String> = st
@@ -253,7 +286,8 @@ fn set_channels(app: &AppHandle, wanted: &[Named], found: Option<&[MinerChannel]
     let mut events: Vec<(String, &str)> = Vec::new();
     let mut old: Vec<Chan> = std::mem::take(&mut st.channels);
     let mut list = Vec::with_capacity(wanted.len());
-    for (id, login, name) in wanted {
+    for w in wanted {
+        let (id, login, name) = &w.named;
         let mut fresh = false;
         let mut c = match old.iter().position(|c| c.id == *id) {
             Some(i) => old.swap_remove(i),
@@ -263,6 +297,7 @@ fn set_channels(app: &AppHandle, wanted: &[Named], found: Option<&[MinerChannel]
             }
         };
         c.helper_for = helper_of.get(id).cloned();
+        c.place = w.place;
         let Some(found) = found else {
             if st.account.is_none() {
                 c.stream = None;
@@ -369,7 +404,7 @@ async fn contexts(app: &AppHandle, account: &str, s: &MinerSettings) {
         let helpers = live.filter(|c| c.helper_for.is_some());
         let drops = listed
             .chain(helpers)
-            .filter(|c| (s.claim_drops || badges) && now - c.drops_at >= DROPS_AGE)
+            .filter(|c| (s.any_drops() || badges) && now - c.drops_at >= DROPS_AGE)
             .map(|c| c.id.clone())
             .collect();
         (due, drops)
@@ -388,6 +423,7 @@ async fn contexts(app: &AppHandle, account: &str, s: &MinerSettings) {
                     let mut st = lock(app);
                     if let Some(c) = st.channels.iter_mut().find(|c| c.id == id) {
                         c.balance = Some(ctx.balance);
+                        c.session.note_balance(ctx.balance);
                         c.multiplier = ctx.multiplier;
                         c.context_at = now;
                     }
@@ -400,6 +436,11 @@ async fn contexts(app: &AppHandle, account: &str, s: &MinerSettings) {
                 // V110-U68 No points toward a stranger's goals.
                 if s.goals && !helper {
                     super::goals::contribute(app, account, &ctx).await;
+                }
+                // V114-50 The watch streak count, at the same pace.
+                if !helper {
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                    streak_count(app, &http, &token, &client_id, &id, now).await;
                 }
             }
             Ok(None) => stamp_context_retry(app, &id, now),
@@ -436,6 +477,30 @@ async fn contexts(app: &AppHandle, account: &str, s: &MinerSettings) {
             }
         }
         tokio::time::sleep(Duration::from_millis(400)).await;
+    }
+}
+
+/// V114-50 Reads Twitch's streak count for a listed channel along with its points context.
+/// A failed read keeps what was known; a count that rose since the stream began confirms
+/// the streak (as `watch::confirm_streak`).
+async fn streak_count(app: &AppHandle, http: &cyex_twitch::Http, token: &str, client_id: &str, id: &str, now: i64) {
+    let count = match gm::watch_streak(http, gql_auth(token, client_id), id).await {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("miner: streak count: {e}");
+            return;
+        }
+    };
+    let mut st = lock(app);
+    let Some(c) = st.channels.iter_mut().find(|c| c.id == id) else {
+        return;
+    };
+    c.streak_count = count;
+    c.streak_checked_at = now;
+    let (start, earned) = super::watch::streak_step(c.streak_start, count, c.streak.watched_secs <= 2 * 60);
+    c.streak_start = start;
+    if earned {
+        c.streak.earned();
     }
 }
 
@@ -494,16 +559,19 @@ mod tests {
     }
 
     #[test]
-    fn first_ones_lead_and_skips_drop_out() {
+    fn v114_47_starred_keep_their_place_and_unlisted_ones_lead() {
         let s = MinerSettings {
-            first: vec![ch("3")],
+            starred: vec![ch("3"), ch("9")],
             channels: vec![ch("1"), ch("3"), ch("2")],
             skip: vec![ch("5")],
             ..MinerSettings::default()
         };
-        let ids = |v: Vec<Named>| v.into_iter().map(|c| c.0).collect::<Vec<_>>();
-        assert_eq!(ids(wanted(&s, &[])), ["3", "1", "2"]);
-        let follows: Vec<Named> = ["4", "5"]
+        let ids = |v: &[Wanted]| v.iter().map(|w| w.named.0.clone()).collect::<Vec<_>>();
+        let places = |v: &[Wanted]| v.iter().map(|w| w.place).collect::<Vec<_>>();
+        let w = wanted(&s, &[]);
+        assert_eq!(ids(&w), ["9", "1", "3", "2"]);
+        assert_eq!(places(&w), [None, Some(1), Some(2), Some(3)]);
+        let follows: Vec<Named> = ["4", "5", "3"]
             .iter()
             .map(|i| (i.to_string(), String::new(), String::new()))
             .collect();
@@ -511,7 +579,28 @@ mod tests {
             source: MineSource::Follows,
             ..s
         };
-        assert_eq!(ids(wanted(&f, &follows)), ["3", "4"]);
+        let w = wanted(&f, &follows);
+        assert_eq!(ids(&w), ["9", "4", "3"]);
+        assert_eq!(places(&w), [None, Some(1), Some(2)]);
+    }
+
+    #[test]
+    fn v114_47_a_starred_and_skipped_follow_is_not_mined() {
+        let f = MinerSettings {
+            source: MineSource::Follows,
+            starred: vec![ch("5"), ch("9")],
+            skip: vec![ch("5")],
+            ..MinerSettings::default()
+        };
+        let follows: Vec<Named> = vec![("4".into(), String::new(), String::new())];
+        let ids: Vec<String> = wanted(&f, &follows).into_iter().map(|w| w.named.0).collect();
+        assert_eq!(ids, ["9", "4"]);
+        // The list source has no skip list: a starred channel stays.
+        let l = MinerSettings {
+            source: MineSource::List,
+            ..f
+        };
+        assert!(wanted(&l, &[]).iter().any(|w| w.named.0 == "5"));
     }
 
     #[test]

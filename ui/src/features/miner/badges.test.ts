@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { BadgeView } from '../../ipc/bindings/BadgeView';
-import { endDate, minutesLeft, percent, phrase, progress, statusLine, wanted } from './badges.ts';
+import { addedText, endDate, minutesLeft, percent, phrase, progress, statusLine, wanted } from './badges.ts';
 
 const badge = (over: Partial<BadgeView> = {}): BadgeView => ({
   campaignId: 'c1',
@@ -71,4 +71,18 @@ test('V110-F77 the badge word comes once', () => {
   assert.equal(phrase(' '), 'badge');
   const line = statusLine({ badges: [{ ...badge(), name: 'Mock badge' }], focus: 'c1', channels: [ch('X', { mining: true })] });
   assert.equal(line, 'Earning Mock badge on X · 34/60 min');
+});
+
+test('V114-48 streak break names the channels being watched', () => {
+  const base = { badges: [badge()], focus: null, streakBreak: true };
+  assert.equal(statusLine({ ...base, channels: [ch('A', { mining: true }), ch('B', { mining: true })] }), 'Badge paused for watch streaks on A and B');
+  assert.equal(statusLine({ ...base, channels: [ch('A', { mining: true }), ch('B')] }), 'Badge paused for watch streaks on A');
+  assert.equal(statusLine({ ...base, channels: [] }), 'Badge paused for watch streaks');
+  assert.equal(statusLine({ ...base, focus: 'c1', streakBreak: false, channels: [ch('A', { mining: true })] }), 'Earning Foo badge on A · 34/60 min');
+});
+
+test('V114-49 Add channels text', () => {
+  assert.equal(addedText(['a'], 'Foo'), 'Added a for the Foo badge.');
+  assert.equal(addedText(['a', 'b', 'c'], 'Foo badge'), 'Added a, b and c for the Foo badge.');
+  assert.equal(addedText(['a', 'b'], 'Foo'), 'Added a and b for the Foo badge.');
 });

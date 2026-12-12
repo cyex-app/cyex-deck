@@ -102,7 +102,7 @@ test('the other menus keep their size', () => {
     'Mute stream',
     'Stop playing',
     'Mute alerts',
-    'Mine first',
+    'Star in the miner',
     'View',
     'Group',
     'Pin tab',

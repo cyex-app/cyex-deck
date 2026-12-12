@@ -7,13 +7,18 @@ use std::collections::HashSet;
 
 use cyex_settings::schema::Miner;
 use cyex_twitch::gql::drops::{Allowed, Campaign, Inventory};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// Helper channels kept per campaign.
-pub const HELPERS_PER_CAMPAIGN: usize = 5;
-/// Helper channels added per campaign in one session, however many leave.
-pub const ADDS_PER_CAMPAIGN: u32 = 10;
+/// V114-49 Helper channels kept per campaign.
+pub const HELPERS_PER_CAMPAIGN: usize = 10;
+/// V114-49 Helper channels one search adds.
+pub const HELPERS_PER_SEARCH: usize = 5;
+/// Helper channels the finder adds per campaign in one session, however many leave (V114-49:
+/// twice the cap, so it can refill once). "Add channels" isn't held to it.
+pub const ADDS_PER_CAMPAIGN: u32 = 20;
+/// V114-49 A helper offline this long is let go.
+pub const HELPER_OFFLINE_SECS: i64 = 10 * 60;
 /// How long to wait before looking for helpers for a campaign again.
 pub const RETRY_SECS: i64 = 30 * 60;
 
@@ -253,35 +258,86 @@ pub fn targets(streams: &[StreamInfo<'_>], wanted: &[&Badge]) -> Vec<String> {
         .collect()
 }
 
-/// A channel the miner found for a badge. Kept in memory only.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A channel the miner found for a badge. V114-49: kept across restarts in a small file
+/// beside the stats (never in the settings).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Helper {
     pub channel_id: String,
     pub login: String,
     pub campaign_id: String,
     pub added_at: i64,
+    /// V114-49 When it was first seen offline since it was last live (memory only).
+    #[serde(skip)]
+    pub offline_since: Option<i64>,
+}
+
+impl Helper {
+    pub fn new(channel_id: &str, login: &str, campaign_id: &str, now: i64) -> Self {
+        Self {
+            channel_id: channel_id.to_owned(),
+            login: login.to_owned(),
+            campaign_id: campaign_id.to_owned(),
+            added_at: now,
+            offline_since: None,
+        }
+    }
+
+    /// V114-49 Notes a live check; true when it has been offline [`HELPER_OFFLINE_SECS`].
+    pub fn offline_too_long(&mut self, live: bool, now: i64) -> bool {
+        if live {
+            self.offline_since = None;
+            return false;
+        }
+        now - *self.offline_since.get_or_insert(now) >= HELPER_OFFLINE_SECS
+    }
 }
 
 /// Helpers to let go: their campaign's badge is earned, over, gone, or not wanted anymore.
-pub fn helpers_to_drop(helpers: &[Helper], badges: &[Badge], miner: &Miner, now: i64) -> Vec<String> {
+/// V114-49 `loaded`: the campaign list was read this session; before that (helpers kept
+/// from the last run) only the picks count.
+pub fn helpers_to_drop(helpers: &[Helper], badges: &[Badge], miner: &Miner, now: i64, loaded: bool) -> Vec<String> {
     let open = open_campaigns(badges, now);
     helpers
         .iter()
-        .filter(|h| !open.contains(&h.campaign_id) || !miner.badges.wants(&h.campaign_id))
+        .filter(|h| (loaded && !open.contains(&h.campaign_id)) || !miner.badges.wants(&h.campaign_id))
         .map(|h| h.channel_id.clone())
         .collect()
 }
 
-/// How many more helpers to look for on a campaign: room under the cap, and adds left in
-/// this session. 0 when the finder is switched off.
+/// V114-49 A live stream still fits its badge's game; an unknown game counts as fitting.
+pub fn game_fits(b: &Badge, game_id: Option<&str>) -> bool {
+    b.game_id.is_empty() || game_id.is_none_or(|g| g == b.game_id)
+}
+
+/// How many more helpers to look for on a campaign: room under the cap, at most a search's
+/// worth, and adds left in this session. 0 when the finder is switched off.
 pub fn helpers_wanted(helpers: &[Helper], campaign_id: &str, adds_so_far: u32, miner: &Miner) -> usize {
     if !miner.badges.find_channels {
         return 0;
     }
-    let have = helpers.iter().filter(|h| h.campaign_id == campaign_id).count();
-    let room = HELPERS_PER_CAMPAIGN.saturating_sub(have);
     let adds = ADDS_PER_CAMPAIGN.saturating_sub(adds_so_far) as usize;
-    room.min(adds)
+    helper_room(helpers, campaign_id).min(adds)
+}
+
+/// V114-49 Room for one search on a campaign: under the cap, at most [`HELPERS_PER_SEARCH`].
+pub fn helper_room(helpers: &[Helper], campaign_id: &str) -> usize {
+    let have = helpers.iter().filter(|h| h.campaign_id == campaign_id).count();
+    HELPERS_PER_CAMPAIGN.saturating_sub(have).min(HELPERS_PER_SEARCH)
+}
+
+/// V114-49 Helpers kept from the last run, as read from their file: each channel once, at
+/// most [`HELPERS_PER_CAMPAIGN`] per campaign. Broken files read as none.
+pub fn read_helpers(text: &str) -> Vec<Helper> {
+    let all: Vec<Helper> = serde_json::from_str(text).unwrap_or_default();
+    let mut seen = HashSet::new();
+    let mut out: Vec<Helper> = Vec::new();
+    for h in all {
+        let room = out.iter().filter(|o| o.campaign_id == h.campaign_id).count() < HELPERS_PER_CAMPAIGN;
+        if room && !h.channel_id.is_empty() && seen.insert(h.channel_id.clone()) {
+            out.push(h);
+        }
+    }
+    out
 }
 
 /// Time to look for helpers again: never tried (`None`), or the last try is old enough.
@@ -631,12 +687,7 @@ mod tests {
     }
 
     fn helper(id: &str, campaign: &str) -> Helper {
-        Helper {
-            channel_id: id.into(),
-            login: format!("l{id}"),
-            campaign_id: campaign.into(),
-            added_at: NOW,
-        }
+        Helper::new(id, &format!("l{id}"), campaign, NOW)
     }
 
     #[test]
@@ -646,25 +697,33 @@ mod tests {
         b.append(&mut b2);
         let helpers = [helper("1", "c"), helper("2", "d"), helper("3", "gone")];
         let mut m = Miner::default();
-        assert_eq!(helpers_to_drop(&helpers, &b, &m, NOW), ["3"]);
+        assert_eq!(helpers_to_drop(&helpers, &b, &m, NOW, true), ["3"]);
+        // V114-49 Kept from the last run, before the campaigns are read: nothing goes.
+        assert!(helpers_to_drop(&helpers, &[], &m, NOW, false).is_empty());
         b[0].earned = true;
-        assert_eq!(helpers_to_drop(&helpers, &b, &m, NOW), ["1", "3"]);
-        assert_eq!(helpers_to_drop(&helpers, &b, &m, NOW + 20_000), ["1", "2", "3"]);
+        assert_eq!(helpers_to_drop(&helpers, &b, &m, NOW, true), ["1", "3"]);
+        assert_eq!(helpers_to_drop(&helpers, &b, &m, NOW + 20_000, true), ["1", "2", "3"]);
         b[0].earned = false;
         m.badges.auto = false;
         m.badges.picked = vec!["c".into()];
-        assert_eq!(helpers_to_drop(&helpers, &b, &m, NOW), ["2", "3"]);
+        assert_eq!(helpers_to_drop(&helpers, &b, &m, NOW, true), ["2", "3"]);
+        // Unpicked counts even before the campaigns are read.
+        assert_eq!(helpers_to_drop(&helpers, &[], &m, NOW, false), ["2", "3"]);
     }
 
     #[test]
     fn helper_room_and_retry() {
         let m = Miner::default();
-        let hs: Vec<Helper> = (0..3).map(|i| helper(&i.to_string(), "c")).collect();
-        assert_eq!(helpers_wanted(&hs, "c", 3, &m), 2);
+        // V114-49 10 per campaign, 5 per search.
+        let hs: Vec<Helper> = (0..7).map(|i| helper(&i.to_string(), "c")).collect();
+        assert_eq!(helpers_wanted(&hs, "c", 7, &m), 3);
         assert_eq!(helpers_wanted(&hs, "other", 3, &m), 5);
-        assert_eq!(helpers_wanted(&hs, "other", 8, &m), 2);
-        assert_eq!(helpers_wanted(&hs, "other", 10, &m), 0);
+        assert_eq!(helpers_wanted(&hs, "other", ADDS_PER_CAMPAIGN - 2, &m), 2);
+        assert_eq!(helpers_wanted(&hs, "other", ADDS_PER_CAMPAIGN, &m), 0);
         assert_eq!(helpers_wanted(&[], "c", 0, &m), 5);
+        let full: Vec<Helper> = (0..10).map(|i| helper(&i.to_string(), "c")).collect();
+        assert_eq!(helper_room(&full, "c"), 0);
+        assert_eq!(helper_room(&full[..8], "c"), 2);
         let mut off = Miner::default();
         off.badges.find_channels = false;
         assert_eq!(helpers_wanted(&hs, "other", 0, &off), 0);
@@ -698,5 +757,42 @@ mod tests {
             ("name 60", 60, true, 2)
         );
         assert_eq!(v[0].allowed_channels, 0);
+    }
+
+    #[test]
+    fn v114_49_helpers_go_after_ten_minutes_offline() {
+        let mut h = helper("1", "c");
+        assert!(!h.offline_too_long(false, NOW));
+        assert!(!h.offline_too_long(false, NOW + HELPER_OFFLINE_SECS - 1));
+        // Back live: the clock starts over.
+        assert!(!h.offline_too_long(true, NOW + 500));
+        assert!(!h.offline_too_long(false, NOW + 600));
+        assert!(h.offline_too_long(false, NOW + 600 + HELPER_OFFLINE_SECS));
+    }
+
+    #[test]
+    fn v114_49_a_helper_on_another_game_does_not_fit() {
+        let b = &badges_of(&campaign("c", vec![drop("30", 30, true, 0)]))[0];
+        assert!(game_fits(b, Some("7")));
+        assert!(!game_fits(b, Some("8")));
+        assert!(game_fits(b, None));
+        let any = Badge::default();
+        assert!(game_fits(&any, Some("8")));
+    }
+
+    #[test]
+    fn v114_49_helpers_round_trip_through_their_file() {
+        let mut hs: Vec<Helper> = (0..12).map(|i| helper(&i.to_string(), "c")).collect();
+        hs.push(helper("1", "d"));
+        hs.push(helper("x", "d"));
+        hs[0].offline_since = Some(NOW);
+        let text = serde_json::to_string(&hs).unwrap();
+        let back = read_helpers(&text);
+        // Capped per campaign, each channel once, the offline clock not kept.
+        assert_eq!(back.len(), 11);
+        assert_eq!(back.iter().filter(|h| h.campaign_id == "c").count(), HELPERS_PER_CAMPAIGN);
+        assert_eq!(back[10].channel_id, "x");
+        assert_eq!(back[0], helper("0", "c"));
+        assert!(read_helpers("not json").is_empty());
     }
 }

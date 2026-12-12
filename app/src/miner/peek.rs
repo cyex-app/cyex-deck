@@ -21,10 +21,10 @@ struct Cache {
 
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
-/// The channels the view lists: first, your list and skipped ones.
+/// The channels the view lists: starred, your list and skipped ones.
 fn ids(s: &cyex_settings::schema::Miner) -> Vec<String> {
     let mut seen = HashSet::new();
-    s.first
+    s.starred
         .iter()
         .chain(&s.channels)
         .chain(&s.skip)
@@ -36,6 +36,8 @@ fn ids(s: &cyex_settings::schema::Miner) -> Vec<String> {
 fn mined(c: MinerChannel) -> MinedChannel {
     MinedChannel {
         live: c.stream.is_some(),
+        viewers: c.stream.as_ref().map(|s| s.viewers),
+        title: c.stream.as_ref().map(|s| s.title.clone()).filter(|t| !t.is_empty()),
         game: c.stream.and_then(|s| s.game.map(|g| g.1)),
         id: c.id,
         login: c.login,
@@ -43,11 +45,18 @@ fn mined(c: MinerChannel) -> MinedChannel {
         avatar: c.avatar,
         mining: false,
         watching: false,
+        starred: false,
         first: false,
         balance: None,
         streak: false,
         drops: false,
         helper_for: None,
+        session_gain: None,
+        session_minutes: 0,
+        stream_minutes: None,
+        streak_count: None,
+        place: None,
+        earned: Vec::new(),
     }
 }
 
@@ -164,7 +173,7 @@ mod tests {
     #[test]
     fn every_listed_channel_once() {
         let s = MinerSettings {
-            first: vec![ch("1")],
+            starred: vec![ch("1")],
             channels: vec![ch("1"), ch("2")],
             skip: vec![ch("3"), ch("2")],
             ..MinerSettings::default()

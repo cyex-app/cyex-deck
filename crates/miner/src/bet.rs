@@ -44,6 +44,10 @@ pub fn choose(b: &Bets, sides: &[Side]) -> Option<usize> {
         Strategy::MostPoints => argmax(sides, |i| sides[i].points as f64),
         Strategy::SmartMoney => argmax(sides, |i| sides[i].top as f64),
         Strategy::Outcome => Some(usize::from(b.outcome.saturating_sub(1)).min(sides.len() - 1)),
+        // V114-52 Fewest points among the sides anyone voted for; ties to the first.
+        Strategy::Underdog => (0..sides.len())
+            .filter(|&i| sides[i].users > 0)
+            .min_by_key(|&i| sides[i].points),
         Strategy::Smart => {
             let users: u64 = sides.iter().map(|s| s.users).sum();
             if sides.len() < 2 || users == 0 {
@@ -145,6 +149,16 @@ mod tests {
         assert_eq!(choose(&with(Strategy::Smart), &close), Some(1));
         let clear = [side(80, 5000, 0), side(20, 1000, 0)];
         assert_eq!(choose(&with(Strategy::Smart), &clear), Some(0));
+    }
+
+    #[test]
+    fn v114_52_underdog_takes_the_fewest_points_with_voters() {
+        let u = with(Strategy::Underdog);
+        let sides = [side(70, 1000, 0), side(0, 0, 0), side(30, 400, 0), side(5, 400, 0)];
+        // The empty side has no voters; of the two at 400, the first.
+        assert_eq!(choose(&u, &sides), Some(2));
+        assert_eq!(choose(&u, &[side(0, 0, 0), side(0, 50, 0)]), None);
+        assert_eq!(choose(&u, &[side(3, 900, 0), side(1, 1000, 0)]), Some(0));
     }
 
     #[test]

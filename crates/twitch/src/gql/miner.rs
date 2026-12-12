@@ -19,9 +19,9 @@ const CONTEXT: &str = "query($login: String!) { channel(name: $login) { id \
     communityPointsSettings { goals { id title status isInStock pointsContributed amountNeeded \
     perStreamUserMaximumContribution } } } }";
 const STREAMS: &str = "query($ids: [ID!]) { users(ids: $ids) { ...U } } \
-    fragment U on User { id login displayName profileImageURL(width: 70) stream { id createdAt game { id name } } }";
+    fragment U on User { id login displayName profileImageURL(width: 70) stream { id createdAt title viewersCount game { id name } } }";
 const STREAMS_BY_LOGIN: &str = "query($logins: [String!]) { users(logins: $logins) { ...U } } \
-    fragment U on User { id login displayName profileImageURL(width: 70) stream { id createdAt game { id name } } }";
+    fragment U on User { id login displayName profileImageURL(width: 70) stream { id createdAt title viewersCount game { id name } } }";
 const CLAIM: &str = "mutation($input: ClaimCommunityPointsInput!) { claimCommunityPoints(input: $input) { \
     currentPoints error { code } } }";
 const MOMENT: &str = "mutation($input: ClaimCommunityMomentInput!) { claimCommunityMoment(input: $input) { moment { id } error } }";
@@ -63,6 +63,9 @@ pub struct MinerStream {
     /// RFC 3339.
     pub started_at: String,
     pub game: Option<(String, String)>,
+    /// V114-50
+    pub title: String,
+    pub viewers: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -314,6 +317,10 @@ struct RawStream {
     #[serde(default)]
     created_at: String,
     game: Option<RawGame>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    viewers_count: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -334,6 +341,8 @@ impl From<RawUser> for MinerChannel {
                 id: s.id,
                 started_at: s.created_at,
                 game: s.game.map(|g| (g.id, g.name)),
+                title: s.title.unwrap_or_default(),
+                viewers: s.viewers_count.unwrap_or(0),
             }),
         }
     }
@@ -421,7 +430,7 @@ mod tests {
     fn streams_parse() {
         let raw = r#"{"users":[{"id":"1","login":"a","displayName":"A","profileImageURL":null,"stream":null},
             null,{"id":"2","login":"b","displayName":"B","stream":{"id":"99","createdAt":"2026-10-10T09:09:39Z",
-            "game":{"id":"7","name":"Chess","displayName":"Chess"}}}]}"#;
+            "title":"t","viewersCount":12,"game":{"id":"7","name":"Chess","displayName":"Chess"}}}]}"#;
         let data: StreamsData = serde_json::from_str(raw).unwrap();
         let list: Vec<MinerChannel> = data.users.into_iter().flatten().map(MinerChannel::from).collect();
         assert_eq!(list.len(), 2);
@@ -431,6 +440,8 @@ mod tests {
             (s.id.as_str(), s.game.clone()),
             ("99", Some(("7".into(), "Chess".into())))
         );
+        // V114-50
+        assert_eq!((s.title.as_str(), s.viewers), ("t", 12));
     }
 
     #[test]

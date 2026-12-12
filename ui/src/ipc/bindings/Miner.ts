@@ -3,6 +3,7 @@ import type { Bets } from "./Bets";
 import type { ChatPresence } from "./ChatPresence";
 import type { MineSource } from "./MineSource";
 import type { MinerBadges } from "./MinerBadges";
+import type { MinerChannelSwitches } from "./MinerChannelSwitches";
 import type { MinerRule } from "./MinerRule";
 import type { TabChannel } from "./TabChannel";
 
@@ -31,13 +32,22 @@ channels: Array<TabChannel>,
  */
 skip: Array<TabChannel>, 
 /**
- * 1.44 Up to two channels mined before all others.
+ * V114-47 Starred channels (1.44 "Mine first", no limit of 2 since); the `starred` rule
+ * in `order` says where they go.
  */
-first: Array<TabChannel>, 
+starred: Array<TabChannel>, 
 /**
- * What goes first after those two, in order. The rest follows the list.
+ * Who gets the watch slots, rule by rule. A badge beats them all.
  */
-order: Array<MinerRule>, claimMoments: boolean, joinRaids: boolean, claimDrops: boolean, 
+order: Array<MinerRule>, 
+/**
+ * V114-47 Slots the rules leave free go to the rest in list order; off, they stay empty.
+ */
+fillSlots: boolean, 
+/**
+ * V114-53 Per-channel switches by channel id: only what differs from the global setting.
+ */
+overrides: { [key in string]: MinerChannelSwitches }, claimMoments: boolean, joinRaids: boolean, claimDrops: boolean, 
 /**
  * C22 Bonus chests in open tabs too, with each tab's account.
  */

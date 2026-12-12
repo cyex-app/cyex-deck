@@ -104,6 +104,8 @@
   .hint {
     font-size: 0.76rem;
     color: var(--muted);
+    /* V114-50 A hint of several lines (what a channel earned this session). */
+    white-space: pre-line;
   }
   /* V108-C25 Room for a link's card; the card sets its own width (V110-U70). */
   .tip:has(:global(.tip-card)) {

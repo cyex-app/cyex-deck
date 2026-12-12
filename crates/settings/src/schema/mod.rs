@@ -56,7 +56,7 @@ pub use highlights::{LiveWhen, RoleWhen, When};
 pub use hotkeys::Hotkeys;
 // V110-U67
 pub use menus::{CustomAction, MenuLayout, MenuLayouts, MenuNode};
-pub use miner::{Badges, BetFilter, Bets, ChatPresence, DelayMode, FilterBy, FilterCmp, MAX_FIRST, MAX_PICKED, MineSource, Miner, Rule, Strategy};
+pub use miner::{Badges, BetFilter, Bets, ChannelSwitches, ChatPresence, DelayMode, FilterBy, FilterCmp, MAX_CHANNELS as MAX_MINER_CHANNELS, MAX_PICKED, MineSource, Miner, Rule, Strategy, Switches};
 pub use modview::Modview;
 pub use usercard::UsercardShow;
 // V110-M20

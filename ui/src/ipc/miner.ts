@@ -8,7 +8,9 @@ import type { BalanceUpdate } from './bindings/BalanceUpdate';
 import type { DropsView } from './bindings/DropsView';
 import type { LogLine } from './bindings/LogLine';
 import type { MinedChannel } from './bindings/MinedChannel';
+import type { MinerChannelSwitches } from './bindings/MinerChannelSwitches';
 import type { MinerStatus } from './bindings/MinerStatus';
+import type { RecentBet } from './bindings/RecentBet';
 import type { Stats } from './bindings/Stats';
 import type { StatsChannel } from './bindings/StatsChannel';
 import type { TabChannel } from './bindings/TabChannel';
@@ -26,8 +28,14 @@ export const minerIpc = {
   clearStats: (channel: string | null) => invoke<void>('miner_stats_clear', { channel }),
   /** 1.34 False if it was in the list already. */
   add: (channel: TabChannel) => invoke<boolean>('miner_add', { channel }),
-  /** 1.44 The name of the channel that made room, if one did. */
-  first: (channel: TabChannel, on: boolean) => invoke<string | null>('miner_first', { channel, on }),
+  /** V114-47 Stars or unstars a channel (the `starred` rule); rejects with a text when 500 are starred. */
+  star: (channel: TabChannel, on: boolean) => invoke<void>('miner_star', { channel, on }),
+  /** V114-53 One channel's own switches, by channel id; a value left out follows the global setting. */
+  switches: (channel: string, switches: MinerChannelSwitches) => invoke<void>('miner_switches', { channel, switches }),
+  /** V114-49 Looks for live channels that can earn one badge now; the logins added. Rejects with a text to show. */
+  badgeFind: (campaign: string) => invoke<string[]>('miner_badge_find', { campaign }),
+  /** V114-52 The bets of this session, newest first (100 at most). */
+  bets: () => invoke<RecentBet[]>('miner_bets'),
   /** V110-U68 Picks or unpicks one badge campaign to earn. */
   badgePick: (campaign: string, on: boolean) => invoke<void>('miner_badge_pick', { campaign, on }),
   /** V110-U68 "All": earn every open badge on its own. */
@@ -38,6 +46,8 @@ export const minerIpc = {
   dropClaim: (instance: string) => invoke<boolean>('miner_drop_claim', { instance }),
   onStatus: (handler: (s: MinerStatus) => void) => listen<MinerStatus>('miner:status', (e) => handler(e.payload)),
   onLog: (handler: (l: LogLine) => void) => listen<LogLine>('miner:log', (e) => handler(e.payload)),
+  /** V114-52 The whole list again whenever a bet is placed or settled. */
+  onBets: (handler: (b: RecentBet[]) => void) => listen<RecentBet[]>('miner:bets', (e) => handler(e.payload)),
   onLogCleared: (handler: () => void) => listen('miner:log:cleared', () => handler()),
   /** A points balance changed, for the chat's points button. */
   onBalance: (handler: (b: BalanceUpdate) => void) =>
