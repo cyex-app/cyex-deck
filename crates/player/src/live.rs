@@ -43,8 +43,8 @@ pub enum AdState {
     Showing,
 }
 
-/// V114-45 How long fetched variants serve a new master request: the one fetched when the
-/// player opened serves hls.js's first ask, a reload a while later asks usher again.
+/// V114-45 How long the variants fetched when the player opened wait for hls.js's first ask;
+/// past that, or for any later ask (V114-M31), usher is asked again.
 const REUSE: Duration = Duration::from_secs(10);
 
 pub struct Live<F> {
@@ -59,8 +59,8 @@ pub struct Live<F> {
 struct State {
     /// The stream's variants, best first.
     variants: Option<Vec<Variant>>,
-    /// V114-45 When `variants` came from usher.
-    loaded: Option<Instant>,
+    /// V114-45 When `prefetch` loaded `variants`, until a master request used them (V114-M31).
+    spare: Option<Instant>,
     /// What each variant's player got so far.
     out: HashMap<usize, Stitcher>,
     backups: Backups,
@@ -80,7 +80,7 @@ impl<F: Fetch> Live<F> {
             options,
             state: Mutex::new(State {
                 variants: None,
-                loaded: None,
+                spare: None,
                 out: HashMap::new(),
                 backups,
                 ad: AdState::None,
@@ -121,7 +121,9 @@ impl<F: Fetch> Live<F> {
     /// usher's reason, e.g. `Can not find channel` when offline.
     pub async fn master(&self) -> Result<String> {
         let mut st = self.state.lock().await;
-        let variants = match st.variants.as_ref().filter(|_| reusable(st.loaded, Instant::now())) {
+        // V114-M31 The prefetched variants serve one request: a reload asks usher again.
+        let spare = st.spare.take();
+        let variants = match st.variants.as_ref().filter(|_| reusable(spare, Instant::now())) {
             Some(v) => v.clone(),
             None => self.load(&mut st).await?,
         };
@@ -129,9 +131,13 @@ impl<F: Fetch> Live<F> {
     }
 
     /// V114-45 Fetches the token and the variants now, before hls.js asks: its master request
-    /// waits on this one (same lock) and reuses what it got. A failure is left to that request.
+    /// waits on this one (same lock) and reuses what it got. A failure is left to that request,
+    /// and a request that came first leaves nothing to do.
     pub async fn prefetch(&self) {
-        let _ = self.master().await;
+        let mut st = self.state.lock().await;
+        if st.variants.is_none() && self.load(&mut st).await.is_ok() {
+            st.spare = Some(Instant::now());
+        }
     }
 
     /// P1 A master with only the audio, for players set to audio only.
@@ -230,7 +236,6 @@ impl<F: Fetch> Live<F> {
             return Err(gone("no qualities"));
         }
         st.variants = Some(variants.clone());
-        st.loaded = Some(Instant::now());
         Ok(variants)
     }
 
@@ -282,9 +287,9 @@ impl<F: Fetch> Live<F> {
     }
 }
 
-/// V114-45 Variants loaded at `loaded` still serve a master request at `now`.
-fn reusable(loaded: Option<Instant>, now: Instant) -> bool {
-    loaded.is_some_and(|t| now.saturating_duration_since(t) < REUSE)
+/// V114-45 Variants prefetched at `spare` still serve a master request at `now`.
+fn reusable(spare: Option<Instant>, now: Instant) -> bool {
+    spare.is_some_and(|t| now.saturating_duration_since(t) < REUSE)
 }
 
 /// usher's answer for a channel that isn't live.
@@ -398,21 +403,42 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_prefetched_master_serves_the_first_ask_then_expires() {
-        // V114-45 One usher call for open + hls.js's master, a fresh one past the window.
+    async fn the_prefetched_master_serves_the_first_ask_only() {
+        // V114-45 One usher call for open + hls.js's master; V114-M31 the next ask (a reload
+        // within the window) goes to usher again.
         let s = script();
         let live = Live::new(&s, "xqc", OPTIONS);
         live.prefetch().await;
         let first = live.master().await.unwrap();
         live.audio_master().await.unwrap();
         assert_eq!(*s.asked.lock().unwrap(), ["master:popout"]);
-        live.state.lock().await.loaded = Instant::now().checked_sub(REUSE);
         s.masters.lock().unwrap().insert("popout", master_for("popout2"));
         let second = live.master().await.unwrap();
         assert_eq!(*s.asked.lock().unwrap(), ["master:popout", "master:popout"]);
         assert_eq!(first, second, "the player sees indexes only");
         let st = live.state.lock().await;
         assert!(st.variants.as_ref().unwrap()[0].uri.contains("popout2"), "the fresh variants are kept");
+    }
+
+    #[tokio::test]
+    async fn v114_m31_an_unused_prefetch_expires() {
+        // hls.js never asked within the window: its late ask goes to usher.
+        let s = script();
+        let live = Live::new(&s, "xqc", OPTIONS);
+        live.prefetch().await;
+        live.state.lock().await.spare = Instant::now().checked_sub(REUSE);
+        live.master().await.unwrap();
+        assert_eq!(s.asked.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn v114_m31_a_master_that_came_first_leaves_the_prefetch_nothing_to_do() {
+        let s = script();
+        let live = Live::new(&s, "xqc", OPTIONS);
+        live.master().await.unwrap();
+        live.prefetch().await;
+        live.master().await.unwrap();
+        assert_eq!(s.asked.lock().unwrap().len(), 2, "two asks, two usher calls, none for the prefetch");
     }
 
     #[tokio::test]
