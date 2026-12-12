@@ -11,7 +11,8 @@
   import { settings } from '../../lib/settings.svelte';
   import { srcset } from '../../lib/srcset';
   import { catalogs } from './catalog.svelte';
-  import { splitEmoji } from '../emotes/emoji/split';
+  import { plainText, splitEmoji } from '../emotes/emoji/split';
+  import { getEmoteDraw } from '../emotes/emoteDraw';
   import ChatEmote from './ChatEmote.svelte';
   import EmojiImg from './EmojiImg.svelte';
   import { actTip, picSize, spanColor } from './pluginLine';
@@ -20,6 +21,8 @@
   import { targetText } from './linkTarget';
   import { splitMarked } from './wordMarks';
   import { saved } from './saved';
+  import { isPlain } from './plainLook';
+  import { plainEmote, plainRun, runMask, showsEmote } from './plainEmote.svelte';
   import { cheerImg, cheerTier } from './urls';
 
   let {
@@ -35,6 +38,10 @@
     words?: readonly WordMark[];
   } = $props();
   const theme = $derived(settings.v.appearance.theme);
+  /** V114-M50 The actions for plain emotes and for a body of plain parts only, with this chat's sizes. */
+  const draw = getEmoteDraw();
+  const emote = plainEmote(draw);
+  const run = plainRun(draw);
   const gifs = $derived(settings.v.chat.gifs);
   /** 1.42 Only when the message ends in a Twitch emote, like twitch.tv. The card knows it even with effects off. */
   const gigantified = $derived.by(() => {
@@ -45,6 +52,8 @@
     return f?.t === 'emote' && f.provider === 'twitch' ? last : -1;
   });
   const big = $derived(settings.v.chat.effects ? gigantified : -1);
+  /** V114-M50 Most lines are only text and plain emotes: drawn in one span, nothing per part. */
+  const mask = $derived(runMask(fragments, (i) => !!words?.some((w) => w.frag === i), gigantified));
   /** 1.43 GIPHY's page for a GIF. */
   const giphyPage = (id: string) => `https://giphy.com/gifs/${encodeURIComponent(id)}`;
   /** The smaller webp GIPHY keeps next to the gif. */
@@ -60,10 +69,17 @@
         ><EmojiImg char={p.text} /></span
       >{:else}{p.text}{/if}{/each}{/snippet}
 
-{#each fragments as f, i (i)}
-  {#if f.t === 'text'}{#if words?.some((w) => w.frag === i)}{#each splitMarked(f.text, words.filter((w) => w.frag === i)) as seg, k (k)}{#if seg.hit}<span
+<!-- V114-M50 Plain text and plain emotes (plainLook.ts) are drawn without components or state of their own. -->
+{#if mask !== null}<span class="plain-run" use:run={[fragments, mask]}></span>{:else}{#each fragments as f, i (i)}
+  {#if f.t === 'text' && plainText(f.text) && !words?.some((w) => w.frag === i)}{f.text}{:else if f.t === 'text'}{#if words?.some((w) => w.frag === i)}{#each splitMarked(f.text, words.filter((w) => w.frag === i)) as seg, k (k)}{#if seg.hit}<span
             class="word">{@render chars(seg.text)}</span
-          >{:else}{@render chars(seg.text)}{/if}{/each}{:else}{@render chars(f.text)}{/if}{:else if f.t === 'emote'}{#if i === big}<span class="giant"><ChatEmote {f} giant /></span>{:else}<ChatEmote
+          >{:else}{@render chars(seg.text)}{/if}{/each}{:else}{@render chars(f.text)}{/if}{:else if f.t === 'emote' && i !== gigantified && isPlain(f) && showsEmote(f.provider, f.id)}<span
+      class="emote-wrap"
+      role="button"
+      tabindex="-1"
+      data-emote=""
+      use:emote={f}><img class="emote" alt="" loading="lazy" decoding="async" /></span
+    >{:else if f.t === 'emote'}{#if i === big}<span class="giant"><ChatEmote {f} giant /></span>{:else}<ChatEmote
         {f}
         giant={i === gigantified}
       />{/if}{:else if f.t === 'mention'}<span class="mention" role="link" tabindex="-1" data-user={f.login}>{f.text}</span
@@ -136,7 +152,7 @@
     />
   {:else if f.t === 'break'}<br />
   {/if}
-{/each}
+{/each}{/if}
 
 <style>
   .gif-wrap {

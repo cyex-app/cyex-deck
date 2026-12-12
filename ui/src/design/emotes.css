@@ -18,6 +18,10 @@
 .emote-wrap .emote {
   --efull: 32px;
 }
+/* V114-M50 Was ChatEmote's own style; plain emotes are drawn without it. */
+.emote-wrap {
+  cursor: pointer;
+}
 .emote-wrap .emote.p-28 {
   --efull: 28px;
 }
