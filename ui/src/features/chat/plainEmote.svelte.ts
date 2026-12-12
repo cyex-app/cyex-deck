@@ -64,7 +64,11 @@ const live = new Set<HTMLElement>();
 const waiting = new Map<string, Set<HTMLElement>>();
 /** The chats' own sizes readers in use, with how many emotes use each. */
 const draws = new Map<Draw, number>();
+/** Bumped when a chat's sizes come or go, so the effect reads the ones in use and lets go of the rest. */
 let drawsAdded = $state(0);
+/** What the effect last drew with. */
+let drawnKey = '';
+let drawnScales = new Map<Draw, number>();
 
 const seen: Seen = { smiley: (id) => smileys.get(id), small: (key) => smallSeen.get(key), loaded: movingIn };
 /** ChatEmote's: its pictures follow a moving file coming in (V114-02). */
@@ -179,10 +183,19 @@ $effect.root(() => {
     const own = c.emoteSize / 100;
     const scales = new Map<Draw, number>();
     for (const d of draws.keys()) scales.set(d, d?.().scale ?? own);
+    // A chat coming or going reruns this only to follow its sizes: what was drawn with the same
+    // settings stays as it is.
+    const key = `${base.theme}|${base.still}|${base.dpr}|${base.same}`;
+    const all = key !== drawnKey;
+    const was = drawnScales;
+    drawnKey = key;
+    drawnScales = scales;
     untrack(() => {
       for (const el of live) {
         const p = plains.get(el);
-        if (p) draw(el, p, { ...base, scale: scales.get(p.draw) ?? own });
+        if (!p) continue;
+        const scale = scales.get(p.draw) ?? own;
+        if (all || was.get(p.draw) !== scale) draw(el, p, { ...base, scale });
       }
     });
   });
@@ -207,7 +220,10 @@ function release(el: HTMLElement): void {
   waitFor(el, p, '');
   const left = (draws.get(p.draw) ?? 1) - 1;
   if (left) draws.set(p.draw, left);
-  else draws.delete(p.draw);
+  else {
+    draws.delete(p.draw);
+    drawsAdded++;
+  }
 }
 
 /** The action for one chat's Body: `use:emote={f}` on a plain emote's wrapper, in a line that also has
