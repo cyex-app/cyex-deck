@@ -27,6 +27,10 @@ export interface MenuItem {
   tag?: string;
   /** A short explanation, shown on hover. */
   note?: string;
+  /** V115-03 An explanation behind a small info icon at the end of the row, shown as a tip on hover
+   * or keyboard focus of the row (always, whatever the tooltips setting says). For a sentence that
+   * is part of what the row means; a hint on a row squeezes its label. */
+  info?: string;
   checked?: boolean;
   /** V112-31 A checkbox row that keeps the menu open: picking runs it and flips its tick, so
    * several can be set in a row. Drawn as a box on the left. */

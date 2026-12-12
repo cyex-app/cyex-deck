@@ -339,7 +339,7 @@
               aria-haspopup={entry.items ? 'menu' : undefined}
               aria-expanded={entry.items ? isOpen : undefined}
               onclick={(e) => choose(entry, d, i, e.detail === 0)}
-              use:tooltip={{ label: noteOf(entry) || entry.label, when: () => !!noteOf(entry) || cut(rowAt(d, i)) }}
+              use:tooltip={{ label: entry.info || noteOf(entry) || entry.label, side: entry.info ? 'left' : undefined, when: () => !!entry.info || !!noteOf(entry) || cut(rowAt(d, i)) }}
             >
               {#if entry.stay}<span class="cx-box" class:on={entry.checked}>{#if entry.checked}<Icon name="check" size={12} />{/if}</span>
               {:else if entry.swatch}<span class="cx-swatch" style:background={entry.swatch}></span>
@@ -348,6 +348,7 @@
               {:else}<span class="cx-blank"></span>{/if}
               <span class="cx-text">{entry.label}{#if entry.tag}<span class="cx-tag">{entry.tag}</span>{/if}</span>
               {#if entry.hint}<span class="cx-hint">{entry.hint}</span>{/if}
+              {#if entry.info}<span class="cx-info" aria-hidden="true"><Icon name="info" size={13} /></span>{/if}
               {#if entry.lock}<GateFlag kind={entry.lock} still />{/if}
               {#if entry.warn}<span class="cx-warn"><Icon name="alert" size={14} /></span>{/if}
               {#if entry.checked && !entry.stay}<span class="cx-check"><Icon name="check" size={14} /></span>{/if}

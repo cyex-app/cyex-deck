@@ -34,9 +34,13 @@
   const stream = $derived(info?.stream);
   // V113-06 Hovering the name says what's on, or what was.
   let hoverAt = $state(0);
-  const nameTip = $derived(
-    stream ? liveTip(stream, hoverAt || Date.now()) : offlineTip(tile.channel.name, knownLastStream(tile.channel.login), hoverAt || Date.now()),
-  );
+  // V115-05 It opens under the picture at the bar's start, not under the middle of the bar.
+  let bar = $state<HTMLElement>();
+  const nameTip = $derived({
+    ...(stream ? liveTip(stream, hoverAt || Date.now()) : offlineTip(tile.channel.name, knownLastStream(tile.channel.login), hoverAt || Date.now())),
+    align: 'start' as const,
+    anchor: () => bar?.firstElementChild as HTMLElement | null,
+  });
   /** "Stream" isn't the stream manager's `radio`, which looked like the same button (V101-28). */
   const PAGES: { kind: 'stream' | 'about' | 'clips' | 'videos'; label: string; icon: IconName }[] = [
     { kind: 'stream', label: 'Stream', icon: 'tv' },
@@ -53,7 +57,7 @@
 
 <!-- The header drags a tile in a tiled tab (U3); its buttons stay clickable. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<header onpointerdown={onheaderdown}>
+<header bind:this={bar} onpointerdown={onheaderdown}>
   <StoryRing
     channelId={tile.channel.id}
     account={tile.account}

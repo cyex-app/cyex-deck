@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::Schema;
-use super::builtin_themes::{self, builtin_theme, is_builtin_id};
+use super::builtin_themes::{self, MONO_DARK, builtin_theme, is_builtin_id};
 use super::theme_link::ThemeLink;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -40,7 +40,11 @@ pub struct Appearance {
     pub tab_unread: TabUnread,
     /// U8 Themes made in the theme editor.
     pub themes: Vec<CustomTheme>,
-    /// U8 The custom theme in use; empty for plain dark or light. `theme` follows its base.
+    /// U8 The custom or built-in theme in use; empty for "cyex dark" or "cyex light" (the plain
+    /// `theme`). `theme` follows its base.
+    /// V115-01 A file without the key is an older one: it stays on plain dark or light, while a
+    /// new install (`Appearance::default`) starts on Mono dark.
+    #[serde(default = "plain_theme_id")]
     pub theme_id: String,
     /// App zoom in percent, one of `ZOOMS`. Overlays keep their own size.
     pub zoom: u16,
@@ -67,12 +71,17 @@ impl Default for Appearance {
             offer_together: true,
             tab_unread: TabUnread::All,
             themes: Vec::new(),
-            theme_id: String::new(),
+            theme_id: MONO_DARK.into(),
             zoom: DEFAULT_ZOOM,
             accents: BTreeMap::new(),
             presets_moved: true,
         }
     }
+}
+
+/// V115-01 What a stored file without `themeId` means: no built-in or custom theme.
+fn plain_theme_id() -> String {
+    String::new()
 }
 
 /// F16 How many rows of tabs a bar shows before it scrolls.
@@ -549,6 +558,55 @@ mod tests {
         assert!(!a.add_theme(CustomTheme { id: "extra".into(), ..CustomTheme::default() }));
         assert_eq!(a, before);
         assert_eq!(a.theme_id, format!("t{}", MAX_THEMES - 1));
+    }
+
+    /// V115-01 A new install starts on Mono dark.
+    #[test]
+    fn a_new_install_starts_on_mono_dark() {
+        let mut a = Appearance::default();
+        a.sanitize();
+        assert_eq!(a.theme_id, "monodark");
+        assert_eq!(a.theme, Theme::Dark);
+        assert_eq!(a.active_theme().unwrap().name, "Mono dark");
+    }
+
+    /// V115-01 Stored files of the old shape (with and without an empty `themeId`) stay plain.
+    #[test]
+    fn stored_dark_and_light_stay_cyex_dark_and_light() {
+        for (json, want) in [
+            (r#"{"theme":"dark","themeId":""}"#, Theme::Dark),
+            (r#"{"theme":"dark"}"#, Theme::Dark),
+            (r#"{"tabDensity":"compact"}"#, Theme::Dark),
+            (r#"{}"#, Theme::Dark),
+            (r#"{"theme":"light","themeId":""}"#, Theme::Light),
+            (r#"{"theme":"light"}"#, Theme::Light),
+        ] {
+            let mut a: Appearance = serde_json::from_str(json).unwrap();
+            a.sanitize();
+            assert_eq!(a.theme_id, "", "{json}");
+            assert_eq!(a.theme, want, "{json}");
+            assert!(a.active_theme().is_none(), "{json}");
+        }
+    }
+
+    #[test]
+    fn mono_themes_are_neutral_and_ignore_the_plain_accent() {
+        for (id, base) in [("monodark", Theme::Dark), ("monolight", Theme::Light)] {
+            let mut a: Appearance =
+                serde_json::from_value(serde_json::json!({"themeId": id, "accent": "#ff0000"})).unwrap();
+            a.sanitize();
+            assert_eq!(a.theme, base);
+            let t = a.active_theme().unwrap();
+            for (k, v) in &t.colors {
+                let c = cyex_core::color::Rgb::parse(v).unwrap();
+                assert_eq!(c.chroma(), 0.0, "{id} {k}");
+            }
+            assert_eq!(cyex_core::color::Rgb::parse(&t.accent).unwrap().chroma(), 0.0, "{id}");
+            assert_eq!(a.active_accent(), t.accent, "the global accent is not used");
+            a.accents.insert(id.into(), "#ff0000".into());
+            a.sanitize();
+            assert_eq!(a.active_accent(), "#ff0000", "a pick for this theme is");
+        }
     }
 
     #[test]

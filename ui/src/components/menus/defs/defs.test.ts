@@ -111,7 +111,7 @@ test('the other menus keep their size', () => {
     'Close',
   ]);
   assert.deepEqual(names('tabs.tile', 'viewer'), ['Theatre', 'Sound here', 'Edit', 'Move to its own tab', 'View', 'Close']);
-  assert.deepEqual(names('tabs.bar', 'viewer'), ['Add a tab', 'Only live tabs', 'Lock tabs', 'Tab bar position', 'Reopen closed tab', 'Close all pop-outs']);
+  assert.deepEqual(names('tabs.bar', 'viewer'), ['Add a tab', 'Only live tabs', 'Lock tabs', 'Sort tabs', 'Tab bar position', 'Reopen closed tab', 'Close all pop-outs']);
   assert.deepEqual(names('tabs.group', 'viewer'), ['Rename', 'Color', 'Ungroup', 'Close 3 tabs']);
   assert.deepEqual(names('player', 'viewer'), [
     'Pause',

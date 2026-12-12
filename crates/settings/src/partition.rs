@@ -128,7 +128,21 @@ impl Partition {
         }
     }
 
+    /// What a new install starts with. V115-01 Appearance starts on Mono dark, which an
+    /// empty file does not mean (see [`Partition::existing_default_value`]).
     pub(crate) fn default_value(self) -> Value {
+        let start = match self {
+            Partition::Appearance => {
+                serde_json::to_value(schema::Appearance::default()).expect("appearance serializes")
+            }
+            _ => Value::Object(Default::default()),
+        };
+        self.normalize(start).expect("every schema accepts its own defaults")
+    }
+
+    /// V115-01 What an install from before a default changed gets for a file that isn't there
+    /// (or can't be read right now): every field missing, so the old meaning of "missing".
+    pub(crate) fn existing_default_value(self) -> Value {
         self.normalize(Value::Object(Default::default()))
             .expect("every schema accepts an empty object")
     }

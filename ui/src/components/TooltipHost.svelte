@@ -14,7 +14,7 @@
     class:acts={tip.actions.length > 0}
     class:warm={tip.warm}
     role="tooltip"
-    use:floating={{ anchor: tip.anchor, side: tip.side, align: 'center' }}
+    use:floating={{ anchor: tip.anchor, side: tip.side, align: tip.align }}
     onmouseenter={() => tip.actions.length && overTipNow(true)}
     onmouseleave={() => tip.actions.length && overTipNow(false)}
   >

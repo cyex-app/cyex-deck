@@ -4,7 +4,7 @@
 import { untrack } from 'svelte';
 
 import type { LinkPreview } from '../ipc/bindings/LinkPreview';
-import type { Rect, Side } from '../lib/place';
+import type { Align, Rect, Side } from '../lib/place';
 import { settings } from '../lib/settings.svelte';
 import { focusTipAllowed, tipAllowed } from './tooltipGate';
 import { tipSlot } from './tipSlot';
@@ -20,6 +20,10 @@ export interface TipOptions {
   when?: () => boolean;
   /** ct-9 Where it goes when there's room; below by default. */
   side?: Side;
+  /** V115-05 Lined up with the anchor's start, middle (the default) or end. */
+  align?: Align;
+  /** V115-05 The element it sits next to, when that isn't the hovered one (a header's name tip under its picture). */
+  anchor?: () => HTMLElement | null | undefined;
   /** V108-C25 A link's card under the label, e.g. loading until it's known. */
   card?: TipCard;
   /** V110-U59 Buttons under the card. The tip then takes the pointer, and lingers a moment
@@ -49,6 +53,7 @@ export const tip = $state({
   /** The element it shows for, as it was when the tip opened. */
   anchor: null as Rect | null,
   side: 'below' as Side,
+  align: 'center' as Align,
   visible: false,
   /** V110-F91 Shown with no delay (another tip just closed): it appears without the fade. */
   warm: false,
@@ -67,6 +72,8 @@ const LINGER_MS = 250;
 let overTip = false;
 /** The element the tip shows (or is about to show) for: only it may retitle it. */
 let owner: HTMLElement | null = null;
+/** V115-05 What the tip sits next to when that isn't `owner`. */
+let anchorEl: HTMLElement | null = null;
 /** V108-C25 Cards and titles that arrive before the tip shows wait here for it. */
 const cards = tipSlot<HTMLElement, TipCard>();
 const titles = tipSlot<HTMLElement, string>();
@@ -100,6 +107,7 @@ export function overTipNow(on: boolean): void {
 export function adoptTip(node: HTMLElement, next: HTMLElement): boolean {
   if (owner !== node || !untrack(() => tip.visible)) return false;
   owner = next;
+  anchorEl = null;
   cards.move(node, next);
   titles.move(node, next);
   tip.anchor = next.getBoundingClientRect();
@@ -147,8 +155,10 @@ function show(node: HTMLElement, opts: TipOptions): void {
     tip.paint = opts.paint ?? '';
     tip.card = cards.read(node) ?? null;
     tip.actions = opts.actions ?? [];
-    tip.anchor = node.getBoundingClientRect();
+    anchorEl = opts.anchor?.() ?? null;
+    tip.anchor = (anchorEl ?? node).getBoundingClientRect();
     tip.side = opts.side ?? 'below';
+    tip.align = opts.align ?? 'center';
     tip.warm = warm;
     tip.visible = true;
   }, delay);
@@ -180,7 +190,7 @@ function hide(): void {
 if (typeof window !== 'undefined') {
   const moved = () => {
     if (!tip.visible || !owner || !tip.anchor) return;
-    const r = owner.getBoundingClientRect();
+    const r = (anchorEl?.isConnected ? anchorEl : owner).getBoundingClientRect();
     if (Math.abs(r.top - tip.anchor.top) <= 1 && Math.abs(r.left - tip.anchor.left) <= 1) return;
     // V110-N19 Still under the pointer (a busy chat scrolling a line under it): the tip moves along.
     // Hiding it here flashed it once per new message, as the browser showed it again at once.

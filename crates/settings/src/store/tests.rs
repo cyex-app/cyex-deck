@@ -17,6 +17,48 @@ fn starts_with_defaults_and_writes_nothing() {
     assert!(!tmp.path().join("general.json").exists());
 }
 
+/// V115-01 A folder with no settings file is a new install: Mono dark, written at once.
+#[test]
+fn a_new_install_gets_mono_dark_written() {
+    let tmp = TempDir::new("store-mono-new");
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (mut store, _) = open(tmp.path(), &clock);
+    let a: Appearance = store.read(Partition::Appearance);
+    assert_eq!(a.theme_id, "monodark");
+    assert!(store.is_dirty());
+    store.flush().unwrap();
+    let (store, _) = open(tmp.path(), &clock);
+    assert_eq!(store.read::<Appearance>(Partition::Appearance).theme_id, "monodark");
+}
+
+/// V115-01 An install from before: its files stay plain dark or light, appearance file or not.
+#[test]
+fn an_existing_install_stays_on_cyex_dark_or_light() {
+    use cyex_core::color::Theme;
+    for (name, file, want) in [
+        ("old-dark", Some(r#"{"theme":"dark","themeId":""}"#), Theme::Dark),
+        ("old-dark-bare", Some(r#"{"theme":"dark"}"#), Theme::Dark),
+        ("old-light", Some(r#"{"theme":"light","themeId":""}"#), Theme::Light),
+        ("old-light-bare", Some(r#"{"theme":"light"}"#), Theme::Light),
+        // Never touched appearance, but other files are there.
+        ("old-untouched", None, Theme::Dark),
+    ] {
+        let tmp = TempDir::new(&format!("store-mono-{name}"));
+        let clock = Arc::new(FakeClock::at(day(9)));
+        fs::write(tmp.path().join("general.json"), "{}").unwrap();
+        if let Some(json) = file {
+            fs::write(tmp.path().join("appearance.json"), json).unwrap();
+        }
+        let (mut store, _) = open(tmp.path(), &clock);
+        let a: Appearance = store.read(Partition::Appearance);
+        assert_eq!((a.theme, a.theme_id.as_str()), (want, ""), "{name}");
+        store.flush().unwrap();
+        let (store, _) = open(tmp.path(), &clock);
+        let a: Appearance = store.read(Partition::Appearance);
+        assert_eq!((a.theme, a.theme_id.as_str()), (want, ""), "{name} after a restart");
+    }
+}
+
 #[test]
 fn mark_dirty_writes_at_flush() {
     let tmp = TempDir::new("store-mark-dirty");
@@ -136,6 +178,7 @@ fn unchanged_values_are_not_marked_dirty() {
     let tmp = TempDir::new("store-clean");
     let clock = Arc::new(FakeClock::at(day(9)));
     let (mut store, _) = open(tmp.path(), &clock);
+    store.flush().unwrap(); // V115-01 a new install writes its Appearance first
     store
         .patch(Partition::General, &json!({"tooltips": true}))
         .unwrap();
@@ -1331,6 +1374,7 @@ fn an_unreadable_broken_file_changes_nothing() {
     fs::write(tmp.path().join("chat.broken-20261001-090000.json"), "not json at all").unwrap();
     fs::write(tmp.path().join("tabs.broken-20261001-090000.json"), "{\"tabs\": [{\"id\": \"a\", \"colu").unwrap();
     let (mut store, _) = open(tmp.path(), &clock);
+    store.flush().unwrap(); // V115-01 a new install writes its Appearance first
     let before = store.all().clone();
     assert!(matches!(store.restore_broken("chat.broken-20261001-090000.json"), Err(Error::Unreadable)));
     assert!(matches!(store.restore_broken("tabs.broken-20261001-090000.json"), Err(Error::Unreadable)));
