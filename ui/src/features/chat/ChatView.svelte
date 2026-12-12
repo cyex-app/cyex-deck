@@ -534,7 +534,9 @@
     };
   });
   /** The other channels; when Twitch said nothing, lines from them stand in (anonymous chats). */
-  const partners = $derived((sharedWith ?? []).filter((p) => p.login !== login));
+  // Each channel once: the list comes from Twitch as it is, and a channel named twice broke the
+  // keyed list below (the whole tab view with it).
+  const partners = $derived((sharedWith ?? []).filter((p, i, all) => p.login !== login && all.findIndex((q) => q.id === p.id) === i));
   const shared = $derived(partners.length > 0 || (!sharedWith?.length && inSharedSession(room.messages, clock)));
   const partnerNames = $derived(listNames(partners.map((p) => p.name)));
   const hiddenHere = $derived(room.onlyHere ? hiddenCount(room.messages) : 0);

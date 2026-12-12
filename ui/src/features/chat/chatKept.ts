@@ -17,3 +17,15 @@ export function setChatKept(get: () => boolean): void {
 export function chatKept(): () => boolean {
   return getContext<(() => boolean) | undefined>(KEY) ?? (() => false);
 }
+
+const ASLEEP = Symbol('chat-asleep');
+
+/** V114-M52 The tile's tab is out of sight (asleep or playing out of sight): its chat stays as it was. */
+export function setChatAsleep(get: () => boolean): void {
+  setContext(ASLEEP, get);
+}
+
+/** True while this chat's tab is out of sight. Outside a tile it never is. */
+export function chatAsleep(): () => boolean {
+  return getContext<(() => boolean) | undefined>(ASLEEP) ?? (() => false);
+}

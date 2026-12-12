@@ -73,7 +73,7 @@
   import { modIpc } from '../../ipc/moderation';
   import { copy } from '../../lib/clipboard';
   import { scrollWithin } from '../../lib/scrollWithin';
-  import { chatKept } from './chatKept';
+  import { chatAsleep, chatKept } from './chatKept';
 
   interface Props {
     room: ChatRoom;
@@ -120,8 +120,13 @@
 
   /** V113-35 Folded away in its tile: loaded, not drawn. Nothing is measured or scrolled meanwhile. */
   const kept = chatKept();
+  /** V114-M52 Its tab is out of sight: lines go in, nothing is measured or scrolled until it shows. */
+  const asleep = chatAsleep();
+  const away = () => kept() || asleep();
   /** Set while kept: the first run after it shows again jumps to the newest line without a slide. */
   let wasKept = false;
+  /** V114-M52 Set while asleep: the first run after it shows again goes where it was, at the newest line if it followed. */
+  let wasAsleep = false;
   let list = $state<HTMLElement>();
   /** V110-C55 The scrollbar's ticks. */
   let marks = $state<ReturnType<typeof ScrollMarks>>();
@@ -193,7 +198,7 @@
 
   $effect.pre(() => {
     void room.messages;
-    untrack(() => (before = c.smoothNewMessages && following && !paused && !kept() ? mark() : null));
+    untrack(() => (before = c.smoothNewMessages && following && !paused && !away() ? mark() : null));
   });
 
   /** v1.07 t1 Paused only counts once the list was put at the newest line: a chat that opens
@@ -212,13 +217,20 @@
       before = null;
       return;
     }
+    if (asleep()) {
+      wasAsleep = true;
+      before = null;
+      return;
+    }
     void tick().then(() => {
       const back = wasKept;
+      const woke = wasAsleep;
       wasKept = false;
+      wasAsleep = false;
       // Shown again: at the newest line, whatever it was scrolled to before.
       if (back && !follow) scroll.toNewest();
       else if (!follow) return measure();
-      const at = back ? null : (before ?? (c.smoothNewMessages ? mark() : null));
+      const at = back || woke ? null : (before ?? (c.smoothNewMessages ? mark() : null));
       before = null;
       const top = list?.scrollTop;
       toBottom();
@@ -233,7 +245,7 @@
   // wraps grows after the jump down without a scroll event. Snap back down then; a slide
   // that's playing takes the growth along for the rest of its time.
   const grown = new ResizeObserver(() => {
-    if (!following || paused || !list || kept()) return;
+    if (!following || paused || !list || away()) return;
     const at = slide ? mark() : null;
     const top = list.scrollTop;
     toBottom();
@@ -279,7 +291,7 @@
   // box stay over it instead of going under it.
   let boxHeight = 0;
   const box = new ResizeObserver(() => {
-    if (!list || kept()) return;
+    if (!list || away()) return;
     const was = boxHeight;
     boxHeight = list.clientHeight;
     if (!was || was === boxHeight) return;
@@ -304,6 +316,7 @@
   $effect(() => {
     const key = c.pauseKey;
     const sync = (e: KeyboardEvent) => {
+      if (asleep()) return;
       const inField = editable(e.target);
       if (inField && e.type === 'keydown' && !MODIFIERS.has(e.key)) scroll.typed();
       scroll.key(pauseHeld(key, e, inField));
@@ -325,13 +338,28 @@
       lastRead = null;
       return;
     }
-    const mark = () => (lastRead = room.messages.at(-1)?.id ?? null);
+    const mark = () => {
+      if (!asleep()) lastRead = room.messages.at(-1)?.id ?? null;
+    };
     addEventListener('blur', mark);
     return () => {
       removeEventListener('blur', mark);
       const last = room.messages.at(-1)?.id;
       if (readKey && last) readMarks.set(readKey, last);
     };
+  });
+
+  // V114-M52 Its tab goes out of sight: as if the tab was left. A hover or key pause ends, and the
+  // last-read line goes where a chat opened again would have it.
+  $effect(() => {
+    if (!asleep()) return;
+    untrack(() => {
+      scroll.exit();
+      scroll.key(false);
+      const last = room.messages.at(-1)?.id ?? null;
+      if (c.lastReadLine) lastRead = last;
+      if (readKey && last) readMarks.set(readKey, last);
+    });
   });
 
   /** F6 Near-duplicates go when the setting says hide. */
@@ -361,7 +389,7 @@
   // Lines put in above move nothing: at the bottom it stays there, else on the same line.
   let widening = 0;
   $effect(() => {
-    if (!scroll.narrow || !drawn.length || widening || kept()) return;
+    if (!scroll.narrow || !drawn.length || widening || away()) return;
     widening = requestAnimationFrame(() => {
       widening = requestAnimationFrame(() => {
         const anchor = lines?.lastElementChild;
