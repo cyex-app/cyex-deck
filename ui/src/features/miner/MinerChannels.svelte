@@ -492,6 +492,10 @@
     gap: 8px;
     margin-bottom: 6px;
   }
+  /* V114-54 As tall as the field beside it. */
+  .add :global(.btn) {
+    height: 30px;
+  }
   .picker {
     flex: 0 1 380px;
     min-width: 0;

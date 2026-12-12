@@ -260,7 +260,7 @@ impl RawBadge {
         Some(BadgeDef {
             provider: Provider::Cyextv,
             id: self.id,
-            title: format!("{name} · cyex.tv"),
+            title: name.to_owned(),
             image1x: one,
             image2x: two,
             image_large: Some(large),
@@ -481,7 +481,7 @@ mod tests {
         let c = parse_catalog(&fixture("cosmetics.json")).unwrap();
         let b = &c.badges[0];
         assert_eq!(b.provider, Provider::Cyextv);
-        assert_eq!(b.title, "Early bird · cyex.tv", "the tooltip first");
+        assert_eq!(b.title, "Early bird", "the tooltip first");
         assert_eq!(b.image1x, "https://cdn.cyex.tv/cosmetics/badges/b1/1x.webp");
         assert_eq!(b.image2x, "https://cdn.cyex.tv/cosmetics/badges/b1/2x.webp");
         assert_eq!(b.image4x, "https://cdn.cyex.tv/cosmetics/badges/b1/4x.webp");
@@ -490,7 +490,7 @@ mod tests {
         assert_eq!(b.image_large.as_deref(), Some("https://cdn.cyex.tv/cosmetics/badges/b1/256.webp"));
         assert_eq!(b.still_large.as_deref(), Some("https://cdn.cyex.tv/cosmetics/badges/b1/256_static.webp"));
         let n = &c.badges[1];
-        assert_eq!(n.title, "Tester · cyex.tv", "the name when there is no tooltip");
+        assert_eq!(n.title, "Tester", "the name when there is no tooltip");
         assert_eq!(n.image2x, n.image1x, "a missing size borrows the smaller one");
         assert!(n.still.is_none());
         assert_eq!(n.image_large.as_deref(), Some(n.image4x.as_str()), "no large file: the 4x");
