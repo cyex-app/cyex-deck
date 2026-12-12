@@ -1200,6 +1200,12 @@
   .sep :global(.line) {
     border-bottom: 1px solid var(--border);
   }
+  /* V114-46 The newest line keeps the 1px but not the colour: the box's own top border is the
+     line under it. Two hairlines sat there, and where a row is not a whole pixel tall (15px
+     text at 100 % scaling) a 1px strip of the page showed between them. */
+  .sep :global(.line:last-child) {
+    border-bottom-color: transparent;
+  }
   .last-read {
     margin: 2px 10px;
     border: 0;
