@@ -85,3 +85,11 @@ test('V114 history put above uses and fills the kept id set', () => {
   );
   assert.deepEqual(sorted(ids), sorted(idsOf(out)));
 });
+
+test('V114-M44 history that doesn\u2019t fit above the lines isn\u2019t counted as lines that left', async () => {
+  const { aboveCut } = await import('./roomLines.ts');
+  assert.deepEqual(aboveCut(50, 0), { dropped: 0, above: 50 }, 'all of it fit');
+  assert.deepEqual(aboveCut(50, 20), { dropped: 0, above: 30 }, 'the cut took only history');
+  assert.deepEqual(aboveCut(50, 70), { dropped: 20, above: 0 }, 'past the history: 20 lines on screen left');
+  assert.deepEqual(aboveCut(0, 5), { dropped: 5, above: 0 });
+});

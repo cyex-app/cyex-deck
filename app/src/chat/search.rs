@@ -3,7 +3,10 @@
 //! reads the history service, best effort, up to the scrollback. Those lines come back as
 //! history, like any other loaded from the service. Fetched lines are kept briefly, so
 //! typing a query doesn't fetch again on every key. V114-M4 Kept up to `KEEP_LINES` over all
-//! chats; past that, only a fetch's hits stay.
+//! chats. V114-M36 Past that, a channel keeps only its hits for the query it was fetched for:
+//! typing on narrows the query, so those hits serve every next key without a fetch, while
+//! 200 chats fit (a few hits each, where their whole history would not). A query that is not
+//! narrower (a deleted letter, a new operator) fetches again.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
@@ -37,7 +40,32 @@ type Lines = Arc<Vec<Arc<ChatMessage>>>;
 
 /// History fetched for searches, by login.
 #[derive(Default)]
-struct Fetched(Mutex<HashMap<String, (Instant, Lines)>>);
+struct Fetched(Mutex<HashMap<String, (Instant, Kept)>>);
+
+/// V114-M36 What a fetch left for later queries.
+enum Kept {
+    /// Every line: serves any query.
+    All(Lines),
+    /// Only the lines matching `query`: serves it and any query narrower.
+    Hits { query: String, lines: Lines },
+}
+
+impl Kept {
+    fn lines(&self) -> &Lines {
+        match self {
+            Kept::All(l) | Kept::Hits { lines: l, .. } => l,
+        }
+    }
+
+    /// Whether these lines hold every hit of `q`. `seen` keeps each kept query's answer, so
+    /// 200 chats kept for the same query parse it once.
+    fn serves<'a>(&'a self, q: &Query, seen: &mut HashMap<&'a str, bool>) -> bool {
+        match self {
+            Kept::All(_) => true,
+            Kept::Hits { query, .. } => *seen.entry(query).or_insert_with(|| q.narrows(&Query::parse(query))),
+        }
+    }
+}
 
 pub fn init(app: &AppHandle) {
     app.manage(Fetched::default());
@@ -87,7 +115,7 @@ pub async fn search(app: &AppHandle, view: Option<u32>, query: &str) -> Result<V
     back.sort_unstable();
     back.dedup();
     if !back.is_empty() && app.state::<crate::settings::Settings>().read::<ChatSettings>(Partition::Chat).history {
-        out.extend(older(app, back, scrollback.min(SERVICE_MAX), &q).await);
+        out.extend(older(app, back, scrollback.min(SERVICE_MAX), &q, query).await);
     }
     Ok(finish(out))
 }
@@ -104,20 +132,13 @@ fn finish(out: Vec<FeedLine>) -> Vec<FeedLine> {
 
 /// Lines of these channels from the history service that match `q`, from the last `KEEP` or
 /// fetched now. A channel that fails or takes too long is left out.
-async fn older(app: &AppHandle, logins: Vec<String>, limit: usize, q: &Query) -> Vec<FeedLine> {
-    let mut out = Vec::new();
-    let mut missing = Vec::new();
-    {
+async fn older(app: &AppHandle, logins: Vec<String>, limit: usize, q: &Query, raw: &str) -> Vec<FeedLine> {
+    let (mut out, missing) = {
         let fetched = app.state::<Fetched>();
         let mut map = fetched.0.lock().unwrap_or_else(|p| p.into_inner());
         map.retain(|_, (at, _)| at.elapsed() < KEEP);
-        for login in logins {
-            match map.get(&login) {
-                Some((_, lines)) => out.extend(hits(q, &login, lines)),
-                None => missing.push(login),
-            }
-        }
-    }
+        cached(&map, logins, q)
+    };
     let mut set = tokio::task::JoinSet::new();
     for login in missing {
         let app = app.clone();
@@ -132,7 +153,7 @@ async fn older(app: &AppHandle, logins: Vec<String>, limit: usize, q: &Query) ->
         let Ok(Some((login, lines))) = done else { continue };
         out.extend(hits(q, &login, &lines));
         let fetched = app.state::<Fetched>();
-        kept_any |= keep(&mut fetched.0.lock().unwrap_or_else(|p| p.into_inner()), login, lines);
+        kept_any |= keep(&mut fetched.0.lock().unwrap_or_else(|p| p.into_inner()), login, lines, q, raw);
     }
     if kept_any {
         // Let go of them once they're stale, searched again or not.
@@ -154,13 +175,36 @@ fn hits(q: &Query, login: &str, lines: &[Arc<ChatMessage>]) -> Vec<FeedLine> {
         .collect()
 }
 
-/// V114-M4 Keeps a fetch for later queries if all kept stay under `KEEP_LINES`.
-fn keep(map: &mut HashMap<String, (Instant, Lines)>, login: String, lines: Lines) -> bool {
-    let kept: usize = map.values().map(|(_, l)| l.len()).sum();
-    if kept + lines.len() > KEEP_LINES {
-        return false;
+/// V114-M36 The hits of `q` the kept fetches serve, and the logins to fetch.
+fn cached(map: &HashMap<String, (Instant, Kept)>, logins: Vec<String>, q: &Query) -> (Vec<FeedLine>, Vec<String>) {
+    let mut out = Vec::new();
+    let mut missing = Vec::new();
+    let mut seen = HashMap::new();
+    for login in logins {
+        match map.get(&login).filter(|(_, k)| k.serves(q, &mut seen)) {
+            Some((_, kept)) => out.extend(hits(q, &login, kept.lines())),
+            None => missing.push(login),
+        }
     }
-    map.insert(login, (Instant::now(), lines));
+    (out, missing)
+}
+
+/// V114-M4 Keeps a fetch for later queries while all kept stay under `KEEP_LINES`. V114-M36
+/// Every line while they take up to half of it (the other half stays for hits), else only the
+/// hits of `q` (`raw`), else nothing. It replaces what the channel had kept.
+fn keep(map: &mut HashMap<String, (Instant, Kept)>, login: String, lines: Lines, q: &Query, raw: &str) -> bool {
+    map.remove(&login);
+    let kept: usize = map.values().map(|(_, k)| k.lines().len()).sum();
+    let kept = if kept + lines.len() <= KEEP_LINES / 2 {
+        Kept::All(lines)
+    } else {
+        let hits: Vec<Arc<ChatMessage>> = lines.iter().filter(|m| q.matches(m, &login)).cloned().collect();
+        if kept + hits.len() > KEEP_LINES {
+            return false;
+        }
+        Kept::Hits { query: raw.to_owned(), lines: Arc::new(hits) }
+    };
+    map.insert(login, (Instant::now(), kept));
     true
 }
 
@@ -222,15 +266,57 @@ mod tests {
         assert_eq!((out.len(), out[0].message.id.as_str()), (MAX, "m100"), "the newest");
     }
 
+    fn kept_lines(map: &HashMap<String, (Instant, Kept)>) -> usize {
+        map.values().map(|(_, k)| k.lines().len()).sum()
+    }
+
     #[test]
     fn v114_m4_fetched_lines_kept_stay_under_the_cap() {
         let page: Lines = Arc::new(room(SERVICE_MAX).snapshot().messages);
         let mut map = HashMap::new();
+        let q = Query::parse("hi");
         let mut kept = 0;
         for i in 0..200 {
-            kept += usize::from(keep(&mut map, format!("c{i}"), page.clone()));
+            kept += usize::from(keep(&mut map, format!("c{i}"), page.clone(), &q, "hi"));
         }
-        assert_eq!(kept, KEEP_LINES / SERVICE_MAX);
-        assert!(map.values().map(|(_, l)| l.len()).sum::<usize>() <= KEEP_LINES);
+        assert_eq!(kept, KEEP_LINES / SERVICE_MAX, "every line is a hit: as many as whole pages fit");
+        assert!(kept_lines(&map) <= KEEP_LINES);
+    }
+
+    /// A service page of `SERVICE_MAX` lines: `hello` every 100th, `hi` the rest.
+    fn page() -> Lines {
+        let mut r = Room::new("chan", None);
+        r.set_keep(SERVICE_MAX);
+        for i in 0..SERVICE_MAX {
+            let text = if i % 100 == 0 { "hello there" } else { "hi" };
+            let raw = format!("@id=m{i};tmi-sent-ts={i};user-id=7 :a!a@a PRIVMSG #chan :{text}");
+            r.handle_line(&Line::parse(&raw).unwrap(), i as i64, &NoEmotes);
+        }
+        Arc::new(r.snapshot().messages)
+    }
+
+    #[test]
+    fn v114_m36_typing_on_is_served_without_a_fetch_for_200_chats() {
+        let page = page();
+        let logins: Vec<String> = (0..200).map(|i| format!("c{i}")).collect();
+        let mut map = HashMap::new();
+        let q = Query::parse("hel");
+        for l in &logins {
+            assert!(keep(&mut map, l.clone(), page.clone(), &q, "hel"), "{l} kept");
+        }
+        assert!(kept_lines(&map) <= KEEP_LINES);
+        // The next keys narrow it: no fetch, the same hits.
+        for typed in ["hell", "hello", "hello there"] {
+            let (out, missing) = cached(&map, logins.clone(), &Query::parse(typed));
+            assert!(missing.is_empty(), "{typed}: {} to fetch", missing.len());
+            assert_eq!(out.len(), 200 * SERVICE_MAX / 100);
+        }
+        // A deleted letter widens it: kept hits don't hold every match.
+        let (_, missing) = cached(&map, logins.clone(), &Query::parse("he"));
+        assert_eq!(missing.len(), 200 - KEEP_LINES / 2 / SERVICE_MAX, "whole pages kept serve it");
+        // A fetch for a wider query replaces the channel's hits.
+        let wide = Query::parse("h");
+        keep(&mut map, "c199".into(), page.clone(), &wide, "h");
+        assert!(kept_lines(&map) <= KEEP_LINES);
     }
 }

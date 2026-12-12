@@ -3,7 +3,7 @@
      "PrefixN" in the box; Enter sends it through the cheer path.
      V114-06 The watch streak below, for accounts signed in to GQL. -->
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
 
   import Icon from '../../components/Icon.svelte';
   import Loading from '../../components/Loading.svelte';
@@ -93,9 +93,14 @@
     open = !open;
     if (!open) return;
     void catalogs.loadGlobal();
-    void catalogs.loadChannel(room.login);
     void box.load();
   }
+
+  // V114-M41 The channel's cheermotes stay loaded while the menu is open.
+  $effect(() => {
+    if (!open) return;
+    return catalogs.loadChannel(untrack(() => room.login));
+  });
 
   function pick(c: Cheermote) {
     if (locked || !canAfford(amount, rules)) return;

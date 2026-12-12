@@ -139,6 +139,7 @@
       lines: () => shown,
       messages: () => room.messages,
       dropped: () => room.dropped,
+      above: () => room.above,
       onshrink: () => void tick().then(() => following && !paused && toBottom()),
     },
     untrack(pauseOpts),
@@ -904,7 +905,9 @@
     jump(id);
   }
 
-  function jump(id: string, smooth = false) {
+  /** `waited`: V114-M42 the chat's older lines were waited for already. */
+  function jump(id: string, smooth = false, waited = false) {
+    if (room.closed) return;
     stopGlide();
     if (list) stopScroll(list);
     const target = list?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
@@ -912,7 +915,9 @@
       // V114 Still queued as history (a chat that just opened): it all goes in now.
       room.reveal(id);
       // V107-M6 Not drawn yet: draw down from a little above it, then go there.
-      if (scroll.drawAround(id)) void tick().then(() => jump(id, smooth));
+      if (scroll.drawAround(id)) void tick().then(() => jump(id, smooth, waited));
+      // V114-M42 A chat that just opened: its older lines are still on their way, look again once they're in.
+      else if (!waited && room.older.pending) void room.older.wait().then(() => jump(id, smooth, true));
       // V110-F93 The parent is no longer in the chat: say so instead of doing nothing.
       else if (!room.messages.some((x) => x.id === id)) toast.info('That message left the chat.');
       return;

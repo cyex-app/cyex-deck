@@ -58,12 +58,21 @@ class Catalogs {
     }
   }
 
-  async loadChannel(login: string): Promise<void> {
+  /** Loads a channel's catalog and keeps it while held. V114-M41 Returns the release, for the view's
+   *  destroy: a channel a mounted view still draws (a held tab, a tab's other tiles, a pop-out) is
+   *  never pushed out, since nothing would load it again. */
+  loadChannel(login: string): () => void {
+    const release = this.recent.hold(login);
     for (const old of this.recent.use(login)) {
       this.channels.delete(old);
       this.loading.delete(old);
       this.asked.delete(old);
     }
+    void this.fetchChannel(login);
+    return release;
+  }
+
+  private async fetchChannel(login: string): Promise<void> {
     if (this.loading.has(login)) return;
     this.loading.add(login);
     this.asked.add(login);

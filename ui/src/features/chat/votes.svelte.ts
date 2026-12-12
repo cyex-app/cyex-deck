@@ -15,7 +15,7 @@ class Votes {
   readonly byChannel = new SvelteMap<string, ChatVotes>();
   private listening = false;
   /** V114 Channels kept, by last news; one dropped reads its votes again when its chat opens (watch). */
-  private readonly recent = new Recent<string>(100);
+  private readonly recent = new Recent<string>(1000);
 
   private put(channel: string, v: ChatVotes): void {
     this.byChannel.set(channel, v);

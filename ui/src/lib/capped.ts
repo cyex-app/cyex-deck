@@ -55,6 +55,8 @@ export class CappedMap<K, V> extends Map<K, V> {
 export class Recent<K> {
   private readonly order = new Set<K>();
   private readonly max: number;
+  /** V114-M41 Keys a mounted view holds, with how many hold each: never pushed out. */
+  private readonly holds = new Map<K, number>();
 
   constructor(max: number) {
     this.max = max;
@@ -70,14 +72,72 @@ export class Recent<K> {
     const out: K[] = [];
     for (const k of this.order) {
       if (this.order.size - out.length <= this.max) break;
-      out.push(k);
+      if (k !== key && !this.holds.has(k)) out.push(k);
     }
     for (const k of out) this.order.delete(k);
     return out;
   }
 
+  /** V114-M41 Keeps `key` until the returned function runs (once per hold; more runs do nothing).
+   *  Held keys can take the count past `max`; the next `use` after the last release trims it. */
+  hold(key: K): () => void {
+    this.holds.set(key, (this.holds.get(key) ?? 0) + 1);
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const n = (this.holds.get(key) ?? 1) - 1;
+      if (n > 0) this.holds.set(key, n);
+      else this.holds.delete(key);
+    };
+  }
+
   delete(key: K): void {
     this.order.delete(key);
+  }
+}
+
+/** V114-M40 Keys by last read, for a cache a render reads. A read only notes the time; adding a key
+ *  hands back the ones to drop: past `max`, least recently read first, and never one read within
+ *  `keepMs`. A key a view still draws is read whenever that view draws, so a view drawing more keys
+ *  than `max` doesn't drop them, ask again, redraw and drop again in a loop. */
+export class LastRead<K> {
+  private readonly at = new Map<K, number>();
+  private readonly max: number;
+  private readonly keepMs: number;
+
+  constructor(max: number, keepMs: number) {
+    this.max = max;
+    this.keepMs = keepMs;
+  }
+
+  get size(): number {
+    return this.at.size;
+  }
+
+  has(key: K): boolean {
+    return this.at.has(key);
+  }
+
+  /** Notes a read of a key already added. */
+  read(key: K, now: number): void {
+    if (this.at.has(key)) this.at.set(key, now);
+  }
+
+  add(key: K, now: number): K[] {
+    this.at.set(key, now);
+    const extra = this.at.size - this.max;
+    if (extra <= 0) return [];
+    const idle: [K, number][] = [];
+    for (const [k, t] of this.at) if (now - t >= this.keepMs) idle.push([k, t]);
+    idle.sort((a, b) => a[1] - b[1]);
+    const out = idle.slice(0, extra).map(([k]) => k);
+    for (const k of out) this.at.delete(k);
+    return out;
+  }
+
+  delete(key: K): void {
+    this.at.delete(key);
   }
 }
 

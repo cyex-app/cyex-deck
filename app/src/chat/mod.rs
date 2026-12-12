@@ -194,6 +194,35 @@ pub struct ChatOpened {
     /// The account reading this chat, `None` when anonymous.
     pub account: Option<String>,
     pub snapshot: RoomSnapshot,
+    /// V114-M33 Older lines that follow as one `History` event on this view, 0 when none: a
+    /// jump to a line older than the snapshot waits for them.
+    pub older_pending: u32,
+}
+
+#[cfg(test)]
+impl Entry {
+    /// A room no view shows, last shown at `last_shown`.
+    fn hidden(room: Room, last_shown: i64) -> Self {
+        Entry {
+            room,
+            views: Vec::new(),
+            outbox: Vec::new(),
+            delayed: VecDeque::new(),
+            last_sent: None,
+            pacer: pace::Pacer::default(),
+            unread: News::default(),
+            join_sent: None,
+            join_retried: false,
+            last_shown,
+            loaded: true,
+            history: true,
+            epoch: 0,
+            mirror: false,
+            ban_hold: false,
+            reload: false,
+            forced_at: 0,
+        }
+    }
 }
 
 pub fn init(app: &AppHandle) {
@@ -379,6 +408,7 @@ pub fn open(
             Identity::Anon => None,
         },
         snapshot,
+        older_pending: u32::try_from(older.len()).unwrap_or(u32::MAX),
     };
     drop(inner);
     // Before the answer: the view holds batches that come early and applies them after the snapshot.
@@ -1116,5 +1146,16 @@ mod open_tests {
         let mut few = lines(50);
         assert!(split_open(&mut few, OPEN_TAIL).is_empty());
         assert_eq!(few.len(), 50);
+    }
+
+    #[test]
+    fn v114_m33_the_open_says_how_many_older_lines_follow() {
+        let mut snapshot = Room::new("chan", None).snapshot();
+        snapshot.messages = lines(1000);
+        let older = split_open(&mut snapshot.messages, OPEN_TAIL);
+        let opened = ChatOpened { view: 1, account: None, snapshot, older_pending: older.len() as u32 };
+        let json = serde_json::to_value(&opened).unwrap();
+        assert_eq!(json["olderPending"], 700);
+        assert_eq!(json["snapshot"]["messages"].as_array().unwrap().len(), OPEN_TAIL);
     }
 }

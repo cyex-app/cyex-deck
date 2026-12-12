@@ -35,7 +35,7 @@ pub const MAIN: &str = "main";
 /// runs the network service inside the browser process (one process fewer, ~8 MB, D13).
 /// V103-11 WebView2's own scroll animation stays off: the page glides the wheel itself
 /// (`ui/src/lib/smoothScroll.ts`), so the setting applies at once; keys jump, as in Chatterino.
-/// V114-M1 The GPU process draws with Ganesh instead of Graphite on Dawn and keeps the small
+/// V114-M11 The GPU process draws with Ganesh instead of Graphite on Dawn and keeps the small
 /// tile and image budgets of low-end mode: about 60 MB less with 60 chats (measured 2026/12/11,
 /// video unchanged at 720p with the same dropped frames).
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,\

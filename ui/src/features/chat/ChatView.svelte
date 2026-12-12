@@ -163,12 +163,13 @@
   });
   void catalogs.loadGlobal();
   // svelte-ignore state_referenced_locally
-  void catalogs.loadChannel(login);
+  const releaseCatalog = catalogs.loadChannel(login);
   // svelte-ignore state_referenced_locally
   votes.watch(login);
   onDestroy(() => {
     closeSearch(room.view);
     room.close();
+    releaseCatalog();
   });
 
   /** V113-25 The sizes its emotes draw at, for their file pick. */

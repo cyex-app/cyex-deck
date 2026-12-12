@@ -62,8 +62,11 @@
     room = r;
     // V105-01 Twitch badges and cheers draw once their catalog is here, like in the chat.
     void catalogs.loadGlobal();
-    void catalogs.loadChannel(t.channel.login);
-    return () => r.close();
+    const release = catalogs.loadChannel(t.channel.login);
+    return () => {
+      r.close();
+      release();
+    };
   });
 
   $effect(() => {

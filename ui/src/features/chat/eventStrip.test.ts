@@ -103,3 +103,9 @@ test('a timed pin ends with its time; predictions end once settled', () => {
   );
   assert.ok(chatEvents({ id: '1', endsAt: null } as Pinned, undefined, at)[0].live);
 });
+
+test('V114-M45 closing what is closed already changes nothing', () => {
+  const s = close(EMPTY_STRIP, 'poll:1');
+  assert.equal(close(s, 'poll:1'), s);
+  assert.notEqual(close(s, 'poll:2'), s);
+});

@@ -13,7 +13,8 @@ import { CappedMap } from '../../lib/capped';
 import { errorText } from '../../lib/errors';
 import { markGone, markOld } from './gone';
 import { nextPiece, prepend } from './historyDrip';
-import { Batch, capLines } from './roomLines';
+import { OlderLines } from './olderLines';
+import { aboveCut, Batch, capLines } from './roomLines';
 
 /** V101-02 Lines kept on screen, as set; older ones drop off the top. Rust keeps as many
  * per room, at least 500. V108-C01 Hidden rooms keep their whole scrollback too, under one
@@ -70,6 +71,8 @@ export class ChatRoom {
   private frame = 0;
   /** V114 The id of every line in `messages`, kept in step with it (roomLines.ts). */
   private ids = new Set<string>();
+  /** V114-M42 Older lines still on their way after the open (olderLines.ts). */
+  readonly older = new OlderLines();
   private sink: Sink = { fn: (events) => (this.early ? this.early.push(events) : this.apply(events)) };
 
   /** `only`: V109-C01 a view of part of the room (a reply thread) keeps just the lines it
@@ -103,11 +106,14 @@ export class ChatRoom {
       this.status = s.status;
       this.pinned = s.pinned;
       this.pinKnown = s.pinKnown;
+      // V114-M42 How many older lines follow as history (an answer without the field: none).
+      this.older.expect('olderPending' in opened ? Number(opened.olderPending) || 0 : 0);
       const early = this.early ?? [];
       this.early = null;
       for (const events of early) this.apply(events);
     } catch (e) {
       this.error = errorText(e);
+      this.older.arrived();
     }
   }
 
@@ -121,6 +127,7 @@ export class ChatRoom {
     this.later = [];
     this.early = null;
     this.ids.clear();
+    this.older.arrived();
     if (this.view) void chatIpc.close(this.view);
   }
 
@@ -174,6 +181,8 @@ export class ChatRoom {
         case 'history':
           this.later.push(this.keep(e.messages).slice());
           history = true;
+          // V114-M42 Rust sends the open's older lines as the first history event on this view.
+          this.older.arrived();
           break;
         case 'gap':
           batch.merge(this.keep(e.messages));
@@ -210,6 +219,8 @@ export class ChatRoom {
 
   /** V110-F93 Lines cut off the front by the scrollback, a running total (the scroll pill counts with it). */
   dropped = 0;
+  /** V114-M44 History lines put above so far: older lines, not ones that came in (the pill leaves them out). */
+  above = 0;
 
   /** `owned`: a copy made for this change (cut in place). */
   private set(list: ChatMessage[], owned: boolean): void {
@@ -220,8 +231,16 @@ export class ChatRoom {
 
   /** `piece` above the lines, its ids noted. */
   private putAbove(piece: ChatMessage[]): void {
+    const before = this.messages.length;
     const list = prepend(this.messages, piece, this.ids);
-    if (list !== this.messages) this.set(list, true);
+    if (list === this.messages) return;
+    const added = list.length - before;
+    const r = capLines(list, this.ids, maxLines(), true);
+    // V114-M44 History that didn't fit was never on screen: it isn't a line that left.
+    const n = aboveCut(added, r.cut);
+    this.dropped += n.dropped;
+    this.above += n.above;
+    this.messages = r.list;
   }
 
   /** Everything queued goes in now, a chunk at a time (a hidden window, or a jump to a queued line). */

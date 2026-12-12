@@ -56,6 +56,8 @@ export interface ScrollSource<T extends Item> {
   messages: () => readonly { id: string }[];
   /** V110-F93 Lines the buffer has cut off its front so far (a running total), to count a burst bigger than the scrollback. */
   dropped?: () => number;
+  /** V114-M44 History lines put above so far (a running total): older lines, not ones that came in. */
+  above?: () => number;
   /** The window shrank: the list goes back to the bottom if it still follows. */
   onshrink: () => void;
 }
@@ -160,7 +162,7 @@ export class ChatScroll<T extends Item = Item> {
   get fresh(): number {
     const id = !this.#following ? this.#leftAt : this.#pausedAt;
     if (!id) return 0;
-    return arrived(this.#src.messages(), id, !this.#following ? this.#leftK : this.#pausedK, this.#src.dropped?.() ?? 0);
+    return arrived(this.#src.messages(), id, !this.#following ? this.#leftK : this.#pausedK, this.#passed());
   }
 
   /** V110-A-idea Older lines dropped while you were away, once the line you left at is gone. */
@@ -419,7 +421,12 @@ export class ChatScroll<T extends Item = Item> {
   }
 
   #mark(): number {
-    return (this.#src.dropped?.() ?? 0) + this.#src.messages().length;
+    return this.#passed() + this.#src.messages().length;
+  }
+
+  /** V114-M44 Lines cut off less history put above: with the list's length, every line that came in. */
+  #passed(): number {
+    return (this.#src.dropped?.() ?? 0) - (this.#src.above?.() ?? 0);
   }
 
   /** Keeps what hangs on following, paused and the window in step. */

@@ -15,9 +15,10 @@ use crate::tokenize::Emotes;
 pub const BACKGROUND: usize = 100;
 
 /// V114-M1 History lines asked for a room's first load: a room no view shows asks only for
-/// what it keeps hidden.
-pub fn history_ask(limit: usize, hidden: bool) -> usize {
-    if hidden { limit.min(BACKGROUND) } else { limit }
+/// what it keeps hidden. V114-M32 `small`: hidden and the budget has no room for its full
+/// history (`budget::history_fits`); otherwise it loads all of it, as a shown one does.
+pub fn history_ask(limit: usize, small: bool) -> usize {
+    if small { limit.min(BACKGROUND) } else { limit }
 }
 
 impl Room {
@@ -76,7 +77,8 @@ impl Room {
 
     /// V114-M1 The first history of a room no view showed when it was asked for (`asked`,
     /// fewer than the user's `limit`). Still hidden, it shrinks to `BACKGROUND` first; a full
-    /// page means the service had more, so shown, it refills.
+    /// page means the service had more, so shown, it refills. V114-M32 Asked in full (the
+    /// budget had room), a hidden room keeps it all; only the budget (`enforce`) shrinks it.
     pub fn first_history(
         &mut self,
         lines: &[String],
@@ -86,7 +88,7 @@ impl Room {
         now_ms: i64,
         emotes: &dyn Emotes,
     ) -> Vec<Arc<ChatMessage>> {
-        if hidden {
+        if hidden && asked < limit {
             self.set_background(true);
         }
         let more = asked < limit && lines.len() >= asked;
@@ -263,6 +265,18 @@ mod tests {
         let mut r = room_with(0);
         r.first_history(&page, BACKGROUND, 500, false, 9_000, &NoEmotes);
         assert!(!r.background() && r.trimmed());
+    }
+
+    #[test]
+    fn v114_m32_a_hidden_room_asked_in_full_keeps_its_history() {
+        let page: Vec<String> = (0..500).map(|i| line(&format!("h{i}"), 1_000 + i as i64)).collect();
+        let mut r = room_with(0);
+        assert_eq!(history_ask(500, false), 500);
+        assert_eq!(r.first_history(&page, 500, 500, true, 9_000, &NoEmotes).len(), 500);
+        assert!(!r.background(), "not shrunk: the budget had room");
+        assert_eq!(r.kept(), 500);
+        assert!(!r.trimmed(), "shown, nothing to refill");
+        assert_eq!(r.missing(), 500, "room for live lines up to the scrollback");
     }
 
     #[test]

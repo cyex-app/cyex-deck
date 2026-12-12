@@ -11,6 +11,16 @@ pub const LINE_BUDGET: usize = 30_000;
 /// Closed chats kept at most, however few lines they have.
 pub const PARKED_MAX: usize = 32;
 
+/// V114-M32 Whether a hidden chat may load its full history (`limit` lines): every joined
+/// chat (`rooms`) at that size fits the budget, and so does this one on top of what hidden
+/// and parked chats hold now (`held`). With a handful of tabs hidden chats keep their whole
+/// history and a tab switch fetches nothing; with many, they load at `BACKGROUND` size.
+/// Counting every room, not only those loaded so far, keeps a start that restores 200 tabs
+/// from loading the first thirty in full only to shrink them.
+pub fn history_fits(rooms: usize, held: usize, limit: usize) -> bool {
+    rooms.saturating_mul(limit) <= LINE_BUDGET && held.saturating_add(limit) <= LINE_BUDGET
+}
+
 /// A chat no view shows.
 #[derive(Clone, Copy, Debug)]
 pub struct Held {
@@ -81,6 +91,14 @@ mod tests {
             parked: true,
             small: false,
         }
+    }
+
+    #[test]
+    fn v114_m32_full_history_only_while_every_chat_fits() {
+        assert!(history_fits(5, 0, 500), "a handful of tabs");
+        assert!(history_fits(1, LINE_BUDGET - 500, 500));
+        assert!(!history_fits(200, 0, 500), "200 chats load small");
+        assert!(!history_fits(5, LINE_BUDGET - 499, 500), "hidden ones already hold the budget");
     }
 
     #[test]

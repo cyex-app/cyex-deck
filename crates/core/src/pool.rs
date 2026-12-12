@@ -4,7 +4,8 @@
 //! The pool holds one strong reference per value. Each time it has grown to twice the size it
 //! had after the last sweep, it drops the values nobody else holds any more, so it never
 //! outgrows what is in use by much; past `cap` live values it stops adding and hands out
-//! unshared copies instead.
+//! unshared copies instead. V114-M30 The sweep point never passes `cap`: a full pool sweeps
+//! again after `cap / 8` unshared copies, so dead values make room for new ones.
 
 use std::borrow::Borrow;
 use std::collections::HashSet;
@@ -19,6 +20,8 @@ pub struct Pool<T: ?Sized> {
 struct Inner<T: ?Sized> {
     set: HashSet<Arc<T>>,
     sweep_at: usize,
+    /// V114-M30 Unshared copies handed out since the last sweep (the pool was full).
+    unshared: usize,
 }
 
 /// The first sweep happens at this many values.
@@ -29,7 +32,8 @@ impl<T: ?Sized + Eq + Hash> Pool<T> {
         Self {
             inner: Mutex::new(Inner {
                 set: HashSet::new(),
-                sweep_at: FIRST_SWEEP,
+                sweep_at: FIRST_SWEEP.min(cap),
+                unshared: 0,
             }),
             cap,
         }
@@ -52,20 +56,30 @@ impl<T: ?Sized + Eq + Hash> Pool<T> {
     }
 
     fn add(&self, inner: &mut Inner<T>, made: &Arc<T>) {
-        if inner.set.len() >= inner.sweep_at {
-            inner.set.retain(|a| Arc::strong_count(a) > 1);
-            inner.sweep_at = (inner.set.len() * 2).max(FIRST_SWEEP);
+        let full = inner.set.len() >= self.cap;
+        // V114-M30 A full pool that just swept and found everything live waits for an eighth of a
+        // cap of misses before scanning again, so a full pool costs no scan per value.
+        if inner.set.len() >= inner.sweep_at && (!full || inner.unshared >= self.cap / 8) {
+            self.sweep_locked(inner);
         }
         if inner.set.len() < self.cap {
             inner.set.insert(made.clone());
+        } else {
+            inner.unshared += 1;
         }
+    }
+
+    fn sweep_locked(&self, inner: &mut Inner<T>) {
+        inner.set.retain(|a| Arc::strong_count(a) > 1);
+        // V114-M30 Past cap / 2 live values, twice the size would never be reached.
+        inner.sweep_at = (inner.set.len() * 2).max(FIRST_SWEEP).min(self.cap);
+        inner.unshared = 0;
     }
 
     /// Drops the values only the pool still holds.
     pub fn sweep(&self) {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        inner.set.retain(|a| Arc::strong_count(a) > 1);
-        inner.sweep_at = (inner.set.len() * 2).max(FIRST_SWEEP);
+        self.sweep_locked(&mut inner);
     }
 
     pub fn len(&self) -> usize {
@@ -136,5 +150,21 @@ mod tests {
         assert!(!Arc::ptr_eq(&a, &b));
         assert_eq!(pool.len(), 3);
         drop(held);
+    }
+
+    #[test]
+    fn v114_m30_a_pool_over_half_its_cap_still_sweeps() {
+        // 3.000 live values in a pool capped at 4.000: twice that is past the cap.
+        let pool = Pool::<str>::new(4_000);
+        let live: Vec<_> = (0..3_000).map(|i| pool.str(&format!("live{i}"))).collect();
+        pool.sweep();
+        for i in 0..10_000 {
+            drop(pool.str(&format!("gone{i}")));
+        }
+        // At most an eighth of a cap of misses later, dead values made room.
+        let asks: Vec<_> = (0..=501).map(|_| pool.str("new")).collect();
+        assert!(Arc::ptr_eq(&asks[500], &asks[501]), "new values are shared again");
+        assert!(Arc::ptr_eq(&live[0], &pool.str("live0")), "live ones stay shared");
+        assert!(pool.len() <= 4_000);
     }
 }

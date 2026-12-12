@@ -94,6 +94,16 @@ impl Query {
         self.terms.iter().any(|(t, _)| matches!(t, Term::Regex(None)))
     }
 
+    /// V114-M36 Every line this query matches, `wider` matches too: each of `wider`'s terms
+    /// is implied by one of these (a longer word, fewer names, the same operator). False when
+    /// unsure, so a cache of `wider`'s hits may serve this query.
+    pub fn narrows(&self, wider: &Query) -> bool {
+        wider
+            .terms
+            .iter()
+            .all(|(w, wn)| self.terms.iter().any(|(n, nn)| nn == wn && implies(n, w, *nn)))
+    }
+
     /// `channel` is the login the message was seen in.
     pub fn matches(&self, m: &ChatMessage, channel: &str) -> bool {
         let text = plain(&m.body);
@@ -153,6 +163,25 @@ fn term(t: &Term, m: &ChatMessage, channel: &str, text: &str) -> bool {
                 .to_lowercase()
                 .contains(w.as_str())
         }
+    }
+}
+
+/// V114-M36 Whether term `n` matching means `w` matches (`negated`: both are turned around,
+/// so only the same term is sure).
+fn implies(n: &Term, w: &Term, negated: bool) -> bool {
+    fn subset<T: PartialEq>(n: &[T], w: &[T], negated: bool) -> bool {
+        if negated { n == w } else { n.iter().all(|x| w.contains(x)) }
+    }
+    match (n, w) {
+        (Term::Word(n), Term::Word(w)) => if negated { n == w } else { n.contains(w.as_str()) },
+        (Term::From(n), Term::From(w)) | (Term::In(n), Term::In(w)) | (Term::Badge(n), Term::Badge(w)) => {
+            subset(n, w, negated)
+        }
+        (Term::SubTier(n), Term::SubTier(w)) => subset(n, w, negated),
+        (Term::HasLink, Term::HasLink) => true,
+        (Term::Is(n), Term::Is(w)) => n == w,
+        (Term::Regex(Some(n)), Term::Regex(Some(w))) => n.as_str() == w.as_str(),
+        _ => false,
     }
 }
 
@@ -235,5 +264,20 @@ mod tests {
         assert!(Query::parse(r#""""#).is_empty());
         assert!(Query::parse("regex:(").has_bad_pattern());
         assert!(!Query::parse("regex:th.s from:bob").has_bad_pattern());
+    }
+
+    #[test]
+    fn v114_m36_narrowing() {
+        let n = |narrow: &str, wide: &str| Query::parse(narrow).narrows(&Query::parse(wide));
+        assert!(n("hel", "he"), "typing on");
+        assert!(n("hello world", "hello"), "a word more");
+        assert!(n("he from:bob", "from:bob,alice"), "fewer names");
+        assert!(n("-from:bob hi", "-from:bob"));
+        assert!(n("x", "x"));
+        assert!(!n("he", "hel"), "a deleted letter widens");
+        assert!(!n("from:bo", "from:b"), "names match whole");
+        assert!(!n("-from:bob", "-from:bob,alice"), "turned around: only the same");
+        assert!(!n("regex:ab", "regex:a"));
+        assert!(!n("hello", "hello is:reply"));
     }
 }

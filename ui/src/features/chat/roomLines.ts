@@ -74,6 +74,14 @@ export class Batch<T extends Line> {
   }
 }
 
+/** V114-M44 `added` history lines put above the list, then `cut` off its front: the cut takes those
+ *  first (the oldest, never on screen), so only what it takes past them left the chat. `above`: how
+ *  many of them stayed. */
+export function aboveCut(added: number, cut: number): { dropped: number; above: number } {
+  const own = Math.min(added, Math.max(0, cut));
+  return { dropped: Math.max(0, cut) - own, above: added - own };
+}
+
 /** `list` cut to its newest `max`, the cut lines' ids taken out of `ids`. `owned`: a copy made for
  *  this change, cut in place. `cut`: how many lines left the front. */
 export function capLines<T extends Line>(list: T[], ids: Set<string>, max: number, owned: boolean): { list: T[]; cut: number } {

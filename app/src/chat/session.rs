@@ -800,8 +800,15 @@ pub fn load_history(app: AppHandle, key: RoomKey, limit: u32, epoch: u64) {
         // hidden ones wait in the slower lane.
         let lane = super::shown::lane(&app, &key.1);
         // V114-M1 A chat no view shows loads what it keeps hidden; shown, it refills.
-        let hidden = app.state::<Chat>().lock().rooms.get(&key).is_some_and(|e| e.views.is_empty());
-        let asked = cyex_chat::history_ask(limit as usize, hidden);
+        // V114-M32 Only under budget pressure: with few chats a hidden one loads it all.
+        let small = {
+            let chat = app.state::<Chat>();
+            let inner = chat.lock();
+            let hidden = inner.rooms.get(&key).is_some_and(|e| e.views.is_empty());
+            hidden
+                && !cyex_chat::budget::history_fits(inner.rooms.len(), super::park::held_lines(&inner), limit as usize)
+        };
+        let asked = cyex_chat::history_ask(limit as usize, small);
         let lines = fetch_history(&app, &http, &key, asked as u32, lane).await;
         let emotes = crate::emotes::room(&app, account_of(&key.0), &key.1);
         let refill = {

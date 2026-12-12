@@ -334,6 +334,11 @@ impl Inner {
     fn trim_personal(&mut self) {
         let gone = self.user_sets.trim();
         let mut changed = self.drop_personal(gone);
+        // V114-M34 Sets no user holds any more go first: counted but never dropped with a user,
+        // they kept the count over the cap and every batch scanned every user again.
+        if self.personal_emotes() > MAX_PERSONAL_EMOTES {
+            self.drop_orphan_sets();
+        }
         if self.personal_emotes() > MAX_PERSONAL_EMOTES {
             let gone = self.over_emote_cap(MAX_PERSONAL_EMOTES * 9 / 10);
             let gone = gone.into_iter().filter_map(|u| self.user_sets.remove(&u).map(|s| (u, s))).collect();
@@ -380,6 +385,12 @@ impl Inner {
             self.personal_sets.remove(&id);
         }
         true
+    }
+
+    /// V114-M34 Drops the personal sets no user has.
+    fn drop_orphan_sets(&mut self) {
+        let held: HashSet<&String> = self.user_sets.values().flatten().collect();
+        self.personal_sets.retain(|id, _| held.contains(id));
     }
 
     /// V114-M5 Emotes over every personal set kept.
@@ -1017,6 +1028,21 @@ mod tests {
             inner.trim_personal();
         }
         assert_eq!(inner.user_sets.len(), 3_000);
+    }
+
+    #[test]
+    fn v114_m34_orphan_sets_do_not_keep_the_count_over_the_cap() {
+        let mut inner = Inner::default();
+        let big: Vec<String> = (0..MAX_PERSONAL_EMOTES).map(|i| format!("o{i}")).collect();
+        // A set nobody holds (its last user left without a prune).
+        personal_set(&mut inner, "orphan", &big.iter().map(String::as_str).collect::<Vec<_>>());
+        personal_set(&mut inner, "s", &["x"]);
+        inner.user_sets.insert("u".into(), vec!["s".into()]);
+        inner.rebuild_personal("u");
+        inner.trim_personal();
+        assert!(!inner.personal_sets.contains_key("orphan"));
+        assert!(inner.personal_emotes() <= MAX_PERSONAL_EMOTES, "under the cap: the next batch scans nothing");
+        assert!(inner.user_sets.contains_key("u") && inner.personal_sets.contains_key("s"), "held sets stay");
     }
 
     #[test]

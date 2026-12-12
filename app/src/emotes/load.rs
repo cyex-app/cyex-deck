@@ -23,6 +23,11 @@ use crate::chat::identity;
 /// still out, so history isn't held back by one slow one.
 const READY_CAP: Duration = Duration::from_millis(1500);
 
+/// V114-M27 Background chats read their kept sets from disk this many at a time. At a start
+/// with 200 chats, all at once parsed ~100 MB of JSON together, and the heap kept that peak.
+const KEPT_AT_ONCE: usize = 4;
+static KEPT_GATE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(KEPT_AT_ONCE);
+
 /// An account's Twitch emotes are fetched again after this.
 const MINE_FRESH: Duration = Duration::from_secs(300);
 
@@ -64,14 +69,31 @@ pub(super) fn channel_of(app: AppHandle, login: String, id: String, generation: 
     }
     tauri::async_runtime::spawn(async move {
         let sets_off = super::providers::current(&app).sets_off;
+        let lane = crate::chat::shown::lane(&app, &login);
         // V111-14 The kept sets first, so the chat (and its history, `ready`) has them at once.
-        let kept = super::cache::read_many(&app, super::providers::channel_keys(&id, want)).await;
-        let (found, kept) = super::providers::kept_channel(&id, sets_off, kept);
-        if found.any() && !super::retry::merge(&app, &login, generation, found, kept) {
+        let (found, merged) = {
+            // V114-M35 The permit is held only across the disk read and the merge: neither waits
+            // on another chat's turn, so the gate can't deadlock, and a dropped task (app quit)
+            // gives its permit back. A chat closed while it waited skips the read. A chat shown
+            // while it waited still waits its turn (lane read before): at most the queue ahead.
+            let _turn = match lane {
+                cyex_twitch::pace::Lane::Front => None,
+                cyex_twitch::pace::Lane::Back => {
+                    let turn = KEPT_GATE.acquire().await.ok();
+                    if !joined(&app, &login, generation) {
+                        return;
+                    }
+                    turn
+                }
+            };
+            let kept = super::cache::read_many(&app, super::providers::channel_keys(&id, want)).await;
+            let (found, kept) = super::providers::kept_channel(&id, sets_off, kept);
+            (found, !found.any() || super::retry::merge(&app, &login, generation, found, kept))
+        };
+        if !merged {
             return;
         }
         let http = http(&app);
-        let lane = crate::chat::shown::lane(&app, &login);
         // V111-15 Each provider's set goes in the moment it answers. `ready` (history waits for
         // it) is the last answer, or `READY_CAP` after the join if one is still out.
         let cap = {
@@ -102,6 +124,11 @@ pub(super) fn channel_of(app: AppHandle, login: String, id: String, generation: 
             super::retry::spawn(app, login, id, generation, failed);
         }
     });
+}
+
+/// V114-M35 The chat is still this join.
+fn joined(app: &AppHandle, login: &str, generation: u64) -> bool {
+    app.state::<Emotes>().lock().channels.get(login).is_some_and(|c| c.generation == generation)
 }
 
 /// E2 Puts a channel's 7TV account and set in, in place of what it had (a set switch may

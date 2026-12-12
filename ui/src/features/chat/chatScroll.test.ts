@@ -495,3 +495,18 @@ test('V114 a jump far up while following stays capped', () => {
   assert.equal(s.drawn.length, CAP);
   assert.equal(s.drawn[0].id, 'm50');
 });
+
+test('V114-M44 history put above while scrolled up doesn\u2019t count as new lines', () => {
+  const msgs = make(0, 100);
+  let dropped = 0;
+  let above = 0;
+  const s = new ChatScroll({ lines: () => msgs, messages: () => msgs, dropped: () => dropped, above: () => above, onshrink: () => {} }, { pauseOnHover: true, pauseStillTenths: 0 }, new FakeClock());
+  s.widen();
+  s.leave();
+  // 30 older lines go in above (the room keeps 130, its cap here); 200 new ones then push the
+  // anchor out of a 100 line buffer: 230 cut, 200 came in.
+  above = 30;
+  msgs.splice(0, msgs.length, ...make(1000, 100));
+  dropped = 230;
+  assert.equal(s.fresh, 200);
+});
