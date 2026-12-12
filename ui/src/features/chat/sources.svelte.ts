@@ -15,7 +15,9 @@ import type { Word } from './completion';
 import { settings } from '../../lib/settings.svelte';
 import { matchPeople, mentionName, mentionRank, type Person } from './people';
 import type { ChatRoom } from './room.svelte';
-import { commandItems, emoteList, type EmoteName, type Item, viewerLevel } from './suggestions';
+import { commandItems, emoteList, seenEmotes, type EmoteName, type Item, viewerLevel } from './suggestions';
+import type { ChatMessage } from '../../ipc/bindings/ChatMessage';
+import { plusCompletions } from '../emotes/plus';
 
 export class Sources {
   /** V113-33 Emotes removed live; a chat line that used one doesn't bring it back. */
@@ -32,6 +34,8 @@ export class Sources {
   private emoji: EmojiGroup[] | null = null;
   private commands: BotCommand[] | null = null;
   private loading = false;
+  /** V114 Emotes seen in the lines, worked out once per batch of lines, not per keystroke. */
+  private seen: { lines: readonly ChatMessage[]; emotes: EmoteName[] } | null = null;
 
   constructor(private readonly room: ChatRoom) {}
 
@@ -90,13 +94,9 @@ export class Sources {
 
   /** Usable emotes plus ones seen in this chat (V107-F10: seen Twitch emotes only when yours). */
   emotes(): EmoteName[] {
-    const seen: EmoteName[] = [];
-    for (const m of this.room.messages) {
-      for (const f of m.body) {
-        if (f.t === 'emote') seen.push({ name: f.name, provider: f.provider, id: f.id, animated: f.animated });
-      }
-    }
-    return completionEmotes(this.slot.value, seen, this.gone);
+    const lines = this.room.messages;
+    if (this.seen?.lines !== lines) this.seen = { lines, emotes: seenEmotes(lines) };
+    return completionEmotes(this.slot.value, this.seen.emotes, this.gone);
   }
 
   /** Suggestions for the word at the caret. */
@@ -105,7 +105,7 @@ export class Sources {
   }
 
   /** V110-A-idea The suggestions and how many more matched than they show. */
-  list(word: Word): { items: Item[]; more: number } {
+  list(word: Word): { items: Item[]; more: number; arg?: boolean } {
     if (word.text.startsWith('@') && word.text.length >= 2) {
       return { items: matchPeople(word.text.slice(1), this.people(), 8, this.mentioned()).map((n) => ({ value: `@${n}`, label: `@${n}` })), more: 0 };
     }
@@ -113,6 +113,19 @@ export class Sources {
       const q = word.text.slice(1).replace(/:$/, '');
       const found = this.emoji ? findEmoji(this.emoji, q, 8).map((e) => ({ char: e.char, name: e.names[0] })) : [];
       return emoteList(q, this.emotes(), found, 8, providerRank());
+    }
+    // V114-43 After `Name+`: cyex.tv's modifier codes, with their names. Enter still sends, Tab
+    // or a click fills (`arg`), so a finished `KEKW+w` goes out as typed.
+    if (/^[^@:!+][^+]*\+/.test(word.text)) {
+      const emotes = new Map(this.emotes().map((e) => [e.name, e]));
+      const base = emotes.get(word.text.slice(0, word.text.indexOf('+')));
+      const items = plusCompletions(word.text, (n) => emotes.has(n)).map((c) => ({
+        value: c.word,
+        label: c.word,
+        hint: c.name,
+        ...(base && { emote: { provider: base.provider, id: base.id, animated: base.animated } }),
+      }));
+      return { items, more: 0, arg: true };
     }
     if (word.start === 0 && word.text.startsWith('!') && word.text.length >= 2 && this.commands) {
       const own = this.room.state.own;

@@ -430,9 +430,12 @@ fn moderate(
     // V111-16 The target and the mod open their usercards; only rooms of a mod account
     // get the line that names the mod (the rest keep IRC's plain one).
     let (target, by) = cyex_moderation::log::people(m);
-    match stacked {
-        Some(t) => crate::chat::timeout_line(app, login, &t.id, m.action == "ban", &text, target, by),
-        None => crate::chat::mod_line(app, login, &text, target.into_iter().chain(by).collect()),
+    // V114-13 A warning's line is found again when they accept it.
+    let warned = m.target.as_ref().filter(|t| m.action == "warn" && !t.id.is_empty());
+    match (stacked, warned) {
+        (Some(t), _) => crate::chat::timeout_line(app, login, &t.id, m.action == "ban", &text, target, by),
+        (None, Some(t)) => crate::chat::warn_line(app, login, &t.id, &text, target.into_iter().chain(by).collect()),
+        (None, None) => crate::chat::mod_line(app, login, &text, target.into_iter().chain(by).collect()),
     }
 }
 
@@ -494,6 +497,7 @@ fn decided(app: &AppHandle, channel_id: &str, login: Option<&str>, message_id: &
 
 fn route(app: &AppHandle, account: &str, channel_id: &str, login: Option<&str>, ev: Event) {
     let now = crate::chat::now_ms();
+    super::low_trust::observe(app, channel_id, login, &ev); // V114-09
     match ev {
         Event::Moderate(m) => {
             let secs = timeout_secs(&m, now);
@@ -526,7 +530,9 @@ fn route(app: &AppHandle, account: &str, channel_id: &str, login: Option<&str>, 
         }
         // Shared with the stream manager's feed (D30).
         Event::Follow { user, .. } => crate::streammanager::follows::seen(app, channel_id, &user),
-        Event::Suspicious { user, status, message, .. } => {
+        Event::Suspicious { user, status, types, evasion, shared_bans, message } => {
+            // V114-08 Twitch's ban-evasion read goes with the line.
+            let note = super::suspicious::evader_note(&evasion, shared_bans);
             view::add_suspicious(
                 app,
                 channel_id,
@@ -537,6 +543,10 @@ fn route(app: &AppHandle, account: &str, channel_id: &str, login: Option<&str>, 
                     status: status.clone(),
                     text: message.text.clone(),
                     ts: now,
+                    evasion,
+                    types,
+                    shared_bans: u32::try_from(shared_bans).unwrap_or(u32::MAX),
+                    note: note.clone(),
                 },
             );
             // Restricted users' messages only reach mods through this event.
@@ -547,14 +557,24 @@ fn route(app: &AppHandle, account: &str, channel_id: &str, login: Option<&str>, 
                     app,
                     login,
                     NoticeKind::Moderation,
-                    &format!("Restricted: {} said “{}”", display(&user), message.text),
+                    &restricted_text(&display(&user), &message.text, note.as_deref()),
                     vec![cyex_chat::model::NoticeUser::new(display(&user), user.login.clone())],
                 );
             }
         }
+        // V114-10 Someone else (or we) monitored, restricted or freed someone.
+        // (`low_trust::observe` above has it already.)
+        Event::SuspiciousChanged { .. } => view::watched_changed(app, channel_id),
+        // V114-13 The warned user accepted the warning: their warn line says so.
+        Event::WarningRead { user } => {
+            if let Some(login) = login {
+                crate::chat::warn_read(app, login, &user.id);
+            }
+        }
         Event::Shield { on, moderator } => {
             // V103-15 A mod action now, no longer activity.
-            crate::chat::powerups::shield_changed(app, channel_id, on);
+            // V114-07 The one Shield Mode state: the mod view, the stream manager and the GIF gate follow.
+            super::shield::changed(app, channel_id, on, moderator.as_ref().map(display));
             view::add_action(app, channel_id, ModLine::shield(on, moderator.as_ref(), cyex_chat::build::local_id(), now));
             if let Some(login) = login {
                 // V111-16 Who did it, for the mods this line is for; their name opens their usercard.
@@ -572,7 +592,7 @@ fn route(app: &AppHandle, account: &str, channel_id: &str, login: Option<&str>, 
         Event::UnbanRequest { user, .. } => {
             activity(app, channel_id, "unban_request", format!("{} asked to be unbanned.", display(&user)), Some(user.login), now);
         }
-        Event::UnbanResolved { .. } | Event::SuspiciousChanged { .. } | Event::WarningRead { .. } => {}
+        Event::UnbanResolved { .. } => {}
     }
 }
 
@@ -620,6 +640,18 @@ fn activity(app: &AppHandle, channel_id: &str, kind: &str, text: String, user: O
             user,
         },
     );
+}
+
+/// V114-08 A restricted user's message as a chat line, with the evasion note when Twitch gave one.
+fn restricted_text(name: &str, text: &str, note: Option<&str>) -> String {
+    match note {
+        Some(n) => {
+            let mut c = n.chars();
+            let n: String = c.next().map(|f| f.to_lowercase().chain(c).collect()).unwrap_or_default();
+            format!("Restricted ({n}): {name} said “{text}”")
+        }
+        None => format!("Restricted: {name} said “{text}”"),
+    }
 }
 
 fn display(u: &events::Who) -> String {
@@ -675,6 +707,12 @@ mod tests {
         assert_eq!(left_secs(600_000, 900), Some(599));
         assert_eq!(left_secs(1_000, 1_000), None);
         assert_eq!(left_secs(1_000, 5_000), None);
+    }
+
+    #[test]
+    fn v114_08_restricted_lines_say_evasion() {
+        assert_eq!(restricted_text("A", "hi", None), "Restricted: A said “hi”");
+        assert_eq!(restricted_text("A", "hi", Some("Likely ban evader")), "Restricted (likely ban evader): A said “hi”");
     }
 
     #[test]

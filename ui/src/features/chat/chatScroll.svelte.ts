@@ -13,12 +13,14 @@
 // - The list's own height changes (the message box grows, V108-C05): at the bottom it stays
 //   there; otherwise the lines just above the box stay where they were.
 // - Scrolled up or paused, the drawn window holds; following again for SHRINK_MS shrinks it.
+// - V114 Scrolled up or paused, at most CAP lines are drawn. Lines past that wait below: the
+//   bottom of the window draws STEP newer ones, and following again goes straight to the newest.
 // - V108-C01 A chat that opens draws FIRST lines; the list widens it to WINDOW a frame later.
 // - The first placement at the bottom ignores the pause (v1.07 t1): a chat that opens under a
 //   resting mouse still starts at its newest line.
 
 import { glideMs } from './glide.ts';
-import { around, FIRST, hold, older, SHRINK_MS, startOf, WINDOW, type From } from './lineWindow.ts';
+import { around, CAP, endOf, FIRST, hold, newer, older, SHRINK_MS, startOf, WINDOW, type From } from './lineWindow.ts';
 
 type Item = { id: string; ts: number };
 
@@ -54,6 +56,8 @@ export interface ScrollSource<T extends Item> {
   messages: () => readonly { id: string }[];
   /** V110-F93 Lines the buffer has cut off its front so far (a running total), to count a burst bigger than the scrollback. */
   dropped?: () => number;
+  /** V114-M44 History lines put above so far (a running total): older lines, not ones that came in. */
+  above?: () => number;
   /** The window shrank: the list goes back to the bottom if it still follows. */
   onshrink: () => void;
 }
@@ -76,7 +80,7 @@ export function cutSince(ms: readonly { id: string }[], id: string, d0: number, 
 }
 
 /** What the list should do after a scroll. */
-export type Intent = 'bottom' | 'older' | null;
+export type Intent = 'bottom' | 'older' | 'newer' | null;
 
 /** Pixels from the bottom that still count as at the bottom. */
 const NEAR = 24;
@@ -158,7 +162,7 @@ export class ChatScroll<T extends Item = Item> {
   get fresh(): number {
     const id = !this.#following ? this.#leftAt : this.#pausedAt;
     if (!id) return 0;
-    return arrived(this.#src.messages(), id, !this.#following ? this.#leftK : this.#pausedK, this.#src.dropped?.() ?? 0);
+    return arrived(this.#src.messages(), id, !this.#following ? this.#leftK : this.#pausedK, this.#passed());
   }
 
   /** V110-A-idea Older lines dropped while you were away, once the line you left at is gone. */
@@ -171,7 +175,7 @@ export class ChatScroll<T extends Item = Item> {
 
   /** V101-31 The "new / Paused / More messages" pill shows. */
   get pill(): boolean {
-    if (!this.#below) return false;
+    if (!this.#below && !this.#cutBelow()) return false;
     if (!this.#following) return true;
     return this.paused && this.#pausedAt !== undefined && this.#src.messages().at(-1)?.id !== this.#pausedAt;
   }
@@ -180,7 +184,21 @@ export class ChatScroll<T extends Item = Item> {
   get drawn(): readonly T[] {
     const shown = this.#src.lines();
     const start = startOf(shown, this.#from, this.#size);
-    return start > 0 ? shown.slice(start) : shown;
+    const end = Math.min(shown.length, start + this.#cap());
+    return start > 0 || end < shown.length ? shown.slice(start, end) : shown;
+  }
+
+  /** V114 Lines drawn at most now: CAP while scrolled up or paused. */
+  #cap(): number {
+    return !this.#following || this.paused ? CAP : Infinity;
+  }
+
+  /** V114 Lines are cut off below the drawn window. */
+  #cutBelow(): boolean {
+    const cap = this.#cap();
+    if (cap === Infinity) return false;
+    const shown = this.#src.lines();
+    return endOf(shown, this.#from, this.#size, cap) < shown.length;
   }
 
   /** V108-C01 Still drawing only the first lines of a chat that opened. */
@@ -296,6 +314,8 @@ export class ChatScroll<T extends Item = Item> {
     const down = m.top >= this.#lastTop;
     this.#lastTop = m.top;
     let out: Intent = null;
+    // V114 The bottom of a capped window: newer lines, not the newest.
+    if (!this.#below && down && this.#cutBelow()) return this.#newer() ? 'newer' : null;
     if (!this.#below && (down || m.height <= m.client)) this.#follow(true);
     else if (this.#dragging) this.#follow(false);
     else if (this.#following && !this.paused) out = 'bottom';
@@ -303,7 +323,7 @@ export class ChatScroll<T extends Item = Item> {
     return out;
   }
 
-  /** The older lines from a scroll are on screen. */
+  /** The older (or V114 newer) lines from a scroll are on screen. */
   grew(): void {
     this.#growing = false;
   }
@@ -323,10 +343,12 @@ export class ChatScroll<T extends Item = Item> {
   /** V107-M6 A jump to a line that isn't drawn: draws it. False when there's nothing to draw. */
   drawAround(id: string): boolean {
     const shown = this.#src.lines();
-    const next = around(shown, this.#from, shown.findIndex((m) => m.id === id), undefined, this.#size);
+    const next = around(shown, this.#from, shown.findIndex((m) => m.id === id), undefined, this.#size, this.#cap());
     if (next === undefined) return false;
     this.#from = next;
-    this.#settle();
+    // V114 The jump leaves the bottom anyway (jumped()); leaving now keeps the window capped, or
+    // a line far up would draw everything below it for a frame.
+    this.#follow(false);
     return true;
   }
 
@@ -376,6 +398,17 @@ export class ChatScroll<T extends Item = Item> {
     return true;
   }
 
+  /** V114 STEP newer lines at the bottom of a capped window. */
+  #newer(): boolean {
+    if (this.#growing) return false;
+    const next = newer(this.#src.lines(), this.#from, undefined, this.#size, CAP);
+    if (next === undefined) return false;
+    this.#growing = true;
+    this.#from = next;
+    this.#settle();
+    return true;
+  }
+
   #follow(on: boolean): void {
     this.#following = on;
     if (on) this.#leftAt = undefined;
@@ -388,7 +421,12 @@ export class ChatScroll<T extends Item = Item> {
   }
 
   #mark(): number {
-    return (this.#src.dropped?.() ?? 0) + this.#src.messages().length;
+    return this.#passed() + this.#src.messages().length;
+  }
+
+  /** V114-M44 Lines cut off less history put above: with the list's length, every line that came in. */
+  #passed(): number {
+    return (this.#src.dropped?.() ?? 0) - (this.#src.above?.() ?? 0);
   }
 
   /** Keeps what hangs on following, paused and the window in step. */
@@ -405,6 +443,14 @@ export class ChatScroll<T extends Item = Item> {
     // Scrolled up or paused: what's drawn stays put.
     if ((following !== last.following || (following && paused !== last.paused)) && (!following || paused))
       this.#from = hold(this.#src.lines(), this.#from, this.#size);
+    // V114 Following again with lines cut off below the capped window: straight to the newest.
+    if (following && !paused && (following !== last.following || paused !== last.paused) && this.#from) {
+      const shown = this.#src.lines();
+      if (endOf(shown, this.#from, this.#size, CAP) < shown.length) {
+        this.#from = null;
+        this.#src.onshrink();
+      }
+    }
     const from = this.#from;
     // Back at the bottom for a moment: only the newest lines stay drawn.
     if (following !== last.following || paused !== last.paused || from !== last.from) {

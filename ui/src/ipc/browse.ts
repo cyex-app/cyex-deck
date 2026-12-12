@@ -4,10 +4,17 @@ import type { Category } from './bindings/Category';
 import type { CategoryStreams } from './bindings/CategoryStreams';
 import type { ChannelCard } from './bindings/ChannelCard';
 import type { ChannelSchedule } from './bindings/ChannelSchedule';
+import type { Clip } from './bindings/Clip';
+import type { ClipPeriod } from './bindings/ClipPeriod';
+import type { ClipSort } from './bindings/ClipSort';
 import type { NextStream } from './bindings/NextStream';
 import type { Page } from './bindings/Page';
+import type { Recap } from './bindings/Recap';
 import type { SearchResults } from './bindings/SearchResults';
+import type { Story } from './bindings/Story';
 import type { StreamFilter } from './bindings/StreamFilter';
+import type { Team } from './bindings/Team';
+import type { TeamRef } from './bindings/TeamRef';
 
 export const homeIpc = {
   /** 1.6 The account's follows. `force` fetches the whole list again. */
@@ -27,6 +34,25 @@ export const discoverIpc = {
   searchMore: (text: string, after: string) => invoke<Page<ChannelCard>>('discover_search_more', { text, after }),
   /** H4 Empty without a GQL sign-in. */
   followedCategories: (account: string) => invoke<Category[]>('discover_followed_categories', { account }),
+  /** V114-24 A category's clips. */
+  categoryClips: (slug: string, period: ClipPeriod, sort: ClipSort) =>
+    invoke<Clip[]>('category_clips', { slug, period, sort }),
+  /** V114-24 Twitch's trending clips. */
+  trendingClips: () => invoke<Clip[]>('trending_clips'),
+};
+
+export const recapsIpc = {
+  /** V114-26 The recap of each channel (user ids) that has one, newest first. Needs a GQL sign-in. */
+  followed: (account: string, ids: string[]) => invoke<Recap[]>('recaps_followed', { account, ids }),
+  /** V114-26 One channel's recap parts, oldest first. */
+  stories: (account: string, channelId: string) => invoke<Story[]>('channel_recap_stories', { account, channelId }),
+};
+
+export const teamIpc = {
+  /** V114-27 The team a channel shows, if any. */
+  ofChannel: (login: string) => invoke<TeamRef | null>('channel_team', { login }),
+  /** V114-27 A team's page; null if there's no such team. */
+  page: (name: string) => invoke<Team | null>('team_page', { name }),
 };
 
 export const scheduleIpc = {

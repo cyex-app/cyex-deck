@@ -6,6 +6,8 @@
   import EmptyState from '../../components/EmptyState.svelte';
   import Icon from '../../components/Icon.svelte';
   import type { About } from '../../ipc/bindings/About';
+  import type { TeamRef } from '../../ipc/bindings/TeamRef';
+  import { teamIpc } from '../../ipc/browse';
   import { channelIpc } from '../../ipc/player';
   import { linkLabel, linked, shows } from './panels';
   import { systemIpc } from '../../ipc/system';
@@ -24,9 +26,11 @@
     onstories: () => void;
     /** Streaming right now: the last stream is this one. */
     live?: boolean;
+    /** V114-27 Opens the team's page; none where there's no Discover to show it (a pop-out). */
+    onteam?: (team: TeamRef) => void;
   }
 
-  let { login, account, onstories, live = false }: Props = $props();
+  let { login, account, onstories, live = false, onteam }: Props = $props();
 
   let about = $state<About | null>(null);
   let problem = $state<string | null>(null);
@@ -34,6 +38,20 @@
   let attempt = $state(0);
   const broken = new SvelteSet<string>();
   let bannerBroken = $state(false);
+  /** V114-27 The team the channel shows. Not worth an error: without it there's no chip. */
+  let team = $state<TeamRef | null>(null);
+
+  $effect(() => {
+    const l = login;
+    if (!onteam) return;
+    let alive = true;
+    team = null;
+    teamIpc
+      .ofChannel(l)
+      .then((t) => alive && (team = t))
+      .catch(() => {});
+    return () => (alive = false);
+  });
 
   $effect(() => {
     const l = login;
@@ -100,8 +118,11 @@
       </p>
     {/if}
     <Schedule login={about.login} name={about.name} />
-    {#if about.socials.length}
+    {#if about.socials.length || team}
       <div class="socials">
+        {#if team}
+          <button onclick={() => onteam?.(team!)} use:tooltip={{ label: 'Open the team page' }}><Icon name="users" size={12} />Team {team.displayName}</button>
+        {/if}
         {#each about.socials as s, i (i)}
           <button onclick={() => open(s.url)}><Icon name="link" size={12} />{s.title}</button>
         {/each}

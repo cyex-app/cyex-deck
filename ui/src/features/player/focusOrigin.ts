@@ -3,7 +3,8 @@
 
 export class FocusOrigin {
   private last: 'key' | 'pointer' = 'key';
-  private el: unknown = null;
+  /** Weak: a focused field of a window that closed since can still be freed. */
+  private el: WeakRef<object> | null = null;
   private origin: 'key' | 'pointer' = 'key';
 
   pointer(): void {
@@ -16,13 +17,13 @@ export class FocusOrigin {
 
   /** A focusin: it came from the last input (a programmatic focus after a key counts as a key's). */
   focus(el: unknown): void {
-    this.el = el;
+    this.el = typeof el === 'object' && el !== null ? new WeakRef(el) : null;
     this.origin = this.last;
   }
 
   /** True when `el` is focused and the keyboard put focus there. */
   byKey(el: unknown): boolean {
-    return el === this.el && this.origin === 'key';
+    return el != null && el === this.el?.deref() && this.origin === 'key';
   }
 }
 

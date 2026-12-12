@@ -652,12 +652,18 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
         super::moments::announce(app, channel, moments);
     }
     let muted = super::rules::current(app).muted(channel);
+    // V114-37 Subs, raids, Bits and the like also go to the Activity feed.
+    for m in &live {
+        crate::feeds::activity::seen(app, channel, m);
+    }
     for (m, outcome) in outcomes {
         if outcome.pings() && !muted {
             mention::notify(app, channel, &m, &outcome, false);
         }
         if !outcome.routes.is_empty() {
             super::feeds::route(app, channel, &m, &outcome.routes);
+            // V114-44 In Mentions now: the global tab leaves it out.
+            super::global::direct_mention(app, &m.id, &outcome.routes);
         }
     }
     if let Some(events) = moderated {
@@ -746,6 +752,7 @@ async fn fill(app: AppHandle, key: RoomKey, (after, before, limit): (i64, i64, u
             // V108-C01 Closed meanwhile: the parked room takes the lines.
             if let Some(room) = inner.parked.get_mut(&key) {
                 room.fill_gap(&lines, now_ms(), &emotes);
+                super::park::enforce(&mut inner);
             }
             return;
         };
@@ -753,6 +760,8 @@ async fn fill(app: AppHandle, key: RoomKey, (after, before, limit): (i64, i64, u
         if !messages.is_empty() {
             queue(entry, [RoomEvent::Gap { messages }], &chat.wake);
         }
+        // V114-M1 A load can push the hidden chats over the line budget.
+        super::park::enforce(&mut inner);
         drop(inner);
         if cyex_chat::gap_may_miss(true, limit, lines.len(), recovering) {
             say(&app, &key, cyex_chat::GAP_NOTE);
@@ -803,7 +812,17 @@ pub fn load_history(app: AppHandle, key: RoomKey, limit: u32, epoch: u64) {
         // V108-C01 Hidden or shown, a chat loads all its history lines (Chatterino's way);
         // hidden ones wait in the slower lane.
         let lane = super::shown::lane(&app, &key.1);
-        let lines = fetch_history(&app, &http, &key, limit, lane).await;
+        // V114-M1 A chat no view shows loads what it keeps hidden; shown, it refills.
+        // V114-M32 Only under budget pressure: with few chats a hidden one loads it all.
+        let small = {
+            let chat = app.state::<Chat>();
+            let inner = chat.lock();
+            let hidden = inner.rooms.get(&key).is_some_and(|e| e.views.is_empty());
+            hidden
+                && !cyex_chat::budget::history_fits(inner.rooms.len(), super::park::held_lines(&inner), limit as usize)
+        };
+        let asked = cyex_chat::history_ask(limit as usize, small);
+        let lines = fetch_history(&app, &http, &key, asked as u32, lane).await;
         let emotes = crate::emotes::room(&app, account_of(&key.0), &key.1);
         let refill = {
             let chat = app.state::<Chat>();
@@ -811,14 +830,17 @@ pub fn load_history(app: AppHandle, key: RoomKey, limit: u32, epoch: u64) {
             let Some(entry) = inner.rooms.get_mut(&key).filter(|e| e.epoch == epoch) else { return };
             if let Some(lines) = lines {
                 entry.history = true;
-                let messages = entry.room.history(&lines, now_ms(), &emotes);
+                let hidden = entry.views.is_empty();
+                let messages = entry.room.first_history(&lines, asked, limit as usize, hidden, now_ms(), &emotes);
                 if !messages.is_empty() {
                     queue(entry, [RoomEvent::History { messages }], &chat.wake);
                 }
             }
             // V107-M1 Only now may a refill run: it starts above these lines.
             entry.loaded = true;
-            super::refill::first_history_in(&entry.room, !entry.views.is_empty())
+            let refill = super::refill::first_history_in(&entry.room, !entry.views.is_empty());
+            super::park::enforce(&mut inner);
+            refill
         };
         if refill {
             super::refill::start(&app, key);

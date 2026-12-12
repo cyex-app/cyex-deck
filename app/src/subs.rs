@@ -19,6 +19,11 @@ use crate::whispers::GqlCall;
 
 #[cfg(feature = "mocks")]
 mod resub_mock;
+#[cfg(feature = "mocks")]
+mod streak_mock;
+mod streak_status;
+
+pub use streak_status::{StreakStatus, status as streak_status};
 
 const NO_GQL: &str = crate::needs::NEEDS_GQL;
 
@@ -150,6 +155,8 @@ fn make_room<K: Clone + Eq + std::hash::Hash, V, A: Ord>(map: &mut HashMap<K, V>
 #[derive(Default)]
 struct StreakBook {
     reads: HashMap<(String, String), (Instant, Read)>,
+    /// V114-06 The Bits menu's status reads, kept and dropped like `reads`.
+    status: HashMap<(String, String), (Instant, cyex_twitch::gql::watch_streak::StreakRead)>,
     seen: HashMap<(String, String), Seen>,
     /// Ids shared or refused, and when.
     gone: HashMap<String, Instant>,
@@ -183,6 +190,7 @@ impl StreakBook {
     fn forget(&mut self, account: &str, channel_id: &str) {
         *self.generation.entry(account.to_owned()).or_default() += 1;
         self.reads.retain(|(a, _), (_, r)| a != account || r.channel_id.as_deref() != Some(channel_id));
+        self.status.retain(|(a, _), (_, r)| a != account || r.channel_id.as_deref() != Some(channel_id));
     }
 
     fn seen(&mut self, account: &str, channel_id: &str) -> &mut Seen {
@@ -262,11 +270,17 @@ pub async fn streak(app: &AppHandle, account: &str, login: &str) -> Result<Strea
         }
     };
     let milestone = streaks().offer(account, &read);
+    #[cfg(feature = "mocks")]
+    let milestone = streak_mock::patch(app, login, milestone);
     Ok(Streak { milestone, live, channel_id: read.channel_id })
 }
 
 /// V108-N23 Only from the user's click on Share. `value` is the shown streak's count.
 pub async fn share_streak(app: &AppHandle, account: &str, channel_id: &str, milestone_id: &str, value: u32) -> Result<(), String> {
+    #[cfg(feature = "mocks")]
+    if let Some(answer) = streak_mock::share(milestone_id).await {
+        return answer;
+    }
     let c = call(app, account)?;
     let out = milestones::share(&c.http, c.auth(), channel_id, milestone_id).await;
     let mut book = streaks();

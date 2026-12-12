@@ -11,10 +11,15 @@ import type { Looks } from '../../ipc/bindings/Looks';
 import type { PaintStyle } from '../../ipc/bindings/PaintStyle';
 import { emotesIpc } from '../../ipc/emotes';
 import { applyAnswer, applyPushed } from './lookMap';
+import { CappedMap } from '../../lib/capped';
 import { paintClassOf } from './paintGate';
 import { loadAll, loadPicture, paintUrls } from './paintPics';
 
 const BATCH_MS = 60;
+/** V114 Paints known but not drawn, and paint names, kept at most. 7TV has a few hundred paints, so
+ *  these only bind if ids stop repeating (pushed looks carry the paints of everyone, drawn or not). */
+export const MAX_PENDING = 1000;
+export const MAX_PAINT_NAMES = 2000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Paint ids are 7TV ULIDs; anything else never becomes a class name. */
 export const SAFE_ID = /^[0-9A-Za-z]{1,40}$/;
@@ -37,7 +42,7 @@ class LooksStore {
   /** Paints with their rules in the sheet. */
   private paints = new Set<string>();
   /** L2 Paints known but not drawn yet: their rules go in on first use. */
-  private pending = new Map<string, PaintStyle>();
+  private pending = new CappedMap<string, PaintStyle>(MAX_PENDING);
   /** V1051-03 Bumped when the preview defines a new paint, so a line already drawn picks it up. */
   private defined = $state(0);
   private definedN = 0;
@@ -46,7 +51,7 @@ class LooksStore {
   /** Bumped when rules land after the picture loads, so names asking before redraw. */
   private readyTick = $state(0);
   /** V101-36 Paint names by id, for the tip on a painted name. */
-  private paintNames = new Map<string, string>();
+  private paintNames = new CappedMap<string, string>(MAX_PAINT_NAMES);
   private sheet: HTMLStyleElement | null = null;
   private started = false;
 

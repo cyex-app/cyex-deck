@@ -162,7 +162,7 @@ pub fn system(kind: NoticeKind, text: impl Into<String>, ts: i64) -> ChatMessage
         ts,
         sender: None,
         body: Vec::new(),
-        notice: Some(Notice::new(kind, text)),
+        notice: Some(Box::new(Notice::new(kind, text))),
         reply: None,
         reward: None,
         source: None,

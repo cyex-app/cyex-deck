@@ -21,6 +21,8 @@ test('shared chat points at the channel it was sent in', () => {
 
 test('no link for local lines, missing times or channels', () => {
   assert.equal(logsMessageUrl('xqc', { id: 'local-5', ts: 1 }), null);
+  // V114-13 A warning line is the deck's own too.
+  assert.equal(logsMessageUrl('xqc', { id: 'local-warn-7-5', ts: 1 }), null);
   assert.equal(logsMessageUrl('xqc', { id, ts: 0 }), null);
   assert.equal(logsMessageUrl('', { id, ts: 1 }), null);
 });

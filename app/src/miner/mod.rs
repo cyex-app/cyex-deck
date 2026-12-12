@@ -6,9 +6,12 @@
 //! keeps the log per channel (1.32) and `log.rs` the miner log (W4). V110-U68: `campaigns.rs`
 //! loads the badge campaigns, `badges.rs` finds who can earn them (and helper channels),
 //! `idle.rs` slows everything down while the app is hidden with nothing to earn, and
-//! `source.rs` asks Twitch (or, in mocks builds, `drops_mock.rs`) about drops.
+//! `source.rs` asks Twitch (or, in mocks builds, `drops_mock.rs`) about drops. V114-47..53:
+//! rules and stars, streak breaks, kept helper channels (`helpers.rs`), session numbers per
+//! channel and for the header, recent bets, predictions on every live listed channel and
+//! per-channel switches.
 
-mod badges;
+pub(crate) mod badges;
 mod bets;
 mod campaigns;
 mod channels;
@@ -17,12 +20,14 @@ pub mod drops;
 #[cfg(feature = "mocks")]
 mod drops_mock;
 mod goals;
+mod helpers;
 pub mod idle;
 pub mod peek;
 pub mod log;
 mod realtime;
 mod source;
 pub mod stats;
+pub mod view;
 mod tabs;
 mod watch;
 
@@ -30,11 +35,14 @@ pub use realtime::{on_channel_event, on_user_event};
 pub use tabs::chat_rooms;
 
 use crate::auth::gql_auth; // V107-R18: miner submodules reach it via super::
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use cyex_miner::badges::{Badge, BadgeView, EarnedBadge, Helper};
+use cyex_miner::recent::Bet as RecentBet;
+use cyex_miner::session::{self, Header, Session};
 use cyex_miner::slots::Streak;
+use cyex_miner::stats::KindTotal;
 use cyex_settings::Partition;
 use cyex_settings::schema::Miner as MinerSettings;
 use cyex_twitch::gql::miner::MinerStream;
@@ -47,6 +55,8 @@ use ts_rs::TS;
 use crate::settings::Settings;
 
 const STATUS_EVENT: &str = "miner:status";
+/// V114-52 Recent bets changed: the whole list, newest first.
+const BETS_EVENT: &str = "miner:bets";
 
 pub struct Miner {
     state: Mutex<State>,
@@ -105,6 +115,21 @@ struct State {
     idle_topics: HashSet<String>,
     /// Followed channels that were followed as helpers (fewer topics, `watch::topics`).
     helper_topics: HashSet<String>,
+    /// V114-51 When the miner started with this account (ms).
+    started_at: Option<i64>,
+    /// V114-48 The slots are a break for watch streaks while a badge waits.
+    streak_break: bool,
+    /// V114-48 When the running break began (ms), and the (channel, stream) pairs whose
+    /// break ran out: their streak isn't waited for again this stream.
+    break_since: Option<i64>,
+    break_spent: HashSet<(String, String)>,
+    /// V114-52 Channels whose predictions are followed for bets (`watch::topics`).
+    bet_topics: HashSet<String>,
+    /// V114-52 Bets placed this run, newest first.
+    recent_bets: VecDeque<RecentBet>,
+    /// V114-49 The campaign list was read for this account: kept helpers can be checked
+    /// against it.
+    badges_loaded: bool,
 }
 
 struct Chan {
@@ -112,6 +137,12 @@ struct Chan {
     login: String,
     name: String,
     avatar: Option<String>,
+    /// V114-50 Place in the list (from 1); none for helpers and starred channels not in it.
+    place: Option<u32>,
+    /// V114-50 Twitch's watch streak count, when read.
+    streak_count: Option<u32>,
+    /// V114-50 What it did this session.
+    session: Session,
     stream: Option<MinerStream>,
     /// When it counted as live (ms); 0 offline.
     live_since: i64,
@@ -148,6 +179,9 @@ impl Chan {
             login: login.to_owned(),
             name: name.to_owned(),
             avatar: None,
+            place: None,
+            streak_count: None,
+            session: Session::default(),
             stream: None,
             live_since: 0,
             streak: Streak::default(),
@@ -191,6 +225,10 @@ pub struct MinerStatus {
     /// can earn it now.
     #[ts(type = "number | null")]
     pub retry_at: Option<i64>,
+    /// V114-51 The numbers over the channel table.
+    pub header: Header,
+    /// V114-48 The badge waits while pending watch streaks get the slots.
+    pub streak_break: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
@@ -206,7 +244,9 @@ pub struct MinedChannel {
     pub mining: bool,
     /// W1 Watched in the app, which earns on its own.
     pub watching: bool,
-    /// 1.44
+    /// V114-47 Starred (1.44 "Mine first" before).
+    pub starred: bool,
+    /// The old name of `starred`, same value. Goes once the UI reads `starred`.
     pub first: bool,
     #[ts(type = "number | null")]
     pub balance: Option<u64>,
@@ -217,6 +257,22 @@ pub struct MinedChannel {
     /// V110-U68 Watched only for this badge campaign; not on the list.
     #[ts(optional = nullable)]
     pub helper_for: Option<String>,
+    /// V114-50 Balance now minus the first seen this session; null until both are known.
+    #[ts(type = "number | null")]
+    pub session_gain: Option<i64>,
+    /// V114-50 Minutes the miner watched it this session.
+    pub session_minutes: u32,
+    /// V114-50 Minutes watched of the current stream; null offline.
+    pub stream_minutes: Option<u32>,
+    /// V114-50 Twitch's watch streak count; null when unknown.
+    pub streak_count: Option<u32>,
+    #[ts(type = "number | null")]
+    pub viewers: Option<u64>,
+    pub title: Option<String>,
+    /// V114-50 Place in the list, from 1; null for helpers and starred channels not in it.
+    pub place: Option<u32>,
+    /// V114-50 Points earned this session by reason (count and points), biggest first.
+    pub earned: Vec<KindTotal>,
 }
 
 pub fn init(app: &AppHandle) {
@@ -336,41 +392,75 @@ fn http(app: &AppHandle) -> cyex_twitch::Http {
 /// The status now, for a window that just opened.
 pub fn status(app: &AppHandle) -> MinerStatus {
     let s = settings(app);
-    let first: HashSet<&str> = s.first.iter().map(|c| c.id.as_str()).collect();
     let now_secs = now_ms() / 1000;
     let st = lock(app);
+    let channels: Vec<MinedChannel> = st.channels.iter().map(|c| mined(&st, &s, c)).collect();
+    let header = session::header(
+        channels.iter().map(|c| session::Row {
+            helper: c.helper_for.is_some(),
+            live: c.live,
+            watching: c.mining || c.watching,
+            balance: c.balance,
+            gain: c.session_gain,
+        }),
+        st.started_at,
+    );
     MinerStatus {
         running: st.account.is_some(),
         account: st.account.clone(),
         problem: st.problem.clone(),
-        channels: st
-            .channels
-            .iter()
-            .map(|c| MinedChannel {
-                id: c.id.clone(),
-                login: c.login.clone(),
-                name: c.name.clone(),
-                avatar: c.avatar.clone(),
-                live: c.stream.is_some(),
-                mining: st.slots.contains(&c.id),
-                watching: st.watching.contains(&c.id),
-                first: first.contains(c.id.as_str()),
-                balance: c.balance,
-                streak: c.stream.is_some() && c.streak.due(now_ms()),
-                drops: c.drops,
-                game: c
-                    .stream
-                    .as_ref()
-                    .and_then(|s| s.game.as_ref().map(|g| g.1.clone())),
-                helper_for: c.helper_for.clone(),
-            })
-            .collect(),
+        channels,
         drops: st.drop_progress.clone(),
         badges: cyex_miner::badges::views(&st.badges, &st.helpers, &s, now_secs),
         focus: st.focus.as_ref().map(|f| f.1.clone()),
         earned: st.earned.clone(),
         retry_at: badges::retry_at(&st, &s, now_secs),
+        header,
+        streak_break: st.streak_break,
     }
+}
+
+/// One channel for the view.
+fn mined(st: &State, s: &MinerSettings, c: &Chan) -> MinedChannel {
+    let starred = s.is_starred(&c.id);
+    let mut earned = c.session.earns.clone();
+    earned.sort_by_key(|k| std::cmp::Reverse(k.points.abs()));
+    MinedChannel {
+        id: c.id.clone(),
+        login: c.login.clone(),
+        name: c.name.clone(),
+        avatar: c.avatar.clone(),
+        live: c.stream.is_some(),
+        mining: st.slots.contains(&c.id),
+        watching: st.watching.contains(&c.id),
+        starred,
+        first: starred,
+        balance: c.balance,
+        streak: c.stream.is_some() && c.streak.due(now_ms()),
+        drops: c.drops,
+        game: c
+            .stream
+            .as_ref()
+            .and_then(|s| s.game.as_ref().map(|g| g.1.clone())),
+        helper_for: c.helper_for.clone(),
+        session_gain: c.session.gain(c.balance),
+        session_minutes: c.session.minutes(),
+        stream_minutes: c.stream.as_ref().map(|_| (c.streak.watched_secs / 60) as u32),
+        streak_count: c.streak_count,
+        viewers: c.stream.as_ref().map(|s| s.viewers),
+        title: c.stream.as_ref().map(|s| s.title.clone()).filter(|t| !t.is_empty()),
+        place: c.place,
+        earned,
+    }
+}
+
+/// V114-52 Recent bets, newest first.
+pub fn bets(app: &AppHandle) -> Vec<RecentBet> {
+    lock(app).recent_bets.iter().cloned().collect()
+}
+
+fn emit_bets(app: &AppHandle) {
+    let _ = app.emit(BETS_EVENT, bets(app));
 }
 
 /// Tells windows when anything they show changed.

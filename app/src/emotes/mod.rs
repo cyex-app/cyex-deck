@@ -57,6 +57,9 @@ type SharedLookup = (Vec<Arc<EmoteSet>>, Arc<Lookup>);
 
 /// V107-R1 Users with personal emotes kept at most (as `Cosmetics`' 7TV users).
 const MAX_PERSONAL_USERS: usize = 20_000;
+/// V114-M5 Emotes in personal sets kept at most: past it, the users read least recently go
+/// with the sets only they had, down to nine tenths. A few big sets weigh more than many users.
+const MAX_PERSONAL_EMOTES: usize = 40_000;
 /// V107-R1 7TV profile pictures kept; past this the cache starts over.
 const MAX_AVATARS: usize = 2_000;
 
@@ -80,6 +83,9 @@ struct Inner {
     sets_off: Which,
     idle: Which,
     globals: Vec<Arc<EmoteSet>>,
+    /// V114-43 The user's cyex.tv modifiers switch, kept here so tokenizing never takes the
+    /// settings lock (read under this one it hung startup).
+    modifiers_on: bool,
     /// C11 The global sets' lookup, shared by every room (was copied into each channel's).
     global_lookup: Arc<Lookup>,
     /// The global sets are being fetched or asked for again (`retry::globals`).
@@ -135,6 +141,8 @@ struct Channel {
     ffz_badges: cyex_emotes::ffz::api::RoomBadges,
     /// V113-20 The channel turned cyex.tv's personal and event emotes off (`allow_personal_emotes`).
     cyextv_personal_off: bool,
+    /// V114-43 The channel's cyex.tv emote modifier setting (`KEKW+w`).
+    cyextv_modifiers: cyex_chat::tokenize::plus::Mode,
     lookup: Arc<Lookup>,
     /// `lookup` has the global sets in it too, so the shared one is skipped.
     whole: bool,
@@ -172,6 +180,7 @@ pub fn init(app: &AppHandle) {
             priority,
             sets_off: plan.sets_off,
             idle: plan.idle,
+            modifiers_on: chat.cyextv_modifiers,
             ..Inner::default()
         }),
         seventv,
@@ -324,8 +333,45 @@ impl Inner {
     /// a batch, so the batch's own users (just stamped) are never the ones dropped.
     fn trim_personal(&mut self) {
         let gone = self.user_sets.trim();
+        let mut changed = self.drop_personal(gone);
+        // V114-M34 Sets no user holds any more go first: counted but never dropped with a user,
+        // they kept the count over the cap and every batch scanned every user again.
+        if self.personal_emotes() > MAX_PERSONAL_EMOTES {
+            self.drop_orphan_sets();
+        }
+        if self.personal_emotes() > MAX_PERSONAL_EMOTES {
+            let gone = self.over_emote_cap(MAX_PERSONAL_EMOTES * 9 / 10);
+            let gone = gone.into_iter().filter_map(|u| self.user_sets.remove(&u).map(|s| (u, s))).collect();
+            changed |= self.drop_personal(gone);
+        }
+        if changed {
+            self.prune_lookups();
+        }
+    }
+
+    /// V114-M5 Users to drop so the sets of those left hold at most `keep` emotes: newest
+    /// first, each set counted once, so a user whose sets are all kept anyway costs nothing.
+    fn over_emote_cap(&self, keep: usize) -> Vec<String> {
+        let mut counted: HashSet<&str> = HashSet::new();
+        let mut total = 0;
+        let mut gone = Vec::new();
+        for (user, sets) in self.user_sets.newest_first() {
+            let new: Vec<&str> = sets.iter().map(String::as_str).filter(|s| !counted.contains(s)).collect();
+            let add: usize = new.iter().filter_map(|s| self.personal_sets.get(*s)).map(|s| s.emotes.len()).sum();
+            if total + add > keep {
+                gone.push(user.clone());
+                continue;
+            }
+            total += add;
+            counted.extend(new);
+        }
+        gone
+    }
+
+    /// Drops these users' personal emotes and the sets no user left has. False: none.
+    fn drop_personal(&mut self, gone: Vec<(String, Vec<String>)>) -> bool {
         if gone.is_empty() {
-            return;
+            return false;
         }
         let mut dropped_sets: HashSet<String> = HashSet::new();
         let map = Arc::make_mut(&mut self.personal);
@@ -338,7 +384,18 @@ impl Inner {
         for id in dropped_sets {
             self.personal_sets.remove(&id);
         }
-        self.prune_lookups();
+        true
+    }
+
+    /// V114-M34 Drops the personal sets no user has.
+    fn drop_orphan_sets(&mut self) {
+        let held: HashSet<&String> = self.user_sets.values().flatten().collect();
+        self.personal_sets.retain(|id, _| held.contains(id));
+    }
+
+    /// V114-M5 Emotes over every personal set kept.
+    fn personal_emotes(&self) -> usize {
+        self.personal_sets.values().map(|s| s.emotes.len()).sum()
     }
 
     /// V107-R1 A channel's chat left: its entry, and every cache keyed by a channel id no
@@ -383,6 +440,7 @@ pub fn room(app: &AppHandle, account: Option<&str>, login: &str) -> RoomEmotes {
         personal: inner.personal.clone(),
         mine: account.and_then(|a| inner.mine.get(a).map(|l| (a.to_owned(), l.clone()))),
         personal_off: channel.filter(|c| c.cyextv_personal_off).map(|_| Provider::Cyextv),
+        modifiers: modifiers(channel.map(|c| c.cyextv_modifiers), inner.modifiers_on),
     }
 }
 
@@ -400,6 +458,17 @@ pub fn global(app: &AppHandle) -> RoomEmotes {
         personal: inner.personal.clone(),
         mine: None,
         personal_off: None,
+        modifiers: modifiers(None, inner.modifiers_on),
+    }
+}
+
+/// V114-43 The cyex.tv modifiers a chat shows: its channel's choice, all without one, none while
+/// cyex.tv isn't ready or the user's own switch is off.
+fn modifiers(channel: Option<cyex_chat::tokenize::plus::Mode>, wanted: bool) -> cyex_chat::tokenize::plus::Mode {
+    if cyex_core::CYEXTV_READY && wanted {
+        channel.unwrap_or_default()
+    } else {
+        cyex_chat::tokenize::plus::Mode::Off
     }
 }
 
@@ -436,6 +505,7 @@ fn join(app: &AppHandle, login: &str, channel_id: &str, generation: u64) {
                     seventv_user: None,
                     seventv_switch: 0,
                     cyextv_personal_off: false,
+                    cyextv_modifiers: Default::default(),
                     ffz_badges: Default::default(),
                     lookup: Arc::new(Lookup::default()),
                     whole: false,
@@ -531,6 +601,7 @@ pub fn on_settings(app: &AppHandle) {
     let plan = providers::plan(&chat);
     let (fetch, joined) = {
         let mut inner = state.lock();
+        inner.modifiers_on = chat.cyextv_modifiers;
         let (was_off, was_idle) = (inner.sets_off, inner.idle);
         if inner.priority == p && was_off == plan.sets_off && was_idle == plan.idle {
             return;
@@ -619,11 +690,11 @@ pub fn record_usage(app: &AppHandle, body: &[cyex_chat::model::Fragment]) {
             Provider::Ffz => EmoteSource::Ffz,
             Provider::Cyextv => EmoteSource::Cyextv,
         };
-        if !used.iter().any(|k| k.source == source && k.id == *id) {
+        if !used.iter().any(|k| k.source == source && *k.id == **id) {
             used.push(EmoteKey {
                 source,
-                id: id.clone(),
-                name: name.clone(),
+                id: id.to_string(),
+                name: name.to_string(),
             });
         }
     }
@@ -785,6 +856,7 @@ mod tests {
             seventv_user: None,
             seventv_switch: 0,
             cyextv_personal_off: false,
+            cyextv_modifiers: Default::default(),
             ffz_badges: Default::default(),
             lookup: Arc::new(Lookup::default()),
             whole: false,
@@ -925,6 +997,52 @@ mod tests {
         assert!(inner.personal["u1"].get("z").is_none());
         inner.prune_lookups();
         assert_eq!(inner.personal_lookups.len(), 2);
+    }
+
+    #[test]
+    fn v114_m5_personal_sets_stop_at_the_emote_cap() {
+        let mut inner = Inner::default();
+        let names: Vec<String> = (0..100).map(|i| format!("e{i}")).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        // 5.000 users with 100 emotes each: far under the user cap, far over the emote cap.
+        for i in 0..5_000 {
+            let (u, s) = (format!("u{i}"), format!("s{i}"));
+            personal_set(&mut inner, &s, &names);
+            inner.user_sets.insert(u.clone(), vec![s]);
+            inner.rebuild_personal(&u);
+            inner.trim_personal();
+        }
+        assert!(inner.personal_emotes() <= MAX_PERSONAL_EMOTES, "{}", inner.personal_emotes());
+        assert!(inner.user_sets.len() >= MAX_PERSONAL_EMOTES * 9 / 10 / 100);
+        assert!(inner.user_sets.contains_key("u4999") && !inner.user_sets.contains_key("u0"));
+        assert_eq!(inner.personal.len(), inner.user_sets.len());
+        assert_eq!(inner.personal_sets.len(), inner.user_sets.len());
+        // One big set everybody has counts once: nobody goes for it.
+        let mut inner = Inner::default();
+        let big: Vec<String> = (0..MAX_PERSONAL_EMOTES - 10).map(|i| format!("b{i}")).collect();
+        personal_set(&mut inner, "event", &big.iter().map(String::as_str).collect::<Vec<_>>());
+        for i in 0..3_000 {
+            let u = format!("u{i}");
+            inner.user_sets.insert(u.clone(), vec!["event".into()]);
+            inner.rebuild_personal(&u);
+            inner.trim_personal();
+        }
+        assert_eq!(inner.user_sets.len(), 3_000);
+    }
+
+    #[test]
+    fn v114_m34_orphan_sets_do_not_keep_the_count_over_the_cap() {
+        let mut inner = Inner::default();
+        let big: Vec<String> = (0..MAX_PERSONAL_EMOTES).map(|i| format!("o{i}")).collect();
+        // A set nobody holds (its last user left without a prune).
+        personal_set(&mut inner, "orphan", &big.iter().map(String::as_str).collect::<Vec<_>>());
+        personal_set(&mut inner, "s", &["x"]);
+        inner.user_sets.insert("u".into(), vec!["s".into()]);
+        inner.rebuild_personal("u");
+        inner.trim_personal();
+        assert!(!inner.personal_sets.contains_key("orphan"));
+        assert!(inner.personal_emotes() <= MAX_PERSONAL_EMOTES, "under the cap: the next batch scans nothing");
+        assert!(inner.user_sets.contains_key("u") && inner.personal_sets.contains_key("s"), "held sets stay");
     }
 
     #[test]

@@ -13,6 +13,8 @@ const MAX_LANGUAGES: usize = 12;
 const MAX_HIDDEN: usize = 300;
 /// V108-N05
 const MAX_HIDDEN_TAGS: usize = 100;
+/// V114-34
+const MAX_WATCHED: usize = 100;
 
 /// Home and discover (1.6, 1.7).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -36,6 +38,9 @@ pub struct Browse {
     /// V108-N05 Streams carrying one of these tags are left out (Twitch's content labels
     /// such as mature ones aren't on the lists, so tags are what can be matched). Any case.
     pub hidden_tags: Vec<String>,
+    /// V114-34 Watched categories: a live channel in one gets a star on its tab and says so in
+    /// its go-live alert. Twitch's id and the name it had when added (a stream carries the name).
+    pub watched_categories: Vec<HiddenCategory>,
 }
 
 /// V108-N05
@@ -74,6 +79,9 @@ impl Schema for Browse {
         self.hidden_tags
             .retain(|t| !t.is_empty() && t.chars().count() <= 40 && seen.insert(t.to_lowercase()));
         self.hidden_tags.truncate(MAX_HIDDEN_TAGS);
+        let mut seen = HashSet::new();
+        self.watched_categories.retain(|c| !c.id.is_empty() && seen.insert(c.id.clone()));
+        self.watched_categories.truncate(MAX_WATCHED);
     }
 }
 
@@ -143,6 +151,18 @@ mod tests {
         b.sanitize();
         assert_eq!(b.hidden_categories.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["1", "2"]);
         assert_eq!(b.hidden_tags, ["NSFW", "18+"]);
+    }
+
+    #[test]
+    fn watched_categories_are_cleaned_and_default_empty() {
+        let w = |id: &str| HiddenCategory { id: id.into(), name: id.into() };
+        let mut b = Browse {
+            watched_categories: vec![w("1"), w(""), w("1"), w("2")],
+            ..Browse::default()
+        };
+        b.sanitize();
+        assert_eq!(b.watched_categories.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["1", "2"]);
+        assert!(serde_json::from_str::<Browse>("{}").unwrap().watched_categories.is_empty());
     }
 
     #[test]

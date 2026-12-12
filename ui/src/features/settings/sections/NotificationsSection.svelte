@@ -4,6 +4,7 @@
      group switches (V101-06). -->
 <script lang="ts">
   import SectionHead from '../SectionHead.svelte';
+  import DiscordHook from './DiscordHook.svelte';
   import Avatar from '../../../components/Avatar.svelte';
   import Button from '../../../components/Button.svelte';
   import GateFlag from '../../../components/GateFlag.svelte';
@@ -173,6 +174,8 @@
     <Toggle label="Quiet at start" checked={n.live.skipAtStart} onchange={(on) => patch({ live: { skipAtStart: on } })} />
   </Row>
 {/if}
+
+<DiscordHook />
 
 <SectionHead title="Cards in the app">Small cards in the top right corner. Click one to open it; live cards also have a tab button.</SectionHead>
 <Row setting="notifications.cards.live" label="Someone goes live" hint={n.live.enabled ? 'Follows the live alerts above and their channels.' : 'Needs live alerts on.'}>

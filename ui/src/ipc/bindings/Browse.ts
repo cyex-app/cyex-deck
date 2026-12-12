@@ -39,4 +39,9 @@ hiddenCategories: Array<HiddenCategory>,
  * V108-N05 Streams carrying one of these tags are left out (Twitch's content labels
  * such as mature ones aren't on the lists, so tags are what can be matched). Any case.
  */
-hiddenTags: Array<string>, };
+hiddenTags: Array<string>, 
+/**
+ * V114-34 Watched categories: a live channel in one gets a star on its tab and says so in
+ * its go-live alert. Twitch's id and the name it had when added (a stream carries the name).
+ */
+watchedCategories: Array<HiddenCategory>, };

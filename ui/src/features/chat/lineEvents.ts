@@ -16,6 +16,7 @@ import { hostOf } from '../../lib/host';
 import { settings } from '../../lib/settings.svelte';
 import { toast } from '../../lib/toast.svelte';
 import { readData } from './readData';
+import { cardOf } from './cardData';
 import { emojiName } from '../emotes/emoji';
 import type { CardTarget } from '../emotes/emotes';
 import { cancelEmoteMenu, emoteEditMenu } from '../emotes/edit/menu';
@@ -48,7 +49,8 @@ export interface LineHost {
 
 /** 1.41 The emote under `el`, placed for its card. */
 export function emoteAt(el: HTMLElement, host: LineHost): CardTarget | undefined {
-  const d = readData<Omit<CardTarget, 'rect'>>(el.dataset.emote);
+  // V114-M50 Made on click from what the element holds (cardData.ts).
+  const d = cardOf(el);
   if (!d) return undefined;
   const sender = host.senderOf(el);
   return { ...d, ...(sender && { sender }), rect: el.getBoundingClientRect() };
@@ -57,7 +59,7 @@ export function emoteAt(el: HTMLElement, host: LineHost): CardTarget | undefined
 /** Runs a click on a line's emote, link, upload, #channel or @name. False for anything else. */
 export function openPart(e: MouseEvent, el: HTMLElement, host: LineHost): boolean {
   const d = el.dataset;
-  if (d.emote) {
+  if (d.emote !== undefined) {
     hideTip();
     const t = emoteAt(el, host);
     if (t) host.openCard(t);
@@ -198,12 +200,14 @@ export function lineTips(root: () => HTMLElement | undefined) {
       { label: 'Copy link', run: () => void copy(url, 'Link') },
       { label: 'Open in browser', run: () => void systemIpc.openChatLink(url).catch((err) => toast.error(errorText(err))) },
     ];
-    showTip(el, { label: `Opens ${host}`, actions, ...(shown && { card: { state: 'loading' } }) });
+    // V114-42 A link shown as where it leads keeps what was written in its tip.
+    const written = el.dataset.orig ? `, written as ${el.dataset.orig}` : '';
+    showTip(el, { label: `Opens ${host}${written}`, actions, ...(shown && { card: { state: 'loading' } }) });
     links
       .get(url)
       .then((p) => {
         const finalHost = p?.finalUrl ? hostOf(p.finalUrl) : '';
-        if (finalHost && finalHost !== host) retitleTip(el, `Opens ${host}, ends up on ${finalHost}`);
+        if (finalHost && finalHost !== host) retitleTip(el, `Opens ${host}, ends up on ${finalHost}${written}`);
         if (!shown) return;
         if (!p) return previewTip(el, { state: 'none' });
         const thumbWidth = PREVIEW_PX[settings.v.chat.linkThumbnails];

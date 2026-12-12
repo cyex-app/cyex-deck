@@ -15,7 +15,7 @@ use super::{Call, either, obs, stats, words};
 
 
 /// Twitch user id for a login, from public GQL.
-async fn user_id(app: &AppHandle, login: &str) -> Result<String, String> {
+pub(super) async fn user_id(app: &AppHandle, login: &str) -> Result<String, String> {
     let login = login.trim().trim_start_matches('@');
     if login.is_empty() {
         return Err("Type a channel name.".into());
@@ -42,12 +42,23 @@ pub async fn set_info(app: &AppHandle, edit: channel::Edit) -> Result<(), String
     if edit.title.as_deref().is_some_and(|t| t.trim().is_empty()) {
         return Err("The title can’t be empty.".into());
     }
-    either(
-        app,
-        async |c: &Call| dash::info::set_info(&c.http, c.gql(), &c.channel_id, &edit).await,
-        async |c: &Call| channel::set_info(&c.http, c.helix(), &c.channel_id, &edit).await,
-    )
-    .await?;
+    // V114-16 Tags follow Twitch's rules; labels and branded content are Helix only.
+    let mut edit = edit;
+    if let Some(tags) = &edit.tags {
+        edit.tags = Some(channel::clean_tags(tags)?);
+    }
+    let (edit, extras) = edit.split_extras();
+    if !edit.is_empty() {
+        either(
+            app,
+            async |c: &Call| dash::info::set_info(&c.http, c.gql(), &c.channel_id, &edit).await,
+            async |c: &Call| channel::set_info(&c.http, c.helix(), &c.channel_id, &edit).await,
+        )
+        .await?;
+    }
+    if !extras.is_empty() {
+        super::creator::set_extras(app, &extras).await?;
+    }
     stats::refresh(app);
     Ok(())
 }

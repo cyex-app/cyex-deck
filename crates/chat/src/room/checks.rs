@@ -11,7 +11,20 @@ use crate::similar::{SimilarCheck, dice, lcs_ratio, normalize};
 impl Room {
     /// New rules apply to messages from now on.
     pub fn set_rules(&mut self, rules: Arc<Rules>) {
-        self.rules = rules;
+        let old = std::mem::replace(&mut self.rules, rules);
+        // V114-M2 Names without `@` on: the roster starts from who is in the buffer; off, it goes.
+        if self.rules.plain_names != old.plain_names {
+            self.roster = crate::tokenize::roster::Roster::new();
+            if self.rules.plain_names {
+                for s in self.buffer.iter().filter_map(|m| m.sender.as_ref()) {
+                    self.roster.add(&s.login);
+                }
+            }
+        }
+        // V114-M3 Repeat counts off: their streaks go.
+        if self.rules.repeat.is_none() && old.repeat.is_some() {
+            self.repeats = Default::default();
+        }
     }
 
     /// V109-C01 Follows or unfollows the thread that starts at message `thread`.
@@ -41,7 +54,7 @@ impl Room {
     pub fn set_translation(&mut self, id: &str, t: Translation) -> Option<RoomEvent> {
         let slot = self.buffer.iter_mut().rev().find(|m| m.id == id)?;
         let mut m = (**slot).clone();
-        m.meta.translation = Some(t);
+        m.meta.translation = Some(Box::new(t));
         *slot = Arc::new(m);
         Some(RoomEvent::Update {
             message: slot.clone(),
@@ -97,6 +110,7 @@ impl Room {
     pub(super) fn screen(&mut self, m: &mut ChatMessage, now_ms: i64) -> (bool, Outcome) {
         let rules = self.rules.clone();
         let mut routes = Vec::new();
+        self.flag_low_trust(m);
         self.note_burst(m);
         let recent = rules.burst().and_then(|_| self.bursts.get(m.sender_id()?));
         let ctx = self.ctx(m, recent);

@@ -9,7 +9,7 @@ use cyex_twitch::{Error, Http, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::model::{Emote, EmoteSet, Scope};
+use crate::model::{Emote, EmoteSet, Scope, word, word_of};
 
 const GQL: &str = "https://api.7tv.app/v4/gql";
 #[cfg(feature = "mocks")]
@@ -186,11 +186,11 @@ fn card_emote(id: &str, v: &Value) -> Option<Emote> {
     let e: RawEmote = serde_json::from_value(raw.clone()).ok()?;
     let mut out = Emote::new(Provider::Seventv, id, e.default_name);
     e.flags.apply(&mut out);
-    out.owner_id = e.owner_id;
+    out.owner_id = word_of(e.owner_id);
     out.owner = raw
         .pointer("/owner/mainConnection/platformDisplayName")
         .and_then(Value::as_str)
-        .map(str::to_owned);
+        .map(word);
     Some(out)
 }
 
@@ -399,13 +399,13 @@ impl RawSet {
                     return None;
                 }
                 let mut emote = Emote::new(Provider::Seventv, i.id, i.alias);
-                emote.original = (e.default_name != emote.name).then_some(e.default_name);
+                emote.original = (*e.default_name != *emote.name).then(|| word(&e.default_name));
                 emote.zero_width = i.flags.zero_width;
                 e.flags.apply(&mut emote);
-                emote.owner_id = e.owner_id;
+                emote.owner_id = word_of(e.owner_id);
                 emote.size = e.aspect_ratio.map(box_1x);
-                emote.added_at = i.added_at;
-                emote.added_by = i.added_by_id;
+                emote.added_at = i.added_at.map(Into::into);
+                emote.added_by = word_of(i.added_by_id);
                 Some(emote)
             })
             .collect();
@@ -577,7 +577,7 @@ mod tests {
     fn card_emote_by_id() {
         let v: Value = fixture("v4_emote.json");
         let e = card_emote("01FG70GMPR00021TQRJX35KWP1", &v).unwrap();
-        assert_eq!(e.name, "notL");
+        assert_eq!(&*e.name, "notL");
         assert_eq!(e.owner.as_deref(), Some("bodybuffalo28"));
         assert_eq!(e.owner_id.as_deref(), Some("01F6MTQK0R0000QWQEJTQA0MJ7"));
         assert!(e.animated && !e.unlisted && !e.private && !e.nsfw);

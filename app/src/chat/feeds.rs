@@ -193,6 +193,19 @@ pub fn remove(app: &AppHandle, name: &str, keys: &[String]) {
     }
 }
 
+/// V114-44 Takes every copy of a message out of a feed, as a Clear would.
+pub fn remove_id(app: &AppHandle, name: &str, id: &str) {
+    let Some(feeds) = app.try_state::<Feeds>() else { return };
+    let keys: Vec<String> = {
+        let map = feeds.feeds.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(feed) = map.get(&key(name)) else { return };
+        feed.lines.iter().filter(|l| l.message.id == id).map(line_key).collect()
+    };
+    if !keys.is_empty() {
+        remove(app, name, &keys);
+    }
+}
+
 /// Removes the lines with these keys; returns the keys that were there.
 fn drop_keys(lines: &mut VecDeque<FeedLine>, keys: &[String]) -> Vec<String> {
     let wanted: std::collections::HashSet<&str> = keys.iter().map(String::as_str).collect();

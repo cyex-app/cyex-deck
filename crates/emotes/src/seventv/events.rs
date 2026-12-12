@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::paint::Paint;
 use crate::cosmetics::BadgeDef;
-use crate::model::Emote;
+use crate::model::{Emote, word, word_of};
 
 /// One frame from the server.
 #[derive(Debug, PartialEq)]
@@ -340,16 +340,16 @@ impl RawActive {
     pub(crate) fn emote(self) -> Emote {
         let mut e = Emote::new(Provider::Seventv, self.id, self.name);
         e.zero_width = self.flags & 1 != 0;
-        e.added_by = self.actor_id;
+        e.added_by = word_of(self.actor_id);
         if let Some(d) = self.data {
-            e.original = (d.name != e.name).then_some(d.name);
+            e.original = (*d.name != *e.name).then(|| word(&d.name));
             e.unlisted = !d.listed;
             e.animated = d.animated;
             // v3 emote flag bit 0 is private.
             e.private = d.flags & 1 != 0;
-            e.owner_id = d.owner.as_ref().and_then(|o| o.id.clone());
+            e.owner_id = word_of(d.owner.as_ref().and_then(|o| o.id.as_deref()));
             e.size = d.host.as_ref().and_then(RawHost::size_1x);
-            e.owner = d.owner.and_then(|o| o.display_name);
+            e.owner = word_of(d.owner.and_then(|o| o.display_name));
         }
         e
     }
@@ -483,7 +483,7 @@ mod tests {
             panic!()
         };
         assert_eq!(c.actor.as_deref(), Some("xQc"));
-        assert_eq!(c.added[0].name, "notL");
+        assert_eq!(&*c.added[0].name, "notL");
         assert!(c.added[0].zero_width);
         assert_eq!(c.removed[0].1, "GAMBA");
         assert_eq!(c.renamed.len(), 1);
@@ -491,7 +491,7 @@ mod tests {
             panic!()
         };
         assert!(c.actor.is_none());
-        assert_eq!(c.added[0].name, "nnysClap");
+        assert_eq!(&*c.added[0].name, "nnysClap");
     }
 
     #[test]

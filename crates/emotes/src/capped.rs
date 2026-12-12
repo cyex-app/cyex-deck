@@ -105,6 +105,13 @@ impl<K: Eq + Hash + Clone, V, const KEEP: usize> Capped<K, V, KEEP> {
         self.map.iter().map(|(k, (v, _))| (k, v))
     }
 
+    /// V114-M5 Every entry, the most recently used first, without counting as a use.
+    pub fn newest_first(&self) -> Vec<(&K, &V)> {
+        let mut all: Vec<(&K, &V, u64)> = self.map.iter().map(|(k, (v, s))| (k, v, s.load(Relaxed))).collect();
+        all.sort_unstable_by_key(|e| std::cmp::Reverse(e.2));
+        all.into_iter().map(|(k, v, _)| (k, v)).collect()
+    }
+
     /// Past `KEEP` plus a tenth: drops the least recently used down to `KEEP`, and gives
     /// them back.
     pub fn trim(&mut self) -> Vec<(K, V)> {
@@ -164,5 +171,17 @@ mod tests {
         assert_eq!(c.trim_to(1), [("b", Vec::new())]);
         assert_eq!(c.get("a"), Some(&vec![1, 2]));
         assert!(c.remove("a").is_some() && c.is_empty());
+    }
+
+    #[test]
+    fn v114_m5_newest_first_reads_without_touching() {
+        let mut c: Capped<u32, (), 10> = Capped::default();
+        for i in 0..3 {
+            c.insert(i, ());
+        }
+        c.touch(&0);
+        let order: Vec<u32> = c.newest_first().into_iter().map(|(k, _)| *k).collect();
+        assert_eq!(order, [0, 2, 1]);
+        assert_eq!(c.trim_to(2), [(1, ())], "the read changed nothing");
     }
 }

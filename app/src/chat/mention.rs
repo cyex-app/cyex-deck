@@ -81,6 +81,14 @@ pub(super) fn remember(recent: &mut VecDeque<(String, Instant)>, id: &str, now: 
     true
 }
 
+/// V114-44 Whether `id` was added within `WINDOW`, without adding it. No id: never.
+pub(super) fn known(recent: &mut VecDeque<(String, Instant)>, id: &str, now: Instant) -> bool {
+    while recent.front().is_some_and(|(_, t)| now.saturating_duration_since(*t) > WINDOW) {
+        recent.pop_front();
+    }
+    !id.is_empty() && recent.iter().any(|(r, _)| r == id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

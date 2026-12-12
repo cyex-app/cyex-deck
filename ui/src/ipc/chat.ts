@@ -67,6 +67,8 @@ export const chatIpc = {
   onCatalog: (handler: (u: CatalogUpdate) => void) =>
     listen<CatalogUpdate>('chat:catalog', (e) => handler(e.payload)),
   points: (view: number, fresh = true) => invoke<Points | null>('chat_points', { view, fresh }),
+  /** V114-35 Balance samples `[unix ms, balance]` of the channel, oldest first. */
+  pointsHistory: (view: number) => invoke<[number, number][]>('chat_points_history', { view }),
   /** 1.48, V101-35 Everyone when `account` moderates there, else Twitch's sample. */
   viewers: (account: string | null, channel: string) => invoke<Chatters>('chat_viewers', { account, channel }),
   /** Resolves with a short line to show, e.g. "Redeemed." */

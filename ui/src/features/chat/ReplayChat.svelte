@@ -1,7 +1,7 @@
 <!-- P8 A VOD's chat in step with the video. Twitch hands out about 50 lines from a point
      in time, so they're fetched a little ahead as the video plays, and again after a seek. -->
 <script lang="ts">
-  import { tick, type Snippet } from 'svelte';
+  import { onDestroy, tick, type Snippet } from 'svelte';
 
   import type { ChatMessage } from '../../ipc/bindings/ChatMessage';
   import { playerIpc } from '../../ipc/player';
@@ -25,7 +25,7 @@
   let { videoId, time, login, name, onlive, actions, onheaderdown }: Props = $props();
 
   // svelte-ignore state_referenced_locally
-  void catalogs.loadChannel(login);
+  onDestroy(catalogs.loadChannel(login));
   void catalogs.loadGlobal();
 
   interface Item {

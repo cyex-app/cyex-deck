@@ -16,4 +16,5 @@ export const BADGES: Entry[] = [
   set('chatsen', 'Chatsen', 'People behind the Chatsen app and its supporters.'),
   set('dankchat', 'DankChat', 'People behind the DankChat app and its supporters.'),
   set('homies', 'Homies', 'Chatterino Homies, with the badges people made for themselves.', ['chatterino']),
+  set('satorino', 'Satorino', 'Supporters and people behind the Satorino app.'),
 ];

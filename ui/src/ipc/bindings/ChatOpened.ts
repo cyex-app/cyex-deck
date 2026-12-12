@@ -5,4 +5,9 @@ export type ChatOpened = { view: number,
 /**
  * The account reading this chat, `None` when anonymous.
  */
-account: string | null, snapshot: RoomSnapshot, };
+account: string | null, snapshot: RoomSnapshot, 
+/**
+ * V114-M33 Older lines that follow as one `History` event on this view, 0 when none: a
+ * jump to a line older than the snapshot waits for them.
+ */
+olderPending: number, };

@@ -28,6 +28,7 @@ export const COMMAND_HINTS: Readonly<Record<string, string>> = {
   vote: 'Votes on the running poll or prediction by choice number.',
   search: 'Opens the chat search with that text.',
   popout: 'Pops the chat next to the stream out into its own window.',
+  settheme: 'Switches the app theme: dark, light, system or a theme’s name.',
   mods: 'Lists the channel’s mods, and since when.',
   vips: 'Lists the channel’s VIPs, and since when.',
   roles: 'Lists everyone with a role, and since when: /roles, or /roles channel for another one.',

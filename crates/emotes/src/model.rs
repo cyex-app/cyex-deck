@@ -1,23 +1,28 @@
 //! Emotes and sets as every provider maps them.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+
+use cyex_core::pool::Pool;
 
 use cyex_chat::model::{EmoteLook, NoticeEmote, Provider};
 use cyex_chat::tokenize::Found;
 use serde::Serialize;
 use ts_rs::TS;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+// V114-M24 Ids, names and the people behind an emote are shared strings ([`word`]): the same
+// emote in many channels, and the lines that show it, point at one copy. `Arc<str>` and
+// `Box<str>` serialize and type as `String`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Emote {
     pub provider: Provider,
     /// The provider's id, also the picture's.
-    pub id: String,
+    pub id: Arc<str>,
     /// What's typed in chat.
-    pub name: String,
+    pub name: Arc<str>,
     /// 7TV: the emote's own name when the set renamed it.
-    pub original: Option<String>,
+    pub original: Option<Arc<str>>,
     /// C7
     pub zero_width: bool,
     /// C7 FFZ modifier emote: these flags go to the emote before it.
@@ -28,24 +33,24 @@ pub struct Emote {
     /// At 1x, when the provider says.
     pub size: Option<(u16, u16)>,
     /// Who made it: 7TV owner, BTTV or FFZ uploader. Display name.
-    pub owner: Option<String>,
+    pub owner: Option<Arc<str>>,
     /// When it was added to the set (ISO), 7TV.
-    pub added_at: Option<String>,
+    pub added_at: Option<Box<str>>,
     /// Who added it, 7TV user id (names are looked up when a card opens).
     #[serde(skip)]
-    pub added_by: Option<String>,
+    pub added_by: Option<Arc<str>>,
     /// V113-30 cyex.tv: the adder's name, when the set carries one (`added_by_user`).
     #[serde(skip)]
-    pub added_by_name: Option<String>,
+    pub added_by_name: Option<Arc<str>>,
     /// I106-3 7TV private flag (only its owner may add it).
     #[serde(skip)]
     pub private: bool,
     /// 7TV user id of who made it.
     #[serde(skip)]
-    pub owner_id: Option<String>,
+    pub owner_id: Option<Arc<str>>,
     /// 1.41 BTTV user id or FFZ login of who made it, for their page.
     #[serde(skip)]
-    pub owner_key: Option<String>,
+    pub owner_key: Option<Arc<str>>,
     /// 1.41 Card flags: 7TV NSFW and personal-set rules, BTTV shared.
     #[serde(skip)]
     pub nsfw: bool,
@@ -58,11 +63,11 @@ pub struct Emote {
 }
 
 impl Emote {
-    pub fn new(provider: Provider, id: impl Into<String>, name: impl Into<String>) -> Self {
+    pub fn new(provider: Provider, id: impl AsRef<str>, name: impl AsRef<str>) -> Self {
         Self {
             provider,
-            id: id.into(),
-            name: name.into(),
+            id: word(id.as_ref()),
+            name: word(name.as_ref()),
             original: None,
             zero_width: false,
             modifier: None,
@@ -87,7 +92,7 @@ impl Emote {
     /// owner, else an account in `me` (id, name). `None` when none of them is the adder.
     pub fn adder_name(&self, me: &[(&str, &str)]) -> Option<String> {
         if let Some(n) = &self.added_by_name {
-            return Some(n.clone());
+            return Some(n.to_string());
         }
         let id = self.added_by.as_deref()?;
         let owner = self.owner_id.as_deref().zip(self.owner.as_deref());
@@ -102,8 +107,8 @@ impl Emote {
     pub fn notice(&self) -> NoticeEmote {
         NoticeEmote {
             provider: self.provider,
-            id: self.id.clone(),
-            name: self.name.clone(),
+            id: self.id.to_string(),
+            name: self.name.to_string(),
             animated: self.animated,
             size: self.size,
         }
@@ -113,6 +118,7 @@ impl Emote {
         Found {
             provider: self.provider,
             id: self.id.clone(),
+            name: Some(self.name.clone()),
             zero_width: self.zero_width,
             modifier: self.modifier,
             unlisted: self.unlisted,
@@ -122,6 +128,27 @@ impl Emote {
             },
         }
     }
+}
+
+/// V114-M24 The shared copy of an emote id or name, or an emote owner's id or name: the
+/// same pool chat lines take theirs from.
+pub fn word(w: &str) -> Arc<str> {
+    cyex_chat::tokenize::emote_word(w)
+}
+
+/// V114-M25 Distinct emote records kept by sets anywhere; past this the rest go unshared.
+const RECORDS_CAP: usize = 1_000_000;
+
+/// V114-M25 The shared copy of an emote record: the same emote with the same facts in many
+/// channels' sets (BTTV and FFZ, 7TV when added alike, the global sets) is kept once.
+pub fn shared(e: Emote) -> Arc<Emote> {
+    static RECORDS: OnceLock<Pool<Emote>> = OnceLock::new();
+    RECORDS.get_or_init(|| Pool::new(RECORDS_CAP)).value(e)
+}
+
+/// V114-M24 [`word`] for an optional one.
+pub fn word_of<S: AsRef<str>>(w: Option<S>) -> Option<Arc<str>> {
+    w.map(|w| word(w.as_ref()))
 }
 
 /// What a set is for.
@@ -153,19 +180,34 @@ impl EmoteSet {
             id: id.into(),
             provider,
             scope,
-            emotes: emotes.into_iter().map(Arc::new).collect(),
+            emotes: emotes.into_iter().map(shared).collect(),
             name: None,
         }
     }
 
     pub fn get(&self, name: &str) -> Option<&Arc<Emote>> {
-        self.emotes.iter().find(|e| e.name == name)
+        self.emotes.iter().find(|e| &*e.name == name)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v114_m25_alike_records_in_two_sets_are_one() {
+        let e = |added: &str| {
+            let mut e = Emote::new(Provider::Bttv, "5e76d338d6581c3724c0f0b2", "catJAM");
+            e.added_at = Some(added.into());
+            e
+        };
+        let a = EmoteSet::new("a", Provider::Bttv, Scope::Channel, vec![e("2024")]);
+        let b = EmoteSet::new("b", Provider::Bttv, Scope::Channel, vec![e("2024")]);
+        let c = EmoteSet::new("c", Provider::Bttv, Scope::Channel, vec![e("2025")]);
+        assert!(Arc::ptr_eq(&a.emotes[0], &b.emotes[0]));
+        assert!(!Arc::ptr_eq(&a.emotes[0], &c.emotes[0]));
+        assert!(Arc::ptr_eq(&a.emotes[0].id, &c.emotes[0].id), "the id is one string either way");
+    }
 
     #[test]
     fn adder_name_prefers_the_sets_answer_then_owner_then_me() {

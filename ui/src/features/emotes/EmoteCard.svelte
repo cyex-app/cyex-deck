@@ -145,6 +145,8 @@
     if (again) return;
     const down = (ev: MouseEvent) => {
       const t = ev.target as Element;
+      // The owner already dropped the card (its target is null until this is torn down).
+      if (!(target as CardTarget | null)) return;
       if (box && !box.contains(t) && !t.closest?.('[data-shared-menu]')) {
         pressedAway = { ...at(target), at: performance.now() };
         onclose();

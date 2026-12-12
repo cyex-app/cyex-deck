@@ -15,4 +15,6 @@ export const modsetIpc = {
     invoke<ModsetSettings>('modset_add_term', { permitted, text, have, account }),
   removeTerm: (permitted: boolean, id: string, account?: string | null) =>
     invoke<ModsetSettings>('modset_remove_term', { permitted, id, account }),
+  /** V114-15 `true`: AutoMod would let the message through (Helix; the broadcaster's own token). */
+  automodCheck: (text: string, account?: string | null) => invoke<boolean>('modset_automod_check', { text, account }),
 };

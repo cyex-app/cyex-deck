@@ -24,6 +24,7 @@
   import { emojiName } from '../emotes/emoji';
   import type { CardTarget } from '../emotes/emotes';
   import Body from './Body.svelte';
+  import { cardOf } from './cardData';
   import { pinKey, pinLive, shows } from './eventStrip';
   import { eventStrip } from './eventStrip.svelte';
   import { shownName } from './names';
@@ -213,7 +214,8 @@
     if (emote) {
       e.stopPropagation();
       hideTip();
-      const d = JSON.parse(emote.dataset.emote!) as Omit<CardTarget, 'rect'>;
+      const d = cardOf(emote);
+      if (!d) return;
       const sender = pin.message.sender?.id;
       card = { ...d, ...(sender && { sender }), rect: emote.getBoundingClientRect() };
       return;

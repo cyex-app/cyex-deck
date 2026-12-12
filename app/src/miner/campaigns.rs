@@ -97,6 +97,8 @@ async fn load(app: &AppHandle, account: &str, s: &MinerSettings) -> bool {
         let mut st = lock(app);
         let before: std::collections::HashSet<String> = cyex_miner::badges::open_campaigns(&st.badges, now);
         st.badges = cyex_miner::badges::merge(&st.badges, &campaigns, now);
+        // V114-49 Kept helpers can be checked against the campaigns now.
+        st.badges_loaded = true;
         (before, cyex_miner::badges::open_campaigns(&st.badges, now))
     };
     let new: Vec<String> = {

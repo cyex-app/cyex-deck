@@ -1,10 +1,14 @@
 //! Home and discover commands (1.6, 1.7).
 
-use cyex_twitch::gql::{self, Category, CategoryStreams, ChannelCard, Page, SearchResults, StreamFilter};
+use cyex_twitch::gql::teams::{Team, TeamRef};
+use cyex_twitch::gql::{
+    self, Category, CategoryStreams, ChannelCard, Clip, ClipPeriod, ClipSort, Page, SearchResults, Story, StreamFilter,
+};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::auth::Auth;
+use crate::browse::recaps::{self, Recap};
 use crate::browse::schedule::{self, ChannelSchedule, NextStream};
 use crate::browse::{discover, follows};
 
@@ -107,4 +111,41 @@ pub async fn schedule_save_ics(app: AppHandle, login: String, name: String) -> C
     let path = target.into_path().map_err(|e| e.to_string())?;
     std::fs::write(&path, text).map_err(|e| e.to_string())?;
     Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// V114-24 A category's clips by time and order. Public.
+#[tauri::command]
+pub async fn category_clips(app: AppHandle, slug: String, period: ClipPeriod, sort: ClipSort) -> CmdResult<Vec<Clip>> {
+    gql::category_clips(&crate::browse::http(&app), &slug, period, sort).await.map_err(follows::error_text)
+}
+
+/// V114-24 What Twitch calls trending clips across categories. Public.
+#[tauri::command]
+pub async fn trending_clips(app: AppHandle) -> CmdResult<Vec<Clip>> {
+    gql::trending_clips(&crate::browse::http(&app)).await.map_err(follows::error_text)
+}
+
+/// V114-26 The recap of each followed channel (by user id) that has one, newest first.
+/// Needs a GQL sign-in.
+#[tauri::command]
+pub async fn recaps_followed(app: AppHandle, account: String, ids: Vec<String>) -> CmdResult<Vec<Recap>> {
+    recaps::read(&app, &account, ids).await
+}
+
+/// V114-26 One channel's recap parts for the story player, oldest first.
+#[tauri::command]
+pub async fn channel_recap_stories(app: AppHandle, account: String, channel_id: String) -> CmdResult<Vec<Story>> {
+    recaps::stories(&app, &account, &channel_id).await
+}
+
+/// V114-27 The team a channel shows, if any. Public.
+#[tauri::command]
+pub async fn channel_team(app: AppHandle, login: String) -> CmdResult<Option<TeamRef>> {
+    gql::teams::channel_team(&crate::browse::http(&app), login.trim()).await.map_err(follows::error_text)
+}
+
+/// V114-27 A team's page by its URL name. `None` if there is no such team. Public.
+#[tauri::command]
+pub async fn team_page(app: AppHandle, name: String) -> CmdResult<Option<Team>> {
+    gql::teams::team(&crate::browse::http(&app), name.trim()).await.map_err(follows::error_text)
 }

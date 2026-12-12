@@ -21,7 +21,7 @@
   import { emojiGroups, emojiLabel, findEmoji, type Emoji, type EmojiGroup } from './emoji';
   import EmojiImg from '../chat/EmojiImg.svelte';
   import { type CardTarget, PROVIDER_NAMES, emoteKey, emoteRatio } from './emotes';
-  import { pickerTabs, type ProviderTab, cellHint, cellKey, pick, searchCapped, tierMark, usable, usageRank } from './menu';
+  import { pickerTabs, type ProviderTab, cellHint, cellKey, pick, runs, searchCapped, tierMark, usable, usageRank } from './menu';
   import EmoteCard from './EmoteCard.svelte';
   import { emoteMenu, forgetEmoteMenu, onMenuStale } from './menus';
   import EditBar from './edit/EditBar.svelte';
@@ -161,7 +161,9 @@
     const grid = t.closest('.grid');
     if (!grid || !t.matches('.cell, .gif')) return;
     e.preventDefault();
-    const near = [grid.closest('section')?.previousElementSibling, grid, grid.closest('section')?.nextElementSibling];
+    // V114-33 A section can hold several grids (runs under headings): the whole section counts.
+    const sec = grid.closest('section');
+    const near = [sec?.previousElementSibling, sec ?? grid, sec?.nextElementSibling];
     const cells = near.flatMap((n) => (n ? [...n.querySelectorAll<HTMLElement>('.cell, .gif')] : []));
     if (!moveFocus(cells, t, dir) && dir === 'up') root.querySelector<HTMLInputElement>('.top input')?.focus();
   }
@@ -433,9 +435,13 @@
             {#if s.avatar}<img class="avatar" src={s.avatar} alt="" />{/if}
             {s.title}
           </h4>
-          <div class="grid">
-            {#each s.emotes.slice(0, cap(s.id)) as m (cellKey(m))}{@render emote(m)}{/each}
-          </div>
+          <!-- V114-33 Headings inside the section: Twitch by kind and tier, 7TV zero-width first. -->
+          {#each runs(current, s.emotes.slice(0, cap(s.id))) as r (r.heading ?? '')}
+            {#if r.heading}<h5>{r.heading}</h5>{/if}
+            <div class="grid">
+              {#each r.emotes as m (cellKey(m))}{@render emote(m)}{/each}
+            </div>
+          {/each}
           {@render more(s.id, s.emotes.length)}
         </section>
       {/each}
@@ -558,6 +564,13 @@
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+  }
+  /* V114-33 A run's heading inside a section: quieter than the section's. */
+  h5 {
+    margin: 6px 0 3px;
+    color: var(--dim);
+    font-size: 0.7rem;
+    font-weight: 600;
   }
   .avatar {
     width: 16px;

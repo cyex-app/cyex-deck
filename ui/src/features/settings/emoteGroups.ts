@@ -64,6 +64,7 @@ export const GROUPS: Group[] = [
     children: [
       chat('chat.cyextvEmotes', 'Emotes', ['cyextvEmotes'], 'Emotes from cyex.tv channels and sets.'),
       chat('chat.cyextvCosmetics', 'Paints and badges', ['cyextvCosmetics'], 'Colorful names and badges from cyex.tv. Shown before 7TV paints.'),
+      chat('chat.cyextvModifiers', 'Emote modifiers', ['cyextvModifiers'], 'Emote+code words like KEKW+w change the emote instead of staying text.'),
     ],
   },
   {

@@ -34,7 +34,7 @@ pub fn terms(body: &[Fragment]) -> Vec<String> {
     };
     for f in body {
         match f {
-            Fragment::Emote { name, .. } if !name.is_empty() => add(name.clone(), &mut out),
+            Fragment::Emote { name, .. } if !name.is_empty() => add(name.to_string(), &mut out),
             Fragment::Text { text } => {
                 for w in text.split_whitespace() {
                     let w = w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();

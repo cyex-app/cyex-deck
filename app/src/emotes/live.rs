@@ -343,13 +343,13 @@ fn unclaimed(inner: &mut Inner, c: SetChange) {
 /// `ours`: our own removals, which take only the named entry.
 fn apply(set: &EmoteSet, c: &SetChange, ours: &[(String, String)]) -> EmoteSet {
     fn key(e: &Arc<Emote>) -> (&str, &str) {
-        (e.id.as_str(), e.name.as_str())
+        (e.id.as_ref(), e.name.as_ref())
     }
     // Ours: only the named entry.
     let mut emotes: Vec<Arc<Emote>> = set
         .emotes
         .iter()
-        .filter(|e| !ours.iter().any(|(id, name)| *id == e.id && *name == e.name))
+        .filter(|e| !ours.iter().any(|(id, name)| **id == *e.id && **name == *e.name))
         .cloned()
         .collect();
     // V105-04 R13 Of two names for one emote, only the named one goes; an id held once goes
@@ -415,7 +415,7 @@ pub(super) fn lines_for(provider: &str, actor: Option<&str>, c: &SetChange) -> V
         ));
     }
     for (_, old, new) in &c.renamed {
-        if *old != new.name {
+        if **old != *new.name {
             out.push((
                 match actor {
                     Some(a) => format!("{a} renamed the {provider} emote {old} to {}.", new.name),
@@ -514,7 +514,7 @@ mod tests {
             ..SetChange::default()
         };
         let next = apply(&set, &c, &[]);
-        let names: Vec<&str> = next.emotes.iter().map(|e| e.name.as_str()).collect();
+        let names: Vec<&str> = next.emotes.iter().map(|e| e.name.as_ref()).collect();
         assert_eq!(names, ["bee", "c"]);
         assert_eq!(
             texts(Some("xQc"), &c),
@@ -581,7 +581,7 @@ mod tests {
         let names: Vec<String> = apply(&set, &c, &[])
             .emotes
             .iter()
-            .map(|e| e.name.clone())
+            .map(|e| e.name.to_string())
             .collect();
         assert_eq!(names, ["a2"]);
         let one = EmoteSet::new("s", Provider::Seventv, Scope::Channel, vec![emote("A", "a1")]);
@@ -594,7 +594,7 @@ mod tests {
     }
 
     fn names(set: &EmoteSet) -> Vec<String> {
-        set.emotes.iter().map(|e| e.name.clone()).collect()
+        set.emotes.iter().map(|e| e.name.to_string()).collect()
     }
 
     #[test]

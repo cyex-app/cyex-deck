@@ -105,6 +105,8 @@
   let presenceOpen = $state(false);
   const presenceFold = $derived(foldPresence(presence?.names ?? [], c.minimizePresence, presenceOpen));
   const hl = $derived(highlightStyle(m));
+  /** V114-09 Monitored or restricted sender (mods only: the flag comes with the mod role). */
+  const lowTrust = $derived(has('restricted') ? 'restricted' : has('monitored') ? 'monitored' : null);
   /** V107-Mj Zalgo stays inside its line. */
   const stacked = $derived(lineStacks(m.body, notice?.text, m.sender?.display, m.reply?.parentDisplay, m.reply?.parentBody));
   const client = $derived(c.showClient && m.client ? CLIENTS[m.client] : null);
@@ -138,6 +140,8 @@
   class:picked
   class:history={has('history')}
   class:similar={has('similar')}
+  class:lt={!!lowTrust && settings.v.highlights.lowTrustTint && !hl.cls}
+  class:lt-restricted={lowTrust === 'restricted'}
   class:effect={!!effect}
   class:del-strike={deleted && c.deleted === 'strike'}
   class:del-faded={deleted && c.deleted === 'faded'}
@@ -192,12 +196,9 @@
         >{/if}{#if notice.unsent}{' '}<span class="unsent">“<bdi>{notice.unsent.text}</bdi>”</span>{#if notice.unsent.retry}<button class="more" data-retry>Retry</button
           >{/if}<button class="more" data-unsent-copy>Copy</button>{/if}
     </div>
-    {#if recipients.length}
-      <!-- C16 One recipient per line, the long lists folded. -->
-      <ul class="recipients" aria-label="Recipients">
-        {#each fold.shown as r, i (i)}<li>{#if r.login}<span class="who" role="link" tabindex="-1" data-user={r.login}>{r.name}</span>{:else}{r.name}{/if}</li>{/each}
-      </ul>
-      {#if fold.hidden}<button class="more" onclick={() => (recipientsOpen = true)}>+{formatNumber(fold.hidden)} more</button>{/if}
+    {#if recipients.length && c.giftSubs === 'names'}
+      <!-- C16 V114-36 A row of who got a sub, a long list folded. "One summary" leaves it out. -->
+      <div class="recipients">{#each fold.shown as r, i (i)}<div class="rcp">{#if r.login}<span class="who" role="link" tabindex="-1" data-user={r.login}>{r.name}</span>{:else}{r.name}{/if}</div>{/each}{#if fold.hidden}<button class="more fold" onclick={() => (recipientsOpen = true)}>+{formatNumber(fold.hidden)} more</button>{/if}</div>
     {/if}
   {/if}
   {#if m.plugin && !sender && !notice}
@@ -237,6 +238,11 @@
         </span>
       {/if}
       {#if time}<span class="ts" data-stamp={m.ts}>{time}</span>{/if}
+      {#if lowTrust}<span
+          class="lowtrust"
+          data-tip={lowTrust === 'restricted' ? 'Restricted: only mods see their messages' : 'Monitored: their messages are marked for mods'}
+          ><Icon name={lowTrust === 'restricted' ? 'shield' : 'eye'} size={12} /></span
+        >{/if}
       {#if client}<span class="client" data-tip={client.label}><Icon name={client.icon} size={12} /></span>{/if}
       {#if m.source}<!-- V108-N12 Which channel of the shared chat it was sent in. -->{#if from?.avatar}<img
             class="from"
@@ -431,12 +437,15 @@
   .recipients {
     margin: 2px 0 0;
     padding: 0 0 0 10px;
-    list-style: none;
     color: var(--dim);
     line-height: calc(1.3 + var(--lh-add));
-  }
-  .recipients li {
     overflow-wrap: anywhere;
+  }
+  .recipients .rcp {
+    overflow-wrap: anywhere;
+  }
+  .recipients .fold {
+    margin: 0;
   }
   .more {
     margin: 2px 0 0 10px;
@@ -533,6 +542,22 @@
   }
   .hl-own {
     --hl: var(--accent-hover);
+  }
+  /* V114-09 A tint only, never a side bar; a highlight's own tint wins. */
+  .lt {
+    background: color-mix(in srgb, var(--yellow) 14%, transparent);
+  }
+  .lt.lt-restricted {
+    background: color-mix(in srgb, var(--red) 14%, transparent);
+  }
+  .lowtrust {
+    display: inline-flex;
+    margin-right: 4px;
+    vertical-align: -1px;
+    color: var(--dim);
+  }
+  .lt-restricted .lowtrust {
+    color: var(--red);
   }
   /* F6 */
   .similar {

@@ -64,6 +64,8 @@ pub struct Chat {
     pub cyextv_emotes: bool,
     /// V112-12 cyex.tv paints and badges on other people's names. Off: they aren't looked up.
     pub cyextv_cosmetics: bool,
+    /// V114-43 cyex.tv emote modifiers (`KEKW+w`). Off: such words stay plain text.
+    pub cyextv_modifiers: bool,
     /// V110-E13 The one switch from before for all three: read once, then the three take over.
     /// Never written back.
     #[serde(rename = "thirdPartyEmotes", skip_serializing)]
@@ -180,6 +182,17 @@ pub struct Chat {
     /// V111-54 Who builds link previews: our own resolver (Chatterino's as its fallback) or
     /// Chatterino's alone. Twitch links use our own lookups either way.
     pub link_resolver: LinkResolver,
+    /// V114-40 Links you send are shortened by a service (off).
+    pub shorten_links: super::ShortenLinks,
+    /// V114-39 Your name colour changes after each message you send, for the accounts listed (off).
+    pub color_cycle: super::ColorCycle,
+    /// V114-42 A link whose short form leads to another site shows where it ends up as its
+    /// text. Setting, off.
+    pub show_link_target: bool,
+    /// V114-36 How a gift wave reads: each notice, one summary, or the summary with names.
+    pub gift_subs: GiftSubs,
+    /// V114-29 The rewards menu closes once a reward is redeemed. Setting, on.
+    pub rewards_close: bool,
     /// C17 Language to translate into. Empty: the app's language.
     pub translate_to: String,
     /// C17 Chats (logins) whose messages are translated as they arrive.
@@ -223,6 +236,7 @@ impl Default for Chat {
             ffz_emotes: true,
             cyextv_emotes: true,
             cyextv_cosmetics: true,
+            cyextv_modifiers: true,
             old_third_party_emotes: None,
             unlisted_emotes: UnlistedEmotes::Blur,
             unlisted_chosen: false,
@@ -274,6 +288,11 @@ impl Default for Chat {
             link_thumbnails: LinkThumbs::Medium,
             link_cards: false,
             link_resolver: LinkResolver::Cyex,
+            shorten_links: super::ShortenLinks::default(),
+            color_cycle: super::ColorCycle::default(),
+            show_link_target: false,
+            gift_subs: GiftSubs::Names,
+            rewards_close: true,
             translate_to: String::new(),
             translate_chats: Vec::new(),
             mod_mode: Vec::new(),
@@ -297,6 +316,8 @@ impl Schema for Chat {
     fn sanitize(&mut self) {
         self.cheer_confirm_bits = self.cheer_confirm_bits.max(1);
         self.name_clicks.sanitize();
+        self.shorten_links.sanitize();
+        self.color_cycle.sanitize();
         // V106-30 Anyone on show or hide already chose. Never sets false.
         if self.unlisted_emotes != UnlistedEmotes::Blur {
             self.unlisted_chosen = true;
@@ -640,6 +661,20 @@ pub enum LinkResolver {
     Chatterino,
 }
 
+/// V114-36 How a mass gift and its single gifts are shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum GiftSubs {
+    /// Every gift notice is its own line.
+    Each,
+    /// One line for the whole wave.
+    Summary,
+    /// One line, with who got a sub under it (C16).
+    #[default]
+    Names,
+}
+
 /// V108-N09 How `:` suggestions are laid out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -796,6 +831,8 @@ mod tests {
         assert!(c.cyextv_cosmetics && !c.seventv_emotes);
         let off: Chat = serde_json::from_str(r#"{"cyextvCosmetics":false}"#).unwrap();
         assert!(!off.cyextv_cosmetics);
+        // V114-43 The modifiers switch starts on for old files.
+        assert!(c.cyextv_modifiers);
     }
 
     #[test]

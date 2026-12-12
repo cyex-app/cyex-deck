@@ -196,8 +196,9 @@ pub fn chat_rooms(app: &AppHandle) -> Vec<(Option<String>, String)> {
     let Some(miner) = app.try_state::<super::Miner>() else {
         return Vec::new();
     };
-    let presence = super::settings(app).chat;
-    if presence == ChatPresence::Never {
+    let s = super::settings(app);
+    // V114-53 A channel's own chat switch can join where the global one doesn't.
+    if s.chat == ChatPresence::Never && s.overrides.values().all(|o| o.chat.is_none()) {
         return Vec::new();
     }
     let st = miner.state.lock().unwrap_or_else(|p| p.into_inner());
@@ -208,7 +209,11 @@ pub fn chat_rooms(app: &AppHandle) -> Vec<(Option<String>, String)> {
         .iter()
         // V110-U68 Helper channels are watched for a badge only: no chat.
         .filter(|c| c.helper_for.is_none())
-        .filter(|c| presence == ChatPresence::Always || c.stream.is_some())
+        .filter(|c| match s.switches(&c.id).chat {
+            ChatPresence::Never => false,
+            ChatPresence::Live => c.stream.is_some(),
+            ChatPresence::Always => true,
+        })
         .map(|c| (Some(account.clone()), c.login.clone()))
         .collect()
 }

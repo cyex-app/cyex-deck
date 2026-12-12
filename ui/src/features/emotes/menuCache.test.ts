@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Burst, dropByLogin } from './menuCache.ts';
+import { Burst, dropByLogin, Sweep } from './menuCache.ts';
 
 test('V113-33 the cache drops one channel, every account', () => {
   const c = new Map([['a|x', 1], ['a|', 2], ['ab|x', 3], ['b|x', 4]]);
@@ -33,4 +33,25 @@ test('V113-33 an all-chats push covers the rest', async () => {
   b.push('');
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(out, [['']]);
+});
+
+test('V114 the sweep empties a cache nobody reads, then stops', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const cache = new Map([['a|', 1]]);
+  let runs = 0;
+  const s = new Sweep(60_000, () => {
+    runs++;
+    if (runs === 2) cache.clear();
+    return cache.size > 0;
+  });
+  s.arm();
+  s.arm();
+  t.mock.timers.tick(60_000);
+  assert.equal(runs, 1, 'armed once');
+  assert.equal(cache.size, 1);
+  t.mock.timers.tick(60_000);
+  assert.equal(runs, 2, 'again while entries are left');
+  assert.equal(cache.size, 0);
+  t.mock.timers.tick(600_000);
+  assert.equal(runs, 2, 'stops once empty');
 });

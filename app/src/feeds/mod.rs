@@ -2,6 +2,7 @@
 //! this session's entries in memory (capped, Q4) and streams changes to the tabs showing it.
 //! Content is per kind, not per tab: two tabs of one kind show the same list.
 
+pub mod activity;
 pub mod automod;
 pub mod live;
 pub(crate) mod ring;
@@ -23,6 +24,8 @@ use ring::Ring;
 pub const LIVE: usize = 300;
 pub const HELD: usize = 200;
 pub const WHISPERS: usize = 200;
+/// V114-37
+pub const ACTIVITY: usize = 400;
 
 #[derive(Clone, Debug, Serialize, TS)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -31,6 +34,7 @@ pub enum FeedEntry {
     Live(live::LiveEntry),
     Held(automod::HeldEntry),
     Whisper(whispers::WhisperEntry),
+    Activity(activity::ActivityEntry),
 }
 
 impl FeedEntry {
@@ -39,6 +43,7 @@ impl FeedEntry {
             Self::Live(e) => &e.key,
             Self::Held(e) => &e.key,
             Self::Whisper(e) => &e.key,
+            Self::Activity(e) => &e.key,
         }
     }
 }
@@ -128,6 +133,7 @@ fn cap(kind: FeedKind) -> usize {
         FeedKind::Live => LIVE,
         FeedKind::Automod => HELD,
         FeedKind::Whispers => WHISPERS,
+        FeedKind::Activity => ACTIVITY,
         FeedKind::Rules => 0,
     }
 }
@@ -159,6 +165,25 @@ pub(crate) fn push(app: &AppHandle, kind: FeedKind, entry: FeedEntry, keep: impl
             let mut events = vec![KindEvent::Add { entry: entry.clone() }];
             events.extend(removed(dropped.as_ref()));
             events
+        },
+    );
+}
+
+/// V114-37 [`push`] unless an entry with the same key is there (the same notice reaches the
+/// feed once per identity that has the chat open; the list's keys must stay unique).
+pub(crate) fn push_unique(app: &AppHandle, kind: FeedKind, entry: FeedEntry, keep: impl Fn(&FeedEntry) -> bool) {
+    let key = entry.key().to_owned();
+    change(
+        app,
+        kind,
+        |r| r.push_unique(entry.clone(), |e| e.key() == key, keep),
+        |added| match added {
+            None => Vec::new(),
+            Some(dropped) => {
+                let mut events = vec![KindEvent::Add { entry: entry.clone() }];
+                events.extend(removed(dropped.as_ref()));
+                events
+            }
         },
     );
 }

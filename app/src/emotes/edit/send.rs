@@ -105,8 +105,8 @@ fn change_of(app: &AppHandle, account: &str, op: &EditOp) -> SetChange {
     let named = |id: &str, name: &str| {
         let mut e = find_emote(app, "", id).unwrap_or_else(|| Emote::new(Provider::Seventv, id, name));
         let own = e.original.take().unwrap_or_else(|| e.name.clone());
-        e.original = (own != name).then_some(own);
-        e.name = name.to_owned();
+        e.original = (*own != *name).then_some(own);
+        e.name = cyex_emotes::model::word(name);
         e.added_at = None;
         e.added_by = None;
         e

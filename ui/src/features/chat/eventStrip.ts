@@ -83,6 +83,8 @@ export function hide(s: StripState, e: ChatEvent): StripState {
 }
 
 export function close(s: StripState, key: string): StripState {
+  // V114-M45 Closed already: the same state, so an effect that closes it (VotesBanner) settles.
+  if (s.closed.has(key) && !s.hidden.has(key)) return s;
   const hidden = new Set(s.hidden);
   hidden.delete(key);
   return { ...s, hidden, closed: trim(new Set([...s.closed, key])) };

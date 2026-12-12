@@ -1,8 +1,15 @@
 //! Pieces of a message body, tokenized in Rust so the UI only renders (ARCHITECTURE §2).
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+// V114-M23 A body has many fragments, so the largest variant sets every one's size: the rare
+// parts sit behind one thin pointer each (`Box<Vec<_>>`, `Box<String>`: 8 bytes, where a
+// `Vec` is 24), and an emote's id and name are shared with its provider's record. `Box<T>`
+// and `Arc<str>` serialize and type exactly as `T` and `String`.
+#[allow(clippy::box_collection)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "t", rename_all = "camelCase")]
 #[ts(export)]
@@ -14,12 +21,12 @@ pub enum Fragment {
     /// plain emotes.
     Emote {
         provider: Provider,
-        id: String,
-        name: String,
+        id: Arc<str>,
+        name: Arc<str>,
         /// C7 Zero-width emotes drawn on top, in order.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
-        stack: Option<Vec<Layer>>,
+        stack: Option<Box<Vec<Layer>>>,
         /// C7 FFZ modifier flags ([`mods`]), BTTV's mapped onto them.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
@@ -28,11 +35,20 @@ pub enum Fragment {
         /// spaces around them, as typed: shown as text when effects are off, and copied.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
-        pre: Option<String>,
+        pre: Option<Box<String>>,
         /// 2.4 Unlisted 7TV emote.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         unlisted: Option<bool>,
+        /// V114-43 cyex.tv modifier codes drawn on it (`KEKW+w+f` → `w`, `f`), the channel's
+        /// setting and the per-message cap applied. Moving ones stop under reduced motion (UI).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        codes: Option<Box<Vec<String>>>,
+        /// V114-43 What followed the name as typed (`+w+w`): copied, and shown when hidden.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        post: Option<Box<String>>,
         #[serde(flatten)]
         look: EmoteLook,
     },
@@ -52,7 +68,7 @@ pub enum Fragment {
         url: String,
         host: String,
         /// Twitch clips and VODs open in the app.
-        target: Option<LinkTarget>,
+        target: Option<Box<LinkTarget>>,
         /// V110-C66 On the trusted list (`tokenize::TRUSTED_HOSTS`): may be a card under the
         /// message and asked for ahead of a hover.
         embed: bool,
@@ -72,16 +88,16 @@ pub enum Fragment {
         text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
-        color: Option<SpanColor>,
+        color: Option<Box<SpanColor>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         style: Option<SpanStyle>,
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
-        tip: Option<String>,
+        tip: Option<Box<String>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
-        act: Option<Act>,
+        act: Option<Box<Act>>,
     },
     /// S10 A plugin's picture, at most 112 px high.
     Image {
@@ -89,7 +105,7 @@ pub enum Fragment {
         /// `url 2x, url 4x` for sharper screens.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
-        srcset: Option<String>,
+        srcset: Option<Box<String>>,
         alt: String,
         /// Size at 1x in px, so the line doesn't jump while it loads.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -98,10 +114,10 @@ pub enum Fragment {
         round: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
-        tip: Option<String>,
+        tip: Option<Box<String>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
-        act: Option<Act>,
+        act: Option<Box<Act>>,
     },
     /// S7 A line break in a plugin's line.
     Break,
@@ -169,8 +185,16 @@ pub struct EmoteLook {
 #[ts(export)]
 pub struct Layer {
     pub provider: Provider,
-    pub id: String,
-    pub name: String,
+    pub id: Arc<str>,
+    pub name: Arc<str>,
+    /// V114-43 An `o` (Over) emote's other cyex.tv modifier codes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub codes: Option<Vec<String>>,
+    /// V114-43 What followed the name as typed (`+o+sm`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub post: Option<String>,
     #[serde(flatten)]
     pub look: EmoteLook,
 }
@@ -234,7 +258,7 @@ impl Fragment {
     }
 
     /// A plain emote, e.g. one Twitch tagged.
-    pub fn emote(provider: Provider, id: impl Into<String>, name: impl Into<String>) -> Self {
+    pub fn emote(provider: Provider, id: impl Into<Arc<str>>, name: impl Into<Arc<str>>) -> Self {
         Fragment::Emote {
             provider,
             id: id.into(),
@@ -243,6 +267,8 @@ impl Fragment {
             mods: None,
             pre: None,
             unlisted: None,
+            codes: None,
+            post: None,
             look: EmoteLook::default(),
         }
     }
@@ -255,10 +281,9 @@ impl Fragment {
             | Fragment::Channel { text, .. }
             | Fragment::Link { text, .. }
             | Fragment::Span { text, .. } => text.clone(),
-            Fragment::Emote { name, pre, .. } => match pre {
-                Some(pre) => format!("{pre}{name}"),
-                None => name.clone(),
-            },
+            Fragment::Emote { name, pre, post, .. } => {
+                format!("{}{name}{}", pre.as_ref().map_or("", |p| p.as_str()), post.as_ref().map_or("", |p| p.as_str()))
+            }
             Fragment::Cheer { prefix, amount } => format!("{prefix}{amount}"),
             Fragment::Gif { url, .. } => url.clone(),
             Fragment::Image { alt, .. } => alt.clone(),

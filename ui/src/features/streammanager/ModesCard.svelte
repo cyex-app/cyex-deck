@@ -1,5 +1,6 @@
 <!-- 1.35 Chat settings for your own chat: subscribers only, emote only, followers only with
-     how long they must have followed, slow mode and unique messages. -->
+     how long they must have followed, slow mode and unique messages. V114-07 Shield Mode only
+     in the ⋯ menu, with a confirm box; on, a quiet chip by the menu. -->
 <script lang="ts">
   import Toggle from '../../components/Toggle.svelte';
   import type { ChatModes } from '../../ipc/bindings/ChatModes';
@@ -14,6 +15,17 @@
   import { choicesOf } from '../../components/select.ts';
   import Loading from '../../components/Loading.svelte';
   import Button from '../../components/Button.svelte';
+  import IconButton from '../../components/IconButton.svelte';
+  import { openMenu } from '../../components/menu.svelte';
+  import { ShieldState } from '../modview/shield.svelte';
+  import ShieldChip from '../modview/ShieldChip.svelte';
+  import ShieldConfirm from '../modview/ShieldConfirm.svelte';
+
+  /** V114-07 Your channel, as the stream manager's account. */
+  let { login, account }: { login: string; account: string } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const shield = new ShieldState(() => login, () => account);
 
   /** V110-M23 Your lengths (Settings > Moderation); "Any follower" is always first. */
   const FOLLOW = $derived([
@@ -74,6 +86,10 @@
 </script>
 
 <Card title="Chat settings">
+  {#snippet tools()}
+    {#if shield.on}<ShieldChip by={shield.by} />{/if}
+    <IconButton icon="more" label="More" size={14} onclick={(e) => openMenu(e.currentTarget as Element, [shield.item()], 'end')} />
+  {/snippet}
   {#if modes}
     <div class="row">
       <span>Subscribers only</span>
@@ -115,6 +131,10 @@
     <Loading />
   {/if}
 </Card>
+
+{#if shield.asking}
+  <ShieldConfirm onyes={() => shield.confirm()} onno={() => (shield.asking = false)} />
+{/if}
 
 <style>
   .row {

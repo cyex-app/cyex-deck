@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "generatedAt": "2026-12-10T19:45:08.000Z",
+  "badges": {
+    "tester": { "name": "tester", "pickerName": "Tester · Black full", "image1x": "https://satorino.satos.cc/badges/tester.webp", "image2x": "https://satorino.satos.cc/badges/tester.webp", "image3x": "https://satorino.satos.cc/badges/tester.webp" },
+    "owner-v2": { "name": "owner", "pickerName": "Owner · White full", "image1x": "https://satorino.satos.cc/badges/owner-v2.webp", "image2x": "https://satorino.satos.cc/badges/owner-v2.webp", "image3x": "https://satorino.satos.cc/badges/owner-v2.webp" },
+    "dev": { "name": "dev", "image1x": "https://satorino.satos.cc/badges/dev.webp", "image3x": "https://satorino.satos.cc/badges/dev-big.webp" },
+    "broken": { "name": "broken", "pickerName": "Broken", "image1x": "http://satorino.satos.cc/badges/broken.webp" }
+  },
+  "users": {
+    "61021189": ["tester", "owner-v2", "dev"],
+    "35694586": ["broken", "gone"],
+    "abc": ["tester"]
+  }
+}

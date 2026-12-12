@@ -43,7 +43,6 @@
   import RewardsMenu from './RewardsMenu.svelte';
   import type { ChatRoom } from './room.svelte';
   import { MAX_CHARS, sendLength } from './sendLength';
-  import StreakShare from './StreakShare.svelte';
   import { SideFold } from './sideFold.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import { Sources } from './sources.svelte';
@@ -330,8 +329,8 @@
     const word = wordAt(text, caret);
     const command = commandAt(text, word);
     if (command !== null) return void suggestCommand(word, command, seq);
-    const { items, more } = sources.list(word);
-    suggest = items.length ? { word, items, index: 0, more } : null;
+    const { items, more, arg: plus } = sources.list(word);
+    suggest = items.length ? { word, items, index: 0, more, ...(plus && { arg: true }) } : null;
   }
 
   /** The commands this chat can run, asked once and kept (unless it failed or came back empty). */
@@ -694,8 +693,6 @@
       <button aria-label="Cancel reply" onclick={() => (replyTo = null)}><Icon name="x" size={13} /></button>
     </div>
   {/if}
-  <!-- V108-N23 -->
-  {#if canChat}<StreakShare account={room.account} login={room.login} channelId={room.state.channelId} />{/if}
   {#if suggest}
     <SuggestList id={listId} items={suggest.items} more={suggest.more ?? 0} index={suggest.index} onpick={accept} anchor={row} style={styleNow} />
   {/if}

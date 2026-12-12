@@ -58,6 +58,7 @@
   import { threadRoute } from './thread';
   import Line from './Line.svelte';
   import DateRow from '../../components/DateRow.svelte';
+  import BlockPhraseBox from './BlockPhraseBox.svelte';
   import WarnBox from './WarnBox.svelte';
   import { runEntry, toItems, userMenus } from './menus.svelte';
   import { copyTextAt } from './copyText';
@@ -69,9 +70,10 @@
   import { dayStarts as findDayStarts } from './dayStarts';
   import { whispers } from '../whispers/whispers.svelte';
   import { errorText } from '../../lib/errors';
+  import { modIpc } from '../../ipc/moderation';
   import { copy } from '../../lib/clipboard';
   import { scrollWithin } from '../../lib/scrollWithin';
-  import { chatKept } from './chatKept';
+  import { chatAsleep, chatKept } from './chatKept';
 
   interface Props {
     room: ChatRoom;
@@ -118,8 +120,13 @@
 
   /** V113-35 Folded away in its tile: loaded, not drawn. Nothing is measured or scrolled meanwhile. */
   const kept = chatKept();
+  /** V114-M52 Its tab is out of sight: lines go in, nothing is measured or scrolled until it shows. */
+  const asleep = chatAsleep();
+  const away = () => kept() || asleep();
   /** Set while kept: the first run after it shows again jumps to the newest line without a slide. */
   let wasKept = false;
+  /** V114-M52 Set while asleep: the first run after it shows again goes where it was, at the newest line if it followed. */
+  let wasAsleep = false;
   let list = $state<HTMLElement>();
   /** V110-C55 The scrollbar's ticks. */
   let marks = $state<ReturnType<typeof ScrollMarks>>();
@@ -137,6 +144,7 @@
       lines: () => shown,
       messages: () => room.messages,
       dropped: () => room.dropped,
+      above: () => room.above,
       onshrink: () => void tick().then(() => following && !paused && toBottom()),
     },
     untrack(pauseOpts),
@@ -190,7 +198,7 @@
 
   $effect.pre(() => {
     void room.messages;
-    untrack(() => (before = c.smoothNewMessages && following && !paused && !kept() ? mark() : null));
+    untrack(() => (before = c.smoothNewMessages && following && !paused && !away() ? mark() : null));
   });
 
   /** v1.07 t1 Paused only counts once the list was put at the newest line: a chat that opens
@@ -209,13 +217,20 @@
       before = null;
       return;
     }
+    if (asleep()) {
+      wasAsleep = true;
+      before = null;
+      return;
+    }
     void tick().then(() => {
       const back = wasKept;
+      const woke = wasAsleep;
       wasKept = false;
+      wasAsleep = false;
       // Shown again: at the newest line, whatever it was scrolled to before.
       if (back && !follow) scroll.toNewest();
       else if (!follow) return measure();
-      const at = back ? null : (before ?? (c.smoothNewMessages ? mark() : null));
+      const at = back || woke ? null : (before ?? (c.smoothNewMessages ? mark() : null));
       before = null;
       const top = list?.scrollTop;
       toBottom();
@@ -230,7 +245,7 @@
   // wraps grows after the jump down without a scroll event. Snap back down then; a slide
   // that's playing takes the growth along for the rest of its time.
   const grown = new ResizeObserver(() => {
-    if (!following || paused || !list || kept()) return;
+    if (!following || paused || !list || away()) return;
     const at = slide ? mark() : null;
     const top = list.scrollTop;
     toBottom();
@@ -276,7 +291,7 @@
   // box stay over it instead of going under it.
   let boxHeight = 0;
   const box = new ResizeObserver(() => {
-    if (!list || kept()) return;
+    if (!list || away()) return;
     const was = boxHeight;
     boxHeight = list.clientHeight;
     if (!was || was === boxHeight) return;
@@ -301,6 +316,7 @@
   $effect(() => {
     const key = c.pauseKey;
     const sync = (e: KeyboardEvent) => {
+      if (asleep()) return;
       const inField = editable(e.target);
       if (inField && e.type === 'keydown' && !MODIFIERS.has(e.key)) scroll.typed();
       scroll.key(pauseHeld(key, e, inField));
@@ -322,13 +338,28 @@
       lastRead = null;
       return;
     }
-    const mark = () => (lastRead = room.messages.at(-1)?.id ?? null);
+    const mark = () => {
+      if (!asleep()) lastRead = room.messages.at(-1)?.id ?? null;
+    };
     addEventListener('blur', mark);
     return () => {
       removeEventListener('blur', mark);
       const last = room.messages.at(-1)?.id;
       if (readKey && last) readMarks.set(readKey, last);
     };
+  });
+
+  // V114-M52 Its tab goes out of sight: as if the tab was left. A hover or key pause ends, and the
+  // last-read line goes where a chat opened again would have it.
+  $effect(() => {
+    if (!asleep()) return;
+    untrack(() => {
+      scroll.exit();
+      scroll.key(false);
+      const last = room.messages.at(-1)?.id ?? null;
+      if (c.lastReadLine) lastRead = last;
+      if (readKey && last) readMarks.set(readKey, last);
+    });
   });
 
   /** F6 Near-duplicates go when the setting says hide. */
@@ -358,7 +389,7 @@
   // Lines put in above move nothing: at the bottom it stays there, else on the same line.
   let widening = 0;
   $effect(() => {
-    if (!scroll.narrow || !drawn.length || widening || kept()) return;
+    if (!scroll.narrow || !drawn.length || widening || away()) return;
     widening = requestAnimationFrame(() => {
       widening = requestAnimationFrame(() => {
         const anchor = lines?.lastElementChild;
@@ -388,16 +419,34 @@
     });
   }
 
+  /** V114 At the bottom of a capped window, newer lines went in below and the oldest drawn ones
+   * left the top: the view stays on the same lines. */
+  function anchorNewer() {
+    const anchor = lines?.lastElementChild;
+    const top = anchor?.getBoundingClientRect().top ?? 0;
+    void tick().then(() => {
+      scroll.grew();
+      const moved = anchor?.isConnected ? anchor.getBoundingClientRect().top - top : 0;
+      if (list && Math.abs(moved) >= 1) list.scrollTop += moved;
+      measure();
+    });
+  }
+
   $effect(() => userMenus.track());
 
-  /** C25 Messages that start a new day, by id. */
-  const dayStarts = $derived(findDayStarts(shown, Date.now()));
+  /** C25 Messages that start a new day, by id. V114 Over the drawn lines only, from the day of the
+   *  line above them: the same rows as over the whole chat, without a pass over every line per batch. */
+  const dayStarts = $derived.by(() => {
+    const first = drawn[0];
+    const at = first ? shown.indexOf(first) : -1;
+    return findDayStarts(drawn, at > 0 ? shown[at - 1].ts : Date.now());
+  });
 
-  /** V101-01 Stripe per line, kept while it's shown. */
+  /** V101-01 Stripe per line, kept while it's drawn (V114: not over every line of the chat). */
   let striped = new Map<string, boolean>();
   const stripe = $derived.by(() => {
     if (!c.alternateLines) return null;
-    striped = stripes(shown.map((m) => m.id), striped);
+    striped = stripes(drawn.map((m) => m.id), striped);
     return striped;
   });
 
@@ -430,6 +479,7 @@
     const next = scroll.scrolled(metrics(list));
     if (next === 'bottom') toBottom();
     else if (next === 'older') anchorOlder();
+    else if (next === 'newer') anchorNewer();
   }
 
   function leave() {
@@ -733,6 +783,8 @@
           : null,
       pinLine: canPin,
       del: canMod || canDelete,
+      // V114-14 Any account that moderates here; Twitch's answer says when it lacks the scope.
+      blockPhrase: canMod || canDelete ? () => openPhrase(plainText(m.body), e) : null,
       run: command,
       act: {
         reply: () => reply(m.id),
@@ -881,13 +933,19 @@
     jump(id);
   }
 
-  function jump(id: string, smooth = false) {
+  /** `waited`: V114-M42 the chat's older lines were waited for already. */
+  function jump(id: string, smooth = false, waited = false) {
+    if (room.closed) return;
     stopGlide();
     if (list) stopScroll(list);
     const target = list?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
     if (!target) {
+      // V114 Still queued as history (a chat that just opened): it all goes in now.
+      room.reveal(id);
       // V107-M6 Not drawn yet: draw down from a little above it, then go there.
-      if (scroll.drawAround(id)) void tick().then(() => jump(id, smooth));
+      if (scroll.drawAround(id)) void tick().then(() => jump(id, smooth, waited));
+      // V114-M42 A chat that just opened: its older lines are still on their way, look again once they're in.
+      else if (!waited && room.older.pending) void room.older.wait().then(() => jump(id, smooth, true));
       // V110-F93 The parent is no longer in the chat: say so instead of doing nothing.
       else if (!room.messages.some((x) => x.id === id)) toast.info('That message left the chat.');
       return;
@@ -984,6 +1042,28 @@
     else if (a.kind === 'insert') oninsert?.(a.text);
   }
 
+  /** V114-14 The one open "Block a phrase" box. */
+  let phrase = $state<{ text: string; anchor: { left: number; top: number; bottom: number } } | null>(null);
+
+  function openPhrase(text: string, e: MouseEvent) {
+    phrase = { text, anchor: { left: e.clientX, top: e.clientY, bottom: e.clientY } };
+  }
+
+  async function sendPhrase(term: string) {
+    if (!room.account) {
+      toast.error('Sign in to block phrases.');
+      return false;
+    }
+    try {
+      await modIpc.addBlockedTerm(room.account, room.login, term);
+      toast.success('Phrase blocked.');
+      return true;
+    } catch (err) {
+      toast.error(errorText(err));
+      return false;
+    }
+  }
+
   /** M10 The one open reason box: Warn on a line asks for the reason there. */
   let warning = $state<{ login: string; anchor: { left: number; top: number; bottom: number; right: number } } | null>(null);
 
@@ -1063,6 +1143,9 @@
   <!-- V108-F54 The picked line, read out once as it is picked. -->
   <div class="sr-only" aria-live="polite">{heard}</div>
   {#if c.screenReader}<div class="sr-only" aria-live="polite" aria-atomic="true">{announced}</div>{/if}
+  {#if phrase}
+    {#key phrase}<BlockPhraseBox text={phrase.text} anchor={phrase.anchor} send={sendPhrase} onclose={() => (phrase = null)} />{/key}
+  {/if}
   {#if warning}
     {#key warning}<WarnBox login={warning.login} anchor={warning.anchor} send={sendWarn} onclose={() => (warning = null)} />{/key}
   {/if}
@@ -1116,6 +1199,12 @@
   }
   .sep :global(.line) {
     border-bottom: 1px solid var(--border);
+  }
+  /* V114-46 The newest line keeps the 1px but not the colour: the box's own top border is the
+     line under it. Two hairlines sat there, and where a row is not a whole pixel tall (15px
+     text at 100 % scaling) a 1px strip of the page showed between them. */
+  .sep :global(.line:last-child) {
+    border-bottom-color: transparent;
   }
   .last-read {
     margin: 2px 10px;

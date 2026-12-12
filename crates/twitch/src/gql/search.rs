@@ -77,10 +77,7 @@ pub async fn search(http: &Http, auth: Auth<'_>, text: &str) -> Result<SearchRes
     .await?;
     let Some(found) = data.search_for else {
         return Ok(SearchResults {
-            channels: Page {
-                items: Vec::new(),
-                cursor: None,
-            },
+            channels: Page::new(Vec::new(), None),
             categories: Vec::new(),
         });
     };
@@ -89,7 +86,7 @@ pub async fn search(http: &Http, auth: Auth<'_>, text: &str) -> Result<SearchRes
         .map_or((Vec::new(), None), |s| s.items(RawCard::into_card));
     let categories = found.games.map_or(Vec::new(), |s| s.items(|g| Some(Category::from(g))).0);
     Ok(SearchResults {
-        channels: Page { items, cursor },
+        channels: Page::new(items, cursor),
         categories,
     })
 }
@@ -116,7 +113,7 @@ pub async fn search_channels(
         .search_for
         .and_then(|f| f.channels)
         .map_or((Vec::new(), None), |s| s.items(RawCard::into_card));
-    Ok(Page { items, cursor })
+    Ok(Page::new(items, cursor))
 }
 
 #[cfg(test)]

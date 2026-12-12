@@ -96,6 +96,8 @@ pub async fn command(app: &AppHandle, account: &str, login: &str, cmd: ModComman
                 async |g| dash::commands::set_shield(&http(app), g, &actor.channel_id, on).await,
             )
             .await?;
+            // V114-07 The mod view and the stream manager follow at once; the feed's echo names who.
+            super::shield::changed(app, &actor.channel_id, on, None);
             Ok(Some(if on { "Shield mode on.".into() } else { "Shield mode off.".into() }))
         }
         C::Pin { msg_id, secs } => pin(app, &actor, &msg_id, secs).await.map(|()| Some("Pinned.".into())),
@@ -374,17 +376,25 @@ async fn treat(app: &AppHandle, actor: &Actor, who: &str, how: Treatment) -> Res
         Treatment::Restrict => Some("RESTRICTED"),
         Treatment::None => None,
     };
-    if let Some(h) = actor.helix_scoped(app, "moderator:manage:suspicious_users") {
-        return hm::treat(&http(app), h, actor.room(), &target, status)
+    let res = if let Some(h) = actor.helix_scoped(app, "moderator:manage:suspicious_users") {
+        hm::treat(&http(app), h, actor.room(), &target, status)
             .await
-            .map_err(|e| codes::helix(status_code(&e), e.api_message().unwrap_or("")));
-    }
-    if let Some(g) = actor.gql() {
-        return gql::moderation::treat_low_trust(&http(app), g, &actor.channel_id, &target, status.unwrap_or("NONE"))
+            .map_err(|e| codes::helix(status_code(&e), e.api_message().unwrap_or("")))
+    } else if let Some(g) = actor.gql() {
+        gql::moderation::treat_low_trust(&http(app), g, &actor.channel_id, &target, status.unwrap_or("NONE"))
             .await
-            .map_err(|e| e.to_string());
+            .map_err(|e| e.to_string())
+    } else {
+        Err(no_token())
+    };
+    // V114-10 The suspicious users panel follows our own change without waiting for the feed.
+    if res.is_ok() {
+        let status = status.map_or("none", |s| if s == "RESTRICTED" { "restricted" } else { "active_monitoring" });
+        let user = cyex_eventsub::events::Who { id: target.clone(), login: who.to_ascii_lowercase(), name: who.to_owned() };
+        super::low_trust::set(app, &actor.channel_id, Some(&actor.channel), &user, status);
+        super::view::watched_changed(app, &actor.channel_id);
     }
-    Err(no_token())
+    res
 }
 
 /// Resolves the target's user id; bans over Helix need the id, not the login.

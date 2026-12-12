@@ -83,7 +83,7 @@ mod tests {
                 panic!("not a message: {raw}")
             };
             let s = m.sender.unwrap();
-            hits.push((p.channel.to_owned(), m.id, s.login, s.id));
+            hits.push((p.channel.to_owned(), m.id, s.login.clone(), s.id.clone()));
         }
         assert_eq!(hits.len(), 2);
         let first = ("somechan".to_owned(), "4759c679-0000-415c-bd2d-a915785f2968".to_owned(), "ann_b".to_owned(), "2".to_owned());

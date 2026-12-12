@@ -1,6 +1,6 @@
 //! Which live channels get the watch slots (1.30, 1.33, 1.44). Twitch credits watch time
-//! for two channels at once; like the reference script, the slots go to the two channels
-//! picked first, then by the rules in order, then by the list.
+//! for two channels at once; like the reference script, the slots go by the rules in order
+//! (V114-47: starred channels are one of them), then, with `fill`, by the list.
 
 use cyex_settings::schema::Rule;
 
@@ -18,41 +18,58 @@ pub struct Candidate {
     pub id: String,
     /// Live, and up for at least `SETTLE_MS`.
     pub ready: bool,
+    /// V114-47
+    pub starred: bool,
     pub streak_due: bool,
+    /// V114-47 Watched a bit this stream already: its streak is closer.
+    pub partly_watched: bool,
+    /// V114-47 Twitch's watch streak count, when known.
+    pub streak_count: Option<u32>,
     pub drops: bool,
     /// Sum of active point multipliers.
     pub multiplier: f64,
     pub balance: u64,
+    /// V114-49 Kept only for a badge: never picked for a slot on its own.
+    pub helper: bool,
 }
 
-/// Up to `slots` channel ids, from `list` in list order.
-pub fn pick(list: &[Candidate], first: &[String], order: &[Rule], slots: usize) -> Vec<String> {
-    let ready: Vec<&Candidate> = list.iter().filter(|c| c.ready).collect();
+/// Up to `slots` channel ids, from `list` in list order: by the rules in `order`, then the
+/// rest in list order when `fill` is on (V114-47; off, free slots stay empty).
+pub fn pick(list: &[Candidate], order: &[Rule], fill: bool, slots: usize) -> Vec<String> {
+    let ready: Vec<&Candidate> = list.iter().filter(|c| c.ready && !c.helper).collect();
     let mut out = Vec::new();
-    for id in first {
-        if let Some(c) = ready.iter().find(|c| &c.id == id) {
-            take(&mut out, c, slots);
-        }
-    }
     for rule in order {
-        let mut matching: Vec<&Candidate> = match rule {
-            Rule::Streak => ready.iter().copied().filter(|c| c.streak_due).collect(),
-            Rule::Drops => ready.iter().copied().filter(|c| c.drops).collect(),
-            Rule::Multiplier => ready.iter().copied().filter(|c| c.multiplier > 0.0).collect(),
-            Rule::FewestPoints | Rule::MostPoints => ready.clone(),
-        };
-        match rule {
-            Rule::Multiplier => matching.sort_by(|a, b| b.multiplier.total_cmp(&a.multiplier)),
-            Rule::FewestPoints => matching.sort_by_key(|c| c.balance),
-            Rule::MostPoints => matching.sort_by_key(|c| std::cmp::Reverse(c.balance)),
-            _ => {}
-        }
-        for c in matching {
+        for c in rank(&ready, *rule) {
             take(&mut out, c, slots);
         }
     }
-    for c in ready {
-        take(&mut out, c, slots);
+    if fill {
+        for c in ready {
+            take(&mut out, c, slots);
+        }
+    }
+    out
+}
+
+/// The channels a rule picks, best first; ties keep the list order (stable sorts).
+pub fn rank<'a>(ready: &[&'a Candidate], rule: Rule) -> Vec<&'a Candidate> {
+    let applies = |c: &&&Candidate| match rule {
+        Rule::Starred => c.starred,
+        Rule::Streak => c.streak_due,
+        Rule::LongestStreak => c.streak_count.is_some_and(|n| n > 0),
+        Rule::Drops => c.drops,
+        Rule::Multiplier => c.multiplier > 0.0,
+        Rule::FewestPoints | Rule::MostPoints | Rule::ListOrder => true,
+    };
+    let mut out: Vec<&Candidate> = ready.iter().filter(applies).copied().collect();
+    match rule {
+        // V114-47 Finishing a streak beats starting another.
+        Rule::Streak => out.sort_by_key(|c| !c.partly_watched),
+        Rule::LongestStreak => out.sort_by_key(|c| std::cmp::Reverse(c.streak_count)),
+        Rule::Multiplier => out.sort_by(|a, b| b.multiplier.total_cmp(&a.multiplier)),
+        Rule::FewestPoints => out.sort_by_key(|c| c.balance),
+        Rule::MostPoints => out.sort_by_key(|c| std::cmp::Reverse(c.balance)),
+        Rule::Starred | Rule::Drops | Rule::ListOrder => {}
     }
     out
 }
@@ -130,12 +147,12 @@ mod tests {
             c("c"),
             c("d"),
         ];
-        assert_eq!(pick(&list, &[], &[], SLOTS), ["a", "c"]);
-        assert!(pick(&list, &[], &[], 0).is_empty());
+        assert_eq!(pick(&list, &[], true, SLOTS), ["a", "c"]);
+        assert!(pick(&list, &[], true, 0).is_empty());
     }
 
     #[test]
-    fn first_then_rules_then_list() {
+    fn v114_47_starred_is_a_rule_then_the_rest_fills() {
         let list = [
             c("a"),
             Candidate {
@@ -146,13 +163,58 @@ mod tests {
                 streak_due: true,
                 ..c("c")
             },
-            c("d"),
+            Candidate {
+                starred: true,
+                ..c("d")
+            },
         ];
         let order = [Rule::Streak, Rule::Drops];
-        assert_eq!(pick(&list, &[], &order, 2), ["c", "b"]);
-        assert_eq!(pick(&list, &["d".into()], &order, 2), ["d", "c"]);
-        // An offline first channel doesn't hold a slot.
-        assert_eq!(pick(&list, &["x".into()], &order, 3), ["c", "b", "a"]);
+        assert_eq!(pick(&list, &order, true, 2), ["c", "b"]);
+        assert_eq!(pick(&list, &[Rule::Starred, Rule::Streak], true, 2), ["d", "c"]);
+        assert_eq!(pick(&list, &[Rule::Streak, Rule::Starred], true, 2), ["c", "d"]);
+        // An offline starred channel holds no slot; the list fills the rest.
+        let off = [Candidate { ready: false, ..list[3].clone() }, c("e")];
+        assert_eq!(pick(&off, &[Rule::Starred], true, 2), ["e"]);
+        assert_eq!(pick(&list, &order, true, 3), ["c", "b", "a"]);
+    }
+
+    #[test]
+    fn v114_47_fill_off_leaves_free_slots_empty() {
+        let list = [
+            c("a"),
+            Candidate {
+                streak_due: true,
+                ..c("b")
+            },
+        ];
+        assert_eq!(pick(&list, &[Rule::Streak], false, 2), ["b"]);
+        assert!(pick(&list, &[], false, 2).is_empty());
+        // `listOrder` as a rule fills where it stands.
+        assert_eq!(pick(&list, &[Rule::ListOrder], false, 2), ["a", "b"]);
+    }
+
+    #[test]
+    fn v114_47_streak_ranks_partly_watched_first_and_longest_streak_by_count() {
+        let list = [
+            Candidate {
+                streak_due: true,
+                streak_count: Some(3),
+                ..c("a")
+            },
+            Candidate {
+                streak_due: true,
+                partly_watched: true,
+                streak_count: Some(0),
+                ..c("b")
+            },
+            Candidate {
+                streak_count: Some(9),
+                ..c("c")
+            },
+            c("d"),
+        ];
+        assert_eq!(pick(&list, &[Rule::Streak], false, 2), ["b", "a"]);
+        assert_eq!(pick(&list, &[Rule::LongestStreak], false, 3), ["c", "a"]);
     }
 
     #[test]
@@ -173,9 +235,9 @@ mod tests {
                 ..c("c")
             },
         ];
-        assert_eq!(pick(&list, &[], &[Rule::FewestPoints], 2), ["b", "a"]);
-        assert_eq!(pick(&list, &[], &[Rule::MostPoints], 2), ["c", "a"]);
-        assert_eq!(pick(&list, &[], &[Rule::Multiplier], 3), ["c", "b", "a"]);
+        assert_eq!(pick(&list, &[Rule::FewestPoints], true, 2), ["b", "a"]);
+        assert_eq!(pick(&list, &[Rule::MostPoints], true, 2), ["c", "a"]);
+        assert_eq!(pick(&list, &[Rule::Multiplier], true, 3), ["c", "b", "a"]);
     }
 
     #[test]

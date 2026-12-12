@@ -21,22 +21,22 @@ pub enum Change {
 /// What happened to a room's emotes between `old` and `new`, in the order added, removed,
 /// renamed.
 pub fn diff(old: &[Arc<Emote>], new: &[Arc<Emote>]) -> Vec<Change> {
-    let before: HashMap<&str, &str> = old.iter().map(|e| (e.id.as_str(), e.name.as_str())).collect();
-    let after: HashMap<&str, &str> = new.iter().map(|e| (e.id.as_str(), e.name.as_str())).collect();
+    let before: HashMap<&str, &str> = old.iter().map(|e| (e.id.as_ref(), e.name.as_ref())).collect();
+    let after: HashMap<&str, &str> = new.iter().map(|e| (e.id.as_ref(), e.name.as_ref())).collect();
     let mut out = Vec::new();
     for e in new {
-        if !before.contains_key(e.id.as_str()) {
+        if !before.contains_key(e.id.as_ref()) {
             out.push(Change::Added(e.clone()));
         }
     }
     for e in old {
-        if !after.contains_key(e.id.as_str()) {
+        if !after.contains_key(e.id.as_ref()) {
             out.push(Change::Removed(e.clone()));
         }
     }
     for e in new {
-        if let Some(was) = before.get(e.id.as_str())
-            && *was != e.name
+        if let Some(was) = before.get(e.id.as_ref())
+            && **was != *e.name
         {
             out.push(Change::Renamed {
                 old: (*was).to_owned(),

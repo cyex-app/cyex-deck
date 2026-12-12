@@ -31,3 +31,9 @@ pub async fn modset_add_term(
 pub async fn modset_remove_term(app: AppHandle, account: Option<String>, permitted: bool, id: String) -> Result<ModSettings, String> {
     modset::remove_term(&app, account.as_deref(), permitted, &id).await
 }
+
+/// V114-15 Would AutoMod hold this message? `true`: it lets it through.
+#[tauri::command]
+pub async fn modset_automod_check(app: AppHandle, account: Option<String>, text: String) -> Result<bool, String> {
+    crate::moderation::automod_check::check(&app, account.as_deref(), &text).await
+}

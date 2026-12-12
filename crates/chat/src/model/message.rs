@@ -1,5 +1,7 @@
 //! A chat line as the UI gets it (ARCHITECTURE §4).
 
+use std::sync::Arc;
+
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -8,6 +10,8 @@ use super::{Fragment, Notice};
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+// V114-M21 The rare parts are boxed (`Box<T>` serializes and types as `T`): a plain line
+// carries 8 bytes for each instead of the whole struct.
 pub struct ChatMessage {
     /// Twitch's message id, or a local one (`local-…`) for system lines.
     pub id: String,
@@ -16,23 +20,24 @@ pub struct ChatMessage {
     pub ts: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub sender: Option<Sender>,
+    // V114-M22 One copy per distinct sender, shared by their lines ([`crate::build::sender`]).
+    pub sender: Option<Arc<Sender>>,
     pub body: Vec<Fragment>,
     /// Subs, raids, announcements, timeouts and other system lines.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub notice: Option<Notice>,
+    pub notice: Option<Box<Notice>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub reply: Option<Reply>,
+    pub reply: Option<Box<Reply>>,
     /// 1.9 Channel point reward redeemed with this message.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub reward: Option<RewardRef>,
+    pub reward: Option<Box<RewardRef>>,
     /// Shared chat: the channel this message was sent in.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub source: Option<SharedSource>,
+    pub source: Option<Box<SharedSource>>,
     pub flags: Vec<Flag>,
     #[serde(flatten)]
     #[ts(flatten)]
@@ -47,7 +52,7 @@ pub struct Meta {
     /// 2.6 Why the line stands out, and in which color.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub highlight: Option<Highlight>,
+    pub highlight: Option<Box<Highlight>>,
     /// C2 How often the sender has said this in a row.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -59,23 +64,23 @@ pub struct Meta {
     /// C17
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub translation: Option<Translation>,
+    pub translation: Option<Box<Translation>>,
     /// 1.42 A message effect power-up: `simmer`, `rainbow-eclipse`, `cosmic-abyss`.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub effect: Option<String>,
+    pub effect: Option<Box<str>>,
     /// 1.26 Who an own whisper went to (login), for inline whisper lines.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub whisper_to: Option<String>,
+    pub whisper_to: Option<Box<str>>,
     /// S7 A line a plugin made.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub plugin: Option<PluginTag>,
+    pub plugin: Option<Box<PluginTag>>,
     /// V107-R34 How a deleted line went, and which mod did it when a mod feed said.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub gone: Option<Gone>,
+    pub gone: Option<Box<Gone>>,
 }
 
 /// V107-R34 Why a line is deleted: the note after its text.
@@ -251,7 +256,7 @@ impl ChatMessage {
 
     /// Whether [`Self::mark_gone`] would change anything, without a copy to try it on.
     pub fn would_mark(&self, gone: &Gone) -> bool {
-        !self.has(Flag::Deleted) || self.meta.gone.as_ref() != Some(&gone.merged(self.meta.gone.as_ref()))
+        !self.has(Flag::Deleted) || self.meta.gone.as_deref() != Some(&gone.merged(self.meta.gone.as_deref()))
     }
 
     /// V107-R34 Marks the line deleted, and why. Whether anything changed.
@@ -259,9 +264,9 @@ impl ChatMessage {
         if !self.would_mark(gone) {
             return false;
         }
-        let next = gone.merged(self.meta.gone.as_ref());
+        let next = gone.merged(self.meta.gone.as_deref());
         self.set(Flag::Deleted);
-        self.meta.gone = Some(next);
+        self.meta.gone = Some(Box::new(next));
         true
     }
 
@@ -276,7 +281,7 @@ impl ChatMessage {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Sender {
@@ -296,21 +301,23 @@ impl Sender {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+// V114-M22 Both shared with the colour cache ([`crate::build::Colors`]).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct NameColor {
-    pub dark: String,
-    pub light: String,
+    pub dark: Arc<str>,
+    pub light: Arc<str>,
 }
 
 /// Twitch badge `set/version`. Images come from the room's badge catalog.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+// V114-M22 `set` and `version` are shared strings ([`crate::build::sender::badges`]).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Badge {
-    pub set: String,
-    pub version: String,
+    pub set: Arc<str>,
+    pub version: Arc<str>,
     /// From `badge-info`: sub months, prediction choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -385,6 +392,10 @@ pub enum Flag {
     Similar,
     /// 1.26 A whisper, in the whispers view or inline in chat.
     Whisper,
+    /// V114-09 The sender is monitored in this channel (mods only).
+    Monitored,
+    /// V114-09 The sender is restricted in this channel (mods only).
+    Restricted,
 }
 
 #[cfg(test)]

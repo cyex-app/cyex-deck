@@ -27,6 +27,7 @@
   import { chatToggle, headerHidden, REST_MS } from '../tabs/theatre';
   import { theatre } from '../tabs/theatre.svelte';
   import { tabs } from '../tabs/tabs.svelte';
+  import { discover } from '../discover/discover.svelte';
   import AboutPage from './AboutPage.svelte';
   import ClipsPage from './ClipsPage.svelte';
   import Offline from './Offline.svelte';
@@ -180,7 +181,13 @@
   <!-- svelte-ignore a11y_no_static_element_interactions (V110-B11: pointer rest only, nothing to operate) -->
   <div class="body" data-fullscreen onpointermove={stir} onpointerleave={still}>
     {#if page.kind === 'about'}
-      <AboutPage login={tile.channel.login} {account} live={!!info?.stream} onstories={() => (shared.stories = true)} />
+      <AboutPage
+        login={tile.channel.login}
+        {account}
+        live={!!info?.stream}
+        onstories={() => (shared.stories = true)}
+        onteam={popout ? undefined : (t) => discover.openTeam(t.name, t.displayName)}
+      />
     {:else if page.kind === 'clips'}
       <ClipsPage login={tile.channel.login} onplay={(slug) => go({ kind: 'clip', slug })} />
     {:else if page.kind === 'videos'}

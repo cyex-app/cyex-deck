@@ -3,7 +3,7 @@
   import { flip } from 'svelte/animate';
   import { fly } from 'svelte/transition';
   import { BASE, FAST, reduced } from '../lib/motion';
-  import { cards } from '../lib/noticeCards.svelte';
+  import { CARD_MS, cards } from '../lib/noticeCards.svelte';
   import { streamer } from '../lib/streamer.svelte';
   import { notifyEvents } from '../ipc/notify';
   import { tabs, tiles } from '../features/tabs/tabs.svelte';
@@ -84,6 +84,8 @@
         </span>
       </button>
       <button class="x" aria-label="Close" onclick={(e) => close(c.id, e.currentTarget.closest('.card') as HTMLElement)}><Icon name="x" size={10} /></button>
+      <!-- V114-55 How long the card stays; it waits with the card while hovered or focused. -->
+      {#if !reduced()}<span class="left" style:animation-duration="{CARD_MS}ms" aria-hidden="true"></span>{/if}
       {#if a}
         <div class="actions"><Button small onclick={() => press(c.id, a)}>{a.label}</Button></div>
       {/if}
@@ -153,6 +155,26 @@
   .actions {
     display: flex;
     padding: 0 10px 9px 52px;
+  }
+  .left {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: color-mix(in srgb, var(--text) 45%, transparent);
+    transform-origin: left;
+    animation: drain linear forwards;
+    pointer-events: none;
+  }
+  .card:hover .left,
+  .card:focus-within .left {
+    animation-play-state: paused;
+  }
+  @keyframes drain {
+    to {
+      transform: scaleX(0);
+    }
   }
   .x {
     position: absolute;

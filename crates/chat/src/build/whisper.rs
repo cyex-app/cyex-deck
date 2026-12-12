@@ -62,13 +62,13 @@ pub fn message(w: &Whisper<'_>, me: &[String], colors: &mut Colors, emotes: &dyn
     ChatMessage {
         id: w.id.to_owned(),
         ts: w.ts,
-        sender: Some(Sender {
+        sender: Some(super::sender::share(Sender {
             id: w.from.id.to_owned(),
             login: w.from.login.to_owned(),
             display: display.to_owned(),
             color: colors.get(raw),
             badges: Vec::new(),
-        }),
+        })),
         body: tokens.body,
         notice: None,
         reply: None,

@@ -145,14 +145,14 @@ fn parse(command: &str, args: &str) -> Result<(Parsed, Option<String>), String> 
 /// The set emote a word names: its name (exact, else the only one up to case), else its id (a
 /// link too).
 fn find<'a>(emotes: &'a [Arc<Emote>], word: &str) -> Result<&'a Arc<Emote>, Pick> {
-    if let Some(e) = emotes.iter().find(|e| e.name == word) {
+    if let Some(e) = emotes.iter().find(|e| &*e.name == word) {
         return Ok(e);
     }
     let like: Vec<&Arc<Emote>> = emotes.iter().filter(|e| e.name.eq_ignore_ascii_case(word)).collect();
     match like.as_slice() {
         [] => {}
         [one] => return Ok(one),
-        many => return Err(Pick::Ambiguous(many.iter().map(|e| e.name.clone()).collect())),
+        many => return Err(Pick::Ambiguous(many.iter().map(|e| e.name.to_string()).collect())),
     }
     emote_id(word)
         .and_then(|id| emotes.iter().find(|e| api::emote_id(&e.id) == id))
@@ -170,7 +170,7 @@ struct Target {
 
 impl Target {
     fn taken(&self, name: &str) -> bool {
-        self.emotes.iter().any(|e| e.name == name)
+        self.emotes.iter().any(|e| &*e.name == name)
     }
 
     fn has(&self, emote_id: &str) -> bool {
@@ -245,7 +245,7 @@ fn loaded_set(app: &AppHandle, login: &str) -> Option<Vec<Arc<Emote>>> {
 /// Tab for the commands: an open chat's cyex.tv emote names, sorted. No network.
 pub fn loaded_names(app: &AppHandle, login: &str) -> Vec<String> {
     let mut names: Vec<String> = loaded_set(app, login)
-        .map(|s| s.iter().map(|e| e.name.clone()).collect())
+        .map(|s| s.iter().map(|e| e.name.to_string()).collect())
         .unwrap_or_default();
     names.sort_unstable();
     names.dedup();
@@ -373,7 +373,7 @@ pub(super) async fn run(
             let src = other.as_deref().unwrap_or_default();
             let emotes = channel_set(app, src).await.map_err(|f| source_line(f, src))?;
             let e = find(&emotes, &what).map_err(|p| pick_line(p, src, &what))?;
-            let alias = alias.unwrap_or_else(|| e.name.clone());
+            let alias = alias.unwrap_or_else(|| e.name.to_string());
             let id = api::emote_id(&e.id).to_owned();
             add_checks(&t, &id, &alias)?;
             put(app, place, account, &t, &id, &alias).await
@@ -381,10 +381,10 @@ pub(super) async fn run(
         Parsed::Remove { words } => remove(app, place, account, &t, words).await,
         Parsed::Rename { from, to } => {
             let e = find(&t.emotes, &from).map_err(|p| pick_line(p, channel, &from))?;
-            let from = e.name.clone();
+            let from = e.name.to_string();
             let to = match to {
                 Some(to) => to,
-                None => e.original.clone().ok_or_else(|| SAME.replace("{from}", &from))?,
+                None => e.original.as_deref().map(str::to_owned).ok_or_else(|| SAME.replace("{from}", &from))?,
             };
             if to == from {
                 return Err(SAME.replace("{from}", &from));
@@ -526,7 +526,7 @@ async fn remove(
     for w in words {
         match find(&t.emotes, &w) {
             Ok(e) => {
-                let pair = (e.name.clone(), api::emote_id(&e.id).to_owned());
+                let pair = (e.name.to_string(), api::emote_id(&e.id).to_owned());
                 if !known.contains(&pair) {
                     known.push(pair);
                 }
@@ -638,7 +638,7 @@ mod tests {
 
     fn emote(id: &str, name: &str, original: Option<&str>) -> Arc<Emote> {
         let mut e = Emote::new(Provider::Cyextv, format!("{id}.key"), name);
-        e.original = original.map(str::to_owned);
+        e.original = original.map(Into::into);
         Arc::new(e)
     }
 
@@ -711,13 +711,13 @@ mod tests {
             emote("01CCCCCCCCCCCCCCCCCCCCCCCC", "ab", None),
             emote("01DDDDDDDDDDDDDDDDDDDDDDDD", "AB", None),
         ];
-        assert_eq!(find(&set, "KEKW").unwrap().name, "KEKW");
-        assert_eq!(find(&set, "kekw").unwrap().name, "KEKW");
-        assert_eq!(find(&set, "ab").unwrap().name, "ab");
+        assert_eq!(find(&set, "KEKW").unwrap().name.as_ref(), "KEKW");
+        assert_eq!(find(&set, "kekw").unwrap().name.as_ref(), "KEKW");
+        assert_eq!(find(&set, "ab").unwrap().name.as_ref(), "ab");
         assert!(matches!(find(&set, "aB"), Err(Pick::Ambiguous(n)) if n == ["ab", "AB"]));
-        assert_eq!(find(&set, "01BBBBBBBBBBBBBBBBBBBBBBBB").unwrap().name, "Happy");
+        assert_eq!(find(&set, "01BBBBBBBBBBBBBBBBBBBBBBBB").unwrap().name.as_ref(), "Happy");
         assert_eq!(
-            find(&set, "https://cyex.tv/emotes/01BBBBBBBBBBBBBBBBBBBBBBBB").unwrap().name,
+            find(&set, "https://cyex.tv/emotes/01BBBBBBBBBBBBBBBBBBBBBBBB").unwrap().name.as_ref(),
             "Happy"
         );
         assert!(matches!(find(&set, "nope"), Err(Pick::Missing)));

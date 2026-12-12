@@ -83,6 +83,7 @@
   import { plugins } from '../plugins/plugins.svelte';
   import { pluginsIpc } from '../../ipc/plugins';
   import ResubBanner from '../subs/ResubBanner.svelte';
+  import StreakShare from './StreakShare.svelte';
   import type { SendOverride } from './sendOverride';
   import SubDialog from '../subs/SubDialog.svelte';
   import type { TabLook } from '../../ipc/bindings/TabLook';
@@ -164,12 +165,13 @@
   });
   void catalogs.loadGlobal();
   // svelte-ignore state_referenced_locally
-  void catalogs.loadChannel(login);
+  const releaseCatalog = catalogs.loadChannel(login);
   // svelte-ignore state_referenced_locally
   votes.watch(login);
   onDestroy(() => {
     closeSearch(room.view);
     room.close();
+    releaseCatalog();
   });
 
   /** V113-25 The sizes its emotes draw at, for their file pick. */
@@ -199,6 +201,8 @@
   let replyTo = $state<ChatMessage | null>(null);
   /** V113-07 The resub share takes over the message box's send while it is open. */
   let sendOverride = $state<SendOverride | null>(null);
+  /** V114-05 The resub banner is up: the watch streak banner waits until it's shared or dismissed. */
+  let resubUp = $state(false);
   /** V111-33 The search is a window of its own (one per chat) showing the chat as it was when it opened. */
   function search(query = '', all?: boolean) {
     openSearch({ view: room.view, channel: login, account: account ?? null, query, all, lines: () => room.messages });
@@ -532,7 +536,9 @@
     };
   });
   /** The other channels; when Twitch said nothing, lines from them stand in (anonymous chats). */
-  const partners = $derived((sharedWith ?? []).filter((p) => p.login !== login));
+  // Each channel once: the list comes from Twitch as it is, and a channel named twice broke the
+  // keyed list below (the whole tab view with it).
+  const partners = $derived((sharedWith ?? []).filter((p, i, all) => p.login !== login && all.findIndex((q) => q.id === p.id) === i));
   const shared = $derived(partners.length > 0 || (!sharedWith?.length && inSharedSession(room.messages, clock)));
   const partnerNames = $derived(listNames(partners.map((p) => p.name)));
   const hiddenHere = $derived(room.onlyHere ? hiddenCount(room.messages) : 0);
@@ -735,7 +741,10 @@
     {/if}
     {#if cosmeticsOpen && account}<CosmeticsPopup {account} onclose={closeCosmetics} />{/if}
   </div>
-  <ResubBanner {account} {login} bind:share={sendOverride} />
+  <ResubBanner {account} {login} bind:share={sendOverride} bind:active={resubUp} />
+  {#if room.account !== null && accounts.can('sendChat', room.account)}
+    <StreakShare account={room.account} login={room.login} channelId={room.state.channelId} held={resubUp} />
+  {/if}
   <ChatInput bind:this={input} {room} bind:replyTo {onsignin} {onaction} override={sendOverride} />
   {#if askLength}
     <ModeLengthDialog

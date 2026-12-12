@@ -1,5 +1,5 @@
-//! V108-N06 Extra badge sets from community services: FFZ:AP, Chatsen, DankChat and
-//! Homies. Each is one public list fetched at start and again slowly; who wears what is
+//! V108-N06 Extra badge sets from community services: FFZ:AP, Chatsen, DankChat,
+//! Homies and (V114-04) Satorino. Each is one public list fetched at start and again slowly; who wears what is
 //! kept by Twitch user id in [`crate::Cosmetics`]. Nothing is asked per message.
 //!
 //! Their badges are `BadgeDef`s with `provider: Twitch` ("none of the emote providers") and an id
@@ -11,6 +11,7 @@ pub mod cyex;
 pub mod dankchat;
 pub mod ffzap;
 pub mod homies;
+pub mod satorino;
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -33,17 +34,20 @@ pub enum BadgeSet {
     Chatsen,
     DankChat,
     Homies,
+    /// V114-04
+    Satorino,
     /// V109-B02 cyex's own badges. The app loads them itself (with an ETag, its own switch);
     /// they draw before 7TV's, right after Twitch's.
     Cyex,
 }
 
 impl BadgeSet {
-    pub const ALL: [BadgeSet; 5] = [
+    pub const ALL: [BadgeSet; 6] = [
         BadgeSet::FfzAp,
         BadgeSet::Chatsen,
         BadgeSet::DankChat,
         BadgeSet::Homies,
+        BadgeSet::Satorino,
         BadgeSet::Cyex,
     ];
 
@@ -54,6 +58,7 @@ impl BadgeSet {
             BadgeSet::Chatsen => "chatsen",
             BadgeSet::DankChat => "dankchat",
             BadgeSet::Homies => "homies",
+            BadgeSet::Satorino => "satorino",
             BadgeSet::Cyex => "cyex",
         }
     }
@@ -95,6 +100,7 @@ pub async fn fetch(http: &Http, set: BadgeSet) -> Result<Loaded> {
         BadgeSet::Chatsen => http.get_json::<chatsen::Raw>(chatsen::URL).await.map(Into::into),
         BadgeSet::DankChat => http.get_json::<dankchat::Raw>(dankchat::URL).await.map(Into::into),
         BadgeSet::Homies => homies::fetch(http).await,
+        BadgeSet::Satorino => http.get_json::<satorino::Raw>(satorino::URL).await.map(Into::into),
         BadgeSet::Cyex => {
             let kinds = cyex::fetch_kinds(http, cyex::BASE).await.ok();
             let snap = cyex::fetch_users(http, cyex::BASE, &mut cyex::Tagged::default()).await?;

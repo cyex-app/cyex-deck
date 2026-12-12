@@ -19,6 +19,7 @@
   const cp = copied();
 
   const obs = $derived(settings.v.streammanager.obs);
+  const cfg = $derived(settings.v.streammanager);
   let folder = $state<string | null>(null);
   let files = $state.raw<ObsFile[]>([]);
 
@@ -63,6 +64,11 @@
 </script>
 
 <SectionHead title="Stream manager" level={2} page="streammanager" />
+
+<SectionHead title="Raids">Who gets welcomed when they raid you.</SectionHead>
+<Row setting="streammanager.shoutRaiders" label="Shout out raiders" hint="Gives each channel that raids you a shoutout, while the stream manager is open. Once, and only if Twitch allows it.">
+  <Toggle label="Shout out raiders" checked={cfg.shoutRaiders} onchange={(on) => void settings.patch('streammanager', { shoutRaiders: on })} />
+</Row>
 
 <SectionHead title="Files for OBS">Text files OBS can show on your stream.</SectionHead>
 <Row setting="streammanager.obs.enabled" label="Write status files" hint="Updated about every 30 seconds while the stream manager is open.">

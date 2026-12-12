@@ -1,20 +1,25 @@
 //! Helix (api.twitch.tv/helix). One file per endpoint group.
 
 pub mod ads;
+pub mod automod_check;
+pub mod bits;
 pub mod blocks;
 pub mod channel;
 mod chat;
 mod clips;
 pub mod eventsub;
 mod follows;
+pub mod goals;
 pub mod gueststar;
 pub mod moderated;
 pub mod moderation;
 pub mod modes;
+pub mod power_ups;
 pub mod roles;
 pub mod schedule;
 pub mod shared_chat;
 pub mod stats;
+pub mod subscribers;
 mod users;
 pub mod votes;
 pub mod whispers;

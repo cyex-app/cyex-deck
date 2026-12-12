@@ -140,7 +140,7 @@ async fn third_party(
                     }
                 },
                 async {
-                    let ids: Vec<String> = local.added_by.iter().cloned().collect();
+                    let ids: Vec<String> = local.added_by.iter().map(|a| a.to_string()).collect();
                     seventv::api::user_names(http, &ids, Lane::Front).await
                 }
             );
@@ -148,14 +148,14 @@ async fn third_party(
             if let Some(d) = detail.ok().flatten() {
                 merge(&mut local, d, scope.is_none());
             }
-            local.added_by = local.added_by.as_ref().and_then(|a| names.ok()?.get(a).cloned());
+            local.added_by = local.added_by.as_ref().and_then(|a| names.ok()?.get(&**a).map(|n| n.as_str().into()));
             complete
         }
         Provider::Bttv if local.owner.is_none() => match bttv::api::uploader(http, id).await {
             Ok(o) => {
                 if let Some((who, user)) = o {
-                    local.owner = Some(who);
-                    local.owner_key = local.owner_key.take().or(Some(user));
+                    local.owner = Some(who.into());
+                    local.owner_key = local.owner_key.take().or(Some(user.into()));
                 }
                 true
             }
@@ -174,7 +174,7 @@ async fn third_party(
                 extra = Some(d);
             }
             // V113-30 The adder is an account id; the set's name for it, else one we know.
-            local.added_by = local.adder_name(&my_cyextv(app).iter().map(|(i, n)| (i.as_str(), n.as_str())).collect::<Vec<_>>());
+            local.added_by = cyex_emotes::model::word_of(local.adder_name(&my_cyextv(app).iter().map(|(i, n)| (i.as_str(), n.as_str())).collect::<Vec<_>>()));
             set_url = page.ok().flatten().map(|s| format!("https://cyex.tv/sets/{s}"));
             complete
         }
@@ -222,10 +222,10 @@ async fn cyextv_set_page(
 /// V112-08 cyex.tv's own facts for an emote no loaded set has: its flags and name; the owner
 /// always.
 fn cyextv_merge(local: &mut Emote, d: &cyextv::EmoteDetail, unknown: bool) {
-    local.owner = d.owner.clone().or(local.owner.take());
-    local.owner_id = d.owner_id.clone().or(local.owner_id.take());
+    local.owner = d.owner.as_deref().map(Into::into).or(local.owner.take());
+    local.owner_id = d.owner_id.as_deref().map(Into::into).or(local.owner_id.take());
     if unknown {
-        local.original = (d.name != local.name && !d.name.is_empty()).then(|| d.name.clone());
+        local.original = (*d.name != *local.name && !d.name.is_empty()).then(|| d.name.as_str().into());
         local.animated = d.animated;
         local.zero_width = d.zero_width;
         local.nsfw = d.nsfw;
@@ -269,15 +269,15 @@ fn third_party_card(
     let provider = local.provider;
     EmoteCard {
         provider,
-        id: local.id.clone(),
+        id: local.id.to_string(),
         name: name.to_owned(),
-        original: local.original.clone(),
+        original: local.original.as_deref().map(str::to_owned),
         flags: card_flags::third_party(local, scope, personal),
         bits: None,
         channel: None,
-        owner: local.owner.clone(),
-        added_by: local.added_by.clone(),
-        added_at: local.added_at.clone(),
+        owner: local.owner.as_deref().map(str::to_owned),
+        added_by: local.added_by.as_deref().map(str::to_owned),
+        added_at: local.added_at.as_deref().map(str::to_owned),
         zero_width: local.zero_width,
         unlisted: local.unlisted,
         animated: local.animated,
@@ -385,7 +385,7 @@ fn in_personal(app: &AppHandle, user: &str, provider: Provider, id: &str) -> Opt
         .into_iter()
         .flatten()
         .filter_map(|sid| inner.personal_sets.get(sid))
-        .filter(|s| s.provider == provider && s.emotes.iter().any(|e| e.id == id))
+        .filter(|s| s.provider == provider && s.emotes.iter().any(|e| &*e.id == id))
         // A personal set wins over an event set holding the same emote.
         .map(|s| s.scope)
         .min_by_key(|s| u8::from(*s != Scope::Personal))
@@ -413,7 +413,7 @@ fn find(
         .find_map(|s| {
             s.emotes
                 .iter()
-                .find(|e| e.id == id)
+                .find(|e| &*e.id == id)
                 .map(|e| ((**e).clone(), s.scope, s.id.clone(), s.name.clone()))
         })
 }
@@ -608,7 +608,7 @@ mod tests {
         d.nsfw = true;
         let mut local = Emote::new(Provider::Seventv, "E", "shown");
         merge(&mut local, d.clone(), true);
-        assert_eq!(local.name, "shown");
+        assert_eq!(&*local.name, "shown");
         assert_eq!(local.original.as_deref(), Some("own"));
         assert!(local.nsfw);
         assert_eq!(local.owner.as_deref(), Some("Maker"));

@@ -1,12 +1,14 @@
 <script lang="ts">
   import { sysWord } from '../../../lib/platform';
   import SectionHead from '../SectionHead.svelte';
+  import SendTools from './SendTools.svelte';
   import NumberField from '../../../components/NumberField.svelte';
   import Row from '../../../components/Row.svelte';
   import Segmented from '../../../components/Segmented.svelte';
   import Toggle from '../../../components/Toggle.svelte';
   import type { DeletedStyle } from '../../../ipc/bindings/DeletedStyle';
   import type { GifMode } from '../../../ipc/bindings/GifMode';
+  import type { GiftSubs } from '../../../ipc/bindings/GiftSubs';
   import type { LinkResolver } from '../../../ipc/bindings/LinkResolver';
   import type { LinkThumbs } from '../../../ipc/bindings/LinkThumbs';
   import type { NameClick } from '../../../ipc/bindings/NameClick';
@@ -97,6 +99,12 @@
   const RESOLVERS: { value: LinkResolver; label: string }[] = [
     { value: 'cyex', label: 'cyex' },
     { value: 'chatterino', label: 'Chatterino' },
+  ];
+  /** V114-36 */
+  const GIFTS: { value: GiftSubs; label: string }[] = [
+    { value: 'each', label: 'Each notice' },
+    { value: 'summary', label: 'One summary' },
+    { value: 'names', label: 'Summary with names' },
   ];
   // V107-B "Every cheer" is 1.
   const CHEER_ASK = [1, 100, 500, 1000, 5000, 10000].map((n) => ({ value: n, label: n === 1 ? 'Every cheer' : `${formatNumber(n)} Bits` }));
@@ -366,12 +374,32 @@
   />
 </Row>
 
+<Row
+  setting="chat.showLinkTarget"
+  label="Show where short links lead"
+  hint="A link that ends up on another site shows that address as its text."
+>
+  <Toggle
+    label="Show where short links lead"
+    checked={c.showLinkTarget}
+    onchange={(v) => settings.patch('chat', { showLinkTarget: v })}
+  />
+</Row>
+
+<SendTools />
+
 <SectionHead title="GIFs and effects">Moving emotes and message effects.</SectionHead>
 <Row setting="chat.gifs" label="GIFs">
   <Segmented label="GIFs" options={GIFS} value={c.gifs} onchange={(v) => settings.patch('chat', { gifs: v })} />
 </Row>
 <Row setting="chat.effects" label="Effects" hint="Animated messages, giant emotes and celebrations, as Twitch shows them.">
   <Toggle label="Effects" checked={c.effects} onchange={(v) => settings.patch('chat', { effects: v })} />
+</Row>
+<Row setting="chat.giftSubs" label="Gift subs" hint="A gift wave as each notice, one summary, or the summary with who got a sub.">
+  <Segmented label="Gift subs" options={GIFTS} value={c.giftSubs} onchange={(v) => settings.patch('chat', { giftSubs: v })} />
+</Row>
+<Row setting="chat.rewardsClose" label="Close rewards after redeeming" hint="The rewards menu closes once you redeem one. Off keeps it open for the next.">
+  <Toggle label="Close rewards after redeeming" checked={c.rewardsClose} onchange={(v) => settings.patch('chat', { rewardsClose: v })} />
 </Row>
 <Row setting="chat.cheerConfirmBits" label="Ask before cheering" hint="Cheers from this much up ask first. Smaller ones go out on Enter.">
   <Select

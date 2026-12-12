@@ -1,6 +1,8 @@
 //! Channels, streams and categories the way home and discover show them (1.6, 1.7).
 //! Checked anonymously 2026/10/10 (`research/twitch-api.md`, "Home and discover").
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use ts_rs::TS;
@@ -73,12 +75,31 @@ pub struct Category {
     pub followers: Option<u32>,
 }
 
+/// V114-28 One of Twitch's content classification labels on a stream (`MatureGame`,
+/// `Gambling`…), with the name Twitch shows for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ContentLabel {
+    pub id: String,
+    pub name: String,
+}
+
 /// One page of a list. `cursor` is set when Twitch has more.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct Page<T> {
     pub items: Vec<T>,
     pub cursor: Option<String>,
+    /// V114-28 Labels of the streams in `items` that have any, by channel id. Next to the
+    /// cards, not in them: a card is built in more places than a list.
+    pub labels: BTreeMap<String, Vec<ContentLabel>>,
+}
+
+impl<T> Page<T> {
+    pub fn new(items: Vec<T>, cursor: Option<String>) -> Self {
+        Self { items, cursor, labels: BTreeMap::new() }
+    }
 }
 
 #[derive(Deserialize)]
@@ -122,6 +143,16 @@ pub(crate) struct RawStream {
     game: Option<RawGameRef>,
     #[serde(default)]
     freeform_tags: Option<Vec<RawTag>>,
+    /// V114-28 Only the lists of discover ask for it.
+    #[serde(default)]
+    content_classification_labels: Option<Vec<RawLabel>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawLabel {
+    id: Option<String>,
+    localized_name: Option<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -205,6 +236,7 @@ impl<N> RawConnection<N> {
                 .filter_map(f)
                 .collect(),
             cursor: cursor.filter(|c| !c.is_empty()),
+            labels: BTreeMap::new(),
         }
     }
 }
@@ -270,6 +302,21 @@ impl RawCard {
 }
 
 impl RawStreamNode {
+    /// V114-28 The stream's labels, once; none for a channel without one.
+    pub(crate) fn take_labels(&mut self) -> Vec<ContentLabel> {
+        self.stream
+            .content_classification_labels
+            .take()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|l| {
+                let id = l.id.filter(|i| !i.is_empty())?;
+                let name = l.localized_name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| id.clone());
+                Some(ContentLabel { id, name })
+            })
+            .collect()
+    }
+
     /// `game` fills in for lists inside a category, whose nodes leave it out.
     pub(crate) fn into_card(self, game: Option<&RawGameRef>) -> Option<ChannelCard> {
         let b = self.broadcaster?;

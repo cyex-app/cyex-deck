@@ -7,6 +7,8 @@ pub mod bet;
 pub mod cadence;
 pub mod events;
 pub mod plan;
+pub mod recent;
+pub mod session;
 pub mod slots;
 pub mod stats;
 

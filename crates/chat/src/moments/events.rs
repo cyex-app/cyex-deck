@@ -29,13 +29,7 @@ pub fn from_notice(kind: NoticeKind, text: &str) -> Option<(MomentKind, String)>
 /// Whether a message has a Twitch clip link.
 pub fn has_clip_link(body: &[Fragment]) -> bool {
     body.iter().any(|f| {
-        matches!(
-            f,
-            Fragment::Link {
-                target: Some(LinkTarget::Clip { .. }),
-                ..
-            }
-        )
+        matches!(f, Fragment::Link { target: Some(t), .. } if matches!(**t, LinkTarget::Clip { .. }))
     })
 }
 
@@ -130,7 +124,7 @@ mod tests {
             text: "t".into(),
             url: "https://clips.twitch.tv/x".into(),
             host: "clips.twitch.tv".into(),
-            target: Some(LinkTarget::Clip { slug: "x".into() }),
+            target: Some(Box::new(LinkTarget::Clip { slug: "x".into() })),
             embed: true,
         };
         let other = Fragment::Link {

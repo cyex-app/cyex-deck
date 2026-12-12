@@ -8,6 +8,9 @@ test('U8 a choice becomes the tab it makes', () => {
   assert.deepEqual(feedSpec('custom', '  Subs '), { kind: 'rules', name: 'Subs' });
   assert.deepEqual(feedSpec('live', 'x'), { kind: 'live', name: '' });
   assert.deepEqual(feedSpec('automod', ''), { kind: 'automod', name: '' });
+  // V114-37
+  assert.deepEqual(feedSpec('activity', ''), { kind: 'activity', name: '' });
+  assert.ok(sameFeed({ feed: 'Activity', feedKind: 'activity' }, feedSpec('activity', '')));
 });
 
 test('U8 every choice but the rules feeds has a kind entry', () => {

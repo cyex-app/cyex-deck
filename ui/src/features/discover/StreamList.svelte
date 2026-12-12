@@ -44,7 +44,7 @@
 
 <div class="cards">
   {#each shown as c (c.id)}
-    <StreamCard card={c} {nav} {oncategory} {ontag} {showGame} />
+    <StreamCard card={c} {nav} {oncategory} {ontag} {showGame} labels={list.labels[c.id]} />
   {/each}
 </div>
 <PagedEnd {list} shown={shown.length} empty="No one is live here right now." />

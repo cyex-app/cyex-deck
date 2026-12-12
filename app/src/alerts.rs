@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use cyex_settings::Partition;
-use cyex_settings::schema::{LiveAlerts, Notifications, Tabs};
+use cyex_settings::schema::{Browse, HiddenCategory, LiveAlerts, Notifications, Tabs};
 use cyex_twitch::gql::{self, ChannelCard, ChannelInfo, GameRef, LiveStream};
 use tauri::{AppHandle, Manager};
 
@@ -43,6 +43,8 @@ struct Known {
     login: String,
     name: String,
     avatar: Option<String>,
+    /// V114-34 The category it was in, to tell a switch into a watched one.
+    game: Option<String>,
 }
 
 #[derive(Default)]
@@ -82,7 +84,8 @@ async fn poll(app: &AppHandle) {
     };
 
     let tab_cards = tab_channels(app);
-    let (alerts, flips) = {
+    let watched = app.state::<Settings>().read::<Browse>(Partition::Browse).watched_categories;
+    let (alerts, flips, switched, first) = {
         let mut seen = lock(app);
         if seen.account.as_deref() != Some(account.as_str()) {
             return; // the default account changed while we asked
@@ -94,6 +97,8 @@ async fn poll(app: &AppHandle) {
         seen.tab_ids = tab_cards.iter().map(|c| c.id.clone()).collect();
         // V106-07 Live notifications feed: quiet on the first check (Q5), no bell filter.
         let flips = if seen.fresh { Vec::new() } else { live_flips(&seen.live, &live) };
+        // V114-34 Same stream, now in a watched category (no extra poll: the same list).
+        let switched = if quiet { Vec::new() } else { game_switches(&n.live, &seen.live, &live, &watched) };
         seen.live = live
             .iter()
             .filter_map(|(c, _)| {
@@ -102,12 +107,14 @@ async fn poll(app: &AppHandle) {
                     login: c.login.clone(),
                     name: c.name.clone(),
                     avatar: c.avatar.clone(),
+                    game: c.stream.as_ref()?.game.as_ref().map(|g| g.name.clone()),
                 };
                 Some((c.id.clone(), known))
             })
             .collect();
+        let first = seen.fresh;
         seen.fresh = false;
-        (alerts, flips)
+        (alerts, flips, switched, first)
     };
     // The feed first: it doesn't wait on the go-live messages.
     for f in flips {
@@ -115,10 +122,28 @@ async fn poll(app: &AppHandle) {
     }
     // Only read the messages when a card or pop-up will show them.
     let mut said = if n.cards.live || n.live.toast { messages(app, &alerts).await } else { HashMap::new() };
+    // V114-38 Discord posts: none on the first poll (everything live then isn't news), few per poll.
+    let mut posted = 0;
     for card in alerts {
         let message = said.remove(&card.id);
-        alert(app, &n, card, message);
+        let mark = watched_game(&watched, &card).map_or(Mark::None, |g| Mark::Watched(g.to_owned()));
+        let hook = discord_turn(first, posted);
+        posted += usize::from(hook);
+        alert(app, &n, card, message, mark, hook);
     }
+    for card in switched {
+        let mark = watched_game(&watched, &card).map_or(Mark::None, |g| Mark::Switched(g.to_owned()));
+        alert(app, &n, card, None, mark, false);
+    }
+}
+
+/// V114-38 Most go-live posts to Discord one poll makes.
+const DISCORD_PER_POLL: usize = 5;
+
+/// V114-38 Whether the next alert of this poll may post to Discord: not on the first poll after
+/// start or an account switch, and not past [`DISCORD_PER_POLL`].
+fn discord_turn(first_poll: bool, posted: usize) -> bool {
+    !first_poll && posted < DISCORD_PER_POLL
 }
 
 /// Followed channels live now, each with its Twitch bell. `None` when nothing can say.
@@ -252,6 +277,42 @@ fn wanted(
     out
 }
 
+/// V114-34 The channel's current category when the user watches it. An id decides when both
+/// sides have one (tab cards carry only the name), else the name, any case.
+fn watched_game<'a>(watched: &[HiddenCategory], card: &'a ChannelCard) -> Option<&'a str> {
+    let game = card.stream.as_ref()?.game.as_ref()?;
+    let name = game.name.trim().to_lowercase();
+    watched
+        .iter()
+        .any(|w| (!game.id.is_empty() && w.id == game.id) || (!name.is_empty() && w.name.trim().to_lowercase() == name))
+        .then_some(game.name.as_str())
+}
+
+/// V114-34 Followed channels whose running stream moved into a watched category since the last
+/// poll, by the alert rules (bell, per-channel switch). One that just went live alerts as going live.
+fn game_switches(
+    live: &LiveAlerts,
+    before: &HashMap<String, Known>,
+    now: &[(ChannelCard, bool)],
+    watched: &[HiddenCategory],
+) -> Vec<ChannelCard> {
+    if watched.is_empty() || !live.scope.followed() {
+        return Vec::new();
+    }
+    now.iter()
+        .filter(|(c, bell)| {
+            let Some(s) = &c.stream else { return false };
+            let Some(k) = before.get(&c.id).filter(|k| same_start(&k.started, &s.started_at)) else {
+                return false;
+            };
+            let was = k.game.as_deref().map(|g| g.trim().to_lowercase());
+            let is = s.game.as_ref().map(|g| g.name.trim().to_lowercase());
+            was != is && watched_game(watched, c).is_some() && live.wants(&c.id, *bell)
+        })
+        .map(|(c, _)| c.clone())
+        .collect()
+}
+
 /// V106-07 Streams that started (new, or started again) or ended since the last check.
 fn live_flips(before: &HashMap<String, Known>, now: &[(ChannelCard, bool)]) -> Vec<crate::feeds::live::Flip> {
     let mut flips: Vec<crate::feeds::live::Flip> = now
@@ -331,12 +392,34 @@ fn alert_text(card: &ChannelCard, message: Option<String>) -> String {
     text
 }
 
-fn alert(app: &AppHandle, n: &Notifications, card: ChannelCard, message: Option<String>) {
+/// V114-34 What a live alert says about the category.
+#[derive(Debug, PartialEq, Eq)]
+enum Mark {
+    None,
+    /// Went live in a watched category.
+    Watched(String),
+    /// Switched into a watched category.
+    Switched(String),
+}
+
+fn alert_title(name: &str, mark: &Mark) -> String {
+    match mark {
+        Mark::None => format!("{name} is live"),
+        Mark::Watched(g) => format!("{name} is live in {g}"),
+        Mark::Switched(g) => format!("{name} is now in {g}"),
+    }
+}
+
+fn alert(app: &AppHandle, n: &Notifications, card: ChannelCard, message: Option<String>, mark: Mark, discord: bool) {
     if n.live.sound && !crate::tabs::mute::hushes_id(app, &card.id) {
         crate::sound::alert(app, None);
     }
+    // V114-38 Your own Discord webhook, when one is set.
+    if discord && !matches!(mark, Mark::Switched(_)) {
+        crate::discord::go_live(app, &card, message.as_deref());
+    }
     let text = alert_text(&card, message);
-    let title = format!("{} is live", card.name);
+    let title = alert_title(&card.name, &mark);
     // V108-C37 The same alert as a card in the app's corner; it has its own switch.
     cards::show(
         app,
@@ -380,6 +463,14 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn discord_waits_out_the_first_poll_and_caps_a_burst() {
+        assert!(!discord_turn(true, 0));
+        assert!(discord_turn(false, 0));
+        assert!(discord_turn(false, DISCORD_PER_POLL - 1));
+        assert!(!discord_turn(false, DISCORD_PER_POLL));
+    }
+
     fn live(id: &str, started: &str) -> (ChannelCard, bool) {
         let card = ChannelCard {
             id: id.into(),
@@ -402,7 +493,7 @@ mod tests {
     }
 
     fn known(id: &str, started: &str) -> (String, Known) {
-        let k = Known { started: started.into(), login: id.into(), name: id.into(), avatar: None };
+        let k = Known { started: started.into(), login: id.into(), name: id.into(), avatar: None, game: None };
         (id.to_owned(), k)
     }
 
@@ -481,6 +572,51 @@ mod tests {
         let prior = Prior { followed: &before, tab_live: &was, tab_ids: &seen };
         assert!(wanted(&scoped(LiveScope::Tabs), &prior, &[], &tabs, false).is_empty());
         assert_eq!(ids(wanted(&scoped(LiveScope::Tabs), &prior, &[], &[live("t", "2").0], false)), ["t"]);
+    }
+
+    fn playing(mut c: (ChannelCard, bool), id: &str, name: &str) -> (ChannelCard, bool) {
+        c.0.stream.as_mut().unwrap().game = Some(GameRef { id: id.into(), slug: String::new(), name: name.into() });
+        c
+    }
+
+    fn watch(id: &str, name: &str) -> HiddenCategory {
+        HiddenCategory { id: id.into(), name: name.into() }
+    }
+
+    #[test]
+    fn a_watched_category_is_found_by_id_or_name() {
+        let (c, _) = playing(live("a", "1"), "33214", "Elden Ring");
+        assert_eq!(watched_game(&[watch("33214", "x")], &c), Some("Elden Ring"));
+        assert_eq!(watched_game(&[watch("0", " elden ring ")], &c), Some("Elden Ring"));
+        assert_eq!(watched_game(&[watch("9", "Chess")], &c), None);
+        assert_eq!(watched_game(&[], &c), None);
+        assert_eq!(watched_game(&[watch("1", "Chess")], &live("a", "1").0), None);
+    }
+
+    #[test]
+    fn titles_name_the_watched_category() {
+        assert_eq!(alert_title("xQc", &Mark::None), "xQc is live");
+        assert_eq!(alert_title("xQc", &Mark::Watched("Elden Ring".into())), "xQc is live in Elden Ring");
+        assert_eq!(alert_title("xQc", &Mark::Switched("Elden Ring".into())), "xQc is now in Elden Ring");
+    }
+
+    #[test]
+    fn only_a_switch_into_a_watched_category_alerts() {
+        let mut was = Known { game: Some("Just Chatting".into()), ..known("a", "1").1 };
+        let before = HashMap::from([("a".to_owned(), was.clone()), ("b".to_owned(), Known { game: Some("Elden Ring".into()), ..known("b", "1").1 })]);
+        let now = [playing(live("a", "1"), "33214", "Elden Ring"), playing(live("b", "1"), "33214", "Elden Ring"), playing(live("c", "1"), "33214", "Elden Ring")];
+        let watched = [watch("33214", "Elden Ring")];
+        let l = LiveAlerts::default();
+        // a switched, b was there already, c has just gone live (the go-live alert covers it).
+        assert_eq!(ids(game_switches(&l, &before, &now, &watched)), ["a"]);
+        assert!(game_switches(&l, &before, &now, &[]).is_empty());
+        // A restarted stream is a new go-live, not a switch; a muted channel stays quiet.
+        was.started = "0".into();
+        let restarted = HashMap::from([("a".to_owned(), was)]);
+        assert!(game_switches(&l, &restarted, &now[..1], &watched).is_empty());
+        let mut muted = LiveAlerts::default();
+        muted.channels.insert("a".into(), false);
+        assert!(game_switches(&muted, &before, &now[..1], &watched).is_empty());
     }
 
     #[test]

@@ -14,6 +14,7 @@ export const SM_PANELS = [
   'prediction',
   'raid',
   'ads',
+  'goals',
   'markers',
   'together',
   'roles',

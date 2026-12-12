@@ -6,6 +6,7 @@ import type { EarnedBadge } from '../../ipc/bindings/EarnedBadge';
 import type { LogLine } from '../../ipc/bindings/LogLine';
 import type { MinedChannel } from '../../ipc/bindings/MinedChannel';
 import type { MinerStatus } from '../../ipc/bindings/MinerStatus';
+import type { RecentBet } from '../../ipc/bindings/RecentBet';
 import { minerIpc } from '../../ipc/miner';
 
 const LOG_MAX = 1000;
@@ -18,6 +19,8 @@ class MinerStore {
   log = $state.raw<LogLine[]>([]);
   /** V107-R8 Looked up when the view opens while the miner is off. */
   peeked = $state.raw<Map<string, MinedChannel>>(new Map());
+  /** V114-52 This session's bets, newest first; filled while the Bets page is open. */
+  bets = $state.raw<RecentBet[]>([]);
   private started = false;
 
   /** 1.33 Channels getting watch time from the miner now. */
@@ -50,6 +53,17 @@ class MinerStore {
     } catch {
       // Rows stay as they are.
     }
+  }
+
+  /** V114-52 Loads the bets and follows them; call the returned function to stop. */
+  async watchBets(): Promise<() => void> {
+    const off = await minerIpc.onBets((b) => (this.bets = b));
+    try {
+      this.bets = await minerIpc.bets();
+    } catch {
+      // The list stays as it was.
+    }
+    return off;
   }
 
   async start(): Promise<void> {

@@ -45,10 +45,25 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn init(app: &AppHandle) {
     let base = base(app);
     let http = app.state::<Auth>().http.clone();
+    let gql = Gql::new(http, &base);
+    if cyex_core::CYEXTV_READY {
+        modifier_table(gql.clone());
+    }
     app.manage(Cyextv {
-        gql: Gql::new(http, &base),
+        gql,
         base,
         signing_in: Mutex::default(),
+    });
+}
+
+/// V114-43 cyex.tv's emote modifier table, once a session; the tokenizer's built-in copy stays
+/// when it fails.
+fn modifier_table(gql: Gql) {
+    tauri::async_runtime::spawn(async move {
+        match gql.emote_modifiers().await {
+            Ok(rows) => cyex_chat::tokenize::plus::set_table(&rows),
+            Err(e) => eprintln!("cyex.tv: no modifier table ({e}); the built-in one stays"),
+        }
     });
 }
 

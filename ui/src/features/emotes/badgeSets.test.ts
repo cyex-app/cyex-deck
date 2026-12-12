@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { BadgeSets } from '../../ipc/bindings/BadgeSets.ts';
 import { BADGE_SETS, badgeOn, setOf } from './badgeSets.ts';
 
-const off: BadgeSets = { ffzap: false, chatsen: false, dankchat: false, homies: false };
+const off: BadgeSets = { ffzap: false, chatsen: false, dankchat: false, homies: false, satorino: false };
 const providers = { twitch: true, seventv: true, bttv: false, ffz: true };
 
 test('ids tell their set', () => {

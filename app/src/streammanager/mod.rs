@@ -10,6 +10,7 @@ pub mod actions;
 pub mod activity;
 pub mod bulk;
 pub mod content;
+pub mod creator;
 pub mod follows;
 pub mod gql_call;
 mod gql_feed;
@@ -214,6 +215,10 @@ pub(crate) fn push_activity(app: &AppHandle, item: activity::Item) {
         while buf.len() > MAX_ACTIVITY {
             buf.pop_front();
         }
+    }
+    // V114-19 A raider gets a shoutout when that's on.
+    if item.kind == "raid" {
+        creator::on_raid(app, item.user.as_deref(), item.ts);
     }
     let _ = tauri::Emitter::emit(app, "stream:activity", item);
 }

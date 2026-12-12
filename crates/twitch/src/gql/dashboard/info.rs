@@ -188,7 +188,7 @@ mod tests {
             game_id: Some("509658".into()),
             game_name: Some("Just Chatting".into()),
             language: Some("EN".into()),
-            tags: None,
+            ..Edit::default()
         };
         assert_eq!(
             settings_input("7", &edit).unwrap(),

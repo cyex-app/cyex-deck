@@ -31,6 +31,16 @@ macro_rules! campaign_fields {
     };
 }
 
+/// V114-23 What the Drops view adds to a campaign: its art, status, link and whether the
+/// game account is linked. Names as the twitch.tv drops pages read them; a refusal falls
+/// back to the plain queries (the view then shows no art or link).
+macro_rules! campaign_view_fields {
+    () => {
+        "id name status startAt endAt imageURL accountLinkURL game { id slug displayName boxArtURL } \
+         allow { isEnabled channels { id name } } self { isAccountConnected }"
+    };
+}
+
 const CHANNEL: &str = "query($id: ID!) { channel(id: $id) { viewerDropCampaigns { id } } }";
 const DASHBOARD: &str = "query { currentUser { dropCampaigns { id status } } }";
 const DETAILS: &str = concat!(
@@ -39,6 +49,22 @@ const DETAILS: &str = concat!(
     " timeBasedDrops { ",
     drop_fields!(),
     " } } } }"
+);
+const DETAILS_VIEW: &str = concat!(
+    "query($id: ID!) { currentUser { dropCampaign(id: $id) { ",
+    campaign_view_fields!(),
+    " timeBasedDrops { ",
+    drop_fields!(),
+    " } } } }"
+);
+/// V114-23 The inventory with the view's fields and the earned rewards' names and dates.
+const INVENTORY_VIEW: &str = concat!(
+    "query { currentUser { inventory { dropCampaignsInProgress { ",
+    campaign_view_fields!(),
+    " timeBasedDrops { ",
+    drop_fields!(),
+    " self { hasPreconditionsMet currentMinutesWatched dropInstanceID isClaimed } } } \
+     gameEventDrops { id name imageURL lastAwardedAt } } } }"
 );
 const INVENTORY: &str = concat!(
     "query { currentUser { inventory { dropCampaignsInProgress { ",
@@ -70,6 +96,21 @@ pub struct Campaign {
     pub starts_at: i64,
     pub ends_at: i64,
     pub drops: Vec<Drop>,
+    /// V114-23 What only the Drops view reads.
+    pub extra: CampaignExtra,
+}
+
+/// V114-23 Campaign fields for the Drops view; empty when Twitch didn't send them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CampaignExtra {
+    /// ACTIVE, EXPIRED, UPCOMING.
+    pub status: Option<String>,
+    pub image: Option<String>,
+    pub game_art: Option<String>,
+    /// Where the game account is linked.
+    pub link_url: Option<String>,
+    /// None when Twitch didn't say.
+    pub linked: Option<bool>,
 }
 
 /// A channel a campaign is limited to.
@@ -113,6 +154,18 @@ pub struct Inventory {
     pub campaigns: Vec<Campaign>,
     /// Benefit ids of earned rewards (`gameEventDrops`); a badge shows up here once earned.
     pub earned: Vec<String>,
+    /// V114-23 The earned rewards with names and dates, newest first, when Twitch sent them.
+    pub history: Vec<Earned>,
+}
+
+/// V114-23 One reward already earned.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Earned {
+    pub id: String,
+    pub name: String,
+    pub image: Option<String>,
+    /// Unix seconds; 0 when unknown.
+    pub at: i64,
 }
 
 /// Campaign ids running on a channel for this account.
@@ -201,6 +254,34 @@ pub async fn details(http: &Http, auth: Auth<'_>, user_id: &str, ids: &[String])
         out.extend(raw_or_persisted(raw.await, twin).await?);
     }
     Ok(out)
+}
+
+/// V114-23 Campaign details with the view's extra fields, 20 per request. Refused, the
+/// plain details (raw, then persisted) answer without art or link.
+pub async fn details_view(http: &Http, auth: Auth<'_>, user_id: &str, ids: &[String]) -> Result<Vec<Campaign>> {
+    let mut out = Vec::new();
+    for chunk in ids.chunks(DETAILS_BATCH.min(BATCH_MAX)) {
+        let ops: Vec<(&str, Value)> = chunk.iter().map(|id| (DETAILS_VIEW, json!({ "id": id }))).collect();
+        let asked = match batch(http, auth, &ops).await {
+            Ok(answers) => details_answers(answers),
+            Err(e) => Err(e),
+        };
+        match asked {
+            Ok(list) => out.extend(list),
+            Err(e) if refused(&e) => out.extend(details(http, auth, user_id, chunk).await?),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(out)
+}
+
+/// V114-23 The inventory with the view's extra fields; refused, [`inventory_full`].
+pub async fn inventory_view(http: &Http, auth: Auth<'_>) -> Result<Inventory> {
+    match query::<Value>(http, auth, INVENTORY_VIEW, json!({})).await.and_then(parse_inventory) {
+        Ok(inv) => Ok(inv),
+        Err(e) if refused(&e) => inventory_full(http, auth).await,
+        Err(e) => Err(e),
+    }
 }
 
 /// Answers that all came back without one campaign in them are a refusal too: the shape
@@ -434,7 +515,17 @@ struct RawUser {
 #[serde(rename_all = "camelCase")]
 struct RawInventory {
     drop_campaigns_in_progress: Option<Vec<RawCampaign>>,
-    game_event_drops: Option<Vec<IdOnly>>,
+    game_event_drops: Option<Vec<RawEarned>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawEarned {
+    id: String,
+    name: Option<String>,
+    #[serde(rename = "imageURL")]
+    image_url: Option<String>,
+    last_awarded_at: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -450,6 +541,20 @@ struct RawCampaign {
     allow: Option<RawAllow>,
     #[serde(default, deserialize_with = "nullable")]
     time_based_drops: Vec<RawDrop>,
+    // V114-23
+    status: Option<String>,
+    #[serde(rename = "imageURL")]
+    image_url: Option<String>,
+    #[serde(rename = "accountLinkURL")]
+    account_link_url: Option<String>,
+    #[serde(rename = "self")]
+    me: Option<RawCampaignSelf>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawCampaignSelf {
+    is_account_connected: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -472,6 +577,8 @@ struct RawGame {
     id: Option<String>,
     slug: Option<String>,
     display_name: Option<String>,
+    #[serde(rename = "boxArtURL")]
+    box_art_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -527,6 +634,7 @@ impl From<InventoryData> for Inventory {
         let Some(inv) = d.current_user.and_then(|u| u.inventory) else {
             return Self::default();
         };
+        let earned = inv.game_event_drops.unwrap_or_default();
         Self {
             campaigns: inv
                 .drop_campaigns_in_progress
@@ -534,14 +642,27 @@ impl From<InventoryData> for Inventory {
                 .into_iter()
                 .map(Campaign::from)
                 .collect(),
-            earned: inv
-                .game_event_drops
-                .unwrap_or_default()
-                .into_iter()
-                .map(|d| d.id)
-                .collect(),
+            earned: earned.iter().map(|d| d.id.clone()).collect(),
+            history: history(earned),
         }
     }
+}
+
+/// V114-23 Earned rewards that came with a name, newest first.
+fn history(earned: Vec<RawEarned>) -> Vec<Earned> {
+    let mut out: Vec<Earned> = earned
+        .into_iter()
+        .filter_map(|e| {
+            Some(Earned {
+                name: e.name.filter(|n| !n.is_empty())?,
+                at: secs(e.last_awarded_at.as_deref()),
+                image: e.image_url,
+                id: e.id,
+            })
+        })
+        .collect();
+    out.sort_by_key(|e| std::cmp::Reverse(e.at));
+    out
 }
 
 impl From<RawCampaign> for Campaign {
@@ -564,6 +685,13 @@ impl From<RawCampaign> for Campaign {
                 })
                 .collect(),
         };
+        let extra = CampaignExtra {
+            status: c.status,
+            image: c.image_url,
+            game_art: game.as_ref().and_then(|g| g.box_art_url.clone()),
+            link_url: c.account_link_url.filter(|u| !u.is_empty()),
+            linked: c.me.and_then(|m| m.is_account_connected),
+        };
         Self {
             id: c.id,
             name: c.name,
@@ -574,6 +702,7 @@ impl From<RawCampaign> for Campaign {
             starts_at: secs(c.start_at.as_deref()),
             ends_at: secs(c.end_at.as_deref()),
             drops: c.time_based_drops.into_iter().map(Drop::from).collect(),
+            extra,
         }
     }
 }
@@ -669,6 +798,30 @@ mod tests {
         assert_eq!(inv.campaigns[1].name, "Fall");
         assert_eq!(inv.campaigns[1].drops.len(), 2);
         assert_eq!(inv.campaigns[1].drops[1].name, "Two");
+    }
+
+    #[test]
+    fn v114_23_the_view_fields_and_the_earned_history_parse() {
+        let inv = inventory_of(
+            r#"{"currentUser":{"inventory":{"dropCampaignsInProgress":[{"id":"c","name":"Fall","status":"ACTIVE",
+            "imageURL":"c.png","accountLinkURL":"https://example.test/link",
+            "game":{"id":"1","slug":"rust","displayName":"Rust","boxArtURL":"box.jpg"},
+            "self":{"isAccountConnected":false},"timeBasedDrops":[]}],
+            "gameEventDrops":[{"id":"a","name":"Old","lastAwardedAt":"2026-01-01T00:00:00Z"},
+            {"id":"b","name":"New","imageURL":"n.png","lastAwardedAt":"2026-06-01T00:00:00Z"},{"id":"c","name":null}]}}}"#,
+        );
+        let x = &inv.campaigns[0].extra;
+        assert_eq!(x.status.as_deref(), Some("ACTIVE"));
+        assert_eq!(x.game_art.as_deref(), Some("box.jpg"));
+        assert_eq!(x.link_url.as_deref(), Some("https://example.test/link"));
+        assert_eq!(x.linked, Some(false));
+        assert_eq!(inv.earned, ["a", "b", "c"]);
+        // Newest first; the unnamed one is left out.
+        assert_eq!(inv.history.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["New", "Old"]);
+        // Plain answers still parse: nothing extra, nothing linked.
+        let plain = inventory_of(r#"{"currentUser":{"inventory":{"dropCampaignsInProgress":[{"id":"p","name":"P"}],"gameEventDrops":[{"id":"z"}]}}}"#);
+        assert_eq!(plain.campaigns[0].extra, CampaignExtra::default());
+        assert!(plain.history.is_empty());
     }
 
     #[test]

@@ -670,3 +670,67 @@ fn stream_together_skips_channels_already_there_and_stops_at_nine() {
     assert_eq!(add_into(&mut t, &tab, &["late"]), Err(NO_CHANNELS));
     assert_eq!(add_into(&mut t, "nope", &["x"]), Err(GONE_TAB));
 }
+
+fn ids(v: &[&str]) -> Vec<String> {
+    v.iter().map(|s| (*s).to_owned()).collect()
+}
+
+#[test]
+fn pinned_tabs_move_to_the_front_in_pin_order() {
+    let mut t = tabs(&["a", "b", "c", "d"]);
+    apply(&mut t, TabOp::Pin { tabs: ids(&["c"]), pinned: true });
+    apply(&mut t, TabOp::Pin { tabs: ids(&["b"]), pinned: true });
+    assert_eq!(order(&t), ["c", "b", "a", "d"]);
+    // Dragging an unpinned tab to the front, or a pinned one to the back, doesn't leave the block.
+    apply(&mut t, TabOp::Move { tab: "d".into(), before: Some("c".into()), group: None });
+    assert_eq!(order(&t), ["c", "b", "d", "a"]);
+    apply(&mut t, TabOp::Move { tab: "c".into(), before: None, group: None });
+    assert_eq!(order(&t), ["b", "c", "d", "a"]);
+    // Unpinning keeps it at the front of the unpinned.
+    apply(&mut t, TabOp::Pin { tabs: ids(&["b"]), pinned: false });
+    assert_eq!(order(&t), ["c", "b", "d", "a"]);
+    assert!(!t.tabs[1].pinned && t.tabs[0].pinned);
+}
+
+#[test]
+fn pins_stay_inside_their_group_and_survive_a_round_trip() {
+    let mut t = tabs(&["a", "b", "c"]);
+    apply(&mut t, TabOp::NewGroup { tabs: ids(&["a", "b", "c"]), name: "g".into(), color: GroupColor::Blue });
+    apply(&mut t, TabOp::Pin { tabs: ids(&["c"]), pinned: true });
+    assert_eq!(order(&t), ["c", "a", "b"]);
+    assert!(t.tabs.iter().all(|x| x.group.is_some()));
+    let back: Tabs = serde_json::from_value(serde_json::to_value(&t).unwrap()).unwrap();
+    assert_eq!(back, t);
+    assert!(back.tabs[0].pinned);
+}
+
+#[test]
+fn pinning_keeps_a_group_where_it_is() {
+    let mut t = tabs(&["a", "b", "c", "d"]);
+    apply(&mut t, TabOp::NewGroup { tabs: ids(&["b"]), name: "g".into(), color: GroupColor::Blue });
+    apply(&mut t, TabOp::NewGroup { tabs: ids(&["c", "d"]), name: "h".into(), color: GroupColor::Red });
+    apply(&mut t, TabOp::Pin { tabs: ids(&["b"]), pinned: true });
+    assert_eq!(order(&t), ["a", "b", "c", "d"]);
+    apply(&mut t, TabOp::Pin { tabs: ids(&["c", "d"]), pinned: true });
+    assert_eq!(order(&t), ["a", "b", "c", "d"]);
+    apply(&mut t, TabOp::Pin { tabs: ids(&["a"]), pinned: true });
+    assert_eq!(order(&t), ["a", "b", "c", "d"]);
+}
+
+#[test]
+fn a_tab_colour_is_set_cleared_and_kept_apart_from_its_group() {
+    let mut t = tabs(&["a", "b"]);
+    apply(&mut t, TabOp::NewGroup { tabs: ids(&["a"]), name: "g".into(), color: GroupColor::Blue });
+    apply(&mut t, TabOp::Colour { tabs: ids(&["a", "b"]), color: Some(GroupColor::Red) });
+    assert!(t.tabs.iter().all(|x| x.color == Some(GroupColor::Red)));
+    assert_eq!(t.groups[0].color, GroupColor::Blue);
+    apply(&mut t, TabOp::Colour { tabs: ids(&["a"]), color: None });
+    assert_eq!((t.tabs[0].color, t.tabs[1].color), (None, Some(GroupColor::Red)));
+    assert!(t.apply(TabOp::Colour { tabs: ids(&["gone"]), color: None }, &mut counter()).is_err());
+}
+
+#[test]
+fn old_tab_files_load_unpinned_and_uncoloured() {
+    let tab: Tab = serde_json::from_str(r#"{"id":"x","columns":[]}"#).unwrap();
+    assert!(!tab.pinned && tab.color.is_none());
+}

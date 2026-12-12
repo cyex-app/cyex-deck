@@ -86,6 +86,10 @@ fn handle(app: &AppHandle, out: Out) {
                 live.session_id = None;
             }
         }
+        // V114-17 An ad break began: the Ads card reads the schedule again (last ad, next ad).
+        Out::Notification { kind, .. } if kind == "channel.ad_break.begin" => {
+            let _ = tauri::Emitter::emit(app, "stream:ads", ());
+        }
         Out::Notification { kind, event, .. } => match parse_activity(&kind, &event) {
             // Shared with the mod feed, which may hold the follow subscription (D30).
             Some(Activity::Follow { user, .. }) => {

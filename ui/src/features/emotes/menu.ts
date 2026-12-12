@@ -82,3 +82,53 @@ export function searchCapped(menu: EmoteMenu, q: string, limit = 200, used?: Map
   const groups = PROVIDER_TABS.map((tab) => ({ tab, emotes: found.filter((m) => m.provider === tab) })).filter((g) => g.emotes.length);
   return { groups, cut: all.length > limit };
 }
+
+/** V114-33 A run of one section's emotes under a small heading (`null`: no heading). */
+export interface EmoteRun {
+  heading: string | null;
+  emotes: MenuEmote[];
+}
+
+const TWITCH_ORDER = ['Global', 'Tier 1', 'Tier 2', 'Tier 3', 'Subscriber', 'Follower', 'Bits', 'Hype Train', 'Other'];
+
+/** V114-33 Which Twitch group an emote sits in: its kind, subscriber emotes by tier. */
+export function twitchGroup(m: MenuEmote): string {
+  switch (m.kind) {
+    case 'global':
+      return 'Global';
+    case 'subscription':
+      return m.tier ? `Tier ${m.tier}` : 'Subscriber';
+    case 'follower':
+      return 'Follower';
+    case 'bits':
+      return 'Bits';
+    case 'hypeTrain':
+      return 'Hype Train';
+    default:
+      return 'Other';
+  }
+}
+
+/** V114-33 A section's emotes in runs under headings. Twitch: Global, subscriber tiers, Follower,
+ *  Bits, Hype Train, Other; 7TV: zero-width emotes first. A section with one run of either needs
+ *  no heading (its title says it), and the other providers keep a plain list. Menu order is kept
+ *  inside each run. */
+export function runs(provider: ProviderTab, emotes: MenuEmote[]): EmoteRun[] {
+  if (provider === 'twitch') {
+    const by = new Map<string, MenuEmote[]>();
+    for (const m of emotes) by.set(twitchGroup(m), [...(by.get(twitchGroup(m)) ?? []), m]);
+    if (by.size < 2) return [{ heading: null, emotes }];
+    return [...by.entries()]
+      .sort(([a], [b]) => TWITCH_ORDER.indexOf(a) - TWITCH_ORDER.indexOf(b))
+      .map(([heading, list]) => ({ heading, emotes: list }));
+  }
+  if (provider === 'seventv') {
+    const zero = emotes.filter((m) => m.zeroWidth);
+    if (!zero.length || zero.length === emotes.length) return [{ heading: null, emotes }];
+    return [
+      { heading: 'Zero-width', emotes: zero },
+      { heading: 'Emotes', emotes: emotes.filter((m) => !m.zeroWidth) },
+    ];
+  }
+  return [{ heading: null, emotes }];
+}

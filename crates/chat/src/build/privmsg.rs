@@ -82,21 +82,21 @@ pub fn privmsg(line: &Line<'_>, ctx: &mut Ctx<'_>) -> Option<ChatMessage> {
     Some(ChatMessage {
         id: line.tag_nonempty("id").map_or_else(|| ctx.local_id(), str::to_owned),
         ts: timestamp(line, ctx.now_ms),
-        sender: Some(sender),
+        sender: Some(super::sender::share(sender)),
         body,
         notice: None,
-        reply,
-        reward: reward_of(line),
-        source,
+        reply: reply.map(Box::new),
+        reward: reward_of(line).map(Box::new),
+        source: source.map(Box::new),
         flags,
         meta: Meta {
             // The deck's own nonce looks like the website's: our own lines name no app.
             client: (!own).then(|| Client::from_nonce(line.raw_tag("client-nonce").unwrap_or(""))).flatten(),
             effect: (line.raw_tag("msg-id") == Some("animated-message"))
-                .then(|| line.tag_nonempty("animation-id").map(str::to_owned))
+                .then(|| line.tag_nonempty("animation-id").map(Box::from))
                 .flatten(),
             // V107-R34 A history line that was deleted; a CLEARCHAT after it says more.
-            gone: line.tag_flag("rm-deleted").then(|| Gone::new(GoneHow::Deleted, None)),
+            gone: line.tag_flag("rm-deleted").then(|| Box::new(Gone::new(GoneHow::Deleted, None))),
             ..Meta::default()
         },
     })
@@ -244,7 +244,7 @@ mod tests {
         assert!(m.flags.is_empty());
         let s = m.sender.unwrap();
         assert_eq!(s.display, "Foo");
-        assert_ne!(s.color.dark, "#0000ff", "dark blue gets lifted in dark mode");
+        assert_ne!(&*s.color.dark, "#0000ff", "dark blue gets lifted in dark mode");
     }
 
     #[test]

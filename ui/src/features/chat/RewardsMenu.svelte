@@ -17,10 +17,14 @@
   import { formatNumber } from '../../lib/format';
   import { ARROWS, nearest } from '../../lib/gridNav';
   import { gate } from '../../lib/gate.svelte';
+  import { everyShown } from '../../lib/awake';
+  import { settings } from '../../lib/settings.svelte';
   import { toast } from '../../lib/toast.svelte';
   import EmotePick from './EmotePick.svelte';
   import { btnMemo, remember } from './btnCache';
+  import PointsChart from './PointsChart.svelte';
   import PowerUps from './PowerUps.svelte';
+  import { ordered, pinsOf, togglePin, whyNot } from './rewardPins';
   import { blocked, NOT_ENOUGH, short } from './rewards';
   import type { ChatRoom } from './room.svelte';
   import Loading from '../../components/Loading.svelte';
@@ -53,7 +57,8 @@
     needsText: boolean;
     /** The reward picks an emote. */
     emote?: 'unlock' | 'modify';
-    available: boolean;
+    /** V114-29 Why it can't be redeemed now, or null. */
+    reason: string | null;
   }
 
   /** Built-in rewards this app can redeem. */
@@ -80,6 +85,15 @@
   let emote = $state<string | null>(null);
   let busy = $state(false);
   let page = $state<'points' | 'bits'>('points');
+  /** V114-29 This channel's pinned rewards, read when the menu opens. */
+  let pins = $state<string[]>([]);
+  /** V114-29 The clock cooldown reasons are judged by; ticks while the menu is open. */
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!open) return;
+    now = Date.now();
+    return everyShown(() => (now = Date.now()), 15_000);
+  });
 
   const canRedeem = $derived(room.account !== null && accounts.can('points', room.account));
   const name = $derived(points?.name ?? seen.pointsName ?? 'Channel points');
@@ -99,7 +113,7 @@
         prompt: null,
         needsText: AUTOMATIC[r.kind].needsText,
         emote: AUTOMATIC[r.kind].emote,
-        available: r.available,
+        reason: whyNot(r.reason, r.cooldownUntil, now),
       }));
     const custom = points.custom.map((r) => ({
       id: r.id,
@@ -109,9 +123,10 @@
       image: r.image,
       prompt: r.prompt,
       needsText: r.inputRequired,
-      available: r.available,
+      reason: whyNot(r.reason, r.cooldownUntil, now),
     }));
-    return [...auto, ...custom].sort((a, b) => a.cost - b.cost);
+    // V114-29 Pinned first, then by cost; the ones that can't be redeemed now come last, greyed with why.
+    return ordered([...auto, ...custom], pins);
   });
 
   /** Nothing to show: no points here, or none and nothing to redeem. */
@@ -157,12 +172,15 @@
     open = !open;
     picked = null;
     page = 'points';
-    if (open) void load();
+    if (open) {
+      pins = pinsOf(room.login);
+      void load();
+    }
   }
 
   /** Every reward asks once more before spending points. */
   function pick(c: Choice) {
-    if (!canRedeem || !c.available || locked) return;
+    if (!canRedeem || c.reason || locked) return;
     picked = c;
     text = '';
     emote = null;
@@ -183,7 +201,8 @@
       toast.info(
         await chatIpc.redeem(room.view, picked.id, picked.needsText ? text : undefined, emote ?? undefined),
       );
-      open = false;
+      // V114-29 Setting "Close rewards after redeeming"; off keeps the list for the next one.
+      if (settings.v.chat.rewardsClose) open = false;
       picked = null;
       void load();
     } catch (e) {
@@ -228,13 +247,15 @@
         {/if}
         {#if points?.balance != null && page === 'points'}<span class="balance">{formatNumber(points.balance)}</span>{/if}
       </header>
+      <!-- V114-35 -->
+      {#if page === 'points'}<PointsChart view={room.view} balance={points?.balance ?? null} />{/if}
       {#if !canRedeem}
         <!-- V102-20 -->
         <p class="note locked"><NeedsSignIn kind="gql" account={room.account} text="Redeeming needs it." /></p>
       {/if}
       {#if locked}<p class="note">{locked}</p>{/if}
       {#if page === 'bits'}
-        <PowerUps {room} {locked} ondone={() => (open = false)} />
+        <PowerUps {room} {locked} ondone={() => settings.v.chat.rewardsClose && (open = false)} />
       {:else if picked}
         <div class="confirm">
           <div class="title">{picked.title} · {formatNumber(picked.cost)}</div>
@@ -279,22 +300,37 @@
         <div class="grid" onkeydown={gridKey}>
           {#each choices as c (c.id)}
             <!-- Paused or on cooldown is already greyed: one reason at a time. -->
-            {@const lack = c.available && short(c.cost, balance)}
+            {@const lack = !c.reason && short(c.cost, balance)}
+            {@const pinned = pins.includes(c.id)}
+            <div class="cell">
             <button
               class="reward"
               class:lack
               aria-disabled={lack ? 'true' : undefined}
               aria-describedby={lack ? `lack-${room.login}` : undefined}
-              disabled={!canRedeem || !c.available || !!locked}
+              disabled={!canRedeem || !!c.reason || !!locked}
               style:--rc={c.color}
               onclick={() => pick(c)}
-              use:tooltip={{ label: c.title, hint: locked || (lack ? NOT_ENOUGH : (c.prompt ?? undefined)) }}
+              use:tooltip={{ label: c.title, hint: locked || c.reason || (lack ? NOT_ENOUGH : (c.prompt ?? undefined)) }}
             >
               <span class="tile">{#if c.image}<img src={c.image} alt="" />{/if}</span>
               <span class="rt">{c.title}</span>
               <!-- V107-H11b Still clickable: the confirm says it again. -->
               <span class="cost">{#if lack}<Icon name="lock" size={10} />{/if}{formatNumber(c.cost)}</span>
+              {#if c.reason}<span class="why">{c.reason}</span>{/if}
             </button>
+            <!-- V114-29 -->
+            <button
+              class="pin"
+              class:on={pinned}
+              aria-pressed={pinned}
+              aria-label={pinned ? `Unpin ${c.title}` : `Pin ${c.title}`}
+              onclick={() => (pins = togglePin(room.login, c.id))}
+              use:tooltip={pinned ? 'Unpin' : 'Pin to the top'}
+            >
+              <Icon name={pinned ? 'pinFilled' : 'pin'} size={11} />
+            </button>
+            </div>
           {/each}
         </div>
       {/if}
@@ -373,6 +409,42 @@
     gap: 6px;
     max-height: 300px;
     overflow-y: auto;
+  }
+  .cell {
+    position: relative;
+    display: flex;
+  }
+  .cell > .reward {
+    flex: 1;
+    min-width: 0;
+  }
+  .pin {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    background: var(--surface);
+    border: 0;
+    border-radius: var(--radius);
+    color: var(--muted);
+    opacity: 0;
+  }
+  .cell:hover .pin,
+  .pin:focus-visible,
+  .pin.on {
+    opacity: 1;
+  }
+  .pin:hover {
+    color: var(--text);
+  }
+  .why {
+    color: var(--muted);
+    font-size: 0.7rem;
+    text-align: center;
   }
   .reward {
     display: flex;

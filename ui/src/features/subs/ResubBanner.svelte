@@ -35,9 +35,11 @@
     login: string;
     /** Set while sharing: the message box sends to the share instead of chat. */
     share?: SendOverride | null;
+    /** V114-05 True while the banner shows; the watch streak banner waits behind it. */
+    active?: boolean;
   }
 
-  let { account, login, share = $bindable(null) }: Props = $props();
+  let { account, login, share = $bindable(null), active = $bindable(false) }: Props = $props();
 
   let resub = $state<Resub | null>(null);
   /** The channel's display name, from the same read. */
@@ -57,6 +59,10 @@
   const streamStart = $derived(Object.values(tabs.live).find((c) => c.login === login.toLowerCase())?.stream?.startedAt ?? null);
   const shown = $derived(account && resub && showsAlert(resub.id, skipped, hiddenUntilStream(hiddenAt, streamStart)) ? resub : null);
   const pinned = $derived(!!key && pinnedKey === key);
+
+  $effect(() => {
+    active = !!shown;
+  });
 
   // V113-10 The countdown: time on screen, paused while hovered, focused, sharing or pinned,
   // and while the banner isn't in view (another tab, a hidden window).

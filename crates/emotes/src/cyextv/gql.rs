@@ -59,6 +59,20 @@ fn from_code(code: &str, message: &str) -> GqlError {
     }
 }
 
+/// V114-43 `emoteModifiers` rows as (code, moving); rows without a code are skipped.
+pub fn parse_modifiers(data: &Value) -> Vec<(String, bool)> {
+    data["emoteModifiers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| {
+            let code = m["code"].as_str().filter(|c| !c.is_empty() && c.len() <= 8)?;
+            Some((code.to_owned(), m["moving"].as_bool().unwrap_or(false)))
+        })
+        .take(64)
+        .collect()
+}
+
 /// The status and body of a call to `data`, or the first error.
 pub fn read_answer(status: u16, body: &[u8]) -> Result<Value, GqlError> {
     match status {
@@ -533,14 +547,24 @@ impl Gql {
     }
 
     async fn call(&self, bearer: &str, query: &str, vars: Value) -> Result<Value, GqlError> {
+        self.send(Some(bearer), query, vars).await
+    }
+
+    async fn send(&self, bearer: Option<&str>, query: &str, vars: Value) -> Result<Value, GqlError> {
         let body = json!({ "query": query, "variables": vars });
         let bytes = serde_json::to_vec(&body).map_err(|_| GqlError::Down)?;
         let (status, out) = self
             .http
-            .send("POST", &self.url, Some(bearer), Some(("application/json".into(), bytes)), MAX)
+            .send("POST", &self.url, bearer, Some(("application/json".into(), bytes)), MAX)
             .await
             .map_err(|_| GqlError::Down)?;
         read_answer(status, &out)
+    }
+
+    /// V114-43 `emoteModifiers` (public, no session): each code and whether it moves.
+    pub async fn emote_modifiers(&self) -> Result<Vec<(String, bool)>, GqlError> {
+        let d = self.send(None, "query EmoteModifiers { emoteModifiers { code moving } }", json!({})).await?;
+        Ok(parse_modifiers(&d))
     }
 
     /// `myCosmetics`: what you own and show.
@@ -647,6 +671,20 @@ fn set_emote(d: &Value, field: &str) -> Result<SetEmote, GqlError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v114_43_emote_modifiers_rows() {
+        let d = json!({ "emoteModifiers": [
+            { "code": "w", "name": "Wide", "moving": false },
+            { "code": "rb", "name": "Rainbow", "moving": true },
+            { "code": "", "moving": true },
+            { "name": "no code" },
+            { "code": "x".repeat(40), "moving": false }
+        ] });
+        assert_eq!(parse_modifiers(&d), [("w".to_owned(), false), ("rb".to_owned(), true)]);
+        assert!(parse_modifiers(&json!({})).is_empty());
+        assert!(parse_modifiers(&json!({ "emoteModifiers": null })).is_empty());
+    }
 
     fn owned() -> Value {
         json!({

@@ -1,8 +1,9 @@
 <!-- V107-B Bits picker next to the rewards. V107-H10a Amount first (presets or any number),
      then the style: one icon per cheermote at the tier the amount reaches. A pick puts
-     "PrefixN" in the box; Enter sends it through the cheer path. -->
+     "PrefixN" in the box; Enter sends it through the cheer path.
+     V114-06 The watch streak below, for accounts signed in to GQL. -->
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
 
   import Icon from '../../components/Icon.svelte';
   import Loading from '../../components/Loading.svelte';
@@ -11,6 +12,7 @@
   import { moveFor } from '../../components/select.ts';
   import { tooltip } from '../../components/tooltip.svelte';
   import type { Cheermote } from '../../ipc/bindings/Cheermote';
+  import { accounts } from '../../lib/accounts.svelte';
   import { density } from '../../lib/density.svelte';
   import { formatNumber } from '../../lib/format';
   import { settings } from '../../lib/settings.svelte';
@@ -18,6 +20,7 @@
   import { catalogs } from './catalog.svelte';
   import { CHEER_MAX, canAfford, cheerFloor, cheerPresets, startAmount, wordMin, type CheerRules } from './cheer';
   import type { ChatRoom } from './room.svelte';
+  import StreakSection from './StreakSection.svelte';
   import { cheerImg, cheerTier } from './urls';
 
   interface Props {
@@ -90,9 +93,14 @@
     open = !open;
     if (!open) return;
     void catalogs.loadGlobal();
-    void catalogs.loadChannel(room.login);
     void box.load();
   }
+
+  // V114-M41 The channel's cheermotes stay loaded while the menu is open.
+  $effect(() => {
+    if (!open) return;
+    return catalogs.loadChannel(untrack(() => room.login));
+  });
 
   function pick(c: Cheermote) {
     if (locked || !canAfford(amount, rules)) return;
@@ -183,6 +191,7 @@
           </div>
         {/if}
       {/if}
+      {#if room.account && accounts.can('subs', room.account)}<StreakSection account={room.account} login={room.login} />{/if}
     </div>
   </Popover>
 </div>

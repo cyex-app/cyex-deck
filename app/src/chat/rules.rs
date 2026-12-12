@@ -47,6 +47,7 @@ pub fn rebuild(app: &AppHandle) {
         min: 2,
     });
     rules.plain_names = c.plain_names;
+    rules.gifts_each = c.gift_subs == cyex_settings::schema::GiftSubs::Each;
     let state = app.state::<RuleState>();
     let blocked: HashSet<String> = state
         .blocked

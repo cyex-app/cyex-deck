@@ -33,3 +33,25 @@ export class Burst {
     }, this.delay);
   }
 }
+
+/** V114 Runs `sweep` `ms` after it is armed, and again while `sweep` says entries are left: a cache
+ *  read once (a channel opened once) empties on its own instead of waiting for the next read. */
+export class Sweep {
+  private timer: ReturnType<typeof setTimeout> | null = null;
+
+  private readonly ms: number;
+  private readonly sweep: () => boolean;
+
+  constructor(ms: number, sweep: () => boolean) {
+    this.ms = ms;
+    this.sweep = sweep;
+  }
+
+  arm(): void {
+    if (this.timer !== null) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      if (this.sweep()) this.arm();
+    }, this.ms);
+  }
+}

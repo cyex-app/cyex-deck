@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { commandItems, emoteItems, emoteList, viewerLevel } from './suggestions.ts';
+import { commandItems, emoteItems, emoteList, seenEmotes, viewerLevel } from './suggestions.ts';
 
 test('emotes before emoji', () => {
   const items = emoteItems(
@@ -82,4 +82,16 @@ test('V110-A-idea the list says how many more matched than it shows', () => {
   assert.equal(r.more, 4);
   assert.equal(emoteList('Kappa', emotes.slice(0, 3), []).more, 0);
   assert.deepEqual(emoteList('Kappa', emotes, []).items, emoteItems('Kappa', emotes, []));
+});
+
+test('V114 emotes seen in chat come once each, first seen first, and complete the same', () => {
+  const e = (name: string, id: string, provider: 'twitch' | '7tv' = '7tv') => ({ t: 'emote', name, id, provider, animated: false });
+  const lines = Array.from({ length: 500 }, (_, i) => ({ body: [e('KEKW', '1'), { t: 'text' }, e(i % 2 ? 'OMEGALUL' : 'KEKW', i % 2 ? '2' : '1'), e('KEKW', '9', 'twitch')] }));
+  const seen = seenEmotes(lines);
+  assert.deepEqual(
+    seen.map((s) => `${s.provider}:${s.id}:${s.name}`),
+    ['7tv:1:KEKW', 'twitch:9:KEKW', '7tv:2:OMEGALUL'],
+  );
+  const every = lines.flatMap((l) => l.body.filter((f) => f.t === 'emote')) as Parameters<typeof emoteList>[1];
+  assert.deepEqual(emoteList('KE', seen, []), emoteList('KE', every, []), 'same suggestions as with every repeat');
 });

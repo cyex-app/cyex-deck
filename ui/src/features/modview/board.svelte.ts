@@ -7,7 +7,7 @@ import { mods } from './moderation.svelte';
 
 export class ModBoard {
   channelId = $state<string | null>(null);
-  board = $state<Board0>({ activity: [], actions: [], held: [], suspicious: [], older: false });
+  board = $state<Board0>({ activity: [], actions: [], held: [], suspicious: [], watched: [], older: false });
   /** What failed to load, with Retry; `retry` re-runs the loads. */
   problem = $state('');
   retry = $state(0);

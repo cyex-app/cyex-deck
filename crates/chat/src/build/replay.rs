@@ -47,7 +47,7 @@ pub fn replay(c: &Comment<'_>, ctx: &mut Ctx<'_>) -> ChatMessage {
     let mut msg = ChatMessage {
         id: c.id.to_owned(),
         ts: c.ts,
-        sender: Some(Sender {
+        sender: Some(super::sender::share(Sender {
             id: c.user_id.to_owned(),
             login: c.login.to_owned(),
             display: crate::tokenize::shown(c.display).into_owned(),
@@ -56,12 +56,12 @@ pub fn replay(c: &Comment<'_>, ctx: &mut Ctx<'_>) -> ChatMessage {
                 .badges
                 .iter()
                 .map(|(set, version)| Badge {
-                    set: set.clone(),
-                    version: version.clone(),
+                    set: super::sender::badge_word(set),
+                    version: super::sender::badge_word(version),
                     info: None,
                 })
                 .collect(),
-        }),
+        })),
         body: tokens.body,
         notice: None,
         reply: None,
@@ -109,7 +109,7 @@ mod tests {
         );
         assert!(matches!(&msg.body[3], Fragment::Link { url, .. } if url == "https://twitch.tv/x"));
         let s = msg.sender.unwrap();
-        assert_eq!((s.display.as_str(), s.badges[0].version.as_str()), ("Bob", "12"));
+        assert_eq!((s.display.as_str(), &*s.badges[0].version), ("Bob", "12"));
         assert!(s.color.dark.starts_with('#'));
     }
 }

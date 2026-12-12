@@ -23,6 +23,7 @@
   import { discover } from '../discover/discover.svelte';
   import { visibleCards } from '../discover/hidden';
   import { home } from './home.svelte';
+  import RecapsRow from './RecapsRow.svelte';
   import { sortEntries } from './sortMenu';
   import Loading from '../../components/Loading.svelte';
   import SearchField from '../../components/SearchField.svelte';
@@ -149,6 +150,8 @@
         <Button onclick={() => void home.refresh(true)}>Try again</Button>
       </div>
     {/if}
+
+    {#if home.account}<RecapsRow follows={home.follows} account={home.account} />{/if}
 
     {#if lists.favorites.length}
       <section>

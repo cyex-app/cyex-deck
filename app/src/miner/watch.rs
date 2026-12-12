@@ -5,6 +5,8 @@
 //! every segment of its stream is looked at (also for channels with drops), a minute spade
 //! turns down reads spade's address again, and watch streaks are confirmed from Twitch's
 //! count once a minute while one is due. Hidden with nothing to do, the loop parks.
+//! V114-47/48 Picks follow the rules and `fillSlots`; a badge can pause for watch streaks.
+//! V114-52 Predictions are followed on every live listed channel, up to [`BET_TOPICS`].
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -30,14 +32,11 @@ const LOG_SECS: u64 = 5 * 60;
 const GAP_SECS: i64 = 30;
 /// Pause after Twitch says too many requests (the reference script has none).
 const BACKOFF: Duration = Duration::from_secs(60);
-/// What the miner follows on each watched channel.
-const CHANNEL_KINDS: [Kind; 5] = [
-    Kind::Playback,
-    Kind::Raid,
-    Kind::Moments,
-    Kind::Predictions,
-    Kind::Points,
-];
+/// What the miner follows on each watched channel. Predictions go by `bet_topics`.
+const CHANNEL_KINDS: [Kind; 4] = [Kind::Playback, Kind::Raid, Kind::Moments, Kind::Points];
+/// V114-52 Channels whose predictions are followed for bets: one Hermes connection's worth
+/// (50 topics, `cyex_twitch::hermes`), streams playing here first, then the list in order.
+const BET_TOPICS: usize = 50;
 /// V110-U68 What the miner follows on a helper channel: no raids, no bets on strangers.
 const HELPER_KINDS: [Kind; 3] = [Kind::Playback, Kind::Moments, Kind::Points];
 /// V110-U68 Twitch's streak count is read this often while a streak is due.
@@ -45,6 +44,9 @@ const STREAK_CHECK: i64 = 60_000;
 /// V110-U68 With the count to confirm it, a streak stays due this long (Twitch grants it
 /// within minutes; past this the stream likely gives none).
 const STREAK_CONFIRM_SECS: u64 = 20 * 60;
+/// V114-48 A streak break ends after this long even without Twitch's word (the streams may
+/// be out of reach); it doesn't start again for the same streams.
+const BREAK_MAX_MS: i64 = 20 * 60_000;
 
 pub fn spawn(app: &AppHandle) {
     let app = app.clone();
@@ -118,56 +120,112 @@ pub(super) fn streak_step(start: Option<u32>, count: Option<u32>, fresh: bool) -
     }
 }
 
-fn candidate(c: &Chan, claim_drops: bool, now: i64) -> Candidate {
+/// The stream a channel is on now, to tell a break's streams apart.
+fn stream_of(c: &Chan) -> Option<&str> {
+    c.stream.as_ref().map(|s| s.id.as_str())
+}
+
+/// V114-53 Switches off for a channel take it out of what they rule: no streak, no drops.
+/// V114-48 A stream that can't be reached (`HELPER_FAILS` minutes in a row) or whose break
+/// ran out (`spent`) has no streak to wait for. V114-49 Helpers only count as badge targets.
+fn candidate(c: &Chan, s: &cyex_settings::schema::Miner, spent: &HashSet<(String, String)>, now: i64) -> Candidate {
+    let sw = s.switches(&c.id);
+    let unreachable = c.fails >= super::badges::HELPER_FAILS;
+    let out = stream_of(c).is_some_and(|sid| spent.contains(&(c.id.clone(), sid.to_owned())));
     Candidate {
         id: c.id.clone(),
         ready: c.stream.is_some() && c.live_since > 0 && now - c.live_since >= SETTLE_MS,
-        streak_due: streak_due(&c.streak, c.streak_start.is_some(), now),
-        drops: claim_drops && c.drops,
+        starred: s.is_starred(&c.id),
+        helper: c.helper_for.is_some(),
+        streak_due: sw.streak && !unreachable && !out && streak_due(&c.streak, c.streak_start.is_some(), now),
+        partly_watched: c.streak.watched_secs > 0,
+        streak_count: c.streak_count.filter(|_| sw.streak),
+        drops: sw.drops && c.drops,
         multiplier: c.multiplier,
         balance: c.balance.unwrap_or(0),
     }
+}
+
+/// The plan for this round and the badge focus it gives.
+fn plan_now(st: &super::State, s: &cyex_settings::schema::Miner, now: i64) -> (Plan, Option<(String, String)>) {
+    if st.account.is_none() {
+        return (Plan::default(), None);
+    }
+    let targets = super::badges::targets(st, s);
+    let watching: HashSet<&str> = st.watching.iter().map(String::as_str).collect();
+    let free = SLOTS.saturating_sub(watching.len());
+    let list: Vec<Candidate> = st
+        .channels
+        .iter()
+        .filter(|c| !watching.contains(c.id.as_str()))
+        .map(|c| candidate(c, s, &st.break_spent, now))
+        .collect();
+    match targets.playing {
+        // The stream playing here earns the badge (W1 sends its minutes): nothing else.
+        Some(f) => (Plan::default(), Some(f)),
+        None => {
+            let p = plan::plan(&list, &targets.ids, &s.order, s.fill_slots, free);
+            let f = p
+                .focus
+                .as_ref()
+                .and_then(|ch| super::badges::campaign_of(st, s, ch).map(|camp| (ch.clone(), camp)));
+            (p, f)
+        }
+    }
+}
+
+/// V114-48 Keeps the break's clock: true when a break has run [`BREAK_MAX_MS`] without
+/// ending, its streams are then marked spent and the break is over.
+fn break_expired(st: &mut super::State, on: bool, slots: &[String], now: i64) -> bool {
+    if !on {
+        st.break_since = None;
+        return false;
+    }
+    let since = *st.break_since.get_or_insert(now);
+    if now - since < BREAK_MAX_MS {
+        return false;
+    }
+    st.break_since = None;
+    let pairs: Vec<(String, String)> = slots
+        .iter()
+        .filter_map(|id| {
+            let c = st.channels.iter().find(|c| c.id == *id)?;
+            Some((id.clone(), stream_of(c)?.to_owned()))
+        })
+        .collect();
+    // Streams that ended are forgotten.
+    let live: HashSet<(String, String)> = st
+        .channels
+        .iter()
+        .filter_map(|c| Some((c.id.clone(), stream_of(c)?.to_owned())))
+        .collect();
+    st.break_spent.retain(|p| live.contains(p));
+    st.break_spent.extend(pairs);
+    true
 }
 
 /// Picks the slots for this round and follows their Hermes topics.
 fn pick(app: &AppHandle) -> Vec<String> {
     let s = super::settings(app);
     let now = now_ms();
-    let (picked, changed, old, news) = {
+    let (picked, changed, old, mut news) = {
         let mut st = lock(app);
-        let (plan, focus) = if st.account.is_none() {
-            (Plan::default(), None)
-        } else {
-            let targets = super::badges::targets(&st, &s);
-            let watching: HashSet<&str> = st.watching.iter().map(String::as_str).collect();
-            let free = SLOTS.saturating_sub(watching.len());
-            let list: Vec<Candidate> = st
-                .channels
-                .iter()
-                .filter(|c| !watching.contains(c.id.as_str()))
-                .map(|c| candidate(c, s.claim_drops, now))
-                .collect();
-            let first: Vec<String> = s.first.iter().map(|c| c.id.clone()).collect();
-            match targets.playing {
-                // The stream playing here earns the badge (W1 sends its minutes): nothing else.
-                Some(f) => (Plan::default(), Some(f)),
-                None => {
-                    let p = plan::plan(&list, &targets.ids, &first, &s.order, free);
-                    let f = p
-                        .focus
-                        .as_ref()
-                        .and_then(|ch| super::badges::campaign_of(&st, &s, ch).map(|camp| (ch.clone(), camp)));
-                    (p, f)
-                }
-            }
-        };
+        let (mut plan, mut focus) = plan_now(&st, &s, now);
+        // V114-48 A break that ran out: the same round plans again without those streams.
+        let on = plan.streak_break && plan.focus.is_some();
+        let expired = break_expired(&mut st, on, &plan.slots, now);
+        if expired {
+            (plan, focus) = plan_now(&st, &s, now);
+        }
         let picked = plan.slots;
         let changed = picked != st.slots;
         let old = std::mem::replace(&mut st.slots, picked.clone());
-        let news = focus_news(&mut st, focus);
+        let mut news = focus_news(&mut st, focus);
+        news.extend(break_news(&mut st, plan.streak_break && plan.focus.is_some(), expired, &picked));
         (picked, changed, old, news)
     };
     let focus_changed = !news.is_empty();
+    news.retain(|n| !n.1.is_empty());
     for (channel, text) in news {
         log::add(app, LogKind::Badge, channel.as_deref(), text);
     }
@@ -231,8 +289,74 @@ fn focus_news(st: &mut super::State, focus: Option<(String, String)>) -> Vec<(Op
     out
 }
 
-/// Follows the Hermes topics of the slots and of streams watched in the app.
+/// V114-48 Log lines for a streak break that starts or ends while a badge is earned. An
+/// ended break with no focus left says nothing (`focus_news` did); an empty text only marks
+/// a change.
+fn break_news(st: &mut super::State, on: bool, expired: bool, slots: &[String]) -> Vec<(Option<String>, String)> {
+    if st.streak_break == on {
+        return Vec::new();
+    }
+    st.streak_break = on;
+    let Some((ch, camp)) = st.focus.clone() else {
+        return vec![(None, String::new())];
+    };
+    let badge = cyex_miner::badges::phrase(&super::badges::name_of(st, &camp));
+    let name = |id: &str| {
+        st.channels
+            .iter()
+            .find(|c| c.id == id)
+            .map_or_else(|| id.to_owned(), |c| c.name.clone())
+    };
+    let text = if expired {
+        format!("No watch streak came in after 20 minutes. Back to watching only {} for the {badge}.", name(&ch))
+    } else if on {
+        let names: Vec<String> = slots.iter().map(|id| name(id)).collect();
+        format!("Pausing the {badge} for watch streaks on {}.", names.join(" and "))
+    } else {
+        format!("Back to watching only {} for the {badge}.", name(&ch))
+    };
+    vec![(None, text)]
+}
+
+/// V114-52 Whose predictions to follow for bets: streams playing here, then live listed
+/// channels (no helpers) in list order, up to [`BET_TOPICS`]. None with bets off.
+fn bet_channels(st: &super::State, bets_on: bool) -> HashSet<String> {
+    if !bets_on || st.account.is_none() {
+        return HashSet::new();
+    }
+    let live = st
+        .channels
+        .iter()
+        .filter(|c| c.stream.is_some() && c.helper_for.is_none())
+        .map(|c| &c.id);
+    let mut out = HashSet::new();
+    for id in st.watching.iter().chain(live) {
+        if out.len() >= BET_TOPICS {
+            break;
+        }
+        out.insert(id.clone());
+    }
+    out
+}
+
+/// Follows the Hermes topics of the slots and of streams watched in the app, and V114-52
+/// the predictions of the channels bets may go to.
 pub(super) fn topics(app: &AppHandle) {
+    let bets_on = super::settings(app).bets.enabled;
+    let (bet_add, bet_remove) = {
+        let mut st = lock(app);
+        let want = bet_channels(&st, bets_on);
+        let add: Vec<String> = want.difference(&st.bet_topics).cloned().collect();
+        let remove: Vec<String> = st.bet_topics.difference(&want).cloned().collect();
+        st.bet_topics = want;
+        (add, remove)
+    };
+    for id in bet_add {
+        crate::hermes::add(app, Kind::Predictions, &id);
+    }
+    for id in bet_remove {
+        crate::hermes::remove(app, Kind::Predictions, &id);
+    }
     // (id, kinds) to add and to remove; a channel keeps the kinds it was followed with.
     let (add, remove) = {
         let mut st = lock(app);
@@ -286,7 +410,8 @@ async fn watch_one(app: &AppHandle, id: &str, spade_url: &str) -> bool {
         return false;
     };
     let now = now_ms();
-    let claim_drops = super::settings(app).claim_drops;
+    // V114-53 Its own drops switch.
+    let claim_drops = super::settings(app).switches(id).drops;
     let found = {
         let st = lock(app);
         let focus = st.focus.as_ref().is_some_and(|f| f.0 == id);
@@ -373,11 +498,11 @@ async fn confirm_streak(app: &AppHandle, token: &str, client_id: &str, id: &str)
     if !due {
         return;
     }
-    let count = match gql::miner::watch_streak(&http(app), gql_auth(token, client_id), id).await {
-        Ok(c) => c,
+    let (count, read) = match gql::miner::watch_streak(&http(app), gql_auth(token, client_id), id).await {
+        Ok(c) => (c, true),
         Err(e) => {
             eprintln!("miner: streak count: {e}");
-            None
+            (None, false)
         }
     };
     let earned = {
@@ -386,6 +511,10 @@ async fn confirm_streak(app: &AppHandle, token: &str, client_id: &str, id: &str)
             return;
         };
         c.streak_checked_at = now;
+        // V114-50 The table shows it; a failed read keeps what was known.
+        if read {
+            c.streak_count = count;
+        }
         let (start, earned) = streak_step(c.streak_start, count, c.streak.watched_secs <= 2 * 60);
         c.streak_start = start;
         if earned {
@@ -422,6 +551,7 @@ fn credit(app: &AppHandle, account: &str, id: &str) {
         };
         c.watched_at = now;
         c.streak.watched_secs += secs;
+        c.session.add_secs(secs);
         c.unlogged_secs += secs;
         (c.unlogged_secs >= LOG_SECS).then(|| {
             let m = c.unlogged_secs / 60;
@@ -440,7 +570,46 @@ fn credit(app: &AppHandle, account: &str, id: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Streak, joined_left, streak_due, streak_step};
+    use super::{BET_TOPICS, BREAK_MAX_MS, Streak, bet_channels, break_expired, candidate, joined_left, streak_due, streak_step};
+    use std::collections::HashSet;
+    use crate::miner::{Chan, State};
+    use cyex_twitch::gql::miner::MinerStream;
+
+    fn live(id: &str) -> Chan {
+        let mut c = Chan::new(id, id, id);
+        c.stream = Some(MinerStream {
+            id: "b".into(),
+            started_at: String::new(),
+            game: None,
+            title: String::new(),
+            viewers: 0,
+        });
+        c
+    }
+
+    #[test]
+    fn v114_52_predictions_follow_live_listed_channels_up_to_the_cap() {
+        let mut st = State {
+            account: Some("me".into()),
+            watching: vec!["tab".into()],
+            ..State::default()
+        };
+        st.channels.push(Chan::new("off", "off", "off"));
+        let mut helper = live("helper");
+        helper.helper_for = Some("camp".into());
+        st.channels.push(helper);
+        for i in 0..60 {
+            st.channels.push(live(&i.to_string()));
+        }
+        let got = bet_channels(&st, true);
+        assert_eq!(got.len(), BET_TOPICS);
+        // Streams playing here first, then the list in order; no helpers, nothing offline.
+        assert!(got.contains("tab") && got.contains("0") && got.contains("48"));
+        assert!(!got.contains("49") && !got.contains("helper") && !got.contains("off"));
+        assert!(bet_channels(&st, false).is_empty());
+        st.account = None;
+        assert!(bet_channels(&st, true).is_empty());
+    }
 
     fn v(a: &[&str]) -> Vec<String> {
         a.iter().map(|s| s.to_string()).collect()
@@ -480,5 +649,49 @@ mod tests {
             ..Streak::default()
         };
         assert!(!streak_due(&long, true, 1_000_000));
+    }
+
+    #[test]
+    fn v114_48_an_unreachable_stream_has_no_streak_to_wait_for() {
+        let s = cyex_settings::schema::Miner::default();
+        let mut c = live("a");
+        let none = HashSet::new();
+        assert!(candidate(&c, &s, &none, 1_000_000).streak_due);
+        c.fails = crate::miner::badges::HELPER_FAILS;
+        assert!(!candidate(&c, &s, &none, 1_000_000).streak_due);
+        c.fails = 0;
+        let spent: HashSet<(String, String)> = [("a".to_owned(), "b".to_owned())].into();
+        assert!(!candidate(&c, &s, &spent, 1_000_000).streak_due);
+        // Another stream of the channel is a new chance.
+        c.stream.as_mut().unwrap().id = "b2".into();
+        assert!(candidate(&c, &s, &spent, 1_000_000).streak_due);
+    }
+
+    #[test]
+    fn v114_49_helpers_are_flagged_so_they_take_no_slot() {
+        let s = cyex_settings::schema::Miner::default();
+        let mut c = live("h");
+        assert!(!candidate(&c, &s, &HashSet::new(), 0).helper);
+        c.helper_for = Some("camp".into());
+        assert!(candidate(&c, &s, &HashSet::new(), 0).helper);
+    }
+
+    #[test]
+    fn v114_48_a_break_ends_after_20_minutes_and_does_not_start_again_for_that_stream() {
+        let mut st = State::default();
+        st.channels.push(live("a"));
+        st.channels.push(live("b"));
+        let slots = v(&["a", "b"]);
+        let t0 = 5_000_000;
+        assert!(!break_expired(&mut st, true, &slots, t0));
+        assert!(!break_expired(&mut st, true, &slots, t0 + BREAK_MAX_MS - 1));
+        assert!(break_expired(&mut st, true, &slots, t0 + BREAK_MAX_MS));
+        assert!(st.break_spent.contains(&("a".to_owned(), "b".to_owned())));
+        assert_eq!(st.break_spent.len(), 2);
+        assert!(st.break_since.is_none());
+        // A break that ended on its own resets the clock.
+        assert!(!break_expired(&mut st, true, &slots, t0 + BREAK_MAX_MS + 1));
+        assert!(!break_expired(&mut st, false, &slots, t0 + BREAK_MAX_MS + 2));
+        assert!(st.break_since.is_none());
     }
 }

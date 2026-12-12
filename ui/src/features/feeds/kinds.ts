@@ -5,7 +5,7 @@ import type { IconName } from '../../components/icons';
 import type { FeedKind } from '../../ipc/bindings/FeedKind';
 import { isMentionsFeed, MENTIONS_FEED } from '../chat/mentionsTab.ts';
 
-export type FeedChoice = 'mentions' | 'live' | 'automod' | 'whispers' | 'custom';
+export type FeedChoice = 'mentions' | 'live' | 'automod' | 'whispers' | 'activity' | 'custom';
 
 export const FEED_CHOICES: { value: FeedChoice; label: string; note: string }[] = [
   { value: 'mentions', label: 'Mentions', note: 'Your mentions and replies, from every open chat.' },
@@ -16,6 +16,11 @@ export const FEED_CHOICES: { value: FeedChoice; label: string; note: string }[] 
   },
   { value: 'automod', label: 'AutoMod', note: 'Held messages from the chats you moderate. Allow or deny them here.' },
   { value: 'whispers', label: 'Whispers', note: 'Whispers you get while cyex deck runs.' },
+  {
+    value: 'activity',
+    label: 'Activity',
+    note: 'Subs, gifts, Bits, raids, redemptions, watch streaks and announcements from every chat you have open.',
+  },
   { value: 'custom', label: 'Custom feed', note: 'Messages from highlight rules set to this feed.' },
 ];
 
@@ -24,6 +29,7 @@ export const KIND: Record<Exclude<FeedKind, 'rules'>, { cap: number; icon: IconN
   live: { cap: 300, icon: 'radio', empty: 'Go-live and offline alerts show up here.' },
   automod: { cap: 200, icon: 'shield', empty: 'Nothing held right now. Held messages from chats you moderate show up here.' },
   whispers: { cap: 200, icon: 'whisper', empty: 'No whispers yet this session.' },
+  activity: { cap: 400, icon: 'activity', empty: 'Subs, raids, Bits and the like from your open chats show up here.' },
 };
 
 export interface FeedSpec {

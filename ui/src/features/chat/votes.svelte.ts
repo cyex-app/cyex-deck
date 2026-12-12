@@ -4,6 +4,7 @@ import { SvelteMap } from 'svelte/reactivity';
 
 import type { VotesUpdate } from '../../ipc/bindings/VotesUpdate';
 import { chatxIpc } from '../../ipc/chatx';
+import { Recent } from '../../lib/capped';
 
 export interface ChatVotes extends VotesUpdate {
   /** When this arrived, to count the poll's time down. */
@@ -13,12 +14,19 @@ export interface ChatVotes extends VotesUpdate {
 class Votes {
   readonly byChannel = new SvelteMap<string, ChatVotes>();
   private listening = false;
+  /** V114 Channels kept, by last news; one dropped reads its votes again when its chat opens (watch). */
+  private readonly recent = new Recent<string>(1000);
+
+  private put(channel: string, v: ChatVotes): void {
+    this.byChannel.set(channel, v);
+    for (const old of this.recent.use(channel)) this.byChannel.delete(old);
+  }
 
   /** Starts listening (once per window) and reads what a chat has now. */
   watch(login: string): void {
     if (!this.listening) {
       this.listening = true;
-      void chatxIpc.onVotes((v) => this.byChannel.set(v.channel, { ...v, at: Date.now() }));
+      void chatxIpc.onVotes((v) => this.put(v.channel, { ...v, at: Date.now() }));
     }
     const asked = Date.now();
     chatxIpc
@@ -26,7 +34,7 @@ class Votes {
       .then((v) => {
         // An event that came in meanwhile is newer than this snapshot.
         const have = v && this.byChannel.get(v.channel);
-        if (v && !(have && have.at >= asked)) this.byChannel.set(v.channel, { ...v, at: Date.now() });
+        if (v && !(have && have.at >= asked)) this.put(v.channel, { ...v, at: Date.now() });
       })
       .catch(() => {});
   }

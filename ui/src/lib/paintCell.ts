@@ -2,6 +2,8 @@
 // (bold 14 px, chat font) needs more. One width per name and font, so every cell is the same
 // size and no screen stretches it.
 
+import { CappedMap } from './capped.ts';
+
 export const MIN_PAINT_CELL = 120;
 
 /** Cell padding around the text: .item 8 + 1 on both sides, .back 6 on both sides, and a few
@@ -13,7 +15,8 @@ export function paintCellWidth(textWidth: number): number {
   return Math.max(MIN_PAINT_CELL, Math.ceil(textWidth) + PAD);
 }
 
-const cache = new Map<string, number>();
+/** V114 Capped: one per name and font. */
+const cache = new CappedMap<string, number>(500);
 
 /** The name's width in the paint cell's font, from an off-screen span (so CSS variables, the
  *  chosen chat font and its fallbacks all apply). Cached per name and resolved font. */

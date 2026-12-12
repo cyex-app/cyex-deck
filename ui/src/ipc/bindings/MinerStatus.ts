@@ -3,6 +3,7 @@ import type { BadgeView } from "./BadgeView";
 import type { DropProgress } from "./DropProgress";
 import type { EarnedBadge } from "./EarnedBadge";
 import type { MinedChannel } from "./MinedChannel";
+import type { MinerHeader } from "./MinerHeader";
 
 /**
  * What the miner view shows (1.31, 1.33).
@@ -36,4 +37,12 @@ earned: Array<EarnedBadge>,
  * V110-U68 When a waiting badge is looked for again (unix seconds): nothing live
  * can earn it now.
  */
-retryAt: number | null, };
+retryAt: number | null, 
+/**
+ * V114-51 The numbers over the channel table.
+ */
+header: MinerHeader, 
+/**
+ * V114-48 The badge waits while pending watch streaks get the slots.
+ */
+streakBreak: boolean, };

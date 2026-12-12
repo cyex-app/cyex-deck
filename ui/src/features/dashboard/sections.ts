@@ -7,18 +7,23 @@ export const GROUPS = [
     sections: [
       { id: 'clips', label: 'Clips', icon: 'scissors', hint: 'Clips of your channel and the ones you made.' },
       { id: 'videos', label: 'Videos', icon: 'film', hint: 'Past broadcasts, highlights and uploads.' },
+      { id: 'schedule', label: 'Schedule', icon: 'clock', hint: 'Planned streams and vacation.' },
     ],
   },
   {
     label: 'Community',
     sections: [
       { id: 'followers', label: 'Followers', icon: 'heart', hint: 'Who follows you, and since when.' },
+      { id: 'supporters', label: 'Supporters', icon: 'star', hint: 'Your subscribers and the Bits leaderboard.' },
       { id: 'roles', label: 'Roles manager', icon: 'users', hint: 'Mods, VIPs, editors and more in your channel.' },
     ],
   },
   {
     label: 'Viewer rewards',
-    sections: [{ id: 'rewards', label: 'Channel points', icon: 'points', hint: 'Rewards and the redemption queue.' }],
+    sections: [
+      { id: 'rewards', label: 'Channel points', icon: 'points', hint: 'Rewards and the redemption queue.' },
+      { id: 'powerups', label: 'Power-ups', icon: 'bits', hint: 'Bits rewards your viewers can use.' },
+    ],
   },
   {
     label: 'Settings',

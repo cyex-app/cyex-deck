@@ -59,7 +59,6 @@ impl Lot {
         self.rooms.len()
     }
 
-    #[cfg(any(test, feature = "mocks"))]
     pub fn lines(&self) -> usize {
         self.rooms.values().map(|p| p.room.kept()).sum()
     }
@@ -76,6 +75,12 @@ pub fn init(app: &AppHandle) {
             enforce(&mut app.state::<Chat>().lock());
         }
     });
+}
+
+/// V114-M32 Lines hidden and parked rooms hold: what the line budget counts.
+pub fn held_lines(inner: &Inner) -> usize {
+    let hidden: usize = inner.rooms.values().filter(|e| e.views.is_empty()).map(|e| e.room.kept()).sum();
+    hidden + inner.parked.lines()
 }
 
 /// Brings hidden and parked rooms under the line budget. Shown rooms don't count.
@@ -163,6 +168,35 @@ mod tests {
             "closed first, gone first"
         );
         assert!(inner.parked.take(&key("c1")).is_some());
+    }
+
+    #[test]
+    fn v114_m32_chats_hidden_again_shrink_only_over_the_budget() {
+        let full = |n| {
+            let mut r = room(0);
+            r.set_keep(1000);
+            for i in 0..n {
+                let raw = format!("@id=m{i};tmi-sent-ts={i};user-id=7 :a!a@a PRIVMSG #chan :hi");
+                r.handle_line(&Line::parse(&raw).unwrap(), i as i64, &NoEmotes);
+            }
+            r
+        };
+        // Five tabs, each shown once and hidden again with its whole scrollback.
+        let mut inner = Inner::default();
+        for i in 0..5 {
+            inner.rooms.insert(key(&format!("c{i}")), crate::chat::Entry::hidden(full(1000), i));
+        }
+        enforce(&mut inner);
+        assert!(inner.rooms.values().all(|e| !e.room.background() && e.room.kept() == 1000));
+        assert_eq!(held_lines(&inner), 5000);
+        // Forty: the ones shown longest ago shrink until the rest fits.
+        for i in 5..40 {
+            inner.rooms.insert(key(&format!("c{i}")), crate::chat::Entry::hidden(full(1000), i));
+        }
+        enforce(&mut inner);
+        assert!(held_lines(&inner) <= budget::LINE_BUDGET);
+        assert!(inner.rooms[&key("c0")].room.background(), "shown longest ago");
+        assert!(!inner.rooms[&key("c39")].room.background(), "shown last");
     }
 
     #[test]

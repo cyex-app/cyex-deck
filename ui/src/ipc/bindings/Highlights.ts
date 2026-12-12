@@ -92,4 +92,8 @@ duplicatesAsked: boolean,
  * V107-H16 Written once global rows may leave the Mentions tab. An older file (no key)
  * has its global rows put back on the Mentions tab once, as V107-Mq showed them.
  */
-globalRoutes: boolean, };
+globalRoutes: boolean, 
+/**
+ * V114-09 Lines of monitored and restricted users get a tint (mods only; the marker stays).
+ */
+lowTrustTint: boolean, };

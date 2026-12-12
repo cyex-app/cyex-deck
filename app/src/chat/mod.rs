@@ -7,12 +7,14 @@
 pub mod badge_refresh;
 pub mod catalog;
 pub mod channels;
+mod colorcycle;
 pub mod cheer;
 #[cfg(feature = "mocks")]
 pub mod chat_mock;
 #[cfg(feature = "mocks")]
 mod mods_mock;
 mod creds;
+pub mod feed_reply;
 pub mod feeds;
 mod flush;
 pub mod global;
@@ -23,12 +25,15 @@ pub mod hypetrain;
 pub mod identity;
 pub mod link_preview;
 pub mod live;
+pub mod low_trust;
 mod alive;
 mod mention;
+mod overlap;
 pub mod moments;
 mod park;
 pub mod peek;
 pub mod points;
+pub mod points_history;
 pub mod powerups;
 pub mod raid;
 #[cfg(feature = "mocks")]
@@ -189,6 +194,35 @@ pub struct ChatOpened {
     /// The account reading this chat, `None` when anonymous.
     pub account: Option<String>,
     pub snapshot: RoomSnapshot,
+    /// V114-M33 Older lines that follow as one `History` event on this view, 0 when none: a
+    /// jump to a line older than the snapshot waits for them.
+    pub older_pending: u32,
+}
+
+#[cfg(test)]
+impl Entry {
+    /// A room no view shows, last shown at `last_shown`.
+    fn hidden(room: Room, last_shown: i64) -> Self {
+        Entry {
+            room,
+            views: Vec::new(),
+            outbox: Vec::new(),
+            delayed: VecDeque::new(),
+            last_sent: None,
+            pacer: pace::Pacer::default(),
+            unread: News::default(),
+            join_sent: None,
+            join_retried: false,
+            last_shown,
+            loaded: true,
+            history: true,
+            epoch: 0,
+            mirror: false,
+            ban_hold: false,
+            reload: false,
+            forced_at: 0,
+        }
+    }
 }
 
 pub fn init(app: &AppHandle) {
@@ -359,6 +393,10 @@ pub fn open(
         let skip = snapshot.messages.len().saturating_sub(lines);
         snapshot.messages.drain(..skip);
     }
+    // V114 The open carries the newest lines only; the older ones follow as history on this
+    // view alone, drawn a piece per frame (historyDrip.ts), so a tab switch isn't one big parse.
+    let older = split_open(&mut snapshot.messages, OPEN_TAIL);
+    let early = (!older.is_empty()).then(|| view.clone());
     entry.views.push(Sink { id, view, filters });
     // V107-R16 Polls and predictions follow the first view (`votes`).
     chat.channels.view_opened(app, &login, account_of(&identity));
@@ -370,7 +408,14 @@ pub fn open(
             Identity::Anon => None,
         },
         snapshot,
+        older_pending: u32::try_from(older.len()).unwrap_or(u32::MAX),
     };
+    // Before the answer: the view holds batches that come early and applies them after the snapshot.
+    // Under the lock, so no history queued for the room can reach this view first (the page takes
+    // the first history after an open for these older lines).
+    if let Some(early) = early {
+        let _ = early.send(vec![RoomEvent::History { messages: older }]);
+    }
     drop(inner);
     if !follows {
         shown::changed(app);
@@ -392,6 +437,15 @@ pub fn open(
         crate::emotes::presence::touch(app, a, &login, crate::emotes::presence::Why::Opened, &[]);
     }
     Ok(opened)
+}
+
+/// V114 Lines a chat_open answer carries; the rest of the scrollback follows as one `History` event.
+const OPEN_TAIL: usize = 300;
+
+/// V114 Keeps the newest `tail` of `messages` and returns the older ones, oldest first.
+fn split_open(messages: &mut Vec<Arc<ChatMessage>>, tail: usize) -> Vec<Arc<ChatMessage>> {
+    let cut = messages.len().saturating_sub(tail);
+    messages.drain(..cut).collect()
 }
 
 /// A room that was just joined.
@@ -431,6 +485,8 @@ fn ensure_room(app: &AppHandle, inner: &mut Inner, key: &RoomKey, me: Option<Me>
     room.set_keep(app.state::<Chat>().scrollback.load(Ordering::Relaxed));
     room.set_rules(rules::current(app));
     rules::stream_into(app, &mut room);
+    let channel_id = known_channel_id(app, inner, login);
+    low_trust::seed(app, &mut room, channel_id.as_deref());
     room.set_hook(crate::plugins::line_hook(app));
     session::ensure(app, inner, identity).client.join(login);
     inner.rooms.insert(
@@ -728,6 +784,16 @@ pub fn reload_view(app: &AppHandle, view: u32) -> bool {
 }
 
 /// The channel id for a login: the registry's, else whichever open room knows it.
+/// A channel's id while the caller already holds the chat lock (`inner`).
+fn known_channel_id(app: &AppHandle, inner: &Inner, login: &str) -> Option<String> {
+    let login = login.to_ascii_lowercase();
+    app.state::<Chat>()
+        .channels
+        .id(&login)
+        .or_else(|| inner.rooms.iter().find(|((_, l), _)| *l == login).and_then(|(_, e)| e.room.state.channel_id.clone()))
+        .or_else(|| catalog::cached(app, &login).map(|c| c.channel_id.clone()))
+}
+
 pub fn channel_id_of(app: &AppHandle, login: &str) -> Option<String> {
     let chat = app.try_state::<Chat>()?;
     let login = login.to_ascii_lowercase();
@@ -875,6 +941,18 @@ pub fn mod_line(app: &AppHandle, login: &str, text: &str, links: Vec<NoticeUser>
     });
 }
 
+/// V114-13 A warning's line in the rooms of accounts that mod the channel, found again by
+/// [`warn_read`].
+pub fn warn_line(app: &AppHandle, login: &str, user_id: &str, text: &str, links: Vec<NoticeUser>) {
+    let now = now_ms();
+    each_room(app, login, |room, _| room.warn_line(user_id, text, links.clone(), now).into_iter().collect());
+}
+
+/// V114-13 `user_id` accepted their warning: its line says so.
+pub fn warn_read(app: &AppHandle, login: &str, user_id: &str) {
+    each_room(app, login, |room, _| room.warn_read(user_id).into_iter().collect());
+}
+
 /// V111-16 [`notice_line`] with names that open their usercards, in every room.
 pub fn linked_line(app: &AppHandle, login: &str, kind: NoticeKind, text: &str, links: Vec<NoticeUser>) {
     let now = now_ms();
@@ -1010,14 +1088,76 @@ pub fn probe(app: &AppHandle) -> serde_json::Value {
     let chat = app.state::<Chat>();
     let inner = chat.lock();
     let (mut outbox, mut delayed, mut sinks) = (0, 0, 0);
-    for e in inner.rooms.values() {
+    // V114-M9 Queue depth and kept lines, so a soak sees what grows.
+    let (mut queued, mut queued_max, mut lines, mut small) = (0, 0, 0, 0);
+    let mut top: Vec<(usize, &str, &Room)> = Vec::new();
+    for ((_, login), e) in &inner.rooms {
         outbox += e.outbox.capacity();
         delayed += e.delayed.len();
         sinks += e.views.len();
+        queued += e.outbox.len() + e.delayed.len();
+        queued_max = queued_max.max(e.outbox.len() + e.delayed.len());
+        lines += e.room.kept();
+        small += usize::from(e.room.background());
+        top.push((e.room.kept(), login, &e.room));
     }
+    top.sort_unstable_by_key(|t| std::cmp::Reverse(t.0));
+    top.truncate(5);
+    // Bytes as JSON, measured on the biggest rooms only (cheap enough for a probe).
+    let top: Vec<serde_json::Value> = top
+        .iter()
+        .map(|(n, login, r)| {
+            let bytes = serde_json::to_vec(&r.snapshot().messages).map_or(0, |v| v.len());
+            serde_json::json!({ "channel": login, "lines": n, "jsonBytes": bytes })
+        })
+        .collect();
     serde_json::json!({
         "rooms": inner.rooms.len(), "sessions": inner.sessions.len(), "views": inner.views.len(),
         "held": inner.held.len(), "parked": inner.parked.len(), "parkedLines": inner.parked.lines(),
         "channels": chat.channels.count(), "sinks": sinks, "outboxCap": outbox, "delayed": delayed,
+        "queued": queued, "queuedMax": queued_max, "lines": lines, "shrunk": small, "biggest": top,
     })
+}
+
+#[cfg(test)]
+mod open_tests {
+    use super::*;
+    use cyex_chat::irc::Line;
+    use cyex_chat::tokenize::NoEmotes;
+
+    fn lines(n: usize) -> Vec<Arc<ChatMessage>> {
+        let mut r = Room::new("chan", None);
+        r.set_keep(1000);
+        for i in 0..n {
+            let raw = format!("@id=m{i};tmi-sent-ts={i};user-id=7 :a!a@a PRIVMSG #chan :hi");
+            r.handle_line(&Line::parse(&raw).unwrap(), i as i64, &NoEmotes);
+        }
+        r.snapshot().messages
+    }
+
+    #[test]
+    fn v114_open_carries_the_newest_lines_and_hands_back_the_older() {
+        let mut all = lines(1000);
+        let older = split_open(&mut all, OPEN_TAIL);
+        assert_eq!(all.len(), OPEN_TAIL);
+        assert_eq!(all[0].id, "m700");
+        assert_eq!(all.last().unwrap().id, "m999");
+        assert_eq!(older.len(), 700);
+        assert_eq!(older[0].id, "m0", "oldest first, like a history chunk");
+        assert_eq!(older.last().unwrap().id, "m699");
+        let mut few = lines(50);
+        assert!(split_open(&mut few, OPEN_TAIL).is_empty());
+        assert_eq!(few.len(), 50);
+    }
+
+    #[test]
+    fn v114_m33_the_open_says_how_many_older_lines_follow() {
+        let mut snapshot = Room::new("chan", None).snapshot();
+        snapshot.messages = lines(1000);
+        let older = split_open(&mut snapshot.messages, OPEN_TAIL);
+        let opened = ChatOpened { view: 1, account: None, snapshot, older_pending: older.len() as u32 };
+        let json = serde_json::to_value(&opened).unwrap();
+        assert_eq!(json["olderPending"], 700);
+        assert_eq!(json["snapshot"]["messages"].as_array().unwrap().len(), OPEN_TAIL);
+    }
 }

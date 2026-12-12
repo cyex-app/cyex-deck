@@ -8,6 +8,7 @@ export function keyOf(e: FeedEntry): string {
     case 'live':
     case 'held':
     case 'whisper':
+    case 'activity':
       return e.key;
   }
 }
@@ -17,6 +18,7 @@ export function tsOf(e: FeedEntry): number {
     case 'live':
     case 'held':
     case 'whisper':
+    case 'activity':
       return e.ts;
   }
 }

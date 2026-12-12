@@ -136,6 +136,36 @@ fn scrub_uploader(store: &mut Store, secrets: &dyn SecretStore) -> Result<bool, 
     Ok(true)
 }
 
+/// V114-38 Credential Manager key of the Discord webhook link.
+const DISCORD_WEBHOOK: &str = "discord.webhook";
+
+fn blank_webhook(v: &mut Value) {
+    if let Some(url) = v.get_mut("discord").and_then(|d| d.get_mut("url"))
+        && url != ""
+    {
+        *url = Value::String(String::new());
+    }
+}
+
+/// V114-38 Moves the Discord webhook link out of the notifications partition into `secrets`
+/// and blanks it in the store, so neither the files nor their backups hold it. `typed` is what
+/// the change that brought us here set (`Some("")`: the user cleared it, so the secret goes).
+/// A plain value left by an older file or backup is migrated. Returns whether the store changed.
+fn scrub_discord(store: &mut Store, secrets: &dyn SecretStore, typed: Option<&str>) -> Result<bool, String> {
+    let mut value = store.get(Partition::Notifications).clone();
+    let plain = value.pointer("/discord/url").and_then(Value::as_str).unwrap_or("").to_owned();
+    if plain.is_empty() {
+        if typed == Some("") {
+            secrets.delete(DISCORD_WEBHOOK)?;
+        }
+        return Ok(false);
+    }
+    blank_webhook(&mut value);
+    store.set(Partition::Notifications, value).map_err(|e| e.to_string())?;
+    secrets.save(DISCORD_WEBHOOK, &plain)?;
+    Ok(true)
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Changed<'a> {
@@ -198,6 +228,14 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         Ok(false) => {}
         Err(e) => eprintln!("settings: couldn't move the uploader headers: {e}"),
     }
+    match scrub_discord(&mut store, secrets.as_ref(), None) {
+        Ok(true) => {
+            let _ = store.flush();
+            let _ = store.scrub_backups(Partition::Notifications, blank_webhook);
+        }
+        Ok(false) => {}
+        Err(e) => eprintln!("settings: couldn't move the Discord webhook: {e}"),
+    }
     app.manage(Settings {
         store: Mutex::new(store),
         save_queued: AtomicBool::new(false),
@@ -247,6 +285,12 @@ impl Settings {
             if p == Partition::Uploader {
                 scrub_uploader(&mut store, self.secrets.as_ref())?;
             }
+            if p == Partition::Notifications {
+                let typed = patch.pointer("/discord/url").and_then(Value::as_str);
+                if scrub_discord(&mut store, self.secrets.as_ref(), typed)? {
+                    let _ = store.scrub_backups(Partition::Notifications, blank_webhook);
+                }
+            }
             store.get(p).clone()
         };
         self.after_change(app, &[(p, &value)], notify);
@@ -283,12 +327,16 @@ impl Settings {
         if p == Partition::Uploader {
             let _ = self.secrets.delete(UPLOADER_HEADERS);
         }
+        if p == Partition::Notifications {
+            let _ = self.secrets.delete(DISCORD_WEBHOOK);
+        }
         self.after_change(app, &[(p, &value)], true);
         value
     }
 
     pub fn import(&self, app: &AppHandle, bundle: Bundle) -> Result<Imported, String> {
         let (changed, notes) = self.lock().import_noted(bundle).map_err(|e| e.to_string())?;
+        self.migrate_discord();
         self.broadcast(app, &changed);
         Ok(Imported { partitions: changed, notes })
     }
@@ -320,6 +368,7 @@ impl Settings {
             }
             changed
         };
+        self.migrate_discord();
         self.broadcast(app, &changed);
         Ok(changed)
     }
@@ -332,6 +381,7 @@ impl Settings {
     /// V110-A44 Puts one of them back (the UI keeps a safety copy first, like any restore).
     pub fn restore_broken(&self, app: &AppHandle, name: &str) -> Result<Partition, String> {
         let p = self.lock().restore_broken(name).map_err(|e| e.to_string())?;
+        self.migrate_discord();
         self.broadcast(app, &[p]);
         Ok(p)
     }
@@ -353,6 +403,7 @@ impl Settings {
 
     pub fn restore_snapshot(&self, app: &AppHandle, name: &str) -> Result<Vec<Partition>, String> {
         let changed = self.lock().restore_snapshot(name).map_err(|e| e.to_string())?;
+        self.migrate_discord();
         self.broadcast(app, &changed);
         Ok(changed)
     }
@@ -360,6 +411,21 @@ impl Settings {
     /// The image uploader's `Name: value; …` headers.
     pub fn uploader_headers(&self) -> String {
         self.secrets.load(UPLOADER_HEADERS).ok().flatten().unwrap_or_default()
+    }
+
+    /// V114-38 The Discord webhook link (empty: off), from the credential store.
+    pub fn discord_webhook(&self) -> String {
+        self.secrets.load(DISCORD_WEBHOOK).ok().flatten().unwrap_or_default()
+    }
+
+    /// V114-38 A restore, import or reopened file may hold a plain link: it moves to the
+    /// credential store before anyone reads or hears of the partition.
+    fn migrate_discord(&self) {
+        let mut store = self.lock();
+        if scrub_discord(&mut store, self.secrets.as_ref(), None).unwrap_or(false) {
+            let _ = store.flush();
+            let _ = store.scrub_backups(Partition::Notifications, blank_webhook);
+        }
     }
 
     /// V110-F82 See `appearance_untrusted`.
@@ -378,6 +444,7 @@ impl Settings {
             }
             (back, store.blocked_partitions())
         };
+        self.migrate_discord();
         if !back.is_empty() {
             self.broadcast(app, &back);
         }
@@ -586,6 +653,32 @@ mod tests {
         assert!(!store.export(&Partition::ALL).to_json().contains("s3cr3t-key"));
         // A second pass changes nothing; a later flush (and its backup) stays clean.
         assert!(!scrub_uploader(&mut store, &secrets).unwrap());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_discord_link_moves_to_the_secret_store_and_clearing_deletes_it() {
+        let dir = std::env::temp_dir().join(format!("cyex-discord-secret-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (mut store, _) = Store::open(&dir, Arc::new(SystemClock)).unwrap();
+        let link = "https://discord.com/api/webhooks/123/tok-en_s3cr3t";
+        store.patch(Partition::Notifications, &json!({ "discord": { "url": link, "scope": "favorites" } })).unwrap();
+        store.flush().unwrap();
+        assert!(files_hold(&dir, "tok-en_s3cr3t"), "the plain value is on disk");
+        let secrets = MemoryStore::default();
+        assert!(scrub_discord(&mut store, &secrets, Some(link)).unwrap());
+        store.flush().unwrap();
+        store.scrub_backups(Partition::Notifications, blank_webhook).unwrap();
+        assert!(!files_hold(&dir, "tok-en_s3cr3t"), "files and backups are clean");
+        assert_eq!(secrets.load(DISCORD_WEBHOOK).unwrap().as_deref(), Some(link));
+        assert_eq!(store.get(Partition::Notifications)["discord"]["scope"], "favorites");
+        assert!(!store.export(&Partition::ALL).to_json().contains("tok-en_s3cr3t"));
+        // Nothing typed and nothing plain: the secret stays. Typed empty: it goes.
+        assert!(!scrub_discord(&mut store, &secrets, None).unwrap());
+        assert!(secrets.load(DISCORD_WEBHOOK).unwrap().is_some());
+        store.patch(Partition::Notifications, &json!({ "discord": { "url": "" } })).unwrap();
+        assert!(!scrub_discord(&mut store, &secrets, Some("")).unwrap());
+        assert!(secrets.load(DISCORD_WEBHOOK).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

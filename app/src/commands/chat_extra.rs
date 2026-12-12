@@ -203,6 +203,19 @@ pub fn chat_shared_state(app: AppHandle, channel: String) -> chat::shared::Share
     chat::shared::state(&app, &channel)
 }
 
+/// V114-30 The account a reply to a feed line would go out as (its user id), when a signed-in
+/// chat of the channel still has the line.
+#[tauri::command]
+pub fn chat_reply_account(app: AppHandle, channel: String, id: String) -> Option<String> {
+    chat::feed_reply::account(&app, &channel, &id)
+}
+
+/// V114-30 Replies to a feed line in its own chat, as `account` (refused if it lost the chat).
+#[tauri::command]
+pub async fn chat_feed_reply(app: AppHandle, channel: String, id: String, account: String, text: String) -> CmdResult<()> {
+    chat::feed_reply::send(&app, &channel, &id, &account, &text).await
+}
+
 /// V111-53 The line is still in a joined room of the channel, so a feed tab can show it in its chat.
 #[tauri::command]
 pub fn chat_has_line(app: AppHandle, channel: String, id: String) -> bool {

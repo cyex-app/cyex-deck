@@ -115,11 +115,20 @@ const MAX_BTTV_USERS: usize = 20_000;
 /// answers repeats without a fetch).
 const MAX_ART_ASKED: usize = 20_000;
 
+/// V114-M6 Paint definitions kept at most; past it, 7TV paints nobody kept wears go.
+const MAX_PAINTS: usize = 2_000;
+/// V114-M6 Unknown cyex.tv ids logged at most; later ones aren't logged.
+const MAX_UNKNOWN_SEEN: usize = 1_000;
+
 /// V108-C10 Pictures already handed to the app for a print, and the new ones waiting.
 #[derive(Default)]
 struct ArtAsks {
     asked: HashSet<String>,
     waiting: Vec<String>,
+}
+
+fn ctv_badge(id: &str) -> BadgeRef {
+    BadgeRef { provider: Provider::Cyextv, id: id.to_owned() }
 }
 
 #[derive(Default)]
@@ -132,6 +141,8 @@ pub struct Cosmetics {
     ffz: Vec<(String, Vec<u64>)>,
     /// V112-11 cyex.tv paint and badge by user; last set or draw first to stay (S7).
     cyextv: Capped<String, CyextvUser, MAX_CYEXTV_USERS>,
+    /// V114-01 Worn cyex.tv ids the catalog lacked, already logged once.
+    cyextv_unknown_seen: HashSet<String>,
     /// BTTV badge by user; last set or draw first to stay (S7).
     bttv: Capped<String, String, MAX_BTTV_USERS>,
     /// V108-N06 Extra badge sets: user id → badge ids, one map per loaded set.
@@ -159,8 +170,20 @@ impl Cosmetics {
         if self.paints.get(&p.id) == Some(&p) {
             return false;
         }
+        let id = p.id.clone();
         self.paints.insert(p.id.clone(), p);
+        if self.paints.len() > MAX_PAINTS {
+            self.prune_paints(&id);
+        }
         true
+    }
+
+    /// V114-M6 Drops the 7TV paints no kept user wears, but `fresh`: its entitlement may be
+    /// on the way. cyex.tv's come from its catalog and stay.
+    fn prune_paints(&mut self, fresh: &str) {
+        let worn: HashSet<&str> = self.seventv.values().filter_map(|u| u.paint.as_deref()).collect();
+        let ours = crate::cyextv::cosmetics::PAINT_PREFIX;
+        self.paints.retain(|id, _| id == fresh || id.starts_with(ours) || worn.contains(id.as_str()));
     }
 
     /// V108-BD True when the badge is new or changed.
@@ -240,6 +263,37 @@ impl Cosmetics {
         *u = next;
         self.cyextv.trim();
         changed
+    }
+
+    /// V114-01 The user wears a cyex.tv badge or paint the catalog doesn't have (read it again).
+    /// A known paint doesn't hide an unknown badge.
+    pub fn cyextv_unknown(&self, user: &str) -> bool {
+        self.cyextv.get(user).is_some_and(|u| {
+            u.paint.as_ref().is_some_and(|p| !self.paints.contains_key(p))
+                || u.badge.as_ref().is_some_and(|b| !self.badges.contains_key(&ctv_badge(b)))
+        })
+    }
+
+    /// V114-01 Worn cyex.tv ids still missing after a catalog read, each returned once (for the log).
+    pub fn take_cyextv_unknown(&mut self) -> Vec<String> {
+        let mut ids: Vec<String> = Vec::new();
+        for (_, u) in self.cyextv.iter() {
+            if let Some(p) = &u.paint
+                && !self.paints.contains_key(p)
+            {
+                ids.push(p.clone());
+            }
+            if let Some(b) = &u.badge
+                && !self.badges.contains_key(&ctv_badge(b))
+            {
+                ids.push(b.clone());
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        let seen = &mut self.cyextv_unknown_seen;
+        ids.retain(|id| seen.len() < MAX_UNKNOWN_SEEN && seen.insert(id.clone()));
+        ids
     }
 
     pub fn cyextv_users(&self) -> usize {
@@ -810,6 +864,24 @@ mod tests {
         assert!(c.look("1").is_none());
     }
 
+    // V114-01 A known paint with an unknown badge still asks for the catalog; the read badge shows.
+    #[test]
+    fn an_unknown_cyextv_badge_next_to_a_known_paint_asks_for_the_catalog() {
+        let mut c = Cosmetics::default();
+        c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![]);
+        c.set_cyextv_user("1", Some("B1"), Some("P1"));
+        assert!(c.look("1").is_some(), "the paint alone makes a look");
+        assert!(c.cyextv_unknown("1"));
+        assert_eq!(c.take_cyextv_unknown(), ["B1"]);
+        assert!(c.take_cyextv_unknown().is_empty(), "logged once");
+        assert_eq!(c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![badge(Provider::Cyextv, "B1")]), ["1"]);
+        assert!(!c.cyextv_unknown("1"));
+        let l = c.look("1").unwrap();
+        assert_eq!(l.cyextv_paint.as_deref(), Some("ctvP1"));
+        assert_eq!(l.badges.iter().map(|b| (b.provider, b.id.as_str())).collect::<Vec<_>>(), [(Provider::Cyextv, "B1")]);
+        assert!(!c.cyextv_unknown("2"), "nobody");
+    }
+
     #[test]
     fn taking_everything_off_forgets_the_user() {
         let mut c = Cosmetics::default();
@@ -818,5 +890,30 @@ mod tests {
         assert!(c.set_cyextv_user("1", None, None));
         assert_eq!(c.cyextv_users(), 0);
         assert!(!c.set_cyextv_user("1", None, None));
+    }
+
+    #[test]
+    fn v114_m6_paints_stop_at_the_cap_and_keep_the_worn() {
+        let mut c = Cosmetics::default();
+        let paint = |id: String| PaintStyle { id, name: "p".into(), css: "color:red".into(), still: None };
+        c.add_paint(paint("worn".into()));
+        c.set_seventv("u", SevenChange::Paint(Some("worn")));
+        for i in 0..MAX_PAINTS * 2 {
+            c.add_paint(paint(format!("p{i}")));
+        }
+        assert!(c.paints.len() <= MAX_PAINTS);
+        assert!(c.paints.contains_key("worn"));
+        assert!(c.paints.contains_key(&format!("p{}", MAX_PAINTS * 2 - 1)), "the newest stays");
+    }
+
+    #[test]
+    fn v114_m6_unknown_ids_seen_stay_bounded() {
+        let mut c = Cosmetics::default();
+        for i in 0..MAX_UNKNOWN_SEEN * 2 {
+            c.set_cyextv_user(&format!("u{i}"), Some(&format!("b{i}")), None);
+        }
+        assert_eq!(c.take_cyextv_unknown().len(), MAX_UNKNOWN_SEEN);
+        assert!(c.take_cyextv_unknown().is_empty());
+        assert_eq!(c.cyextv_unknown_seen.len(), MAX_UNKNOWN_SEEN);
     }
 }

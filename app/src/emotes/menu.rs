@@ -53,6 +53,8 @@ pub struct MenuEmote {
     pub locked: Option<String>,
     /// 1.40 Twitch sub emotes: the tier, 1 to 3.
     pub tier: Option<u8>,
+    /// V114-33 Twitch emotes: what kind it is, for the headings inside a section.
+    pub kind: Option<EmoteKind>,
 }
 
 fn open(emotes: impl IntoIterator<Item = Emote>) -> Vec<MenuEmote> {
@@ -62,6 +64,7 @@ fn open(emotes: impl IntoIterator<Item = Emote>) -> Vec<MenuEmote> {
             emote,
             locked: None,
             tier: None,
+            kind: None,
         })
         .collect()
 }
@@ -226,7 +229,7 @@ fn twitch_sections(
         .collect();
 
     for set in mine {
-        for e in &set.emotes {
+        for e in set.emotes.iter() {
             let emote = load::twitch_emote(e);
             let tier = (e.kind == EmoteKind::Subscription)
                 .then(|| set.tier.or_else(|| tier_here.get(e.id.as_str()).copied()))
@@ -237,6 +240,7 @@ fn twitch_sections(
                 emote,
                 locked: why.map(str::to_owned),
                 tier,
+                kind: Some(e.kind),
             };
             let owner = set.owner.as_ref().filter(|_| {
                 matches!(
@@ -277,21 +281,22 @@ fn twitch_sections(
                 c.owner.avatar.clone(),
             )
         });
-        let mut lock = |e: &gql::TwitchEmote, why: String, tier: Option<u8>| {
-            if !owned.contains(e.id.as_str()) && !here.emotes.iter().any(|m| m.emote.id == e.id) {
+        let mut lock = |e: &gql::TwitchEmote, why: String, tier: Option<u8>, kind: EmoteKind| {
+            if !owned.contains(e.id.as_str()) && !here.emotes.iter().any(|m| *m.emote.id == *e.id) {
                 here.emotes.push(MenuEmote {
                     emote: load::twitch_emote(e),
                     locked: Some(why),
                     tier,
+                    kind: Some(kind),
                 });
             }
         };
         for e in &c.follower {
-            lock(e, "Follow to use".into(), None);
+            lock(e, "Follow to use".into(), None, EmoteKind::Follower);
         }
         for t in &c.tiers {
             for e in &t.emotes {
-                lock(e, format!("Tier {} sub", t.tier), Some(t.tier));
+                lock(e, format!("Tier {} sub", t.tier), Some(t.tier), EmoteKind::Subscription);
             }
         }
         for b in &c.bits {
@@ -302,6 +307,7 @@ fn twitch_sections(
                     cyex_core::number::grouped(u64::from(b.bits))
                 ),
                 None,
+                EmoteKind::Bits,
             );
         }
         if here.emotes.is_empty() {
@@ -376,19 +382,19 @@ mod tests {
             TwitchSet {
                 id: "0".into(),
                 owner: None,
-                emotes: vec![e("25", EmoteKind::Global)],
+                emotes: vec![e("25", EmoteKind::Global)].into(),
                 tier: None,
             },
             TwitchSet {
                 id: "2".into(),
                 owner: owner("9", "Zed"),
-                emotes: vec![e("90", EmoteKind::Subscription)],
+                emotes: vec![e("90", EmoteKind::Subscription)].into(),
                 tier: Some(3),
             },
             TwitchSet {
                 id: "1".into(),
                 owner: owner("7", "Here"),
-                emotes: vec![e("70", EmoteKind::Subscription), e("71", EmoteKind::Bits)],
+                emotes: vec![e("70", EmoteKind::Subscription), e("71", EmoteKind::Bits)].into(),
                 tier: None,
             },
         ];
@@ -407,7 +413,7 @@ mod tests {
         let here: Vec<(&str, Option<&str>, Option<u8>)> = s[0]
             .emotes
             .iter()
-            .map(|m| (m.emote.id.as_str(), m.locked.as_deref(), m.tier))
+            .map(|m| (m.emote.id.as_ref(), m.locked.as_deref(), m.tier))
             .collect();
         // 1.40 "70" has no set tier (Helix): the channel's products give it.
         assert_eq!(
@@ -439,7 +445,7 @@ mod tests {
         let got: Vec<(&str, &str)> = s[0]
             .emotes
             .iter()
-            .map(|m| (m.emote.id.as_str(), m.emote.name.as_str()))
+            .map(|m| (m.emote.id.as_ref(), m.emote.name.as_ref()))
             .collect();
         assert_eq!(got, [("A", "uncPls"), ("A", "Oldheaddance"), ("B", "x")]);
     }
@@ -472,7 +478,7 @@ mod tests {
         let set = |id: &str| TwitchSet {
             id: id.into(),
             owner: None,
-            emotes: vec![e("25", EmoteKind::Global)],
+            emotes: vec![e("25", EmoteKind::Global)].into(),
             tier: None,
         };
         let s = twitch_sections(&[set("0"), set("1")], None, "7", true);

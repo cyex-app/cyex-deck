@@ -1,4 +1,5 @@
-//! Prediction bets (off by default): once per prediction on a watched channel, at the
+//! Prediction bets (off by default): once per prediction on a listed live channel (V114-52;
+//! watched ones only before), at the
 //! moment the delay setting picks, with the side and amount the strategy picks
 //! (`cyex_miner::bet`). Twitch's prediction terms are accepted on the first bet.
 
@@ -6,6 +7,7 @@ use std::time::Duration;
 
 use cyex_core::number::grouped;
 use cyex_miner::bet::{self, Side};
+use cyex_miner::recent::Bet as RecentBet;
 use cyex_miner::stats::{Kind, Record};
 use cyex_twitch::gql::predictions::{self, Prediction};
 use tauri::AppHandle;
@@ -96,6 +98,19 @@ async fn place(app: &AppHandle, account: &str, channel_id: &str, event_id: &str)
                 ..Record::new(now_ms(), Kind::Bet, -(amount as i64))
             };
             super::stats::record(app, account, channel_id, &rec);
+            // V114-52
+            let bet = RecentBet {
+                event_id: p.id.clone(),
+                channel_id: channel_id.to_owned(),
+                channel: name.clone(),
+                title: p.title.clone(),
+                outcome: outcome.title.clone(),
+                points: amount,
+                at: now_ms(),
+                ..RecentBet::default()
+            };
+            cyex_miner::recent::push(&mut lock(app).recent_bets, bet);
+            super::emit_bets(app);
             log::add(
                 app,
                 LogKind::Bet,

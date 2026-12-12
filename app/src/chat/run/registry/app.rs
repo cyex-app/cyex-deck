@@ -206,6 +206,13 @@ pub(super) const BEFORE: &[Cmd] = &[
         .changes(Window, "Opens a pop-out window.")
         .ex(&[ex("/popout", "(the chat pops out)")])
         .notes("Only a chat next to a stream pops out; anywhere else it shows “Only a chat next to a stream pops out.”"),
+    // V114-41
+    Cmd::new("settheme", "/settheme theme", "Switches the app theme: dark, light, system or the name of a built-in or your own theme.", "V114-41")
+        .args(&[req("theme", "text").note("dark, light, system or a theme name. Tab completes names.")])
+        .changes(Settings, "Appearance settings.")
+        .ex(&[ex("/settheme light", "Theme: Light."), ex("/settheme midnight", "Theme: Midnight.")])
+        .errs(&["Usage: /settheme dark, light, system or a theme’s name", "Couldn’t read the system theme.", "No theme called {word}. Try: dark, light, system, …"])
+        .notes("System picks the OS’s dark or light once; it doesn’t follow later changes."),
     // V108-C27 Any chat; in your own channel the list also gives and takes roles.
     Cmd::new("mods", "/mods [channel]", "Lists the channel’s mods, and since when.", "V108-C27")
         .help("/mods")

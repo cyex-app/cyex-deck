@@ -26,9 +26,11 @@
     onsignin: () => void;
     /** V102-15 Kept playing out of sight. */
     background?: boolean;
+    /** V114-M52 Kept out of sight, nothing playing (keptTabs.ts). */
+    asleep?: boolean;
   }
 
-  let { tab, popout = false, onsignin, background = false }: Props = $props();
+  let { tab, popout = false, onsignin, background = false, asleep = false }: Props = $props();
 
   /** Smallest column or tile while dragging a divider, in px. */
   const MIN_PX = 140;
@@ -70,7 +72,7 @@
     stacked = stackColumns(b, columns, untrack(() => stacked));
   });
 
-  const unlocked = $derived(layout.isUnlocked(tab.id) && !background);
+  const unlocked = $derived(layout.isUnlocked(tab.id) && !background && !asleep);
 
   /** F13 Every tile by id, in a fixed order that no move changes. */
   const byId = $derived(new Map(tiles(tab).map((t) => [t.id, t])));
@@ -91,7 +93,7 @@
     clampGrid(gridTree(tab.columns, slimSizes(tab.columns, sizes, offline, box.w), stacked), box, need, LINE),
   );
   /** V108-N14 In theatre one tile has the whole tab; the others keep playing, hushed, at no size. */
-  const inTheatre = $derived(theatre.tile !== null && byId.has(theatre.tile) && !background);
+  const inTheatre = $derived(theatre.tile !== null && byId.has(theatre.tile) && !background && !asleep);
   const laid = $derived.by(() => {
     const l = layOut(tree, box, LINE);
     if (!inTheatre || !theatre.tile) return l;
@@ -207,7 +209,7 @@
           style:width={px(r?.w ?? 0)}
           style:height={px(r?.h ?? 0)}
         >
-          <TileView {tile} {tab} {popout} {onsignin} {background} />
+          <TileView {tile} {tab} {popout} {onsignin} {background} {asleep} />
         </div>
       {/if}
     {/each}

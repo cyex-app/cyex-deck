@@ -41,7 +41,7 @@
   import StreamSide from '../channel/StreamSide.svelte';
   import ChatView from '../chat/ChatView.svelte';
   import { chatPlace } from '../chat/chatPlace';
-  import { setChatKept } from '../chat/chatKept';
+  import { setChatAsleep, setChatKept } from '../chat/chatKept';
   import FeedView from '../chat/FeedView.svelte';
   import KindFeed from '../feeds/KindFeed.svelte';
   import ReplayChat from '../chat/ReplayChat.svelte';
@@ -69,11 +69,15 @@
     tab: Tab;
     popout: boolean;
     onsignin: () => void;
-    /** V102-15 Kept playing out of sight: the chat folds away meanwhile. */
+    /** V102-15 Kept playing out of sight. */
     background?: boolean;
+    /** V114-M52 Kept out of sight with nothing playing: the stream panel stays empty meanwhile. */
+    asleep?: boolean;
   }
 
-  let { tile, tab, popout, onsignin, background = false }: Props = $props();
+  let { tile, tab, popout, onsignin, background = false, asleep = false }: Props = $props();
+  /** Its tab is out of sight. */
+  const away = $derived(background || asleep);
 
   const tiled = $derived(tiles(tab).length > 1);
   const feedTitle = $derived(tiles(tab).length === 1 && tab.alias ? tab.alias : (tile.feed ?? ''));
@@ -81,7 +85,14 @@
   const chatPopped = $derived(tabs.chats.has(tile.id));
   /** The chat shows here unless the mod view needs its room (V102-26). */
   // V110-B10 The player's Hide chat button folds it away for the length of theatre.
-  const chatWanted = $derived(tile.show.chat && !chatPopped && !background && !chatHiddenIn(theatre.tile, tile.id, theatre.chatHidden));
+  // V114-M52 Out of sight a chat stays as it was, so showing the tab again builds nothing; a feed or a
+  // chat replaying a VOD still folds away while its tab plays out of sight (such tabs never sleep).
+  const chatWanted = $derived(
+    tile.show.chat &&
+      !chatPopped &&
+      !(background && (tile.feed || (shared.replay && shared.vod))) &&
+      !chatHiddenIn(theatre.tile, tile.id, theatre.chatHidden),
+  );
   /** 1.19, P7 Only beside a chat-only tile. */
   const side = $derived(tile.show.player ? null : shared.side);
   const replay = $derived(shared.replay ? shared.vod : null);
@@ -89,7 +100,7 @@
   // V102-26 The channel's mod view in this tile, for an account that mods it (V102-21).
   const canMod = $derived(!tile.feed && mods.moderating(tile.channel.login) !== null);
   const modOpen = $derived(modviewPlace.isOpen(tile.id));
-  const modWanted = $derived(canMod && modviewPlace.isIn(tile.id) && !background);
+  const modWanted = $derived(canMod && modviewPlace.isIn(tile.id) && !away);
 
   // V103-07 The mod view's stream panel asks for this tile's player.
   const slot = $derived(tile.show.player && modWanted ? (layout.slots.get(tile.id) ?? null) : null);
@@ -135,9 +146,9 @@
   const barSlots = getContext<BarSlots | undefined>(BAR_SLOT);
   const barAway = $derived(!!fit?.moved || modWanted || custom !== null);
   $effect(() => {
-    if (background || popout) return;
-    const away = barAway;
-    untrack(() => aboveChat.mark(tab.id, away));
+    if (away || popout) return;
+    const off = barAway;
+    untrack(() => aboveChat.mark(tab.id, off));
   });
   const barSlot = $derived(!!barSlots && !popout && aboveChat.applies(tab));
   const ratio = $derived(fit?.moved ? (movedRatio ?? fit.ratio) : (fit?.ratio ?? tile.ratio));
@@ -239,6 +250,7 @@
     }) === 'kept',
   );
   setChatKept(() => chatKept);
+  setChatAsleep(() => away);
 
   /** A moment with no room before it pops out: not while a window is dragged smaller past it. */
   const OUT_AFTER_MS = 400;
@@ -483,7 +495,10 @@
 
 {#snippet panel(id: string, ctl: PanelCtl)}
   {#if id === 'stream'}
-    {#if tile.show.player}
+    {#if asleep}
+      <!-- V114-M52 Nothing plays, loads or decodes asleep; the stream comes back as on a fresh switch. -->
+      <div class="beside"></div>
+    {:else if tile.show.player}
       <StreamSide
         {tile}
         actions={showChat ? undefined : actions}
@@ -536,7 +551,7 @@
     onreset={(path) => resetSplit(path)}
     ondrop={dropped}
   />
-  {#if !shown && !slot && !background && chatPopped}
+  {#if !shown && !slot && !away && chatPopped}
     <div class="popped">
       Chat is in its own window.
       <button onclick={() => tabs.dockChat(tile.id)}>Bring it back</button>

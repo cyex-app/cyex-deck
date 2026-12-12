@@ -166,3 +166,20 @@ pub async fn chatters(app: &AppHandle, account: Option<&str>, login: &str) -> Re
     c.complete = c.listed() as u64 >= count;
     Ok(c)
 }
+
+/// V114-12 The mods in the chat right now, A-Z: Twitch's grouped chatters list (by role,
+/// which Helix's Get Chatters doesn't say), read signed out like `chatters`.
+pub async fn active_mods(app: &AppHandle, login: &str) -> Result<Vec<String>, String> {
+    let auth = gql::Auth {
+        client_id: cyex_twitch::clients::GQL,
+        token: None,
+    };
+    let c = gql::modlogs::chatters(&http(app), auth, login)
+        .await
+        .map_err(err)?
+        .ok_or("This channel doesn’t exist or is suspended.")?;
+    let mut mods = c.moderators;
+    mods.sort_unstable();
+    mods.dedup();
+    Ok(mods)
+}

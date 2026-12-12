@@ -243,7 +243,7 @@ fn own_messages_are_echoed_from_userstate() {
     let RoomEvent::Message { message } = &ev[0] else { panic!("{ev:?}") };
     assert_eq!((message.id.as_str(), plain(&message.body).as_str()), ("sent1", "hi there"));
     assert!(message.has(Flag::Own));
-    assert_eq!(message.sender.as_ref().unwrap().badges[0].set, "moderator");
+    assert_eq!(message.sender.as_ref().unwrap().badges[0].set.as_ref(), "moderator");
 }
 
 /// A lost send leaves no stale entry: the next USERSTATE shows its own text, matched by
@@ -428,6 +428,23 @@ fn gift_subs_merge_into_their_mass_gift() {
     let s = r.snapshot();
     assert_eq!(s.messages.len(), 2);
     assert_eq!(s.messages[0].notice.as_ref().unwrap().recipients, [NoticeUser::new("R1", "r1"), NoticeUser::new("R2", "r2")]);
+}
+
+// V114-36 "Each notice": the single gifts keep their own lines.
+#[test]
+fn v114_36_each_notice_does_not_merge_gifts() {
+    use crate::rules::Rules;
+    use cyex_settings::schema::Highlights;
+    let mut r = room();
+    let mut rules = Rules::new(&Highlights::default());
+    rules.gifts_each = true;
+    r.set_rules(Arc::new(rules));
+    feed(&mut r, r"@id=g0;login=a;msg-id=submysterygift;msg-param-mass-gift-count=2;msg-param-origin-id=77;system-msg=Asissgiftings2;user-id=9 :tmi.twitch.tv USERNOTICE #chan");
+    let ev = feed(&mut r, r"@id=g1;login=a;msg-id=subgift;msg-param-community-gift-id=77;msg-param-origin-id=77;msg-param-recipient-display-name=R1;msg-param-recipient-user-name=r1;system-msg=Asgifted;user-id=9 :tmi.twitch.tv USERNOTICE #chan");
+    assert!(matches!(&ev[0], RoomEvent::Message { .. }));
+    let s = r.snapshot();
+    assert_eq!(s.messages.len(), 2);
+    assert!(s.messages[0].notice.as_ref().unwrap().recipients.is_empty());
 }
 
 #[test]
@@ -669,7 +686,7 @@ fn v111_15_late_sets_update_lines_already_shown() {
     assert_eq!(events.len(), 1, "only the line that gained an emote");
     let RoomEvent::Update { message } = &events[0] else { panic!("an update") };
     assert_eq!(message.id, "a");
-    assert!(message.body.iter().any(|f| matches!(f, crate::model::Fragment::Emote { id, .. } if id == "01H")));
+    assert!(message.body.iter().any(|f| matches!(f, crate::model::Fragment::Emote { id, .. } if &**id == "01H")));
     assert!(r.retokenize_all(&Late).is_empty(), "nothing new the second time");
 }
 
@@ -701,6 +718,25 @@ fn v111_48_bare_names_follow_chatters_and_joins() {
     r.set_rules(Arc::new(Rules::new(&Highlights::default())));
     let evs = feed(&mut r, "@id=4;user-id=8;tmi-sent-ts=5 :u8!u@u PRIVMSG #chan :hello u777");
     assert!(!mention(&evs));
+}
+
+#[test]
+fn v114_m2_the_roster_fills_only_while_bare_names_are_on() {
+    use crate::rules::Rules;
+    use cyex_settings::schema::Highlights;
+    let mut r = room();
+    feed(&mut r, &msg("1", "777"));
+    r.presence("joiner".into(), true, 2_000);
+    assert!(r.roster.is_empty(), "off: nothing kept");
+    let mut on = Rules::new(&Highlights::default());
+    on.plain_names = true;
+    r.set_rules(Arc::new(on));
+    assert_eq!(r.roster.len(), 1, "on: who is in the buffer");
+    let evs = feed(&mut r, "@id=2;user-id=8;tmi-sent-ts=5 :u8!u@u PRIVMSG #chan :hi u777");
+    assert!(evs.iter().any(|e| matches!(e, RoomEvent::Message { message }
+        if message.body.iter().any(|f| matches!(f, crate::model::Fragment::Mention { login, .. } if login == "u777")))));
+    r.set_rules(Arc::new(Rules::new(&Highlights::default())));
+    assert!(r.roster.is_empty(), "off again: it goes");
 }
 
 #[test]

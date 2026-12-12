@@ -24,7 +24,7 @@ pub(super) fn kind(scope: Scope) -> &'static str {
 /// V113-36 A removed emote's picture, from the emote as the set held it (id, animated, size);
 /// none when the set never held it, so the line shows no picture rather than a broken one.
 fn removed_notice(before: &[Arc<Emote>], id: &str, name: &str) -> Option<NoticeEmote> {
-    let held = before.iter().find(|e| e.id == id && e.name == name).or_else(|| before.iter().find(|e| e.id == id))?;
+    let held = before.iter().find(|e| &*e.id == id && &*e.name == name).or_else(|| before.iter().find(|e| &*e.id == id))?;
     let mut n = held.notice();
     n.name = name.to_owned();
     Some(n)
@@ -50,7 +50,7 @@ pub(super) fn lines(kind: &str, c: &SetChange, before: &[Arc<Emote>]) -> Vec<Cha
         out.push((text, removed_notice(before, id, name)));
     }
     for (_, old, new) in &c.renamed {
-        if *old != new.name {
+        if **old != *new.name {
             let text = match &c.actor {
                 Some(a) => format!("{a} renamed {old} to {} in the {kind} set", new.name),
                 None => format!("Renamed {old} to {} in the cyexTV {kind} set", new.name),

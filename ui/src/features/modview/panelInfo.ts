@@ -4,7 +4,7 @@
 import type { IconName } from '../../components/icons';
 import type { Box } from '../../lib/panels';
 
-export type ModPanelId = 'chat' | 'activity' | 'actions' | 'automod' | 'unban' | 'chatters' | 'mass' | 'stream' | 'terms' | 'rewards' | 'poll' | 'prediction';
+export type ModPanelId = 'chat' | 'activity' | 'actions' | 'automod' | 'unban' | 'chatters' | 'mass' | 'stream' | 'terms' | 'rewards' | 'poll' | 'prediction' | 'watched' | 'banned' | 'mods';
 
 export interface ModPanelInfo {
   title: string;
@@ -30,6 +30,10 @@ export const INFO: Record<ModPanelId, ModPanelInfo> = {
   // V110-N13
   poll: { title: 'Poll', hint: 'Start a poll and watch it run.', min: { w: 240, h: 200 }, tall: 300, icon: 'poll' },
   prediction: { title: 'Prediction', hint: 'Start a prediction, then pay out or refund.', min: { w: 240, h: 200 }, tall: 320, icon: 'star' },
+  // V114-10, V114-11, V114-12
+  watched: { title: 'Suspicious users', hint: 'Who is monitored or restricted.', min: { w: 220, h: 140 }, tall: 240, icon: 'eye' },
+  banned: { title: 'Banned users', hint: 'Bans and timeouts, with unban.', min: { w: 240, h: 180 }, tall: 300, icon: 'ban' },
+  mods: { title: 'Mods in chat', hint: 'Which mods are in the chat now.', min: { w: 180, h: 120 }, tall: 200, icon: 'sword' },
   mass: { title: 'Mass actions', hint: 'Ban or time out many at once.', min: { w: 220, h: 140 }, tall: 260, icon: 'zap' },
 };
 

@@ -108,6 +108,16 @@ pub fn spawn(app: &AppHandle) {
     });
 }
 
+/// V114-53 Campaigns running on channels whose own drops switch is on (all of them while
+/// the global switch is on: the claim is global then).
+fn switched_on_campaigns(s: &cyex_settings::schema::Miner, channels: &[super::Chan]) -> HashSet<String> {
+    channels
+        .iter()
+        .filter(|c| s.switches(&c.id).drops)
+        .flat_map(|c| c.campaigns.iter().cloned())
+        .collect()
+}
+
 fn focused(app: &AppHandle) -> bool {
     lock(app).focus.is_some()
 }
@@ -116,7 +126,7 @@ fn focused(app: &AppHandle) -> bool {
 async fn tick(app: &AppHandle) -> bool {
     let s = super::settings(app);
     let badges_wanted = s.badges.auto || !s.badges.picked.is_empty();
-    if !s.claim_drops && !badges_wanted {
+    if !s.any_drops() && !badges_wanted {
         return false;
     }
     let Some((account, token, client_id)) = super::signed_in(app) else {
@@ -129,9 +139,10 @@ async fn tick(app: &AppHandle) -> bool {
             .iter()
             .filter(|c| st.slots.contains(&c.id) || st.watching.contains(&c.id))
             .collect();
-        let with_drops = watched.iter().find(|c| c.drops);
+        // V114-53 Its own drops switch decides.
+        let with_drops = watched.iter().find(|c| c.drops && s.switches(&c.id).drops);
         (
-            (s.claim_drops && with_drops.is_some()) || st.focus.is_some(),
+            with_drops.is_some() || st.focus.is_some(),
             with_drops.or(watched.first()).map(|c| c.id.clone()),
         )
     };
@@ -158,12 +169,14 @@ async fn tick(app: &AppHandle) -> bool {
         .map(|c| c.id.clone())
         .collect();
     // Badge drops of these are claimed even with drop claims off.
-    let badge_campaigns: HashSet<String> = {
+    let (badge_campaigns, drops_campaigns) = {
         let st = lock(app);
-        cyex_miner::badges::wanted(&st.badges, &s, now_ms() / 1000)
+        let drops_campaigns = switched_on_campaigns(&s, &st.channels);
+        let badge: HashSet<String> = cyex_miner::badges::wanted(&st.badges, &s, now_ms() / 1000)
             .iter()
             .map(|b| b.campaign_id.clone())
-            .collect()
+            .collect();
+        (badge, drops_campaigns)
     };
     let progress: Vec<DropProgress> = campaigns
         .iter()
@@ -189,7 +202,8 @@ async fn tick(app: &AppHandle) -> bool {
     }
     let mut first = true;
     for c in &campaigns {
-        let claim_all = s.claim_drops;
+        // V114-53 With the global switch off, only campaigns a drops-on channel is in.
+        let claim_all = s.claim_drops || drops_campaigns.contains(&c.id);
         let badge_campaign = badge_campaigns.contains(&c.id);
         for d in c.drops.iter().filter(|d| d.claimable() && (claim_all || (badge_campaign && d.badge))) {
             let Some(instance) = d.instance_id.as_deref() else {
@@ -248,6 +262,25 @@ async fn tick(app: &AppHandle) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v114_53_with_drops_off_only_campaigns_of_drops_on_channels_are_claimed() {
+        use cyex_settings::schema::{ChannelSwitches, Miner};
+        let mut a = super::super::Chan::new("a", "a", "a");
+        a.campaigns = vec!["c1".into()];
+        let mut b = super::super::Chan::new("b", "b", "b");
+        b.campaigns = vec!["c2".into()];
+        let chans = [a, b];
+        let mut s = Miner {
+            claim_drops: false,
+            ..Miner::default()
+        };
+        assert!(switched_on_campaigns(&s, &chans).is_empty());
+        s.set_switches("a", ChannelSwitches { drops: Some(true), ..ChannelSwitches::default() });
+        let got = switched_on_campaigns(&s, &chans);
+        assert_eq!(got.len(), 1);
+        assert!(got.contains("c1"));
+    }
 
     #[test]
     fn v110_f85_a_refused_drop_is_left_alone_for_30_minutes() {

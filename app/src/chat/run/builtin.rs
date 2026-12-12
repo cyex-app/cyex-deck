@@ -260,6 +260,12 @@ pub async fn run(
             query: args.to_owned(),
         })),
         "popout" => Ok(Some(UiAction::Popout)),
+        // V114-41
+        "settheme" => {
+            let said = super::settheme::run(app, args)?;
+            local(app, &place.key, NoticeKind::Info, &format!("Theme: {said}."));
+            done
+        }
         // V108-C26 The roles pop-up. V108-C27 In any chat, signed in or not; a run without
         // a window (chains, timers, automations) gets the list as a line.
         "mods" | "vips" | "roles" => {
@@ -379,6 +385,8 @@ pub(super) const OWN: &[&str] = &[
     "poll", "prediction",
     // V111-56
     "follow", "unfollow", "namehistory", "copy",
+    // V114-41
+    "settheme",
 ];
 
 /// V107-Mb The app’s commands that never write to Twitch or 7TV: they show, open or change
@@ -393,6 +401,8 @@ const LOCAL: &[&str] = &[
     "whoadded",
     // V111-56 Reads the logs; copies here.
     "namehistory", "copy",
+    // V114-41
+    "settheme",
 ];
 
 /// V107-Mb A built-in that writes to Twitch (or 7TV) as the account: anything not [`LOCAL`],

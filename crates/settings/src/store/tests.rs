@@ -391,6 +391,29 @@ fn recent_searches_stay_on_this_pc() {
     assert_eq!(store.get(Partition::General)["recentSearches"], json!(["font"]));
 }
 
+/// V114-38 The Discord webhook link never leaves in an export or share code, and an import
+/// neither brings one nor takes yours away.
+#[test]
+fn discord_webhook_stays_on_this_pc() {
+    let tmp = TempDir::new("store-discord-hook");
+    let (mut store, _) = open(tmp.path(), &Arc::new(FakeClock::at(day(9))));
+    let url = "https://discord.com/api/webhooks/1/secret-token";
+    store.patch(Partition::Notifications, &json!({"discord": {"url": url, "scope": "favorites"}})).unwrap();
+    assert_eq!(store.get(Partition::Notifications)["discord"]["url"], url);
+    let bundle = store.export(&[Partition::Notifications]);
+    assert!(!bundle.to_json().contains("secret-token"));
+    assert!(bundle.partitions["notifications"].get("discord").is_none());
+    let incoming = Bundle::from_json(
+        &json!({"format": "cyex-settings", "version": 1, "exported": "",
+            "partitions": {"notifications": {"discord": {"url": "https://discord.com/api/webhooks/9/theirs"}}}})
+        .to_string(),
+    )
+    .unwrap();
+    store.import(incoming).unwrap();
+    assert_eq!(store.get(Partition::Notifications)["discord"]["url"], url);
+    assert_eq!(store.get(Partition::Notifications)["discord"]["scope"], "favorites");
+}
+
 /// V107-H4b Restoring a backup (before the searches existed, or older) keeps this PC's recent searches.
 #[test]
 fn restore_keeps_recent_searches() {

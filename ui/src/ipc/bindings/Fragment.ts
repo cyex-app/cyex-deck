@@ -25,6 +25,15 @@ pre?: string,
  */
 unlisted?: boolean, 
 /**
+ * V114-43 cyex.tv modifier codes drawn on it (`KEKW+w+f` → `w`, `f`), the channel's
+ * setting and the per-message cap applied. Moving ones stop under reduced motion (UI).
+ */
+codes?: Array<string>, 
+/**
+ * V114-43 What followed the name as typed (`+w+w`): copied, and shown when hidden.
+ */
+post?: string, 
+/**
  * E2 Has a still frame to show while the window isn't focused.
  */
 animated?: boolean, 

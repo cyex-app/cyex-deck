@@ -10,14 +10,16 @@ mod held;
 pub use gap::{GAP_NOTE, gap_may_miss};
 mod hook;
 mod keep;
+mod low_trust;
 mod moments;
 mod presence;
 mod role;
 mod sends;
 mod stack;
+mod warned;
 
 pub use hook::{LineChange, LineHook};
-pub use keep::BACKGROUND;
+pub use keep::{BACKGROUND, history_ask};
 pub use sends::CONFIRM_MS;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -30,6 +32,7 @@ use crate::build::{self, Colors, Ctx, GiftLink, Incoming, Me, UserState};
 use crate::irc::Line;
 use crate::rules::{Outcome, Rules};
 use crate::similar::Repeats;
+pub use low_trust::LowTrust;
 use crate::model::{
     ChatMessage, ConnStatus, Flag, Gone, GoneHow, Meta, NoticeEmote, NoticeKind, NoticeUser, Pinned, Reply, Restriction, RoomEvent,
     RoomState, Sender, plain,
@@ -136,6 +139,8 @@ pub struct Room {
     bursts: crate::rules::when::Bursts,
     /// V111-48 Who chatted or joined here, for names typed without `@`.
     roster: crate::tokenize::roster::Roster,
+    /// V114-09 Monitored and restricted users here, by user id.
+    low_trust: HashMap<String, LowTrust>,
 }
 
 impl Room {
@@ -171,6 +176,7 @@ impl Room {
             stream: None,
             bursts: crate::rules::when::Bursts::default(),
             roster: crate::tokenize::roster::Roster::new(),
+            low_trust: HashMap::new(),
         };
         room.state.own = room.initial_own();
         room
@@ -541,7 +547,8 @@ impl Room {
         let mut events = Vec::new();
         match incoming {
             Incoming::Message(m) => {
-                if let Some(s) = &m.sender {
+                // V114-M2 Only while names without `@` are on (`set_rules` fills it then).
+                if let Some(s) = m.sender.as_ref().filter(|_| self.rules.plain_names) {
                     self.roster.add(&s.login);
                 }
                 // V111-08 A live line from the channel: the room still hears it.
@@ -707,7 +714,8 @@ impl Room {
             ClearUser { user_id: String, secs: Option<u64>, notice: ChatMessage },
             Delete(String),
         }
-        let known: HashSet<String> = self.buffer.iter().map(|m| m.id.clone()).collect();
+        // V114-M7 Borrowed ids: no copy of each kept line's id.
+        let known: HashSet<&str> = self.buffer.iter().map(|m| m.id.as_str()).collect();
         let mut steps: Vec<Step> = Vec::new();
         for raw in lines {
             let Some(line) = Line::parse(raw) else { continue };
@@ -723,7 +731,7 @@ impl Room {
                     | Incoming::Clear { notice: mut m }
                     | Incoming::Gift { message: mut m, .. },
                 ) => {
-                    if before.is_some_and(|b| m.ts >= b) || known.contains(&m.id) {
+                    if before.is_some_and(|b| m.ts >= b) || known.contains(m.id.as_str()) {
                         continue;
                     }
                     self.mark_old(&mut m, before.is_some());
@@ -784,6 +792,10 @@ impl Room {
     /// C16 Adds a single gift to its mass gift's line, or the notice as its own line.
     fn gift(&mut self, message: ChatMessage, gift: GiftLink, now_ms: i64, emotes: &dyn Emotes) -> Option<RoomEvent> {
         self.gifts.retain(|g| g.expires_ms > now_ms);
+        // V114-36 "Each notice": no merging, every gift is its own line.
+        if self.rules.gifts_each {
+            return self.add(message, now_ms, emotes);
+        }
         match gift {
             GiftLink::Mass { origin, count } => {
                 self.gifts.push(GiftGroup {
@@ -956,10 +968,10 @@ impl Room {
         ChatMessage {
             id,
             ts: now_ms,
-            sender,
+            sender: sender.map(crate::build::sender::share),
             body: tokens.body,
             notice: None,
-            reply: p.reply,
+            reply: p.reply.map(Box::new),
             reward: None,
             source: None,
             flags,

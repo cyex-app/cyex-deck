@@ -68,6 +68,8 @@ pub struct CustomReward {
     pub sub_only: bool,
     /// Enabled, not paused, in stock.
     pub available: bool,
+    /// V114-29 Why it isn't: "Off right now", "Paused", "Out of stock".
+    pub reason: Option<String>,
     pub cooldown_until: Option<String>,
 }
 
@@ -83,6 +85,8 @@ pub struct AutoReward {
     pub color: String,
     pub image: Option<String>,
     pub available: bool,
+    /// V114-29 Why it isn't available.
+    pub reason: Option<String>,
     pub hidden_for_subs: bool,
     pub cooldown_until: Option<String>,
 }
@@ -394,6 +398,20 @@ struct RawAuto {
     default_image: Option<RawImage>,
 }
 
+/// V114-29 The first reason a reward can't be redeemed, in the words the menu shows.
+fn custom_reason(enabled: bool, paused: bool, in_stock: bool) -> Option<String> {
+    let why = if !enabled {
+        "Off right now"
+    } else if paused {
+        "Paused"
+    } else if !in_stock {
+        "Out of stock"
+    } else {
+        return None;
+    };
+    Some(why.into())
+}
+
 impl From<RawPointsSettings> for Points {
     fn from(s: RawPointsSettings) -> Self {
         Self {
@@ -406,6 +424,7 @@ impl From<RawPointsSettings> for Points {
                 .into_iter()
                 .map(|r| CustomReward {
                     available: r.is_enabled && !r.is_paused && r.is_in_stock,
+                    reason: custom_reason(r.is_enabled, r.is_paused, r.is_in_stock),
                     id: r.id,
                     title: r.title,
                     prompt: r.prompt.filter(|p| !p.is_empty()),
@@ -432,6 +451,7 @@ impl From<RawPointsSettings> for Points {
                         .unwrap_or_else(|| "#9147ff".into()),
                     image: r.image.and_then(RawImage::best).or_else(|| r.default_image.and_then(RawImage::best)),
                     available: r.is_enabled,
+                    reason: custom_reason(r.is_enabled, false, true),
                     hidden_for_subs: r.is_hidden_for_subs,
                     cooldown_until: r.cooldown_expires_at,
                 })
@@ -477,6 +497,14 @@ mod tests {
         assert_eq!(p.custom[0].image.as_deref(), Some("d2"));
         assert_eq!(p.automatic.len(), 1);
         assert_eq!((p.automatic[0].cost, p.automatic[0].color.as_str()), (100, "#FF6905"));
+    }
+
+    #[test]
+    fn v114_29_reasons_come_in_order() {
+        assert_eq!(custom_reason(true, false, true), None);
+        assert_eq!(custom_reason(false, true, false).as_deref(), Some("Off right now"));
+        assert_eq!(custom_reason(true, true, false).as_deref(), Some("Paused"));
+        assert_eq!(custom_reason(true, false, false).as_deref(), Some("Out of stock"));
     }
 
     #[test]

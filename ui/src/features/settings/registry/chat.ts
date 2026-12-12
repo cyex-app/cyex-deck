@@ -249,6 +249,27 @@ export const CHAT: Entry[] = [
     keywords: ['resolver', 'chatterino', 'embed', 'cards', 'source', 'server'],
   },
   {
+    id: 'chat.showLinkTarget',
+    page: 'chat',
+    label: 'Show where short links lead',
+    description: 'A link that ends up on another site shows that address as its text.',
+    keywords: ['short', 'shortener', 'bit.ly', 'redirect', 'unshorten', 'url', 'target'],
+  },
+  {
+    id: 'chat.giftSubs',
+    page: 'chat',
+    label: 'Gift subs',
+    description: 'A gift wave as each notice, one summary, or the summary with who got a sub.',
+    keywords: ['gifted', 'subs', 'mass gift', 'recipients', 'merge', 'names'],
+  },
+  {
+    id: 'chat.rewardsClose',
+    page: 'chat',
+    label: 'Close rewards after redeeming',
+    description: 'The rewards menu closes once you redeem one. Off keeps it open for the next.',
+    keywords: ['channel points', 'redeem', 'menu', 'stay open'],
+  },
+  {
     id: 'chat.gifs',
     page: 'chat',
     label: 'GIFs',
@@ -407,6 +428,14 @@ export const CHAT: Entry[] = [
     label: 'cyex.tv paints and badges',
     description: tv('Colorful names and badges from cyex.tv. A name with a 7TV paint too shows the cyex.tv one.'),
     keywords: ['paint', 'badge', 'name color', 'gradient', 'cosmetics', 'cyex.tv', 'cyextv'],
+  },
+  // V114-43 cyex.tv emote modifiers (KEKW+w).
+  {
+    id: 'chat.cyextvModifiers',
+    page: 'emotes',
+    label: 'cyex.tv emote modifiers',
+    description: tv('Emote+code words like KEKW+w change the emote instead of staying text.'),
+    keywords: ['modifier', 'emote', 'plus', 'cyex.tv', 'cyextv'],
   },
   {
     id: 'chat.unlistedEmotes',
@@ -659,6 +688,13 @@ export const CHAT: Entry[] = [
     label: 'Check your own messages',
     description: 'For near-duplicates.',
     keywords: ['similar'],
+  },
+  {
+    id: 'highlights.lowTrustTint',
+    page: 'filters',
+    label: 'Tint low-trust users',
+    description: 'Lines of monitored and restricted users get a tint, in chats you moderate.',
+    keywords: ['monitored', 'restricted', 'suspicious', 'low trust', 'moderator'],
   },
 
   // Commands

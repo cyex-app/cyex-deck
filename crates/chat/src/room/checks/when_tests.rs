@@ -4,6 +4,7 @@ use super::*;
 use crate::build::Me;
 use crate::irc::Line;
 use crate::model::RoomEvent;
+use crate::room::LowTrust;
 use crate::tokenize::NoEmotes;
 use cyex_settings::schema::{
     Alert, BadgeRule, Highlights, IgnoreRule, LiveWhen, PhraseRule, RoleWhen, UserRule, When,
@@ -184,4 +185,26 @@ fn many_conditioned_rules_stay_fast() {
         "V110-C59 10.000 lines: {base:?} without rules, {unconditioned:?} with the 200 rules unconditioned, {with:?} with conditions"
     );
     assert!(with.as_secs_f64() < 10.0, "{with:?}");
+}
+
+fn flags(ev: &[RoomEvent]) -> Vec<Flag> {
+    match ev.first() {
+        Some(RoomEvent::Message { message }) => message.flags.clone(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn v114_09_low_trust_lines_are_flagged_for_mods_only() {
+    let mut r = room(&Highlights::default());
+    r.set_low_trust("7", Some(LowTrust::Restricted));
+    r.set_low_trust("8", Some(LowTrust::Monitored));
+    assert!(!flags(&feed(&mut r, "1", "7", "hi")).contains(&Flag::Restricted), "not a mod here");
+    let us = Line::parse("@badges=moderator/1;mod=1 :tmi.twitch.tv USERSTATE #chan").unwrap();
+    r.handle_line(&us, 1_000, &NoEmotes);
+    assert!(flags(&feed(&mut r, "2", "7", "hi")).contains(&Flag::Restricted));
+    assert!(flags(&feed(&mut r, "3", "8", "hi")).contains(&Flag::Monitored));
+    r.set_low_trust("8", None);
+    assert!(!flags(&feed(&mut r, "4", "8", "hi")).contains(&Flag::Monitored));
+    assert!(!flags(&feed(&mut r, "5", "9", "hi")).contains(&Flag::Monitored));
 }

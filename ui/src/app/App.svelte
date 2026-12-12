@@ -22,6 +22,7 @@
   import { follow } from '../features/bell/follow';
   import ConnectionCounter from '../features/accounts/ConnectionCounter.svelte';
   import DiscoverView from '../features/discover/DiscoverView.svelte';
+  import { discover } from '../features/discover/discover.svelte';
   import HomeView from '../features/home/HomeView.svelte';
   import { miner } from '../features/miner/miner.svelte';
   import ModViewPanel from '../features/modview/ModViewPanel.svelte';
@@ -41,7 +42,7 @@
   import TabOverlays from '../features/tabs/TabOverlays.svelte';
   import TabView from '../features/tabs/TabView.svelte';
   import UpdateBadge from '../features/update/UpdateBadge.svelte';
-  import { openTarget, playerHotkeys } from '../features/player/players.svelte';
+  import { openTarget, playerHotkeys, tileState } from '../features/player/players.svelte';
   import { type OpenHow, openChannel } from '../features/browse/open.svelte';
   import { tabHolding } from '../components/noticeActions';
   import AboveBar from '../features/tabs/AboveBar.svelte';
@@ -49,6 +50,7 @@
   import { barPlace, sideBarWidth } from '../features/tabs/barLayout';
   import { moveSlot, stepTab } from '../features/tabs/cycle';
   import { heldAfterStart, HoldKeeper, PlayingTabs, playingNow } from '../features/tabs/hold';
+  import { afterSwitch, canSleep, keptTabs } from '../features/tabs/keptTabs';
   import { audioFocus } from '../features/tabs/audioFocus.svelte';
   import { heardTile } from '../features/tabs/audioFocus';
   import { streamIds, tabs, tiles } from '../features/tabs/tabs.svelte';
@@ -206,15 +208,53 @@
     if (h && (!tabs.tab(h) || tabs.popped.has(h))) tabs.held = null;
   });
 
-  /** The tab on screen, and the one playing out of sight before it so it never moves. */
+  // V114-M52 The last tabs shown stay in the page asleep (keptTabs.ts), so switching back builds nothing.
+  let recent = $state<string[]>([]);
+  const offBar = $derived(tabs.hidden(current));
+  /** Tabs whose view failed to draw: not kept, so the next switch to one draws it afresh. */
+  let broke = $state<ReadonlySet<string>>(new Set());
+  /** Open, here, in the bar, and nothing in it that can't sleep. V108-N21 Nothing before the pick after a crash. */
+  function mayStay(id: string): boolean {
+    const t = tabs.tab(id);
+    if (!t || resumeDialog.open || tabs.popped.has(id) || offBar.has(id) || broke.has(id)) return false;
+    return canSleep(tiles(t), replaying);
+  }
+  const replaying = (tile: string) => {
+    const s = tileState(tile);
+    return s.replay && !!s.vod;
+  };
+  const kept = $derived(keptTabs({ recent, shown: shownTab, held: tabs.held, ok: mayStay }));
+  let left: string | null = null;
+  $effect.pre(() => {
+    const now = shownTab;
+    untrack(() => {
+      // Not kept, so drawn afresh now: it may stay again.
+      if (now && broke.has(now) && !recent.includes(now)) broke = new Set([...broke].filter((id) => id !== now));
+      recent = afterSwitch({ recent, shown: now, held: tabs.held, ok: mayStay }, left);
+      left = now;
+    });
+  });
+  // A tab that dropped out comes back only when shown again.
+  $effect(() => {
+    const k = kept;
+    untrack(() => {
+      if (k.length !== recent.length || k.some((id, i) => id !== recent[i])) recent = k;
+    });
+  });
+
+  /** The tab on screen, the one playing out of sight before it, and the ones asleep. In a fixed
+   * order (by id), so a view never moves in the page. */
   const mounted = $derived.by(() => {
     const list: Tab[] = [];
     // V108-N21 Nothing plays or joins chat before the pick after a crash.
     if (resumeDialog.open) return list;
-    const held = tabs.held && tabs.held !== shownTab ? tabs.tab(tabs.held) : undefined;
-    if (held && !tabs.popped.has(held.id)) list.push(held);
-    const shown = tabs.tab(shownTab);
-    if (shown) list.push(shown);
+    const ids = new Set(kept);
+    if (tabs.held && tabs.held !== shownTab && !tabs.popped.has(tabs.held)) ids.add(tabs.held);
+    if (shownTab) ids.add(shownTab);
+    for (const id of [...ids].sort()) {
+      const t = tabs.tab(id);
+      if (t) list.push(t);
+    }
     return list;
   });
 
@@ -397,6 +437,11 @@
   // 1.46 The shield on a chat here: that channel's mod view.
   $effect(() => {
     if (modviewPlace.asks) untrack(() => show('modview'));
+  });
+
+  // V114-27 A channel's About asked for a team's page: Discover shows it.
+  $effect(() => {
+    if (discover.reveal) untrack(() => show('discover'));
   });
 
   // V102-16 Views popped out of here, by route: what they were and where this window went.
@@ -763,8 +808,18 @@
     {#each mounted as t (t.id)}
       <div class="slot" class:away={t.id !== shownTab}>
         <!-- One tab failing to draw shows that, not a blank window. -->
-        <svelte:boundary onerror={(e) => console.error('tab', e)}>
-          <TabView tab={t} background={t.id !== shownTab} onsignin={manageAccounts} />
+        <svelte:boundary
+          onerror={(e) => {
+            console.error('tab', e);
+            broke = new Set(broke).add(t.id);
+          }}
+        >
+          <TabView
+            tab={t}
+            background={t.id !== shownTab && t.id === tabs.held}
+            asleep={t.id !== shownTab && t.id !== tabs.held}
+            onsignin={manageAccounts}
+          />
           {#snippet failed(_e, reset)}{@render broken(reset)}{/snippet}
         </svelte:boundary>
       </div>
@@ -951,7 +1006,7 @@
     min-width: 0;
     min-height: 0;
   }
-  /* V102-15 Playing out of sight. */
+  /* V102-15 Playing out of sight; V114-M52 asleep. */
   .away {
     display: none;
   }

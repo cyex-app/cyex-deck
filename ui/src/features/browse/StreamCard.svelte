@@ -6,9 +6,12 @@
   import Avatar from '../../components/Avatar.svelte';
   import { openMenu } from '../../components/menu.svelte';
   import type { ChannelCard } from '../../ipc/bindings/ChannelCard';
+  import type { ContentLabel } from '../../ipc/bindings/ContentLabel';
   import type { GameRef } from '../../ipc/bindings/GameRef';
   import { formatShort } from '../../lib/format';
+  import { tooltip } from '../../components/tooltip.svelte';
   import { cardClick, cardMenu } from './cardMenu';
+  import { labelChip } from './labels';
   import { preview, uptimeShort } from './lists';
   import { type Nav, picked } from './open.svelte';
   import QuickOpen from './QuickOpen.svelte';
@@ -21,9 +24,13 @@
     ontag?: (tag: string) => void;
     /** Inside a category, its name is left out. */
     showGame?: boolean;
+    /** V114-28 Twitch's content labels of the stream, when the list has them. */
+    labels?: ContentLabel[];
   }
 
-  let { card, nav, oncategory, ontag, showGame = true }: Props = $props();
+  let { card, nav, oncategory, ontag, showGame = true, labels }: Props = $props();
+
+  const chip = $derived(labelChip(labels));
 
   const stream = $derived(card.stream!);
   const click = $derived(cardClick(nav, card));
@@ -40,7 +47,12 @@
     oncontextmenu={(e) => (e.preventDefault(), openMenu(e, cardMenu(nav, card)))}
   >
     <img src={preview(card.login)} alt="" loading="lazy" decoding={imgDecoding()} />
-    {#if stream.rerun}<span class="tag rerun">Rerun</span>{/if}
+    {#if stream.rerun || chip}
+      <span class="badges">
+        {#if stream.rerun}<span class="tag rerun">Rerun</span>{/if}
+        {#if chip}<span class="tag label" use:tooltip={{ label: chip.hint }}>{chip.text}</span>{/if}
+      </span>
+    {/if}
     <span class="tag viewers">{formatShort(stream.viewers)} {stream.viewers === 1 ? 'viewer' : 'viewers'}</span>
     {#if started}<span class="tag uptime">{uptimeShort(stream.startedAt)}</span>{/if}
   </button>
@@ -108,9 +120,18 @@
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
   }
-  .rerun {
+  /* V114-28 Top left: a Rerun mark and the Mature chip side by side. */
+  .badges {
+    position: absolute;
     top: 6px;
     left: 6px;
+    display: flex;
+    gap: 4px;
+  }
+  .badges .tag {
+    position: static;
+  }
+  .rerun {
     background: #9a6a00;
     font-weight: 700;
   }

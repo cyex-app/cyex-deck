@@ -101,8 +101,38 @@ const STREAK_TTL_MS: i64 = 5 * 60_000;
 const MISSES: u32 = 2;
 const MAX_USERS: usize = 2048;
 
+/// V114-M3 What a streak compares with: only a hash when just the same text counts (the
+/// default), the text itself when alike counts too (`dice` needs it).
+#[derive(PartialEq)]
+enum Said {
+    None,
+    Hash(u64),
+    Text(Box<str>),
+}
+
+impl Said {
+    fn of(text: String, exact: bool) -> Self {
+        if exact { Said::Hash(hash(&text)) } else { Said::Text(text.into()) }
+    }
+
+    fn matches(&self, text: &str, threshold: f32) -> bool {
+        match self {
+            Said::None => false,
+            Said::Hash(h) => *h == hash(text),
+            Said::Text(t) => **t == *text || (threshold < 1.0 && dice(t, text) >= threshold),
+        }
+    }
+}
+
+fn hash(s: &str) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    s.hash(&mut h);
+    h.finish()
+}
+
 struct Streak {
-    text: String,
+    said: Said,
     count: u32,
     misses: u32,
     at_ms: i64,
@@ -111,7 +141,9 @@ struct Streak {
 /// C2 Per-sender streaks of the same message.
 #[derive(Default)]
 pub struct Repeats {
-    users: HashMap<String, Streak>,
+    users: HashMap<Box<str>, Streak>,
+    /// V114-M3 When streaks past their time last went.
+    swept_ms: i64,
 }
 
 impl Repeats {
@@ -121,22 +153,23 @@ impl Repeats {
         if text.is_empty() {
             return None;
         }
-        if self.users.len() >= MAX_USERS && !self.users.contains_key(user) {
+        // V114-M3 Streaks past their time go every few minutes, not only once the map is full.
+        if now_ms - self.swept_ms >= STREAK_TTL_MS || (self.users.len() >= MAX_USERS && !self.users.contains_key(user)) {
             self.users.retain(|_, s| now_ms - s.at_ms < STREAK_TTL_MS);
-            if self.users.len() >= MAX_USERS {
+            self.swept_ms = now_ms;
+            if self.users.len() >= MAX_USERS && !self.users.contains_key(user) {
                 return None;
             }
         }
-        let s = self.users.entry(user.to_owned()).or_insert(Streak {
-            text: String::new(),
+        let exact = check.threshold >= 1.0;
+        let s = self.users.entry(user.into()).or_insert(Streak {
+            said: Said::None,
             count: 0,
             misses: 0,
             at_ms: now_ms,
         });
         let fresh = now_ms - s.at_ms < STREAK_TTL_MS;
-        let same = fresh
-            && !s.text.is_empty()
-            && (s.text == text || (check.threshold < 1.0 && dice(&s.text, &text) >= check.threshold));
+        let same = fresh && s.said.matches(&text, check.threshold);
         let running = s.count >= check.min.max(2);
         if same {
             s.count += 1;
@@ -149,12 +182,17 @@ impl Repeats {
             return None;
         }
         *s = Streak {
-            text,
+            said: Said::of(text, exact),
             count: 1,
             misses: 0,
             at_ms: now_ms,
         };
         None
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.users.len()
     }
 }
 
@@ -192,5 +230,23 @@ mod tests {
             None,
             "too late"
         );
+    }
+
+    #[test]
+    fn v114_m3_old_streaks_go_on_their_own_and_exact_ones_keep_no_text() {
+        let check = RepeatCheck { threshold: 1.0, min: 2 };
+        let mut r = Repeats::default();
+        for u in 0..100 {
+            r.count(&check, &u.to_string(), "hello there", 0);
+        }
+        assert_eq!(r.len(), 100);
+        r.count(&check, "new", "hi", STREAK_TTL_MS + 1);
+        assert_eq!(r.len(), 1, "swept, though far from full");
+        assert!(matches!(r.users["new"].said, Said::Hash(_)));
+        assert_eq!(r.count(&check, "new", " HI ", STREAK_TTL_MS + 2), Some(2));
+        assert_eq!(r.count(&check, "new", "hi!", STREAK_TTL_MS + 3), None, "only the same text");
+        let alike = RepeatCheck { threshold: 0.8, min: 2 };
+        r.count(&alike, "t", "buy followers now", 0);
+        assert!(matches!(r.users["t"].said, Said::Text(_)));
     }
 }

@@ -45,6 +45,8 @@ export interface MessageCtx {
   pinLine: boolean;
   /** The account may delete the line. */
   del: boolean;
+  /** V114-14 Opens the box that blocks a phrase from this line's text; `null` when the account may not. */
+  blockPhrase: (() => void) | null;
   /** Runs a chat line (`/pin …`, `/delete …`). */
   run: Run;
   act: {
@@ -86,6 +88,10 @@ export const MESSAGE_DEF: MenuDef<MessageCtx> = {
     row('delete', 'Delete message', 'trash', (c) => (c.mod || c.del ? deleteEntry(c.msgId, c.run) : null), { when: 'mods', mod: true }),
     row('pin', 'Pin message', 'pin', (c) => (c.mod || c.pinLine ? pinEntry(c.msgId, c.run) : null), { when: 'mods, or the broadcaster’s line', mod: true }),
     row('warn', 'Warn user', 'alert', mod(warnEntry), { when: 'mods', mod: true }),
+    row('blockPhrase', 'Block a phrase…', 'ban', (c) => (c.blockPhrase && c.line ? { label: 'Block a phrase…', icon: 'ban', run: c.blockPhrase } : null), {
+      when: 'mods',
+      mod: true,
+    }),
     row('unban', 'Unban user', 'undo', mod(unbanEntry), { when: 'mods', mod: true }),
     row('monitor', 'Monitor user', 'eye', mod(monitorEntry), { when: 'mods', mod: true }),
     row('restrict', 'Restrict user', 'eyeOff', mod(restrictEntry), { when: 'mods', mod: true }),
@@ -115,7 +121,7 @@ export const MESSAGE_DEF: MenuDef<MessageCtx> = {
     item('timeout'),
     item('delete'),
     SEP,
-    group('moderate', 'Moderator', [item('pin'), item('warn'), item('unban'), item('monitor'), item('restrict'), SEP, item('mod'), item('vip'), SEP, item('ban')], 'shield'),
+    group('moderate', 'Moderator', [item('pin'), item('warn'), item('unban'), item('monitor'), item('restrict'), item('blockPhrase'), SEP, item('mod'), item('vip'), SEP, item('ban')], 'shield'),
   ],
 };
 
@@ -133,6 +139,7 @@ export function messageSample(who: Who): MessageCtx {
     mod: who === 'mod' ? sampleMod() : null,
     pinLine: false,
     del: who === 'mod',
+    blockPhrase: who === 'mod' ? noop : null,
     run: noop,
     act: {
       reply: noop,

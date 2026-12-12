@@ -1,19 +1,28 @@
 //! V111-48 Names typed without `@`: who is known in a room, and which word is one of them.
 
 use std::collections::{HashSet, VecDeque};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
-/// Most names a room keeps; the oldest go first.
-pub const CAP: usize = 5_000;
+/// Most names a room keeps; the oldest go first. V114-M2 Was 5.000 per room.
+pub const CAP: usize = 1_500;
 /// Twitch logins are 25 characters at most.
 const LONGEST: usize = 25;
 const SHORTEST: usize = 3;
 
-/// Logins (lowercase) of people who chatted or joined in one room. Bounded.
+/// Logins (lowercase) of people who chatted or joined in one room. Bounded. V114-M2 Each name
+/// is kept as a 64-bit hash, once in the set and once in the order: no text is stored.
 #[derive(Debug, Default)]
 pub struct Roster {
-    names: HashSet<Box<str>>,
-    order: VecDeque<Box<str>>,
+    names: HashSet<u64>,
+    order: VecDeque<u64>,
     cap: usize,
+}
+
+/// The same for every run (`DefaultHasher::new` has fixed keys).
+fn key(lower: &str) -> u64 {
+    let mut h = DefaultHasher::new();
+    lower.hash(&mut h);
+    h.finish()
 }
 
 impl Roster {
@@ -25,8 +34,8 @@ impl Roster {
         Self { names: HashSet::new(), order: VecDeque::new(), cap: cap.max(1) }
     }
 
-    /// Adds `login` (any case). Names shorter than a match could be aren't kept. Known names
-    /// cost one lookup and no allocation.
+    /// Adds `login` (any case). Names shorter than a match could be aren't kept. No allocation
+    /// past the first fill.
     pub fn add(&mut self, login: &str) {
         let n = login.len();
         if !(SHORTEST..=LONGEST).contains(&n) {
@@ -34,7 +43,8 @@ impl Roster {
         }
         let mut buf = [0u8; LONGEST];
         let Some(lower) = lower(login, &mut buf) else { return };
-        if self.names.contains(lower) {
+        let k = key(lower);
+        if !self.names.insert(k) {
             return;
         }
         if self.order.len() >= self.cap
@@ -42,9 +52,7 @@ impl Roster {
         {
             self.names.remove(&old);
         }
-        let b: Box<str> = lower.into();
-        self.names.insert(b.clone());
-        self.order.push_back(b);
+        self.order.push_back(k);
     }
 
     pub fn len(&self) -> usize {
@@ -56,7 +64,7 @@ impl Roster {
     }
 
     fn has(&self, lower: &str) -> bool {
-        self.names.contains(lower)
+        self.names.contains(&key(lower))
     }
 }
 
@@ -109,6 +117,19 @@ mod tests {
         assert!(k.find("ddd").is_some());
         r.add("DDD");
         assert_eq!(r.len(), 3);
+    }
+
+    #[test]
+    fn v114_m2_a_full_roster_stays_at_the_cap() {
+        const { assert!(CAP <= 1_500) };
+        let mut r = Roster::new();
+        for i in 0..CAP * 3 {
+            r.add(&format!("user{i}"));
+        }
+        assert_eq!((r.len(), r.names.len()), (CAP, CAP));
+        let k = Known { roster: &r, sender: "" };
+        assert!(k.find(&format!("user{}", CAP * 3 - 1)).is_some());
+        assert!(k.find("user0").is_none());
     }
 
     #[test]

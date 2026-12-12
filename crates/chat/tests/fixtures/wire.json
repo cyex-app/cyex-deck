@@ -1,0 +1,797 @@
+[
+  {
+    "id": "0b6d3a1e-1111-2222-3333-444455556666",
+    "ts": 1791493255184,
+    "sender": {
+      "id": "123456789",
+      "login": "someviewer",
+      "display": "SomeViewer",
+      "color": {
+        "dark": "#1e90ff",
+        "light": "#176cbf"
+      },
+      "badges": [
+        {
+          "set": "subscriber",
+          "version": "24",
+          "info": "26"
+        },
+        {
+          "set": "premium",
+          "version": "1"
+        }
+      ]
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "hello "
+      },
+      {
+        "t": "emote",
+        "provider": "twitch",
+        "id": "25",
+        "name": "Kappa"
+      },
+      {
+        "t": "text",
+        "text": " "
+      },
+      {
+        "t": "emote",
+        "provider": "twitch",
+        "id": "1902",
+        "name": "Keepo"
+      },
+      {
+        "t": "text",
+        "text": " what a play, c"
+      },
+      {
+        "t": "emote",
+        "provider": "twitch",
+        "id": "25",
+        "name": "heck "
+      },
+      {
+        "t": "link",
+        "text": "twitch.tv/xqc",
+        "url": "https://twitch.tv/xqc",
+        "host": "twitch.tv",
+        "target": null,
+        "embed": true
+      },
+      {
+        "t": "text",
+        "text": " Kappa "
+      },
+      {
+        "t": "mention",
+        "text": "@Other",
+        "login": "other"
+      }
+    ],
+    "flags": [
+      "firstMessage"
+    ]
+  },
+  {
+    "id": "a1",
+    "ts": 1,
+    "sender": {
+      "id": "2",
+      "login": "plain",
+      "display": "Plain",
+      "color": {
+        "dark": "#00ff00",
+        "light": "#008000"
+      },
+      "badges": []
+    },
+    "body": [
+      {
+        "t": "emote",
+        "provider": "seventv",
+        "id": "01F6MQ33FG000FFJ97ZB8MWV52",
+        "name": "OOOO",
+        "stack": [
+          {
+            "provider": "seventv",
+            "id": "01GB4CK01800090V9B3D8CGEEX",
+            "name": "RainTime",
+            "animated": true,
+            "size": [
+              32,
+              32
+            ]
+          }
+        ],
+        "animated": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "t": "text",
+        "text": " "
+      },
+      {
+        "t": "emote",
+        "provider": "seventv",
+        "id": "01GBF5MV1R0006X1K4JTKG8HRJ",
+        "name": "REAL",
+        "stack": [
+          {
+            "provider": "seventv",
+            "id": "720507",
+            "name": "ffzX",
+            "animated": true,
+            "size": [
+              32,
+              32
+            ]
+          }
+        ],
+        "mods": 2,
+        "unlisted": true,
+        "animated": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "t": "text",
+        "text": " "
+      },
+      {
+        "t": "emote",
+        "provider": "seventv",
+        "id": "01F6MQ33FG000FFJ97ZB8MWV52",
+        "name": "OOOO",
+        "animated": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "t": "text",
+        "text": " "
+      },
+      {
+        "t": "cheer",
+        "prefix": "cheer",
+        "amount": 100
+      },
+      {
+        "t": "text",
+        "text": " "
+      },
+      {
+        "t": "channel",
+        "text": "#forsen",
+        "login": "forsen"
+      },
+      {
+        "t": "text",
+        "text": " me "
+      },
+      {
+        "t": "link",
+        "text": "https://clips.twitch.tv/SomeSlug-abc",
+        "url": "https://clips.twitch.tv/SomeSlug-abc",
+        "host": "clips.twitch.tv",
+        "target": {
+          "kind": "clip",
+          "slug": "SomeSlug-abc"
+        },
+        "embed": true
+      }
+    ],
+    "flags": [
+      "mention",
+      "namesMe"
+    ],
+    "client": "web"
+  },
+  {
+    "id": "a2",
+    "ts": 2,
+    "sender": {
+      "id": "5",
+      "login": "sai",
+      "display": "サイ",
+      "color": {
+        "dark": "#00ff7f",
+        "light": "#008040"
+      },
+      "badges": [
+        {
+          "set": "vip",
+          "version": "1"
+        }
+      ]
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "waves"
+      }
+    ],
+    "reward": {
+      "id": "abc-123"
+    },
+    "flags": [
+      "action"
+    ]
+  },
+  {
+    "id": "a3",
+    "ts": 3,
+    "sender": {
+      "id": "6",
+      "login": "hl",
+      "display": "Hl",
+      "color": {
+        "dark": "#899aab",
+        "light": "#123456"
+      },
+      "badges": []
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "look at me"
+      }
+    ],
+    "reward": {
+      "id": "highlighted-message",
+      "title": "Highlight My Message"
+    },
+    "flags": [
+      "mention",
+      "namesMe",
+      "highlighted"
+    ]
+  },
+  {
+    "id": "a4",
+    "ts": 4,
+    "sender": {
+      "id": "7",
+      "login": "fx",
+      "display": "Fx",
+      "color": {
+        "dark": "#899aab",
+        "light": "#123456"
+      },
+      "badges": []
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "sparkle"
+      }
+    ],
+    "flags": [
+      "animated"
+    ],
+    "effect": "simmer"
+  },
+  {
+    "id": "a5",
+    "ts": 5,
+    "sender": {
+      "id": "4",
+      "login": "replier",
+      "display": "Replier",
+      "color": {
+        "dark": "#00ff7f",
+        "light": "#008040"
+      },
+      "badges": [
+        {
+          "set": "vip",
+          "version": "1"
+        }
+      ]
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "agreed, "
+      },
+      {
+        "t": "link",
+        "text": "https://example.com/a?b=c",
+        "url": "https://example.com/a?b=c",
+        "host": "example.com",
+        "target": null,
+        "embed": false
+      },
+      {
+        "t": "text",
+        "text": " is the link"
+      }
+    ],
+    "reply": {
+      "parentId": "0b6d",
+      "parentLogin": "me",
+      "parentDisplay": "Me",
+      "parentBody": "hello Kappa",
+      "threadId": "0b6d"
+    },
+    "flags": [
+      "mention",
+      "repliesToMe"
+    ]
+  },
+  {
+    "id": "a6",
+    "ts": 6,
+    "sender": {
+      "id": "8",
+      "login": "guest",
+      "display": "Guest",
+      "color": {
+        "dark": "#daa520",
+        "light": "#836313"
+      },
+      "badges": []
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "from the other room"
+      }
+    ],
+    "source": {
+      "roomId": "99",
+      "badges": [
+        {
+          "set": "moderator",
+          "version": "1"
+        }
+      ]
+    },
+    "flags": []
+  },
+  {
+    "id": "a7",
+    "ts": 7,
+    "sender": {
+      "id": "9",
+      "login": "old",
+      "display": "Old",
+      "color": {
+        "dark": "#d77835",
+        "light": "#a85418"
+      },
+      "badges": []
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "gone now"
+      }
+    ],
+    "flags": [
+      "history",
+      "deleted"
+    ],
+    "gone": {
+      "how": "deleted"
+    }
+  },
+  {
+    "id": "a8",
+    "ts": 8,
+    "sender": {
+      "id": "42",
+      "login": "me",
+      "display": "Me",
+      "color": {
+        "dark": "#ff4d4d",
+        "light": "#d90000"
+      },
+      "badges": [
+        {
+          "set": "broadcaster",
+          "version": "1"
+        }
+      ]
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "my own words"
+      }
+    ],
+    "flags": [
+      "own"
+    ]
+  },
+  {
+    "id": "n1",
+    "ts": 10,
+    "sender": {
+      "id": "3",
+      "login": "gifter",
+      "display": "Gifter",
+      "color": {
+        "dark": "#ff4d4d",
+        "light": "#d90000"
+      },
+      "badges": [
+        {
+          "set": "subscriber",
+          "version": "9",
+          "info": "10"
+        }
+      ]
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "ten months 👋🏽 "
+      },
+      {
+        "t": "emote",
+        "provider": "seventv",
+        "id": "01F6MQ33FG000FFJ97ZB8MWV52",
+        "name": "OOOO",
+        "animated": true,
+        "size": [
+          32,
+          32
+        ]
+      }
+    ],
+    "notice": {
+      "kind": "sub",
+      "text": "Gifter subscribed at Tier 1.",
+      "recipients": [],
+      "links": []
+    },
+    "flags": []
+  },
+  {
+    "id": "n2",
+    "ts": 11,
+    "sender": {
+      "id": "3",
+      "login": "gifter",
+      "display": "Gifter",
+      "color": {
+        "dark": "#d17a7a",
+        "light": "#b22222"
+      },
+      "badges": []
+    },
+    "body": [],
+    "notice": {
+      "kind": "gift",
+      "text": "Gifter gifted a Tier 1 sub to Lucky!",
+      "recipients": [],
+      "links": [
+        {
+          "name": "Gifter",
+          "login": "gifter"
+        },
+        {
+          "name": "Lucky",
+          "login": "lucky"
+        }
+      ]
+    },
+    "flags": []
+  },
+  {
+    "id": "n3",
+    "ts": 12,
+    "sender": {
+      "id": "3",
+      "login": "gifter",
+      "display": "Gifter",
+      "color": {
+        "dark": "#d17a7a",
+        "light": "#b22222"
+      },
+      "badges": []
+    },
+    "body": [],
+    "notice": {
+      "kind": "gift",
+      "text": "Gifter is gifting 5 subs!",
+      "recipients": [],
+      "links": [
+        {
+          "name": "Gifter",
+          "login": "gifter"
+        }
+      ]
+    },
+    "flags": []
+  },
+  {
+    "id": "n4",
+    "ts": 13,
+    "sender": {
+      "id": "10",
+      "login": "raider",
+      "display": "Raider",
+      "color": {
+        "dark": "#5f9ea0",
+        "light": "#477778"
+      },
+      "badges": []
+    },
+    "body": [],
+    "notice": {
+      "kind": "raid",
+      "text": "1234 raiders from Raider have joined!",
+      "recipients": [],
+      "links": []
+    },
+    "flags": []
+  },
+  {
+    "id": "n5",
+    "ts": 14,
+    "sender": {
+      "id": "11",
+      "login": "modder",
+      "display": "Modder",
+      "color": {
+        "dark": "#1e90ff",
+        "light": "#176cbf"
+      },
+      "badges": [
+        {
+          "set": "moderator",
+          "version": "1"
+        }
+      ]
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "Read the rules"
+      }
+    ],
+    "notice": {
+      "kind": "announcement",
+      "text": "Announcement",
+      "recipients": [],
+      "links": [],
+      "color": "purple"
+    },
+    "flags": []
+  },
+  {
+    "id": "n6",
+    "ts": 15,
+    "sender": {
+      "id": "12",
+      "login": "bits",
+      "display": "Bits",
+      "color": {
+        "dark": "#ff69b4",
+        "light": "#b34a7e"
+      },
+      "badges": []
+    },
+    "body": [],
+    "notice": {
+      "kind": "bits",
+      "text": "bits just earned a new 1K Bits badge!",
+      "recipients": [],
+      "links": []
+    },
+    "flags": []
+  },
+  {
+    "id": "n7",
+    "ts": 16,
+    "sender": {
+      "id": "13",
+      "login": "streak",
+      "display": "Streak",
+      "color": {
+        "dark": "#b375ec",
+        "light": "#8a2be2"
+      },
+      "badges": []
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "five"
+      }
+    ],
+    "notice": {
+      "kind": "milestone",
+      "text": "Streak watched 5 consecutive streams!",
+      "recipients": [],
+      "links": []
+    },
+    "flags": []
+  },
+  {
+    "id": "local-1",
+    "ts": 17,
+    "body": [],
+    "notice": {
+      "kind": "moderation",
+      "text": "old was timed out for 10m.",
+      "recipients": [],
+      "links": [
+        {
+          "name": "old",
+          "login": "old"
+        }
+      ]
+    },
+    "flags": []
+  },
+  {
+    "id": "local-2",
+    "ts": 18,
+    "body": [],
+    "notice": {
+      "kind": "moderation",
+      "text": "old was banned.",
+      "recipients": [],
+      "links": [
+        {
+          "name": "old",
+          "login": "old"
+        }
+      ]
+    },
+    "flags": []
+  },
+  {
+    "id": "local-3",
+    "ts": 19,
+    "body": [],
+    "notice": {
+      "kind": "moderation",
+      "text": "Chat was cleared by a moderator.",
+      "recipients": [],
+      "links": []
+    },
+    "flags": []
+  },
+  {
+    "id": "local-4",
+    "ts": 1000,
+    "body": [],
+    "notice": {
+      "kind": "error",
+      "text": "Not sent: slow mode, wait 5 s.",
+      "recipients": [],
+      "links": []
+    },
+    "flags": []
+  },
+  {
+    "id": "every-meta",
+    "ts": 1791493255184,
+    "sender": {
+      "id": "123456789",
+      "login": "someviewer",
+      "display": "SomeViewer",
+      "color": {
+        "dark": "#1e90ff",
+        "light": "#176cbf"
+      },
+      "badges": [
+        {
+          "set": "subscriber",
+          "version": "24",
+          "info": "26"
+        },
+        {
+          "set": "premium",
+          "version": "1"
+        }
+      ]
+    },
+    "body": [
+      {
+        "t": "text",
+        "text": "hello "
+      },
+      {
+        "t": "emote",
+        "provider": "twitch",
+        "id": "25",
+        "name": "Kappa"
+      },
+      {
+        "t": "text",
+        "text": " "
+      },
+      {
+        "t": "emote",
+        "provider": "twitch",
+        "id": "1902",
+        "name": "Keepo"
+      },
+      {
+        "t": "text",
+        "text": " what a play, c"
+      },
+      {
+        "t": "emote",
+        "provider": "twitch",
+        "id": "25",
+        "name": "heck "
+      },
+      {
+        "t": "link",
+        "text": "twitch.tv/xqc",
+        "url": "https://twitch.tv/xqc",
+        "host": "twitch.tv",
+        "target": null,
+        "embed": true
+      },
+      {
+        "t": "text",
+        "text": " Kappa "
+      },
+      {
+        "t": "mention",
+        "text": "@Other",
+        "login": "other"
+      }
+    ],
+    "flags": [
+      "firstMessage"
+    ],
+    "highlight": {
+      "kind": "rule",
+      "color": "#ff000080",
+      "words": [
+        {
+          "frag": 0,
+          "from": 0,
+          "to": 5
+        }
+      ]
+    },
+    "repeat": 3,
+    "client": "android",
+    "translation": {
+      "text": "hallo",
+      "from": "de"
+    },
+    "effect": "rainbow-eclipse",
+    "whisperTo": "friend",
+    "plugin": {
+      "id": "p",
+      "name": "Plug"
+    },
+    "gone": {
+      "how": "timedOut",
+      "by": "Kuni",
+      "byLogin": "kuni",
+      "secs": 600
+    }
+  },
+  {
+    "id": "system",
+    "ts": 20,
+    "body": [],
+    "notice": {
+      "kind": "info",
+      "text": "Connected",
+      "recipients": [],
+      "links": []
+    },
+    "flags": []
+  }
+]

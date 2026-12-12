@@ -301,7 +301,7 @@ fn assets_of(app: &AppHandle, channel: &str, m: &Arc<ChatMessage>) -> Vec<(Strin
                 ..
             } => {
                 out.push(emote_asset(*provider, id, look.animated.unwrap_or(false)));
-                for l in stack.iter().flatten() {
+                for l in stack.iter().flat_map(|s| s.iter()) {
                     out.push(emote_asset(l.provider, &l.id, l.look.animated.unwrap_or(false)));
                 }
             }

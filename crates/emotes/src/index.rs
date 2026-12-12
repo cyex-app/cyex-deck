@@ -6,22 +6,23 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use cyex_chat::model::Provider;
-use cyex_chat::tokenize::{Emotes, Found};
+use cyex_chat::tokenize::{Emotes, Found, plus};
 
 use crate::model::{Emote, EmoteSet, Scope};
 
-/// Name → emote. The first set given wins a name.
+/// Name → emote. The first set given wins a name. V114-M24 The key is the record's own
+/// name (shared), not a second copy of it.
 #[derive(Debug, Default)]
 pub struct Lookup {
-    map: HashMap<Box<str>, Arc<Emote>>,
+    map: HashMap<Arc<str>, Arc<Emote>>,
 }
 
 impl Lookup {
     pub fn build<'a>(sets: impl IntoIterator<Item = &'a EmoteSet>) -> Self {
-        let mut map: HashMap<Box<str>, Arc<Emote>> = HashMap::new();
+        let mut map: HashMap<Arc<str>, Arc<Emote>> = HashMap::new();
         for set in sets {
             for e in &set.emotes {
-                map.entry(e.name.as_str().into()).or_insert_with(|| e.clone());
+                map.entry(e.name.clone()).or_insert_with(|| e.clone());
             }
         }
         Self { map }
@@ -68,6 +69,8 @@ pub struct RoomEmotes {
     /// V113-20 A service whose personal emotes this channel turned off (cyex.tv's
     /// `allow_personal_emotes`): its personal hits fall through to the channel and global sets.
     pub personal_off: Option<Provider>,
+    /// V114-43 The channel's cyex.tv `modifiers` setting (`KEKW+w`).
+    pub modifiers: plus::Mode,
 }
 
 impl Emotes for RoomEmotes {
@@ -86,6 +89,10 @@ impl Emotes for RoomEmotes {
             }
         }
         self.lookup.get(word).or_else(|| self.global.get(word)).map(|e| e.found())
+    }
+
+    fn modifiers(&self) -> plus::Mode {
+        self.modifiers
     }
 }
 
@@ -169,13 +176,14 @@ mod tests {
                 ])),
             )),
             personal_off: None,
+            modifiers: plus::Mode::All,
         };
         assert!(room.find("p", "7").is_some());
         assert!(room.find("nope", "7").is_none());
         assert!(room.find("p", "8").is_none());
         assert!(room.find("Kappa", "1").is_some());
         assert!(room.find("Kappa", "2").is_none());
-        assert_eq!(room.find("x", "7").unwrap().id, "Seventv-x");
+        assert_eq!(&*room.find("x", "7").unwrap().id, "Seventv-x");
     }
 
     #[test]
@@ -191,7 +199,7 @@ mod tests {
             ..RoomEmotes::default()
         };
         assert!(room.find("p", "7").is_none(), "cyex.tv's personal emote is off here");
-        assert_eq!(room.find("x", "7").unwrap().id, "Bttv-x", "the channel's emote shows instead");
+        assert_eq!(&*room.find("x", "7").unwrap().id, "Bttv-x", "the channel's emote shows instead");
         assert!(room.find("q", "8").is_some(), "7TV's stay");
     }
 }

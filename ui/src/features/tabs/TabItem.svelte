@@ -14,9 +14,11 @@
   import { settings } from '../../lib/settings.svelte';
   import { keyFocused } from '../player/focusOrigin';
   import { drag } from './drag.svelte';
+  import { GROUP_COLORS } from './groupColors';
   import MentionCount from './MentionCount.svelte';
   import { soundTip } from './tabSound';
   import { label, tabs, tiles } from './tabs.svelte';
+  import { watchedIn } from './watched';
 
   interface Props {
     tab: Tab;
@@ -36,7 +38,17 @@
   let { tab, active, selected, stop = false, vertical, groupColor, onselect, onedit, onclose, onmenu }: Props = $props();
 
   const name = $derived(label(tab));
+  /** V114-32 The tab's own colour beats its group's: tint and underline. The highlight mark stays on the name. */
+  const tint = $derived(tab.color ? GROUP_COLORS[tab.color].css : undefined);
+  const underline = $derived(tint ?? groupColor);
   const live = $derived(tabs.liveState(tab));
+  /** V114-34 The watched category a live tile of this tab is in. */
+  const watched = $derived(
+    watchedIn(
+      settings.v.browse.watchedCategories,
+      tiles(tab).map((t) => tabs.live[t.channel.id]?.stream?.game),
+    ),
+  );
   const unread = $derived(tabs.unreadState(tab));
   /** V108-N11 */
   const ruleColor = $derived(unread ? tabs.markColor(tab) : null);
@@ -75,7 +87,8 @@
     // No tip while something is dragged: it would sit on the ghost.
     // V110-F67 The underline is unread chat (U9, V108-C08); say so.
     const news = unread === 'mention' ? ' · You were mentioned' : unread === 'message' ? ' · New messages' : '';
-    return { label: `${label}${playing}${news}`, hint: hint ? `${hint} (${who})` : who, when: () => !drag.item };
+    const star = watched ? ` · Watching ${watched}` : '';
+    return { label: `${label}${star}${playing}${news}`, hint: hint ? `${hint} (${who})` : who, when: () => !drag.item };
   });
 
   /** Arrows move between tabs (Up/Down in a vertical bar), Home and End jump, Space and Enter open. */
@@ -130,14 +143,16 @@
   class:active
   class:selected
   class:vertical
-  class:grouped={!!groupColor}
+  class:grouped={!!underline}
+  class:tinted={!!tint}
+  class:pinned={!!tab.pinned}
   class:message={unread === 'message'}
   class:mention={unread === 'mention'}
   class:ruled={!!ruleColor}
   data-tab-id={tab.id}
   data-vertical={vertical ? '1' : undefined}
   data-mark={mark}
-  style:--group={groupColor}
+  style:--group={underline}
   style:--rule={ruleColor}
   role="tab"
   tabindex={stop ? 0 : -1}
@@ -164,7 +179,11 @@
       </span>
     {:else if live}<span class="dot {live}"></span>
     {:else if vertical}<!-- V108-F59g An empty slot, so names line up whether or not a dot shows. --><span class="slot" aria-hidden="true"></span>{/if}
+    {#if watched}<span class="star" aria-hidden="true"><Icon name="starFilled" size={10} /></span>{/if}
+    {#if tab.pinned}<span class="pin" aria-hidden="true"><Icon name="pinFilled" size={10} /></span>{/if}
     <span class="name">{name}</span>
+    {#if tab.pinned}<span class="sr-only">, pinned</span>{/if}
+    {#if watched}<span class="sr-only">, live in {watched}</span>{/if}
     {#if unread === 'mention'}<MentionCount count={mentions} />{/if}
     <!-- V106 a-5, s3-7 The badge is only a picture; screen readers hear it here. -->
     {#if sound !== 'silent' && tabs.muted.has(tab.id)}<span class="sr-only">, muted</span>{/if}
@@ -235,6 +254,10 @@
   .tab:focus-visible .pill {
     outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
+  }
+  /* V114-32 A light wash of the tab's colour; hover and the open tab take their own fill over it. */
+  .tinted .pill {
+    background: color-mix(in srgb, var(--group) 16%, transparent);
   }
   .tab:hover .pill {
     background: var(--surface-hover);
@@ -321,6 +344,18 @@
     bottom: 6px;
     width: 2px;
     height: auto;
+  }
+  /* V114-34 A star for a live channel in a watched category; yellow reads on both themes. */
+  .star {
+    display: flex;
+    margin-right: -2px;
+    color: var(--yellow);
+  }
+  /* V114-31 */
+  .pin {
+    display: flex;
+    margin-right: -2px;
+    color: var(--dim);
   }
   .name {
     flex: 1;

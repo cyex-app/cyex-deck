@@ -12,7 +12,7 @@
   import type { SmAdEdit } from '../../ipc/bindings/SmAdEdit';
   import type { SmAdSettings } from '../../ipc/bindings/SmAdSettings';
   import { smIpc } from '../../ipc/streammanager';
-  import { formatDuration, formatSecs } from '../../lib/format';
+  import { ago, formatDuration, formatSecs } from '../../lib/format';
   import { settings } from '../../lib/settings.svelte';
   import NeedsSignIn from '../../components/NeedsSignIn.svelte';
   import { accounts } from '../../lib/accounts.svelte';
@@ -41,6 +41,8 @@
   const who = $derived(owner.who?.accountId ?? owner.account);
   const live = $derived(sm.stats?.live ?? false);
   const next = $derived(schedule ? adIn(schedule.nextAdAt, now) : null);
+  /** V114-17 When the last ad ran; a minute-level read, so it only moves with `now`'s tick. */
+  const last = $derived(schedule && Date.parse(schedule.lastAdAt) > 0 ? ago(Date.parse(schedule.lastAdAt), now, true) : null);
 
   function load() {
     smIpc
@@ -143,6 +145,7 @@
         <dt>Next ad</dt>
         <dd>{next == null ? 'None scheduled' : next === 0 ? 'Now' : `in ${formatDuration(next)}`}</dd>
       </div>
+      <div><dt>Last ad</dt><dd>{last ?? 'None yet'}</dd></div>
       {#if schedule.duration}<div><dt>Length</dt><dd>{formatSecs(schedule.duration)}</dd></div>{/if}
       {#if schedule.prerollFreeTime}<div><dt>Pre-roll free</dt><dd>{formatSecs(schedule.prerollFreeTime)}</dd></div>{/if}
       <div><dt>Snoozes left</dt><dd>{schedule.snoozeCount}</dd></div>

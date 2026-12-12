@@ -13,6 +13,8 @@ import { CappedMap } from '../../lib/capped';
 import { errorText } from '../../lib/errors';
 import { markGone, markOld } from './gone';
 import { nextPiece, prepend } from './historyDrip';
+import { OlderLines } from './olderLines';
+import { aboveCut, Batch, capLines } from './roomLines';
 
 /** V101-02 Lines kept on screen, as set; older ones drop off the top. Rust keeps as many
  * per room, at least 500. V108-C01 Hidden rooms keep their whole scrollback too, under one
@@ -25,6 +27,13 @@ const maxLines = () => settings.v.chat?.scrollback ?? 1000;
 /** C5 Last message seen per tile, for the last-read line after switching tabs. L1 Capped:
  *  closed tiles never come back. */
 export const readMarks = new CappedMap<string, string>(300);
+
+/** V114 Where a room's Channel hands its batches. The Channel's callback holds only this, so a
+ *  closed room isn't kept alive by it: close() points it at nothing. */
+type Sink = { fn: (events: RoomEvent[]) => void };
+
+/** Made outside the class so the closure holds the sink alone, not the room. */
+const relay = (sink: Sink) => (events: RoomEvent[]) => sink.fn(events);
 
 const EMPTY_STATE: RoomState = {
   channelId: null,
@@ -60,6 +69,11 @@ export class ChatRoom {
   /** V107-M1 History not on screen yet, drawn a piece per frame. */
   private later: ChatMessage[][] = [];
   private frame = 0;
+  /** V114 The id of every line in `messages`, kept in step with it (roomLines.ts). */
+  private ids = new Set<string>();
+  /** V114-M42 Older lines still on their way after the open (olderLines.ts). */
+  readonly older = new OlderLines();
+  private sink: Sink = { fn: (events) => (this.early ? this.early.push(events) : this.apply(events)) };
 
   /** `only`: V109-C01 a view of part of the room (a reply thread) keeps just the lines it
    *  accepts; edits and deletes only touch lines already kept. */
@@ -75,13 +89,7 @@ export class ChatRoom {
   /** `filters`: F3 filter ids. `follows`: a view's own chat (V103-22). */
   async open(account: string | null, filters: string[] = [], follows = false): Promise<void> {
     try {
-      const opened = await chatIpc.open(
-        this.login,
-        account,
-        filters,
-        (events) => (this.early ? this.early.push(events) : this.apply(events)),
-        follows,
-      );
+      const opened = await chatIpc.open(this.login, account, filters, relay(this.sink), follows);
       if (this.closed) {
         void chatIpc.close(opened.view);
         return;
@@ -89,83 +97,95 @@ export class ChatRoom {
       this.view = opened.view;
       this.account = opened.account;
       const s = opened.snapshot;
-      this.messages = this.keep(s.messages).slice(-maxLines());
+      const all = this.keep(s.messages);
+      const list = all.length > maxLines() ? all.slice(-maxLines()) : all;
+      this.ids.clear();
+      for (const m of list) this.ids.add(m.id);
+      this.messages = list;
       this.state = s.state;
       this.status = s.status;
       this.pinned = s.pinned;
       this.pinKnown = s.pinKnown;
+      // V114-M42 How many older lines follow as history (an answer without the field: none).
+      this.older.expect('olderPending' in opened ? Number(opened.olderPending) || 0 : 0);
       const early = this.early ?? [];
       this.early = null;
       for (const events of early) this.apply(events);
     } catch (e) {
       this.error = errorText(e);
+      this.older.arrived();
     }
   }
 
+  /** V114 Rust drops its end of the Channel on chat_close, which unregisters the callback here
+   *  (tauri 2.12 sends `end` when the last clone drops); the sink goes quiet at once meanwhile. */
   close(): void {
     this.closed = true;
+    this.sink.fn = () => {};
     if (this.frame) cancelAnimationFrame(this.frame);
+    this.frame = 0;
     this.later = [];
+    this.early = null;
+    this.ids.clear();
+    this.older.arrived();
     if (this.view) void chatIpc.close(this.view);
   }
 
   find(id: string): ChatMessage | undefined {
-    return this.messages.find((m) => m.id === id);
+    return this.ids.has(id) ? this.messages.find((m) => m.id === id) : undefined;
+  }
+
+  /** V114 A jump to a line still queued as history (a chat that just opened gets its older lines
+   *  that way): all of it goes in now. True when the line is in the chat. */
+  reveal(id: string): boolean {
+    if (this.ids.has(id)) return true;
+    if (!this.later.some((c) => c.some((m) => m.id === id))) return false;
+    this.flushLater();
+    return this.ids.has(id);
   }
 
   apply(events: RoomEvent[]): void {
-    let list = this.messages;
-    let changed = false;
+    const batch = new Batch(this.messages, this.ids);
     let history = false;
-    /** Ids on screen, made once a batch has a message: a repeated id anywhere would break the keyed list. */
-    let ids: Set<string> | null = null;
-    const edit = (fn: (m: ChatMessage) => ChatMessage | null) => {
-      list = list.map((m) => fn(m) ?? m);
-      this.later = this.later.map((c) => c.map((m) => fn(m) ?? m));
-      changed = true;
+    const later = (fn: (m: ChatMessage) => ChatMessage | null) => {
+      if (this.later.length) this.later = this.later.map((c) => c.map((m) => fn(m) ?? m));
+    };
+    const edit = (fn: (m: ChatMessage) => ChatMessage | null, id?: string) => {
+      batch.edit(fn, id);
+      later(fn);
     };
     for (const e of events) {
       switch (e.type) {
         case 'message':
           if (this.only && !this.only(e.message)) break;
-          // A repeated id would break the keyed list and stop the chat (T3): checked against every line.
-          ids ??= new Set(list.map((m) => m.id));
-          if (ids.has(e.message.id)) break;
-          ids.add(e.message.id);
-          list = changed ? list : list.slice();
-          list.push(e.message);
-          changed = true;
+          batch.add(e.message);
           break;
         case 'update':
-          edit((m) => (m.id === e.message.id ? e.message : null));
+          edit((m) => (m.id === e.message.id ? e.message : null), e.message.id);
           break;
         case 'delete':
-          edit((m) => (m.id === e.id ? markGone(m, e.gone) : null));
+          edit((m) => (m.id === e.id ? markGone(m, e.gone) : null), e.id);
           break;
         case 'clearUser':
           edit((m) => (!m.notice && m.sender?.id === e.userId ? markGone(m, e.gone) : null));
           break;
         // S14 A plugin took its line back, or emptied the chat on screen.
         case 'remove':
-          list = list.filter((m) => m.id !== e.id);
-          ids?.delete(e.id);
-          this.later = this.later.map((c) => c.filter((m) => m.id !== e.id));
-          changed = true;
+          batch.remove(e.id);
+          if (this.later.length) this.later = this.later.map((c) => c.filter((m) => m.id !== e.id));
           break;
         case 'wipe':
-          list = [];
-          ids = null;
+          batch.wipe();
           this.later = [];
-          changed = true;
           break;
         case 'history':
           this.later.push(this.keep(e.messages).slice());
           history = true;
+          // V114-M42 Rust sends the open's older lines as the first history event on this view.
+          this.older.arrived();
           break;
         case 'gap':
-          list = mergeByTime(list, this.keep(e.messages));
-          ids = null;
-          changed = true;
+          batch.merge(this.keep(e.messages));
           break;
         case 'pinned':
           this.pinned = e.pin;
@@ -192,54 +212,61 @@ export class ChatRoom {
         }
       }
     }
-    if (changed) this.set(list);
+    if (batch.changed) this.set(batch.list, true);
     // After the set: a hidden window drips at once, and must not be overwritten by `list`.
     if (history) this.drip();
   }
 
   /** V110-F93 Lines cut off the front by the scrollback, a running total (the scroll pill counts with it). */
   dropped = 0;
+  /** V114-M44 History lines put above so far: older lines, not ones that came in (the pill leaves them out). */
+  above = 0;
 
-  private set(list: ChatMessage[]): void {
-    const max = maxLines();
-    if (list.length > max) this.dropped += list.length - max;
-    this.messages = list.length > max ? list.slice(-max) : list;
+  /** `owned`: a copy made for this change (cut in place). */
+  private set(list: ChatMessage[], owned: boolean): void {
+    const r = capLines(list, this.ids, maxLines(), owned);
+    this.dropped += r.cut;
+    this.messages = r.list;
+  }
+
+  /** `piece` above the lines, its ids noted. */
+  private putAbove(piece: ChatMessage[]): void {
+    const before = this.messages.length;
+    const list = prepend(this.messages, piece, this.ids);
+    if (list === this.messages) return;
+    const added = list.length - before;
+    const r = capLines(list, this.ids, maxLines(), true);
+    // V114-M44 History that didn't fit was never on screen: it isn't a line that left.
+    const n = aboveCut(added, r.cut);
+    this.dropped += n.dropped;
+    this.above += n.above;
+    this.messages = r.list;
+  }
+
+  /** Everything queued goes in now, a chunk at a time (a hidden window, or a jump to a queued line). */
+  private flushLater(): void {
+    if (this.frame) cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    while (this.later.length && this.messages.length < maxLines()) {
+      const piece = nextPiece(this.later, Infinity);
+      if (piece.length) this.putAbove(piece);
+    }
+    this.later = [];
   }
 
   /** V107-M1 One piece of queued history per frame, so a refill never draws 100 lines at once. */
   private drip(): void {
     if (this.closed) return;
     // L2 Frames don't run in a hidden window: the queue would wait there. Nothing is drawn, so all of it goes in at once.
-    if (typeof document !== 'undefined' && document.hidden) {
-      if (this.frame) cancelAnimationFrame(this.frame);
-      this.frame = 0;
-      while (this.later.length && this.messages.length < maxLines()) {
-        const piece = nextPiece(this.later);
-        if (piece.length) this.set(prepend(this.messages, piece));
-      }
-      this.later = [];
-      return;
-    }
+    if (typeof document !== 'undefined' && document.hidden) return this.flushLater();
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
       // Full already: older lines would only drop off again.
       if (this.messages.length >= maxLines()) this.later = [];
       const piece = nextPiece(this.later);
-      if (piece.length) this.set(prepend(this.messages, piece));
+      if (piece.length) this.putAbove(piece);
       if (this.later.length) this.drip();
     });
   }
-}
-
-/** C24 Missed messages go before the first chat line that's newer. */
-function mergeByTime(list: ChatMessage[], missed: ChatMessage[]): ChatMessage[] {
-  const known = new Set(list.map((m) => m.id));
-  const out = list.slice();
-  for (const m of missed) {
-    if (known.has(m.id)) continue;
-    const at = out.findIndex((x) => x.sender && x.ts > m.ts);
-    out.splice(at === -1 ? out.length : at, 0, m);
-  }
-  return out;
 }

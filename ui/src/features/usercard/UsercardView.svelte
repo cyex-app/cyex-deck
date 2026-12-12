@@ -89,7 +89,7 @@
   }
 
   void catalogs.loadGlobal();
-  void catalogs.loadChannel(channel);
+  onDestroy(catalogs.loadChannel(channel));
   void load();
 
   async function load() {

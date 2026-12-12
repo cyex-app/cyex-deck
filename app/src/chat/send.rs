@@ -35,6 +35,8 @@ pub async fn send_to_until(
         return Ok(());
     };
     if sent.await {
+        // V114-39
+        super::colorcycle::sent(app, key);
         return Ok(());
     }
     // Twitch won't answer it: its echo can't take the next send's place.
@@ -59,6 +61,8 @@ fn send_queued_as(app: &AppHandle, key: &RoomKey, text: &str, reply_to: Option<S
     let (app, key) = (app.clone(), key.clone());
     tauri::async_runtime::spawn(async move {
         if sent.await {
+            // V114-39
+            super::colorcycle::sent(&app, &key);
             return;
         }
         let chat = app.state::<Chat>();

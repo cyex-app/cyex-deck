@@ -15,6 +15,8 @@
   import type { FilterCmp } from '../../../ipc/bindings/FilterCmp';
   import type { Miner } from '../../../ipc/bindings/Miner';
   import type { MinerRule } from '../../../ipc/bindings/MinerRule';
+  import { betExample } from '../../miner/betExample';
+  import { LOCK_HINT, lockedOn, ruleRows } from '../../miner/watchRules';
   import type { Strategy } from '../../../ipc/bindings/Strategy';
   import { settings } from '../../../lib/settings.svelte';
   import Select from '../../../components/Select.svelte';
@@ -28,17 +30,8 @@
   const badges = $derived(m.badges);
   const badge = (patch: Partial<typeof badges>) => save({ badges: { ...badges, ...patch } });
 
-  const RULES: { value: MinerRule; label: string; hint: string }[] = [
-    { value: 'streak', label: 'Watch streaks', hint: 'Streams where the streak isn’t earned yet.' },
-    { value: 'drops', label: 'Drops', hint: 'Channels with drops running.' },
-    { value: 'multiplier', label: 'Point multipliers', hint: 'Channels where you earn more, e.g. as a sub.' },
-    { value: 'fewestPoints', label: 'Fewest points', hint: 'Catch up where you have little.' },
-    { value: 'mostPoints', label: 'Most points', hint: 'Keep growing the biggest balance.' },
-  ];
-  const rules = $derived([
-    ...m.order.map((v) => RULES.find((r) => r.value === v)!),
-    ...RULES.filter((r) => !m.order.includes(r.value)),
-  ]);
+  // V114-47 The rule names and the list as shown come from watchRules.ts.
+  const rules = $derived(ruleRows(m.order));
 
   function toggleRule(v: MinerRule, on: boolean) {
     save({ order: on ? [...m.order, v] : m.order.filter((x) => x !== v) });
@@ -65,6 +58,7 @@
     { value: 'mostPoints', label: 'Most points' },
     { value: 'smartMoney', label: 'Where the biggest bet is' },
     { value: 'outcome', label: 'Always the same side' },
+    { value: 'underdog', label: 'Underdog' },
   ];
   const DELAYS: { value: DelayMode; label: string }[] = [
     { value: 'beforeEnd', label: 'Seconds before it closes' },
@@ -93,12 +87,12 @@
 
 <SectionHead title="What goes first" setting="miner.order" />
 <p class="note">
-  Twitch counts two channels at a time. After the two you star in the miner, these decide which; then the list order.
+  Twitch counts two channels at a time. These rules decide which, the first one ticked first. Star channels in the miner to use Starred channels.
 </p>
-{#each rules as r (r.value)}
-  {@const on = m.order.includes(r.value)}
+{#each rules as { rule: r, on } (r.value)}
+  {@const locked = on && lockedOn(m.order, m.fillSlots, r.value)}
   <div class="rule" class:off={!on}>
-    <Checkbox label={r.label} checked={on} onchange={(v) => toggleRule(r.value, v)} />
+    <Checkbox label={r.label} hint={locked ? LOCK_HINT : undefined} disabled={locked} checked={on} onchange={(v) => toggleRule(r.value, v)} />
     <span class="hint">{r.hint}</span>
     <!-- P6 The arrows keep their room when a rule is off, so rows don't jump. -->
     <span class="arrows" class:gone={!on} inert={!on}>
@@ -108,12 +102,15 @@
     </span>
   </div>
 {/each}
+<Row setting="miner.fillSlots" label="Fill empty slots" hint="Free slots go to the next live channels in your list">
+  <Toggle label="Fill empty slots" checked={m.fillSlots} onchange={(fillSlots) => save({ fillSlots })} />
+</Row>
 
 <SectionHead title="Badges">Watch-time badges that Twitch hands out in campaigns. The Miner view shows each one.</SectionHead>
-<Row setting="miner.badges.auto" label="Earn badges on their own" hint="Picks every badge that is open. Off: tick the ones you want in the Miner view. A badge goes before Mine first.">
+<Row setting="miner.badges.auto" label="Earn badges on their own" hint="Picks every badge that is open. Off: tick the ones you want in the Miner view. A badge goes before the starred ones.">
   <Toggle label="Earn badges on their own" checked={badges.auto} onchange={(auto) => badge({ auto })} />
 </Row>
-<Row setting="miner.badges.findChannels" label="Find channels for badges" hint="Watches up to 5 channels outside your list, never saved.">
+<Row setting="miner.badges.findChannels" label="Find channels for badges" hint="Watches up to 10 channels per badge outside your list, never added to it.">
   <Toggle label="Find channels for badges" checked={badges.findChannels} onchange={(findChannels) => badge({ findChannels })} />
 </Row>
 
@@ -173,6 +170,8 @@
   <Row setting="miner.bets.keep" label="Keep" hint="No bets while the balance is at or under this.">
     <NumberField label="Keep" min={0} max={1e9} width="110px" value={b.keep} onchange={(n) => bet({ keep: n })} />
   </Row>
+  <!-- V114-52 A live example, so the three fields above read as one rule. -->
+  <p class="example" aria-live="polite">{betExample(b)}</p>
   <Row setting="miner.bets.stealth" label="Stay small" hint="Never bet more than the biggest bet on that side.">
     <Toggle label="Stay small" checked={b.stealth} onchange={(stealth) => bet({ stealth })} />
   </Row>
@@ -223,6 +222,12 @@
     flex: 1;
     color: var(--dim);
     font-size: var(--text-hint);
+  }
+  .example {
+    margin: 0 0 6px;
+    color: var(--muted);
+    font-size: var(--text-hint);
+    font-variant-numeric: tabular-nums;
   }
   .arrows {
     display: inline-flex;

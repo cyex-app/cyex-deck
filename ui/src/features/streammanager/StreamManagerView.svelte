@@ -52,6 +52,7 @@
   import ModActions from '../modview/ModActions.svelte';
   import ActivityCard from './ActivityCard.svelte';
   import AdsCard from './AdsCard.svelte';
+  import GoalsCard from './GoalsCard.svelte';
   import InfoCard from './InfoCard.svelte';
   import MarkersCard from './MarkersCard.svelte';
   import { SM_PANELS, type SmPanel, savedLayout } from './panelIds';
@@ -61,6 +62,7 @@
   import RaidCard from './RaidCard.svelte';
   import RolesCard from './RolesCard.svelte';
   import RolesManagerCard from './RolesManagerCard.svelte';
+  import SmSay from './SmSay.svelte';
   import StreamCard from './StreamCard.svelte';
   import { sm } from './streammanager.svelte';
   import TogetherCard from './TogetherCard.svelte';
@@ -92,7 +94,7 @@
   type Id = SmPanel;
   const INFO: Record<Id, { title: string; hint: string; min: Box; tall: number }> = {
     stream: { title: 'Stream', hint: 'Preview, viewers, followers, subs.', min: { w: 220, h: 260 }, tall: 320 },
-    info: { title: 'Stream info', hint: 'Title and category.', min: { w: 220, h: 190 }, tall: 280 },
+    info: { title: 'Stream info', hint: 'Title, category, tags and labels.', min: { w: 220, h: 190 }, tall: 280 },
     activity: { title: 'Activity', hint: 'Follows, subs, cheers, raids, rewards.', min: { w: 240, h: 150 }, tall: 320 },
     actions: { title: 'Mod actions', hint: 'Bans, timeouts, deletes and more.', min: { w: 240, h: 150 }, tall: 300 },
     modes: { title: 'Chat settings', hint: 'Slow, followers-only, sub-only, emote-only.', min: { w: 200, h: 110 }, tall: 220 },
@@ -100,6 +102,7 @@
     prediction: { title: 'Prediction', hint: 'Start, lock or pay out.', min: { w: 200, h: 250 }, tall: 320 },
     raid: { title: 'Raid', hint: 'Raid another channel.', min: { w: 200, h: 110 }, tall: 240 },
     ads: { title: 'Ads', hint: 'Run an ad, snooze, schedule.', min: { w: 200, h: 150 }, tall: 260 },
+    goals: { title: 'Goals', hint: 'Creator goals, hype train, charity.', min: { w: 200, h: 110 }, tall: 220 },
     markers: { title: 'Markers', hint: 'Mark moments for your VOD.', min: { w: 200, h: 110 }, tall: 200 },
     together: { title: 'Stream Together', hint: 'Guests and join requests.', min: { w: 200, h: 110 }, tall: 260 },
     rolesmgr: { title: 'Roles manager', hint: 'Mods, VIPs, editors and more in your channel.', min: { w: 240, h: 180 }, tall: 380 },
@@ -110,7 +113,7 @@
   const ORDER: Id[] = [...SM_PANELS];
   /** Where every panel sits by default; a closed one comes back here. */
   /** V108-F58 C1 The stacked cards share their room by how tall their content is, not evenly. */
-  const POLL_COL: Id[] = ['poll', 'prediction', 'raid', 'ads', 'markers', 'together', 'roles', 'rolesmgr'];
+  const POLL_COL: Id[] = ['poll', 'prediction', 'raid', 'ads', 'goals', 'markers', 'together', 'roles', 'rolesmgr'];
   const full = (chatShare: number): Node =>
     split(
       'row',
@@ -129,7 +132,7 @@
       [1 - chatShare, chatShare],
     );
   /** Open the rest from the corner (confirmed by the user, DECISIONS.md). */
-  const START_CLOSED: string[] = ['markers', 'together', 'roles', 'rolesmgr'];
+  const START_CLOSED: string[] = ['goals', 'markers', 'together', 'roles', 'rolesmgr'];
   const GAP = 8;
   const PAD = 8;
   const min = (id: string) => INFO[id as Id]?.min ?? { w: 200, h: 110 };
@@ -200,7 +203,7 @@
   }
 
   // V103-15 The mod actions on your channel: the same board as its mod view.
-  let board = $state<Board0>({ activity: [], actions: [], held: [], suspicious: [], older: false });
+  let board = $state<Board0>({ activity: [], actions: [], held: [], suspicious: [], watched: [], older: false });
   let failed = $state(false);
   let retry = $state(0);
   $effect(() => {
@@ -246,9 +249,10 @@
       <ModActions items={board.actions} older={board.older} filters={cfg.modActions} onflip={flip} account={m.accountId} login={m.login} />
     {:else if id === 'poll'}<PollCard login={m.login} />
     {:else if id === 'prediction'}<PredictionCard login={m.login} />
-    {:else if id === 'modes'}<ModesCard />
+    {:else if id === 'modes'}<ModesCard login={m.login} account={m.accountId} />
     {:else if id === 'ads'}<AdsCard />
     {:else if id === 'raid'}<RaidCard />
+    {:else if id === 'goals'}<GoalsCard />
     {:else if id === 'markers'}<MarkersCard />
     {:else if id === 'together'}<TogetherCard />
     {:else if id === 'roles'}<RolesCard />
@@ -289,6 +293,7 @@
       {#if cfg.layout || cfg.chatKept != null}
         <Button hit small variant="link" onclick={resetLayout}>Reset layout</Button>
       {/if}
+      <SmSay />
       <IconButton
         icon="chat"
         label={chatOn ? 'Hide chat' : 'Show chat'}

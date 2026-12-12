@@ -116,7 +116,7 @@ mod tests {
     }
 
     fn text(m: &ChatMessage) -> &str {
-        m.notice.as_ref().map(|n: &Notice| n.text.as_str()).unwrap()
+        m.notice.as_deref().map(|n: &Notice| n.text.as_str()).unwrap()
     }
 
     #[test]

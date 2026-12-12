@@ -41,7 +41,7 @@ fn protected(app: &AppHandle, login: &str) -> std::collections::HashSet<String> 
     let mut out = std::collections::HashSet::new();
     for m in crate::chat::messages_of(app, login) {
         if let Some(s) = &m.sender
-            && (ModRole::of_badges(&s.badges).is_some() || s.badges.iter().any(|b| b.set == "vip"))
+            && (ModRole::of_badges(&s.badges).is_some() || s.badges.iter().any(|b| &*b.set == "vip"))
         {
             out.insert(s.id.clone());
         }

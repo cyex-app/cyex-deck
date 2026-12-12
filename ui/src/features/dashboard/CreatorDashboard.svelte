@@ -2,6 +2,7 @@
      Sections on the left, the open one on the right; the last one opened opens next time. It
      acts on an account's own channel: the default, or the one picked in the header. Clips is
      the clips manager (V109-C03); Videos, Followers, Channel points and Moderation moved here
+     (V114-20..22 added Schedule, Supporters and Power-ups)
      from the stream manager; Roles Manager is in both (one component). All need Extra Twitch features. -->
 <script lang="ts">
   import Avatar from '../../components/Avatar.svelte';
@@ -14,6 +15,9 @@
   import ClipsManager from '../clips/ClipsManager.svelte';
   import { accountChoices } from '../cosmetics/accountChoices';
   import FollowersCard from '../streammanager/FollowersCard.svelte';
+  import PowerUpsCard from './PowerUpsCard.svelte';
+  import ScheduleCard from './ScheduleCard.svelte';
+  import SupportersCard from './SupportersCard.svelte';
   import ModSettingsCard from '../streammanager/ModSettingsCard.svelte';
   import { setOwner } from '../streammanager/owner';
   import RewardsCard from '../streammanager/RewardsCard.svelte';
@@ -98,7 +102,10 @@
                 {#if section === 'videos'}<VideosCard />
                 {:else if section === 'followers'}<FollowersCard />
                 {:else if section === 'roles'}<RolesManagerCard />
+                {:else if section === 'schedule'}<ScheduleCard />
+                {:else if section === 'supporters'}<SupportersCard />
                 {:else if section === 'rewards'}<RewardsCard />
+                {:else if section === 'powerups'}<PowerUpsCard />
                 {:else if section === 'modset'}<ModSettingsCard />
                 {/if}
               </PanelBox>

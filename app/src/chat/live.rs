@@ -87,6 +87,8 @@ pub fn on_event(app: &AppHandle, e: &Event) {
             }
             if let Some(text) = redemption_line(&e.payload) {
                 super::notice_line(app, &login, NoticeKind::Redemption, &text);
+                // V114-37
+                crate::feeds::activity::redeemed(app, &login, &text);
             }
         }
         _ => {}

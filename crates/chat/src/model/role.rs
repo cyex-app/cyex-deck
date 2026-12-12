@@ -43,7 +43,7 @@ impl ModRole {
 
     /// A chatter's role, from their badges.
     pub fn of_badges(badges: &[Badge]) -> Option<Self> {
-        Self::of(badges.iter().map(|b| b.set.as_str()), false, false)
+        Self::of(badges.iter().map(|b| &*b.set), false, false)
     }
 }
 

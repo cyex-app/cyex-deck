@@ -16,6 +16,8 @@ pub struct Notifications {
     pub bell: BellAlerts,
     /// V108-C37 Cards in the app's top right corner.
     pub cards: InAppCards,
+    /// V114-38 Go-live posts to your own Discord webhook. Private: never in exports or share codes.
+    pub discord: DiscordLive,
 }
 
 /// 2.2 Alerts when followed channels go live. Which channels: Twitch's bell for each one,
@@ -138,7 +140,52 @@ impl Default for InAppCards {
     }
 }
 
-impl Schema for Notifications {}
+/// V114-38 Which live alerts also go to the webhook.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum DiscordScope {
+    /// Every channel that alerts.
+    #[default]
+    All,
+    /// Only channels in your Discover favorites.
+    Favorites,
+}
+
+/// V114-38 A post to a Discord webhook when a channel goes live. Empty `url` is off.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(default, rename_all = "camelCase")]
+#[ts(export)]
+pub struct DiscordLive {
+    /// `https://discord.com/api/webhooks/<id>/<token>`. The link is the secret: it is never
+    /// logged and never leaves in a share code or export (`store::without_private`).
+    pub url: String,
+    pub scope: DiscordScope,
+}
+
+/// V114-38 A Discord webhook address: `https://discord.com/api/webhooks/<id>/<token>` (or
+/// `discordapp.com`), the id digits, the token letters, digits, `-` and `_`, and nothing after.
+pub fn valid_webhook(url: &str) -> bool {
+    let Some(path) = ["https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/"]
+        .iter()
+        .find_map(|p| url.strip_prefix(p))
+    else {
+        return false;
+    };
+    let Some((id, token)) = path.split_once('/') else { return false };
+    let word = |s: &str| !s.is_empty() && s.len() <= 120 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    !id.is_empty() && id.len() <= 25 && id.bytes().all(|b| b.is_ascii_digit()) && word(token)
+}
+
+impl Schema for Notifications {
+    fn sanitize(&mut self) {
+        self.discord.url = self.discord.url.trim().to_owned();
+        // Anything that isn't a webhook address is no address (the settings row checks first).
+        if !valid_webhook(&self.discord.url) {
+            self.discord.url.clear();
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -165,6 +212,35 @@ mod tests {
         assert_eq!(l.scope, LiveScope::Followed);
         assert!(LiveScope::Both.followed() && LiveScope::Both.tabs());
         assert!(!LiveScope::Tabs.followed() && !LiveScope::Followed.tabs());
+    }
+
+    #[test]
+    fn v114_38_only_discord_webhook_links_count() {
+        assert!(valid_webhook("https://discord.com/api/webhooks/123456789/abc-DEF_9"));
+        assert!(valid_webhook("https://discordapp.com/api/webhooks/1/x"));
+        for bad in [
+            "",
+            "http://discord.com/api/webhooks/1/x",
+            "https://discord.com.evil.test/api/webhooks/1/x",
+            "https://evil.test/https://discord.com/api/webhooks/1/x",
+            "https://discord.com/api/webhooks/abc/x",
+            "https://discord.com/api/webhooks/1/",
+            "https://discord.com/api/webhooks/1/x/y",
+            "https://discord.com/api/webhooks/1/x?wait=true",
+            "https://discord.com/api/webhooks/1/x y",
+            "https://user@discord.com/api/webhooks/1/x",
+            "https://ptb.discord.com/api/webhooks/1/x",
+        ] {
+            assert!(!valid_webhook(bad), "{bad}");
+        }
+        let mut n = Notifications::default();
+        n.discord.url = "  https://discord.com/api/webhooks/1/x ".into();
+        n.sanitize();
+        assert_eq!(n.discord.url, "https://discord.com/api/webhooks/1/x");
+        n.discord.url = "https://example.com/hook".into();
+        n.sanitize();
+        assert!(n.discord.url.is_empty());
+        assert_eq!(Notifications::default().discord.scope, DiscordScope::All);
     }
 
     #[test]

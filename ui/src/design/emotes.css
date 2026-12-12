@@ -11,11 +11,16 @@
    V113-27 A chat emote is its file's 1x size at 100 % (emoteFile.ts): 32 px, Twitch and BTTV 28
    (`.p-28`) unless chat.emoteSameHeight (data-emote-same); only the emote size scales it, not the
    text (V113-28). Cheers keep 2.15em. */
+/* V114-43 `--tvh`: cyex.tv's Tall and Small (plus.ts). */
 .emote {
-  height: max(1ex, calc(var(--efull, 2.15em) * var(--emote-scale, 1) * var(--eh, 1)));
+  height: max(1ex, calc(var(--efull, 2.15em) * var(--emote-scale, 1) * var(--eh, 1) * var(--tvh, 1)));
 }
 .emote-wrap .emote {
   --efull: 32px;
+}
+/* V114-M50 Was ChatEmote's own style; plain emotes are drawn without it. */
+.emote-wrap {
+  cursor: pointer;
 }
 .emote-wrap .emote.p-28 {
   --efull: 28px;
@@ -27,7 +32,7 @@
    V113-27 Drawn at their own 1x height (`--sh`, ChatEmote from the loaded picture; 18 px until
    then), times the emote size. */
 .emote.smiley {
-  height: calc(var(--sh, 18px) * var(--emote-scale, 1));
+  height: calc(var(--sh, 18px) * var(--emote-scale, 1) * var(--tvh, 1));
 }
 /* V108-C30 Emoji pictures sit in line like emotes. V110-N18 Drawn as big as the Twitch smileys,
    1.25x the chat font (user, 2026/11/13; was 1.7em). V113-27 Emoji are characters: they stay
@@ -327,6 +332,56 @@
   90% { translate: -16px 0px; scale: -0.1 0.1; }
   92.5% { translate: -18px 0px; scale: -0.01 0; }
   100% { translate: -18px 0px; scale: 0; }
+}
+
+/* V114-43 cyex.tv modifiers (`KEKW+w`, plus.ts), as cyex.tv draws them (its modifiers.css): Wide and
+   Tall change the box (aspect-ratio and --tvh, so the line makes room) and stretch the picture;
+   flips use `scale`, spin `rotate` and shake `translate`, so they combine. Over (`o`) sits on the
+   emote before it, centred and bottom-aligned, taking no width of its own. */
+.tvm-fill {
+  object-fit: fill;
+}
+.tvm-f {
+  scale: -1 1;
+}
+.tvm-fv {
+  scale: 1 -1;
+}
+.tvm-f.tvm-fv {
+  scale: -1 -1;
+}
+.tvm-g {
+  opacity: 0.5;
+}
+.stack {
+  position: relative;
+}
+.stack > .emote.tvm-over {
+  position: absolute;
+  grid-area: 1 / 1;
+  justify-self: center;
+  align-self: end;
+  margin: 0;
+}
+@keyframes emote-tv-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes emote-tv-shake {
+  0% { translate: 1px 0; }
+  20% { translate: -1px 1px; }
+  40% { translate: 1px -1px; }
+  60% { translate: -1px 0; }
+  80% { translate: 0 1px; }
+}
+@keyframes emote-tv-rainbow {
+  from {
+    filter: var(--fx-filter,) hue-rotate(0deg);
+  }
+  to {
+    filter: var(--fx-filter,) hue-rotate(360deg);
+  }
 }
 
 /* E2 Nothing moves while the window isn't focused; V107-H1 or while it's hidden. */

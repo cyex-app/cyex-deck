@@ -8,7 +8,7 @@ use cyex_twitch::{Error, Http, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::model::{Emote, EmoteSet, Scope};
+use crate::model::{Emote, EmoteSet, Scope, word_of};
 
 const API: &str = "https://api.cyex.tv/v1";
 /// Where emote pictures are drawn from (the UI builds `https://cdn.cyex.tv/emotes/<key>/<name>`).
@@ -180,6 +180,14 @@ pub fn parse_personal(v: &Value) -> serde_json::Result<Vec<(String, EmoteSet)>> 
 /// `allow_personal_emotes`, true when cyex.tv doesn't know the channel or doesn't say.
 pub fn personal_allowed(channel_answer: &Value) -> bool {
     channel_answer["channel"]["allow_personal_emotes"].as_bool().unwrap_or(true)
+}
+
+/// V114-43 The channel's emote modifier setting (`modifiers`: `all`, `still` or `off`); `all`
+/// when cyex.tv doesn't know the channel or doesn't say.
+pub fn modifiers(channel_answer: &Value) -> cyex_chat::tokenize::plus::Mode {
+    channel_answer["channel"]["modifiers"]
+        .as_str()
+        .map_or_else(Default::default, cyex_chat::tokenize::plus::Mode::parse)
 }
 
 /// The key of an emote's picture folder, `https://cdn.cyex.tv/emotes/<key>`; `None` for
@@ -379,7 +387,7 @@ impl RawItem {
             .iter()
             .find(|f| f.name == "1x.webp" && f.width > 0 && f.height > 0);
         let mut out = Emote::new(Provider::Cyextv, deck_id(&e.id, key), self.name);
-        out.original = Some(e.name).filter(|n| *n != out.name);
+        out.original = word_of(Some(e.name).filter(|n| **n != *out.name));
         out.zero_width = self.zero_width;
         out.animated = e.animated;
         out.size = one.map(|f| {
@@ -388,16 +396,17 @@ impl RawItem {
                 f.height.min(u16::MAX.into()) as u16,
             )
         });
-        out.owner = e.owner.as_ref().map(|o| o.display_name.clone());
-        out.owner_id = e.owner.map(|o| o.id);
-        out.added_at = self.added_at;
-        out.added_by_name = self.added_by_user.as_ref().and_then(RawAdder::name);
-        out.added_by = self
-            .added_by_user
-            .as_ref()
-            .and_then(|u| u.id.clone())
-            .filter(|i| !i.is_empty())
-            .or(self.added_by);
+        out.owner = word_of(e.owner.as_ref().map(|o| o.display_name.as_str()));
+        out.owner_id = word_of(e.owner.map(|o| o.id));
+        out.added_at = self.added_at.map(Into::into);
+        out.added_by_name = word_of(self.added_by_user.as_ref().and_then(RawAdder::name));
+        out.added_by = word_of(
+            self.added_by_user
+                .as_ref()
+                .and_then(|u| u.id.clone())
+                .filter(|i| !i.is_empty())
+                .or(self.added_by),
+        );
         out.private = e.flags.private;
         out.nsfw = e.flags.nsfw;
         Some(out)
@@ -540,7 +549,7 @@ mod tests {
         assert_eq!(set.id, "cyextv-01GLOBALSET00000000000000");
         assert_eq!(super::set_id(&set.id), "01GLOBALSET00000000000000");
         assert_eq!(set.scope, Scope::Global);
-        let names: Vec<_> = set.emotes.iter().map(|e| e.name.as_str()).collect();
+        let names: Vec<_> = set.emotes.iter().map(|e| e.name.as_ref()).collect();
         assert_eq!(names, ["Hello", "wave", "Sparkle"]);
         let wave = set.get("wave").unwrap();
         assert_eq!(wave.original.as_deref(), Some("Wave"), "the set renamed it");
@@ -569,7 +578,7 @@ mod tests {
     fn the_emote_carries_what_the_card_needs() {
         let set = parse_global(&fixture("global.json")).unwrap();
         let hello = set.get("Hello").unwrap();
-        assert_eq!(hello.id, format!("01HELLO0000000000000000000.{KEY}"));
+        assert_eq!(&*hello.id, format!("01HELLO0000000000000000000.{KEY}"));
         assert_eq!(emote_id(&hello.id), "01HELLO0000000000000000000");
         assert_eq!(hello.size, Some((32, 32)));
         assert!(!hello.animated);
@@ -669,6 +678,16 @@ mod tests {
         let mut v = fixture("channel_no_set.json");
         v["channel"]["allow_personal_emotes"] = json!(false);
         assert!(!personal_allowed(&v));
+    }
+
+    #[test]
+    fn v114_43_the_channel_s_modifier_setting() {
+        use cyex_chat::tokenize::plus::Mode;
+        assert_eq!(modifiers(&fixture("channel.json")), Mode::All, "older answers lack it");
+        assert_eq!(modifiers(&Value::Null), Mode::All, "no cyex.tv channel");
+        for (v, mode) in [("all", Mode::All), ("still", Mode::Still), ("off", Mode::Off), ("new", Mode::All)] {
+            assert_eq!(modifiers(&json!({ "channel": { "modifiers": v }, "set": null })), mode, "{v}");
+        }
     }
 
     #[test]

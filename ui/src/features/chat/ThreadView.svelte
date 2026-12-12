@@ -45,7 +45,7 @@
   });
 
   void catalogs.loadGlobal();
-  void catalogs.loadChannel(channel);
+  onDestroy(catalogs.loadChannel(channel));
 
   onMount(() => {
     void room.open(accounts.current?.userId ?? null, [], true);

@@ -67,12 +67,12 @@ pub fn usernotice(line: &Line<'_>, ctx: &mut Ctx<'_>) -> Option<Incoming> {
     let message = ChatMessage {
         id: line.tag_nonempty("id").map_or_else(|| ctx.local_id(), str::to_owned),
         ts: timestamp(line, ctx.now_ms),
-        sender,
+        sender: sender.map(super::sender::share),
         body: tokens.map(|t| t.body).unwrap_or_default(),
-        notice: Some(notice),
+        notice: Some(Box::new(notice)),
         reply: None,
         reward: None,
-        source,
+        source: source.map(Box::new),
         flags,
         meta: Meta::default(),
     };

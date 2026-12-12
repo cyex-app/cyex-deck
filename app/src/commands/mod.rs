@@ -12,6 +12,7 @@ mod content;
 mod cosmetics;
 mod cyex;
 mod cyextv;
+mod dashboard;
 mod emotes;
 pub mod feeds;
 pub mod highlights;
@@ -25,6 +26,7 @@ mod modset;
 mod notify;
 mod player;
 mod plugins;
+mod points_history;
 mod profile_images;
 mod raid;
 mod rewards;
@@ -34,6 +36,7 @@ mod rules;
 mod settings;
 mod sound;
 mod terms;
+mod modwidgets;
 mod streammanager;
 mod subs;
 pub mod system;
@@ -106,6 +109,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         subs::subs_channel,
         subs::subs_share_resub,
         subs::subs_streak,
+        subs::subs_streak_status,
         subs::subs_share_streak,
         subs::subs_watch_streak,
         subs::subs_prime,
@@ -125,8 +129,14 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         miner::miner_stats_clear,
         miner::miner_add,
         miner::miner_first,
+        miner::miner_star,
+        miner::miner_switches,
+        miner::miner_badge_find,
+        miner::miner_bets,
         miner::miner_badge_pick,
         miner::miner_badges_auto,
+        miner::miner_drops,
+        miner::miner_drop_claim,
         browse::home_channels,
         browse::discover_streams,
         browse::discover_categories,
@@ -134,6 +144,12 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         browse::discover_search,
         browse::discover_search_more,
         browse::discover_followed_categories,
+        browse::category_clips,
+        browse::trending_clips,
+        browse::recaps_followed,
+        browse::channel_recap_stories,
+        browse::channel_team,
+        browse::team_page,
         browse::schedule_channel,
         browse::schedule_next,
         browse::schedule_save_ics,
@@ -149,6 +165,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         chat::chat_source_badges,
         chat::chat_badge_missing,
         chat::chat_points,
+        points_history::chat_points_history,
         chat::chat_viewers,
         chat::chat_redeem,
         chat::chat_emote_choices,
@@ -178,6 +195,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         chat_extra::chat_recording_state,
         chat_extra::chat_shared_state,
         chat_extra::chat_has_line,
+        chat_extra::chat_reply_account,
+        chat_extra::chat_feed_reply,
         chat_extra::recordings_list,
         chat_extra::recording_load,
         chat_extra::recording_delete,
@@ -235,6 +254,11 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         terms::mod_blocked_terms,
         terms::mod_add_blocked_term,
         terms::mod_remove_blocked_term,
+        modwidgets::mod_shield,
+        modwidgets::mod_set_shield,
+        modwidgets::mod_banned,
+        modwidgets::mod_banned_find,
+        modwidgets::mod_active_mods,
         roles::roles_view,
         roles::roles_listing,
         roles::roles_set,
@@ -266,6 +290,10 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         streammanager::sm_close,
         streammanager::sm_info,
         streammanager::sm_set_info,
+        streammanager::sm_info_extras,
+        streammanager::sm_goals,
+        streammanager::sm_announce,
+        streammanager::sm_shoutout,
         streammanager::sm_categories,
         streammanager::sm_marker,
         streammanager::sm_markers,
@@ -287,6 +315,21 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         modset::modset_set,
         modset::modset_add_term,
         modset::modset_remove_term,
+        modset::modset_automod_check,
+        dashboard::dash_schedule,
+        dashboard::dash_segment_create,
+        dashboard::dash_segment_update,
+        dashboard::dash_segment_delete,
+        dashboard::dash_vacation,
+        dashboard::dash_categories,
+        dashboard::dash_subs,
+        dashboard::dash_bits,
+        dashboard::dash_power_ups,
+        dashboard::dash_power_up_check,
+        dashboard::dash_power_up_create,
+        dashboard::dash_power_up_update,
+        dashboard::dash_power_up_switch,
+        dashboard::dash_power_up_delete,
         streammanager::sm_set_mode,
         streammanager::sm_commercial,
         streammanager::sm_ad_schedule,
@@ -375,6 +418,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         player::player_clip,
         player::player_video,
         player::player_storyboard,
+        player::player_chapters,
         player::player_comments,
         player::player_position,
         player::player_save_position,
@@ -402,6 +446,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         settings::settings_prune_blank,
         settings::settings_reset,
         settings::uploader_headers,
+        settings::discord_webhook,
         settings::settings_export_file,
         settings::settings_import_file,
         settings::settings_chatterino_preview,

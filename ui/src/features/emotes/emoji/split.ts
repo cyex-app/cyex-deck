@@ -12,6 +12,11 @@ const EMOJI =
   /\p{Regional_Indicator}{2}|[#*0-9]️?⃣|[\u00A9\u00AE\u2122]\uFE0F|(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?(?:‍\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?)*/gu;
 const ASCII = /^[\x00-\x7F]*$/;
 
+/** V114-M50 All ASCII, so no emoji for sure: drawn as it is (Body.svelte). */
+export function plainText(text: string): boolean {
+  return ASCII.test(text);
+}
+
 /** Plain runs and emoji, in order. Text without emoji comes back as one piece. */
 export function splitEmoji(text: string): Piece[] {
   if (ASCII.test(text)) return [{ text, emoji: false }];

@@ -32,6 +32,29 @@ pub(super) fn group_together(tabs: &mut Vec<Tab>) {
     }
 }
 
+/// V114-31 Pinned tabs go to the front of their group; pinned tabs outside any group go to the
+/// front of the bar. Everything else keeps its order (pin order among the pinned).
+pub(super) fn pins_first(tabs: &mut Vec<Tab>) {
+    let (loose, rest): (Vec<Tab>, Vec<Tab>) = std::mem::take(tabs).into_iter().partition(|t| t.pinned && t.group.is_none());
+    tabs.extend(loose);
+    let mut run: Vec<Tab> = Vec::new();
+    for tab in rest {
+        if run.first().is_some_and(|f| f.group != tab.group) {
+            flush(&mut run, tabs);
+        }
+        run.push(tab);
+    }
+    flush(&mut run, tabs);
+}
+
+/// One run of tabs of the same group (or none): its pinned ones first, stably.
+fn flush(run: &mut Vec<Tab>, out: &mut Vec<Tab>) {
+    if run.first().is_some_and(|t| t.group.is_some()) {
+        run.sort_by_key(|t| !t.pinned);
+    }
+    out.append(run);
+}
+
 /// The tab to show once `closing` are gone and `active` was one of them: the next one
 /// to the right, else to the left.
 pub(super) fn neighbor(tabs: &[Tab], active: &str, closing: &dyn Fn(&str) -> bool) -> Option<String> {
@@ -71,6 +94,27 @@ mod tests {
         ];
         group_together(&mut tabs);
         assert_eq!(ids(&tabs), ["a", "b", "e", "c", "d"]);
+    }
+
+    fn pinned(id: &str, group: Option<&str>) -> Tab {
+        Tab {
+            pinned: true,
+            ..grouped(id, group)
+        }
+    }
+
+    #[test]
+    fn pinned_tabs_lead_the_bar_and_their_group() {
+        let mut tabs = vec![
+            grouped("a", None),
+            pinned("b", None),
+            grouped("c", Some("g")),
+            pinned("d", Some("g")),
+            pinned("e", None),
+            grouped("f", Some("g")),
+        ];
+        pins_first(&mut tabs);
+        assert_eq!(ids(&tabs), ["b", "e", "a", "d", "c", "f"]);
     }
 
     #[test]

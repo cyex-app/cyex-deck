@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use ts_rs::TS;
 
-use super::cards::{BOX_ART, Category, ChannelCard, Page, RawCategory, RawConnection, RawStreamNode};
+use super::cards::{BOX_ART, Category, ChannelCard, Page, RawCategory, RawConnection, RawGameRef, RawStreamNode};
 use super::{Auth, query};
 use crate::{Http, Result};
 
@@ -16,7 +16,7 @@ const TOP_STREAMS: u32 = 30;
 const PAGE: u32 = 100;
 
 const STREAM_NODE: &str = "id title viewersCount createdAt type \
-    broadcaster { id login displayName profileImageURL(width: 70) } freeformTags { name }";
+    broadcaster { id login displayName profileImageURL(width: 70) } freeformTags { name } contentClassificationLabels { id localizedName }";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -93,7 +93,7 @@ pub async fn top_streams(
     );
     let vars = json!({ "first": TOP_STREAMS, "after": after, "options": filter.options() });
     let data: Streams = query(http, auth, &q, vars).await?;
-    Ok(page(data.streams, |n| n.into_card(None)))
+    Ok(stream_page(data.streams, None))
 }
 
 #[derive(Deserialize)]
@@ -141,19 +141,32 @@ pub async fn category(
     Ok(data.game.map(|g| {
         let game = g.category.game_ref();
         CategoryStreams {
-            streams: page(g.streams, |n| n.into_card(Some(&game))),
+            streams: stream_page(g.streams, Some(&game)),
             category: g.category.into(),
         }
     }))
 }
 
+/// A list of streams with their V114-28 labels (by channel id) beside the cards. `game`
+/// fills in for lists inside a category.
+fn stream_page(conn: Option<RawConnection<RawStreamNode>>, game: Option<&RawGameRef>) -> Page<ChannelCard> {
+    let mut labels = std::collections::BTreeMap::new();
+    let mut out = page(conn, |mut n| {
+        let found = n.take_labels();
+        let card = n.into_card(game)?;
+        if !found.is_empty() {
+            labels.insert(card.id.clone(), found);
+        }
+        Some(card)
+    });
+    out.labels = labels;
+    out
+}
+
 fn page<N, T>(conn: Option<RawConnection<N>>, f: impl FnMut(N) -> Option<T>) -> Page<T> {
     match conn {
         Some(c) => c.into_page(f),
-        None => Page {
-            items: Vec::new(),
-            cursor: None,
-        },
+        None => Page::new(Vec::new(), None),
     }
 }
 
@@ -202,5 +215,28 @@ mod tests {
             "just-chatting"
         );
         assert_eq!(Category::from(g.category).viewers, 100);
+    }
+
+    #[test]
+    fn v114_28_labels_ride_beside_the_cards() {
+        let raw: RawConnection<RawStreamNode> = serde_json::from_str(
+            r#"{"edges":[
+              {"cursor":"a","node":{"type":"live","title":"t","viewersCount":3,"createdAt":"x",
+               "broadcaster":{"id":"1","login":"a","displayName":"A","profileImageURL":null},"freeformTags":[],
+               "contentClassificationLabels":[{"id":"MatureGame","localizedName":"Mature-rated game"},{"id":"Gambling","localizedName":null},{"id":null}]}},
+              {"cursor":"b","node":{"type":"live","title":"u","viewersCount":1,"createdAt":"x",
+               "broadcaster":{"id":"2","login":"b","displayName":"B","profileImageURL":null},"contentClassificationLabels":[]}},
+              {"cursor":"c","node":{"type":"live","title":"v","viewersCount":1,"createdAt":"x",
+               "broadcaster":{"id":"3","login":"c","displayName":"C","profileImageURL":null}}}],
+              "pageInfo":{"hasNextPage":false}}"#,
+        )
+        .unwrap();
+        let p = stream_page(Some(raw), None);
+        assert_eq!(p.items.len(), 3);
+        assert_eq!(p.labels.len(), 1, "only streams with labels are listed");
+        let l = &p.labels["1"];
+        assert_eq!((l[0].id.as_str(), l[0].name.as_str()), ("MatureGame", "Mature-rated game"));
+        assert_eq!(l[1].name, "Gambling", "no localized name: the id");
+        assert_eq!(l.len(), 2, "a label without an id is left out");
     }
 }

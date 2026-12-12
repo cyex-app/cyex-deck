@@ -1,6 +1,8 @@
 //! Twitch emotes (1.40, 1.41, E5): the ones an account can use, a channel's own, and one
 //! emote's details for its card. Research: `research/twitch-api.md`, "Emotes, badges".
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use ts_rs::TS;
@@ -80,7 +82,7 @@ impl EmoteKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TwitchEmote {
@@ -109,7 +111,9 @@ pub struct EmoteSet {
     pub id: String,
     /// The channel, or `None` for Twitch's own sets.
     pub owner: Option<EmoteOwner>,
-    pub emotes: Vec<TwitchEmote>,
+    /// V114-M26 Shared: an account reads the same sets in every channel it opens, and the app
+    /// keeps one copy of each list for all of them (`app/src/emotes/load.rs`).
+    pub emotes: Arc<Vec<TwitchEmote>>,
     /// 1.40 A sub set's tier, 1 to 3, from its emotes' `subscriptionTier`.
     pub tier: Option<u8>,
 }
@@ -359,7 +363,8 @@ impl From<RawSet> for EmoteSet {
                     }
                     e
                 })
-                .collect(),
+                .collect::<Vec<_>>()
+                .into(),
             owner: real_owner(s.owner),
             id: s.id,
         }
@@ -439,7 +444,7 @@ impl From<RawChannelUser> for ChannelEmotes {
             .unwrap_or_default()
             .into_iter()
             .flatten()
-            .flat_map(|s| EmoteSet::from(s).emotes)
+            .flat_map(|s| std::sync::Arc::unwrap_or_clone(EmoteSet::from(s).emotes))
             .map(|mut e| {
                 e.kind = EmoteKind::Follower;
                 e

@@ -77,6 +77,23 @@ export function emoteList(
   return { items, more: Math.max(0, all.length - ranked.length) };
 }
 
+/** V114 The emotes seen in chat lines, each once, in the order first seen. Completion used to list
+ *  every emote of every line, repeats and all, on each keystroke; the first of each is all it reads. */
+export function seenEmotes(lines: readonly { body: readonly ({ t: string } & Partial<EmoteName>)[] }[]): EmoteName[] {
+  const out: EmoteName[] = [];
+  const known = new Set<string>();
+  for (const m of lines) {
+    for (const f of m.body) {
+      if (f.t !== 'emote' || !f.name || !f.provider || f.id === undefined) continue;
+      const key = `${f.provider}:${f.id}:${f.name}`;
+      if (known.has(key)) continue;
+      known.add(key);
+      out.push({ name: f.name, provider: f.provider, id: f.id, animated: f.animated });
+    }
+  }
+  return out;
+}
+
 /** C13 What a viewer may run: 0 everyone, 1 subs, 3 VIPs, 4 mods, 5 the streamer. */
 export function viewerLevel(own: { role: ModRole | null; vip: boolean; sub: boolean } | null): number {
   if (!own) return 0;
