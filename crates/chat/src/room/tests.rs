@@ -243,7 +243,7 @@ fn own_messages_are_echoed_from_userstate() {
     let RoomEvent::Message { message } = &ev[0] else { panic!("{ev:?}") };
     assert_eq!((message.id.as_str(), plain(&message.body).as_str()), ("sent1", "hi there"));
     assert!(message.has(Flag::Own));
-    assert_eq!(message.sender.as_ref().unwrap().badges[0].set, "moderator");
+    assert_eq!(message.sender.as_ref().unwrap().badges[0].set.as_ref(), "moderator");
 }
 
 /// A lost send leaves no stale entry: the next USERSTATE shows its own text, matched by
@@ -686,7 +686,7 @@ fn v111_15_late_sets_update_lines_already_shown() {
     assert_eq!(events.len(), 1, "only the line that gained an emote");
     let RoomEvent::Update { message } = &events[0] else { panic!("an update") };
     assert_eq!(message.id, "a");
-    assert!(message.body.iter().any(|f| matches!(f, crate::model::Fragment::Emote { id, .. } if id == "01H")));
+    assert!(message.body.iter().any(|f| matches!(f, crate::model::Fragment::Emote { id, .. } if &**id == "01H")));
     assert!(r.retokenize_all(&Late).is_empty(), "nothing new the second time");
 }
 

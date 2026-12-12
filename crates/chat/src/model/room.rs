@@ -63,8 +63,8 @@ pub struct SelfState {
 impl SelfState {
     /// From badges and USERSTATE's `mod` tag. `owner`: the channel is the account's own.
     pub fn new(login: &str, badges: Vec<Badge>, mod_tag: bool, owner: bool) -> Self {
-        let role = ModRole::of(badges.iter().map(|b| b.set.as_str()), mod_tag, owner);
-        let vip = badges.iter().any(|b| b.set == "vip");
+        let role = ModRole::of(badges.iter().map(|b| &*b.set), mod_tag, owner);
+        let vip = badges.iter().any(|b| &*b.set == "vip");
         Self {
             login: login.to_owned(),
             badges,

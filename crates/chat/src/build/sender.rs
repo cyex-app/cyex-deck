@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use cyex_core::color::{Rgb, Theme, readable_name};
+use cyex_core::pool::Pool;
 
 use crate::irc::{Line, unescape};
 use crate::model::{Badge, NameColor, Sender};
@@ -36,8 +37,8 @@ impl Colors {
         }
         let rgb = Rgb::parse(raw).unwrap_or(Rgb::new(0x80, 0x80, 0x80));
         let color = NameColor {
-            dark: readable_name(rgb, Theme::Dark).to_hex(),
-            light: readable_name(rgb, Theme::Light).to_hex(),
+            dark: readable_name(rgb, Theme::Dark).to_hex().into(),
+            light: readable_name(rgb, Theme::Light).to_hex().into(),
         };
         if map.len() >= Self::MAX {
             map.clear();
@@ -58,6 +59,23 @@ pub fn default_color(user_id: &str, login: &str) -> &'static str {
         .parse::<u64>()
         .unwrap_or_else(|_| login.bytes().map(u64::from).sum());
     DEFAULT_COLORS[(seed % DEFAULT_COLORS.len() as u64) as usize]
+}
+
+/// V114-M22 Distinct senders kept by lines anywhere, past this the rest go unshared.
+const SENDERS_CAP: usize = 200_000;
+/// V114-M22 Badge sets and versions (`subscriber`, `12`): few distinct ones.
+const BADGE_WORDS_CAP: usize = 20_000;
+
+/// V114-M22 The shared copy of a sender: a chatter's lines all point at one while their name,
+/// colour and badges stay the same.
+pub fn share(s: Sender) -> Arc<Sender> {
+    static SENDERS: OnceLock<Pool<Sender>> = OnceLock::new();
+    SENDERS.get_or_init(|| Pool::new(SENDERS_CAP)).value(s)
+}
+
+pub fn badge_word(w: &str) -> Arc<str> {
+    static WORDS: OnceLock<Pool<str>> = OnceLock::new();
+    WORDS.get_or_init(|| Pool::new(BADGE_WORDS_CAP)).str(w)
 }
 
 /// Sender of a PRIVMSG or USERNOTICE. `None` without a user id.
@@ -97,8 +115,8 @@ pub fn badges(badges: Option<&str>, info: Option<&str>) -> Vec<Badge> {
         .split(',')
         .filter_map(|b| b.split_once('/'))
         .map(|(set, version)| Badge {
-            set: set.to_owned(),
-            version: version.to_owned(),
+            set: badge_word(set),
+            version: badge_word(version),
             info: info
                 .iter()
                 .find(|(s, _)| *s == set)
@@ -120,7 +138,7 @@ mod tests {
         );
         assert_eq!(b.len(), 3);
         assert_eq!(b[0].info.as_deref(), Some("Yes they will"));
-        assert_eq!((b[1].set.as_str(), b[1].version.as_str()), ("subscriber", "3012"));
+        assert_eq!((&*b[1].set, &*b[1].version), ("subscriber", "3012"));
         assert_eq!(b[1].info.as_deref(), Some("26"));
         assert_eq!(b[2].info, None);
         assert!(badges(Some(""), None).is_empty());
@@ -145,6 +163,20 @@ mod tests {
         assert_eq!(name("\u{202e}Mod\u{1}\u{202c}"), "Mod");
         assert_eq!(name("\u{202e}\u{2066}"), "foo");
         assert_eq!(name("サイ"), "サイ");
+    }
+
+    #[test]
+    fn v114_m22_a_chatters_lines_share_one_sender_until_it_changes() {
+        let line = |badges: &str| {
+            let raw = format!("@user-id=7;display-name=Foo;color=#123456;badges={badges} :foo!foo@foo.tmi.twitch.tv PRIVMSG #c :hi");
+            share(sender(&Line::parse(&raw).unwrap(), &mut Colors::shared()).unwrap())
+        };
+        let (a, b) = (line("subscriber/12"), line("subscriber/12"));
+        assert!(Arc::ptr_eq(&a, &b));
+        let c = line("subscriber/12,vip/1");
+        assert!(!Arc::ptr_eq(&a, &c));
+        assert!(Arc::ptr_eq(&a.badges[0].set, &c.badges[0].set), "badge words are shared too");
+        assert!(Arc::ptr_eq(&a.color.dark, &c.color.dark), "and colours");
     }
 
     #[test]

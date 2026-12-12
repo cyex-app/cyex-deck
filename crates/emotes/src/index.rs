@@ -10,18 +10,19 @@ use cyex_chat::tokenize::{Emotes, Found, plus};
 
 use crate::model::{Emote, EmoteSet, Scope};
 
-/// Name → emote. The first set given wins a name.
+/// Name → emote. The first set given wins a name. V114-M24 The key is the record's own
+/// name (shared), not a second copy of it.
 #[derive(Debug, Default)]
 pub struct Lookup {
-    map: HashMap<Box<str>, Arc<Emote>>,
+    map: HashMap<Arc<str>, Arc<Emote>>,
 }
 
 impl Lookup {
     pub fn build<'a>(sets: impl IntoIterator<Item = &'a EmoteSet>) -> Self {
-        let mut map: HashMap<Box<str>, Arc<Emote>> = HashMap::new();
+        let mut map: HashMap<Arc<str>, Arc<Emote>> = HashMap::new();
         for set in sets {
             for e in &set.emotes {
-                map.entry(e.name.as_str().into()).or_insert_with(|| e.clone());
+                map.entry(e.name.clone()).or_insert_with(|| e.clone());
             }
         }
         Self { map }
@@ -182,7 +183,7 @@ mod tests {
         assert!(room.find("p", "8").is_none());
         assert!(room.find("Kappa", "1").is_some());
         assert!(room.find("Kappa", "2").is_none());
-        assert_eq!(room.find("x", "7").unwrap().id, "Seventv-x");
+        assert_eq!(&*room.find("x", "7").unwrap().id, "Seventv-x");
     }
 
     #[test]
@@ -198,7 +199,7 @@ mod tests {
             ..RoomEmotes::default()
         };
         assert!(room.find("p", "7").is_none(), "cyex.tv's personal emote is off here");
-        assert_eq!(room.find("x", "7").unwrap().id, "Bttv-x", "the channel's emote shows instead");
+        assert_eq!(&*room.find("x", "7").unwrap().id, "Bttv-x", "the channel's emote shows instead");
         assert!(room.find("q", "8").is_some(), "7TV's stay");
     }
 }

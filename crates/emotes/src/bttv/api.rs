@@ -8,7 +8,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use crate::cosmetics::BadgeDef;
-use crate::model::{Emote, EmoteSet, Scope};
+use crate::model::{Emote, EmoteSet, Scope, word_of};
 
 const API: &str = "https://api.betterttv.net/3";
 
@@ -220,12 +220,12 @@ struct RawUploader {
 impl RawEmote {
     fn emote(self) -> Emote {
         let mut e = Emote::new(Provider::Bttv, self.id, self.code);
-        e.zero_width = ZERO_WIDTH.contains(&e.name.as_str());
+        e.zero_width = ZERO_WIDTH.contains(&e.name.as_ref());
         e.animated = self.animated;
         e.size = Some((self.width.unwrap_or(28), self.height.unwrap_or(28)));
-        e.original = self.code_original.filter(|o| *o != e.name);
-        e.owner_key = self.user.as_ref().map(|u| u.id.clone()).or(self.user_id);
-        e.owner = self.user.map(|u| u.display_name);
+        e.original = word_of(self.code_original.filter(|o| **o != *e.name));
+        e.owner_key = word_of(self.user.as_ref().map(|u| u.id.clone()).or(self.user_id));
+        e.owner = word_of(self.user.map(|u| u.display_name));
         e
     }
 
@@ -325,12 +325,12 @@ mod tests {
             .filter(|e| !e.modifier)
             .map(RawEmote::emote)
             .collect();
-        assert!(!emotes.iter().any(|e| e.name == "w!"));
-        let hazmat = emotes.iter().find(|e| e.name == "cvHazmat").unwrap();
+        assert!(!emotes.iter().any(|e| &*e.name == "w!"));
+        let hazmat = emotes.iter().find(|e| &*e.name == "cvHazmat").unwrap();
         assert!(hazmat.zero_width);
-        let angel = emotes.iter().find(|e| e.name == "AngelThump").unwrap();
+        let angel = emotes.iter().find(|e| &*e.name == "AngelThump").unwrap();
         assert_eq!(angel.size, Some((84, 28)));
-        assert!(emotes.iter().find(|e| e.name == "SourPls").unwrap().animated);
+        assert!(emotes.iter().find(|e| &*e.name == "SourPls").unwrap().animated);
     }
 
     #[test]
@@ -343,13 +343,13 @@ mod tests {
             .chain(u.shared_emotes.into_iter().map(RawEmote::shared))
             .collect();
         assert_eq!(emotes.len(), 4);
-        let duur = emotes.iter().find(|e| e.name == "DUUR").unwrap();
+        let duur = emotes.iter().find(|e| &*e.name == "DUUR").unwrap();
         assert_eq!(duur.original.as_deref(), Some("FeelsTastyMan"));
         assert_eq!(duur.owner.as_deref(), Some("TastyMcPanda"));
         // 1.41 Shared, with the uploader's BTTV id; own emotes by userId.
         assert!(duur.shared);
         assert_eq!(duur.owner_key.as_deref(), Some("561c219aef87f8db05aca668"));
-        let own = emotes.iter().find(|e| e.name == "fuBaldi").unwrap();
+        let own = emotes.iter().find(|e| &*e.name == "fuBaldi").unwrap();
         assert!(!own.shared);
         assert_eq!(own.owner_key.as_deref(), Some("574e63ce66a2002d3bcc6f92"));
     }

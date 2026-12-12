@@ -333,11 +333,11 @@ fn mention_of(
         return None;
     }
     m.set(Flag::Mention);
-    m.meta.highlight = Some(Highlight {
+    m.meta.highlight = Some(Box::new(Highlight {
         kind: HighlightKind::Mention,
         color: (!color.is_empty()).then_some(color),
         words: None,
-    });
+    }));
     Some(m)
 }
 

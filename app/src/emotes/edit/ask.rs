@@ -53,7 +53,7 @@ pub(super) fn viewed(
         .iter()
         .find(|s| s.provider == Provider::Seventv && s.scope == Scope::Channel)
         .map(|s| {
-            let entries = s.emotes.iter().map(|e| (e.id.as_str(), e.name.as_str()));
+            let entries = s.emotes.iter().map(|e| (e.id.as_ref(), e.name.as_ref()));
             (s.id.clone(), set_alias(entries, id, name).map(str::to_owned))
         });
     (c.seventv_user.clone(), set)
@@ -73,7 +73,7 @@ pub(super) fn find_emote(app: &AppHandle, login: &str, emote_id: &str) -> Option
         .chain(inner.personal_sets.values())
         .chain(others)
         .flat_map(|s| s.emotes.iter())
-        .find(|e| e.id == emote_id)
+        .find(|e| &*e.id == emote_id)
         .map(|e| (**e).clone())
 }
 

@@ -167,14 +167,14 @@ pub(super) enum Pick {
 
 /// V111-03 The emote named `name`: the exact name, else the only one that matches up to case.
 pub(super) fn pick<'a>(emotes: &'a [Emote], name: &str) -> Result<&'a Emote, Pick> {
-    if let Some(e) = emotes.iter().find(|e| e.name == name) {
+    if let Some(e) = emotes.iter().find(|e| &*e.name == name) {
         return Ok(e);
     }
     let like: Vec<&Emote> = emotes.iter().filter(|e| e.name.eq_ignore_ascii_case(name)).collect();
     match like.as_slice() {
         [] => Err(Pick::Missing),
         [one] => Ok(one),
-        many => Err(Pick::Ambiguous(many.iter().map(|e| e.name.clone()).collect())),
+        many => Err(Pick::Ambiguous(many.iter().map(|e| e.name.to_string()).collect())),
     }
 }
 
@@ -386,11 +386,11 @@ pub(super) async fn run(
                 .await
                 .map_err(|f| source_line(f, src))?;
             let e = pick(&emotes, &wanted).map_err(|p| pick_line(p, src, &wanted))?;
-            let alias = alias.unwrap_or_else(|| e.name.clone());
+            let alias = alias.unwrap_or_else(|| e.name.to_string());
             add_checks(&t, &e.id, e.private, e.owner_id.as_deref(), &alias)?;
             let op = EditOp::Add {
                 set_id: t.set_id.clone(),
-                emote_id: e.id.clone(),
+                emote_id: e.id.to_string(),
                 alias: alias.clone(),
             };
             (op, alias)
@@ -504,7 +504,7 @@ async fn who_added(app: &AppHandle, place: &Place, wanted: &str, other: Option<&
         .map_err(|f| source_line(f, login))?;
     let e = pick(&emotes, wanted).map_err(|p| pick_line(p, login, wanted))?;
     let who = match &e.added_by {
-        Some(id) => edit::user_names(app, std::slice::from_ref(id)).await.remove(id),
+        Some(id) => edit::user_names(app, &[id.to_string()]).await.remove(&**id),
         None => None,
     };
     let when = e.added_at.as_deref().map(crate::bell_dates::local_dates);
@@ -649,14 +649,14 @@ mod tests {
                 .collect()
         };
         let s = set(&["KEKW", "kekw", "Pog"]);
-        assert_eq!(pick(&s, "KEKW").map(|e| e.id.as_str()), Ok("id0"));
-        assert_eq!(pick(&s, "kekw").map(|e| e.id.as_str()), Ok("id1"));
-        assert_eq!(pick(&s, "pog").map(|e| e.id.as_str()), Ok("id2"));
+        assert_eq!(pick(&s, "KEKW").map(|e| e.id.as_ref()), Ok("id0"));
+        assert_eq!(pick(&s, "kekw").map(|e| e.id.as_ref()), Ok("id1"));
+        assert_eq!(pick(&s, "pog").map(|e| e.id.as_ref()), Ok("id2"));
         assert_eq!(
-            pick(&s, "Kekw").map(|e| e.id.as_str()),
+            pick(&s, "Kekw").map(|e| e.id.as_ref()),
             Err(Pick::Ambiguous(vec!["KEKW".into(), "kekw".into()]))
         );
-        assert_eq!(pick(&s, "nope").map(|e| e.id.as_str()), Err(Pick::Missing));
+        assert_eq!(pick(&s, "nope").map(|e| e.id.as_ref()), Err(Pick::Missing));
         assert_eq!(
             pick_line(Pick::Ambiguous(vec!["KEKW".into(), "kekw".into()]), "forsen", "Kekw"),
             "forsen has more than one: KEKW, kekw. Type it exactly."

@@ -61,7 +61,7 @@ impl Room {
         if on {
             own.role = Some(ModRole::Moderator);
         } else {
-            own.badges.retain(|b| !MOD_SETS.contains(&b.set.as_str()));
+            own.badges.retain(|b| !MOD_SETS.contains(&&*b.set));
             own.role = None;
         }
         self.set_own(own)
@@ -139,7 +139,7 @@ mod tests {
         assert_eq!(r.role(), None);
         let own = r.state.own.as_ref().unwrap();
         assert_eq!(
-            own.badges.iter().map(|b| b.set.as_str()).collect::<Vec<_>>(),
+            own.badges.iter().map(|b| &*b.set).collect::<Vec<_>>(),
             ["subscriber"]
         );
     }

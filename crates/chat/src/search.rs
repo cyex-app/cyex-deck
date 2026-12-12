@@ -137,9 +137,9 @@ fn term(t: &Term, m: &ChatMessage, channel: &str, text: &str) -> bool {
                 .any(|n| s.login == *n || s.display.to_lowercase() == *n)
         }),
         Term::In(chans) => chans.iter().any(|c| c == channel),
-        Term::Badge(sets) => s.is_some_and(|s| s.badges.iter().any(|b| sets.contains(&b.set))),
+        Term::Badge(sets) => s.is_some_and(|s| s.badges.iter().any(|b| sets.iter().any(|x| **x == *b.set))),
         Term::SubTier(tiers) => s
-            .and_then(|s| s.badges.iter().find(|b| b.set == "subscriber"))
+            .and_then(|s| s.badges.iter().find(|b| &*b.set == "subscriber"))
             .is_some_and(|b| tiers.contains(&tier(&b.version))),
         Term::HasLink => m.body.iter().any(|f| matches!(f, Fragment::Link { .. })),
         Term::Is(kinds) => kinds.iter().any(|k| is(k, m, kinds)),

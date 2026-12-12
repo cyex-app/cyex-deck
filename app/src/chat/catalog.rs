@@ -408,7 +408,7 @@ fn to_pinned(p: PinnedMessage, me: Option<&Me>, colors: &mut cyex_chat::build::C
             id: p.message_id,
             // V110-B5 When it was sent; 0 when Twitch didn't say (the banner then shows no time).
             ts: sent_ms(p.sent_at.as_deref()),
-            sender,
+            sender: sender.map(std::sync::Arc::new),
             body,
             notice: None,
             reply: None,

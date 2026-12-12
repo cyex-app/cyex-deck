@@ -564,7 +564,7 @@ fn bttv_event(app: &AppHandle, e: BttvEvent) {
         }
         BttvEvent::Renamed { channel_id, id, name } => {
             let old = find_emote(app, &channel_id, &id);
-            if old.as_ref().map(|e| e.name.as_str()) == Some(name.as_str()) {
+            if old.as_ref().map(|e| e.name.as_ref()) == Some(name.as_str()) {
                 return;
             }
             let text = match &old {
@@ -573,15 +573,15 @@ fn bttv_event(app: &AppHandle, e: BttvEvent) {
             };
             // V111-01 The picture is the emote as it is now.
             let shown = match &old {
-                Some(old) => cyex_emotes::Emote { name: name.clone(), ..(**old).clone() },
+                Some(old) => cyex_emotes::Emote { name: cyex_emotes::model::word(&name), ..(**old).clone() },
                 None => cyex_emotes::Emote::new(Provider::Bttv, id.clone(), name.clone()),
             };
             change_channel(app, &channel_id, &text, Some(shown.notice()), |emotes| {
-                let Some(slot) = emotes.iter_mut().find(|e| e.id == id) else {
+                let Some(slot) = emotes.iter_mut().find(|e| *e.id == *id) else {
                     return false;
                 };
                 let mut e = (**slot).clone();
-                e.name.clone_from(&name);
+                e.name = cyex_emotes::model::word(&name);
                 *slot = Arc::new(e);
                 true
             });
@@ -593,7 +593,7 @@ fn bttv_event(app: &AppHandle, e: BttvEvent) {
             let text = format!("The BTTV emote {} was removed.", gone.name);
             change_channel(app, &channel_id, &text, Some(gone.notice()), |emotes| {
                 let before = emotes.len();
-                emotes.retain(|e| e.id != id);
+                emotes.retain(|e| *e.id != *id);
                 emotes.len() != before
             });
         }
@@ -619,7 +619,7 @@ fn find_emote(app: &AppHandle, channel_id: &str, emote_id: &str) -> Option<Arc<c
         .flat_map(|c| c.sets.iter())
         .filter(|s| s.provider == Provider::Bttv)
         .flat_map(|s| s.emotes.iter())
-        .find(|e| e.id == emote_id)
+        .find(|e| &*e.id == emote_id)
         .cloned()
 }
 
@@ -702,7 +702,7 @@ mod tests {
     }
 
     fn named(p: Provider, id: &str) -> Arc<EmoteSet> {
-        Arc::new(EmoteSet::new(id, p, Scope::Channel, vec![Emote::new(p, id.to_owned(), "KEKW".to_owned())]))
+        Arc::new(EmoteSet::new(id, p, Scope::Channel, vec![Emote::new(p, id, "KEKW")]))
     }
 
     /// V111-15 A slow 7TV doesn't hold back BTTV and FFZ: they go in first, 7TV's set later

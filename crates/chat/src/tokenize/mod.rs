@@ -12,6 +12,9 @@ mod targets;
 pub use embed::{MEDIA_HOSTS, TRUSTED_HOSTS, media_host, trusted as trusted_link, trusted_host, trusted_media};
 pub use links::detect as detect_link;
 
+use std::sync::{Arc, OnceLock};
+
+use cyex_core::pool::Pool;
 use ranges::RangeKind;
 use roster::Known;
 
@@ -52,7 +55,10 @@ impl Emotes for NoEmotes {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
     pub provider: Provider,
-    pub id: String,
+    /// V114-M23 Shared with the provider's record.
+    pub id: Arc<str>,
+    /// V114-M23 The record's name, shared, when it is the word that matched.
+    pub name: Option<Arc<str>>,
     /// C7 Drawn on top of the emote before it.
     pub zero_width: bool,
     /// C7 FFZ modifier emote: its flags go to the emote before it.
@@ -63,16 +69,27 @@ pub struct Found {
 }
 
 impl Found {
-    pub fn plain(provider: Provider, id: impl Into<String>) -> Self {
+    pub fn plain(provider: Provider, id: impl Into<Arc<str>>) -> Self {
         Self {
             provider,
             id: id.into(),
+            name: None,
             zero_width: false,
             modifier: None,
             unlisted: false,
             look: EmoteLook::default(),
         }
     }
+}
+
+/// V114-M23 Emote ids and names, shared by every line and channel that shows them. Past
+/// this many distinct ones the rest go unshared.
+const EMOTE_WORDS_CAP: usize = 400_000;
+
+/// V114-M23 The shared copy of an emote id or name.
+pub fn emote_word(w: &str) -> Arc<str> {
+    static WORDS: OnceLock<Pool<str>> = OnceLock::new();
+    WORDS.get_or_init(|| Pool::new(EMOTE_WORDS_CAP)).str(w)
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -84,6 +101,11 @@ pub struct Tokens {
 
 /// R24 `word` (outer punctuation dropped) is one of your names: ASCII ignoring case,
 /// else lowercased. The tokenizer and `build::privmsg` share it so they agree.
+/// V114-M23 The record's own name when it is the word, else the pooled word.
+fn shared_name(record: Option<Arc<str>>, word: &str) -> Arc<str> {
+    record.filter(|n| &**n == word).unwrap_or_else(|| emote_word(word))
+}
+
 pub(crate) fn is_me(names: &[String], word: &str) -> bool {
     let word = word.trim_matches(|c: char| !c.is_alphanumeric() && c != '_');
     !word.is_empty()
@@ -156,7 +178,7 @@ pub fn tokenize_with(input: &Input<'_>, me: &[String], emotes: &dyn Emotes, know
         let (start, end) = (byte(r.start), byte(r.end));
         b.words(&text[pos..start]);
         b.push(match r.kind {
-            RangeKind::Emote { id } => Fragment::emote(Provider::Twitch, id, &*shown(&text[start..end])),
+            RangeKind::Emote { id } => Fragment::emote(Provider::Twitch, emote_word(id), emote_word(&shown(&text[start..end]))),
             RangeKind::Gif { id, url } => Fragment::Gif {
                 id: id.to_owned(),
                 url: url.to_owned(),
@@ -286,7 +308,7 @@ impl Builder<'_> {
                     self.emote(found, name, plus);
                     if let Some(Fragment::Emote { mods: m, pre: p, .. }) = self.out.last_mut() {
                         *m = Some(h.flags);
-                        *p = Some(pre);
+                        *p = Some(Box::new(pre));
                     }
                 }
                 held => {
@@ -334,7 +356,7 @@ impl Builder<'_> {
                 embed: embed::trusted(&link.url),
                 url: link.url,
                 host: link.host,
-                target: link.target,
+                target: link.target.map(Box::new),
             });
             self.pending.push_str(link.tail);
             return;
@@ -399,10 +421,10 @@ impl Builder<'_> {
                     *base_mods = Some(base_mods.unwrap_or(0) | (flags & !mods::HIDDEN));
                 }
                 if flags & mods::HIDDEN == 0 {
-                    stack.get_or_insert_with(Vec::new).push(Layer {
+                    stack.get_or_insert_with(Default::default).push(Layer {
                         provider: found.provider,
                         id: found.id,
-                        name: name.to_owned(),
+                        name: shared_name(found.name, name),
                         codes,
                         post,
                         look: found.look,
@@ -414,13 +436,13 @@ impl Builder<'_> {
         self.push(Fragment::Emote {
             provider: found.provider,
             id: found.id,
-            name: name.to_owned(),
+            name: shared_name(found.name, name),
             stack: None,
             mods: None,
             pre: None,
             unlisted: found.unlisted.then_some(true),
-            codes,
-            post,
+            codes: codes.map(Box::new),
+            post: post.map(Box::new),
             look: found.look,
         });
     }
@@ -451,7 +473,9 @@ impl Builder<'_> {
 
     fn flush(&mut self) {
         if !self.pending.is_empty() {
-            self.out.push(Fragment::text(std::mem::take(&mut self.pending)));
+            // V114-M23 An exact-size copy: the buffer grew in steps and is reused.
+            self.out.push(Fragment::text(self.pending.as_str()));
+            self.pending.clear();
         }
     }
 
@@ -460,6 +484,8 @@ impl Builder<'_> {
             self.release(h);
         }
         self.flush();
+        // V114-M23 Lines are kept for long: no spare slots.
+        self.out.shrink_to_fit();
         Tokens {
             body: self.out,
             mentions_me: self.mentions_me,
@@ -807,7 +833,7 @@ mod tests {
         assert_eq!(stack.len(), 2);
         assert_eq!(body[1], Fragment::text(" hi "));
         // Nothing to sit on after a word: shown on its own.
-        assert!(matches!(&body[2], Fragment::Emote { stack: None, id, .. } if id == "zw"));
+        assert!(matches!(&body[2], Fragment::Emote { stack: None, id, .. } if &**id == "zw"));
     }
 
     #[test]
@@ -821,7 +847,7 @@ mod tests {
         };
         let body = tokenize(&input, &[], &Stack).body;
         assert_eq!(body.len(), 1);
-        assert!(matches!(&body[0], Fragment::Emote { stack: Some(s), .. } if s[0].id == "zw"));
+        assert!(matches!(&body[0], Fragment::Emote { stack: Some(s), .. } if &*s[0].id == "zw"));
     }
 
     #[test]
@@ -831,7 +857,7 @@ mod tests {
         let Fragment::Emote { mods: Some(m), stack, .. } = &body[0] else { panic!("{body:?}") };
         assert_eq!(*m, mods::FLIP_X | mods::GROW_X);
         // The visible modifier sits on top; the hidden one is gone.
-        assert_eq!(stack.as_ref().map(Vec::len), Some(1));
+        assert_eq!(stack.as_ref().map(|s| s.len()), Some(1));
     }
 
     #[test]
@@ -864,7 +890,7 @@ mod tests {
 
     fn mods_of(f: &Fragment) -> (Option<u32>, Option<&str>) {
         match f {
-            Fragment::Emote { mods, pre, .. } => (*mods, pre.as_deref()),
+            Fragment::Emote { mods, pre, .. } => (*mods, pre.as_ref().map(|p| p.as_str())),
             _ => panic!("not an emote: {f:?}"),
         }
     }
@@ -935,7 +961,7 @@ mod tests {
         assert_eq!(mods_of(&body[0]), (Some(mods::FLIP_X | mods::GROW_X), Some("h! ")));
         // After a word there's nothing to change: shown as its own emote.
         let body = stacked("hi ffzX", "");
-        assert!(matches!(&body[1], Fragment::Emote { id, mods: None, .. } if id == "ffzX"));
+        assert!(matches!(&body[1], Fragment::Emote { id, mods: None, .. } if &**id == "ffzX"));
         // Only the emote right before: a word in between ends it.
         let body = stacked("base hi ffzX", "");
         assert_eq!(mods_of(&body[0]), (None, None));
@@ -946,7 +972,7 @@ mod tests {
         let body = vec![emote("25", "Kappa"), Fragment::text(" mine and more")];
         let again = retokenize(&body, "7", &Stack).unwrap();
         assert_eq!(again.len(), 4);
-        assert!(matches!(&again[2], Fragment::Emote { id, .. } if id == "mine"));
+        assert!(matches!(&again[2], Fragment::Emote { id, .. } if &**id == "mine"));
         assert!(retokenize(&body, "8", &Stack).is_none());
     }
 
@@ -982,7 +1008,7 @@ mod tests {
                 id,
                 name,
                 codes.as_ref().map(|c| c.iter().map(String::as_str).collect()),
-                post.as_deref(),
+                post.as_ref().map(|p| p.as_str()),
             ),
             _ => panic!("not an emote: {f:?}"),
         }
@@ -1029,13 +1055,13 @@ mod tests {
         let body = tv("pepeHands KEKW+o", All);
         assert_eq!(body.len(), 1, "the space went with it: {body:?}");
         let Fragment::Emote { id, stack: Some(stack), codes: None, .. } = &body[0] else { panic!("{body:?}") };
-        assert_eq!(id, "pepeHands");
-        assert_eq!((stack[0].id.as_str(), stack[0].codes.as_deref(), stack[0].post.as_deref()), ("KEKW", None, Some("+o")));
+        assert_eq!(&**id, "pepeHands");
+        assert_eq!((&*stack[0].id, stack[0].codes.as_deref(), stack[0].post.as_deref()), ("KEKW", None, Some("+o")));
         // Keeps its other codes; several stack on the same base, modified or not.
         let body = tv("KEKW+w KEKW+o+sm  pepeHands+o", All);
         assert_eq!(body.len(), 1, "{body:?}");
         let Fragment::Emote { stack: Some(stack), codes, .. } = &body[0] else { panic!("{body:?}") };
-        assert_eq!(codes.as_deref(), Some(&["w".to_owned()][..]));
+        assert_eq!(codes.as_deref().map(|c| c.as_slice()), Some(&["w".to_owned()][..]));
         assert_eq!(stack.len(), 2);
         assert_eq!(stack[0].codes.as_deref(), Some(&["sm".to_owned()][..]));
         // Nothing to sit on: the plain emote, with the rest of its codes.

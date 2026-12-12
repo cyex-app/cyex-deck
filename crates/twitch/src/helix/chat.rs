@@ -82,11 +82,11 @@ fn group(raw: Vec<RawEmote>) -> Vec<EmoteSet> {
                         avatar: None,
                     }
                 }),
-                emotes: Vec::new(),
+                emotes: Default::default(),
                 tier: None,
             }
         });
-        set.emotes.push(TwitchEmote {
+        std::sync::Arc::make_mut(&mut set.emotes).push(TwitchEmote {
             kind: EmoteKind::classify(&e.emote_set_id, &e.emote_type),
             animated: e.format.iter().any(|f| f == "animated"),
             id: e.id,

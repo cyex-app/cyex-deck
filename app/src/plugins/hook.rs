@@ -121,12 +121,12 @@ pub fn to_line(channel: &str, m: &ChatMessage) -> Line {
             id: s.id.clone(),
             login: s.login.clone(),
             name: s.display.clone(),
-            color: Some(s.color.dark.clone()).filter(|c| !c.is_empty()),
+            color: Some(s.color.dark.to_string()).filter(|c| !c.is_empty()),
         }),
         badges: m
             .sender
             .as_ref()
-            .map(|s| s.badges.iter().map(|b| b.set.clone()).collect())
+            .map(|s| s.badges.iter().map(|b| b.set.to_string()).collect())
             .unwrap_or_default(),
         notice: m.notice.as_ref().and_then(|n| {
             serde_json::to_value(n.kind)

@@ -154,8 +154,8 @@ pub fn state(app: &AppHandle) -> WhisperState {
         login: m.login.clone(),
         name: m.display.clone(),
         color: cyex_chat::model::NameColor {
-            dark: String::new(),
-            light: String::new(),
+            dark: "".into(),
+            light: "".into(),
         },
         avatar: None,
     });
@@ -633,7 +633,7 @@ fn build(
         emotes,
     );
     if own {
-        msg.meta.whisper_to = Some(other_login.to_owned());
+        msg.meta.whisper_to = Some(other_login.into());
     }
     msg
 }

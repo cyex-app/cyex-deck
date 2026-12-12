@@ -968,10 +968,10 @@ impl Room {
         ChatMessage {
             id,
             ts: now_ms,
-            sender,
+            sender: sender.map(crate::build::sender::share),
             body: tokens.body,
             notice: None,
-            reply: p.reply,
+            reply: p.reply.map(Box::new),
             reward: None,
             source: None,
             flags,

@@ -101,11 +101,11 @@ fn apply(m: &mut ChatMessage, change: &LineChange, emotes: &dyn Emotes) {
         m.body = retext(&m.body, text, m.sender_id().unwrap_or(""), emotes);
     }
     if let Some(color) = &change.highlight {
-        m.meta.highlight = Some(Highlight {
+        m.meta.highlight = Some(Box::new(Highlight {
             kind: HighlightKind::Rule,
             color: (!color.is_empty()).then(|| color.clone()),
             words: None,
-        });
+        }));
     }
 }
 
@@ -119,7 +119,7 @@ fn retext(old: &[Fragment], text: &str, sender: &str, emotes: &dyn Emotes) -> Ve
                 id,
                 name,
                 ..
-            } => Some((name.as_str(), id.as_str())),
+            } => Some((&**name, &**id)),
             _ => None,
         })
         .collect();
@@ -142,7 +142,7 @@ struct Known<'a> {
 impl Emotes for Known<'_> {
     fn find(&self, word: &str, sender: &str) -> Option<Found> {
         match self.twitch.get(word) {
-            Some(id) => Some(Found::plain(Provider::Twitch, *id)),
+            Some(id) => Some(Found::plain(Provider::Twitch, crate::tokenize::emote_word(id))),
             None => self.emotes.find(word, sender),
         }
     }
@@ -199,7 +199,7 @@ mod tests {
         };
         assert_eq!(plain(&message.body), "HI KAPPA Kappa");
         assert!(
-            matches!(&message.body[..], [Fragment::Text { .. }, Fragment::Emote { id, .. }] if id == "25")
+            matches!(&message.body[..], [Fragment::Text { .. }, Fragment::Emote { id, .. }] if &**id == "25")
         );
         let h = message.meta.highlight.as_ref().unwrap();
         assert_eq!(

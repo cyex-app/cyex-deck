@@ -342,7 +342,7 @@ impl Rules {
                     && sender
                     .badges
                     .iter()
-                    .any(|b| b.set == *set && want.matches(&b.version))
+                    .any(|b| *b.set == **set && want.matches(&b.version))
                 {
                     pick.take(HighlightKind::Rule, a);
                 }
@@ -383,7 +383,7 @@ impl Rules {
             m.set(Flag::Mention);
         }
         if pick.hit.is_some() {
-            m.meta.highlight = pick.hit;
+            m.meta.highlight = pick.hit.map(Box::new);
         }
         pick.out
     }

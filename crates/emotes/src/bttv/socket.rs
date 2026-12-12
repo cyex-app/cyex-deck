@@ -200,9 +200,9 @@ mod tests {
         };
         assert_eq!(twitch_id, "12345678");
         assert!(badge.is_some());
-        assert_eq!(emotes[0].name, "forsenBlunder");
+        assert_eq!(&*emotes[0].name, "forsenBlunder");
         assert!(
-            matches!(&events[1], Event::Added { channel_id, emote, by } if channel_id == "71092938" && emote.name == "RareHug" && by.as_deref() == Some("LIRIK"))
+            matches!(&events[1], Event::Added { channel_id, emote, by } if channel_id == "71092938" && &*emote.name == "RareHug" && by.as_deref() == Some("LIRIK"))
         );
         assert!(matches!(&events[2], Event::Renamed { name, .. } if name == "RareHugRenamed"));
         assert!(matches!(&events[3], Event::Removed { .. }));

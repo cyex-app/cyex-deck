@@ -41,10 +41,10 @@ pub fn here_names(app: &AppHandle, account: &str, login: &str) -> Vec<String> {
 pub async fn emote_facts(app: &AppHandle, login: &str, id: &str) -> Result<Option<EmoteBrief>, ()> {
     if let Some(e) = super::ask::find_emote(app, login, id) {
         return Ok(Some(EmoteBrief {
-            id: e.id.clone(),
-            name: e.original.unwrap_or(e.name),
+            id: e.id.to_string(),
+            name: e.original.unwrap_or(e.name).to_string(),
             private: e.private,
-            owner_id: e.owner_id,
+            owner_id: e.owner_id.as_deref().map(str::to_owned),
         }));
     }
     crate::cosmetics::api(app).emote_brief(id).await.map_err(|e| {
@@ -194,7 +194,7 @@ pub fn loaded_channel_set(app: &AppHandle, login: &str, provider: Provider) -> O
 /// V111-03 Tab for `/steal` and `/whoadded`: an open chat's 7TV emote names, sorted. No network.
 pub fn loaded_names(app: &AppHandle, login: &str) -> Vec<String> {
     let mut names: Vec<String> = loaded_set(app, login)
-        .map(|s| s.into_iter().map(|e| e.name).collect())
+        .map(|s| s.into_iter().map(|e| e.name.to_string()).collect())
         .unwrap_or_default();
     names.sort_unstable();
     names.dedup();

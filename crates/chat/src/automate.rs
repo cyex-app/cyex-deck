@@ -249,7 +249,7 @@ fn after_lowered(text: &str, len: usize) -> &str {
 
 fn allowed(who: Access, m: &ChatMessage) -> bool {
     let Some(s) = m.sender.as_ref() else { return false };
-    let has = |set: &str| s.badges.iter().any(|b| b.set == set);
+    let has = |set: &str| s.badges.iter().any(|b| &*b.set == set);
     if ModRole::of_badges(&s.badges).is_some() {
         return true;
     }

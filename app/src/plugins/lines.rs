@@ -114,18 +114,20 @@ pub fn build(app: &AppHandle, plugin: &str, login: &str, line: NewLine) -> ChatM
                 ..
             } => body.push(Fragment::Span {
                 text,
-                color: color.map(|c| match c {
-                    PieceColor::Link => SpanColor::Link,
-                    PieceColor::System => SpanColor::System,
-                    PieceColor::Rgb(raw) => SpanColor::Rgb(colors.get(&raw)),
+                color: color.map(|c| {
+                    Box::new(match c {
+                        PieceColor::Link => SpanColor::Link,
+                        PieceColor::System => SpanColor::System,
+                        PieceColor::Rgb(raw) => SpanColor::Rgb(colors.get(&raw)),
+                    })
                 }),
                 style: style.map(|s| match s {
                     PieceStyle::Bold => SpanStyle::Bold,
                     PieceStyle::Italic => SpanStyle::Italic,
                     PieceStyle::Button => SpanStyle::Button,
                 }),
-                tip,
-                act: link.and_then(act),
+                tip: tip.map(Box::new),
+                act: link.and_then(act).map(Box::new),
             }),
             Piece::Mention { text, login } => body.push(Fragment::Mention { text, login }),
             Piece::Break => body.push(Fragment::Break),
@@ -142,12 +144,12 @@ pub fn build(app: &AppHandle, plugin: &str, login: &str, line: NewLine) -> ChatM
                 });
                 body.push(Fragment::Image {
                     src,
-                    srcset,
+                    srcset: srcset.map(Box::new),
                     alt: tip.clone().unwrap_or_else(|| "Picture".into()),
                     size,
                     round,
-                    tip,
-                    act: link.and_then(act),
+                    tip: tip.map(Box::new),
+                    act: link.and_then(act).map(Box::new),
                 });
             }
         }
@@ -163,15 +165,17 @@ pub fn build(app: &AppHandle, plugin: &str, login: &str, line: NewLine) -> ChatM
         source: None,
         flags: Vec::new(),
         meta: Meta {
-            highlight: line.highlight.map(|c| Highlight {
-                kind: HighlightKind::Rule,
-                color: (!c.is_empty()).then_some(c),
-                words: None,
+            highlight: line.highlight.map(|c| {
+                Box::new(Highlight {
+                    kind: HighlightKind::Rule,
+                    color: (!c.is_empty()).then_some(c),
+                    words: None,
+                })
             }),
-            plugin: Some(PluginTag {
+            plugin: Some(Box::new(PluginTag {
                 id: plugin.to_owned(),
                 name: super::name_of(app, plugin),
-            }),
+            })),
             ..Meta::default()
         },
     }

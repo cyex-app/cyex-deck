@@ -54,7 +54,7 @@ impl Room {
     pub fn set_translation(&mut self, id: &str, t: Translation) -> Option<RoomEvent> {
         let slot = self.buffer.iter_mut().rev().find(|m| m.id == id)?;
         let mut m = (**slot).clone();
-        m.meta.translation = Some(t);
+        m.meta.translation = Some(Box::new(t));
         *slot = Arc::new(m);
         Some(RoomEvent::Update {
             message: slot.clone(),

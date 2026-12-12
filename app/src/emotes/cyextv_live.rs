@@ -236,7 +236,7 @@ fn with_scope(set: &EmoteSet, scope: Scope) -> EmoteSet {
 /// What changed from `old` to `new`: emotes added and removed, one emote under another name
 /// (same id, new alias) as renamed, and the set's own name.
 pub(super) fn diff(old: &EmoteSet, new: &EmoteSet) -> SetChange {
-    let key = |e: &Arc<Emote>| (e.id.clone(), e.name.clone());
+    let key = |e: &Arc<Emote>| (e.id.to_string(), e.name.to_string());
     let had: HashSet<(String, String)> = old.emotes.iter().map(key).collect();
     let has: HashSet<(String, String)> = new.emotes.iter().map(key).collect();
     let mut removed: Vec<(String, String)> = old.emotes.iter().map(key).filter(|k| !has.contains(k)).collect();
@@ -247,7 +247,7 @@ pub(super) fn diff(old: &EmoteSet, new: &EmoteSet) -> SetChange {
         .map(|e| (**e).clone())
         .collect();
     let mut renamed = Vec::new();
-    removed.retain(|(id, name)| match added.iter().position(|e| e.id == *id) {
+    removed.retain(|(id, name)| match added.iter().position(|e| *e.id == **id) {
         Some(at) => {
             renamed.push((id.clone(), name.clone(), added.remove(at)));
             false
@@ -443,10 +443,10 @@ mod tests {
         let old = set(vec![emote("1.k", "a"), emote("2.k", "b"), emote("3.k", "c")], Some("Main"));
         let new = set(vec![emote("2.k", "b"), emote("3.k", "see"), emote("4.k", "d")], Some("Main"));
         let c = diff(&old, &new);
-        assert_eq!(c.added.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["d"]);
+        assert_eq!(c.added.iter().map(|e| e.name.as_ref()).collect::<Vec<_>>(), ["d"]);
         assert_eq!(c.removed, [("1.k".to_owned(), "a".to_owned())]);
         assert_eq!(c.renamed.len(), 1);
-        assert_eq!((c.renamed[0].1.as_str(), c.renamed[0].2.name.as_str()), ("c", "see"));
+        assert_eq!((c.renamed[0].1.as_str(), c.renamed[0].2.name.as_ref()), ("c", "see"));
         assert_eq!(c.set_renamed, None);
         assert_eq!(
             texts(&c),

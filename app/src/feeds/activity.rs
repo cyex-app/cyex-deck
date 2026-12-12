@@ -123,7 +123,7 @@ mod tests {
     use super::*;
 
     fn line(id: &str, notice: Option<Notice>) -> ChatMessage {
-        ChatMessage { id: id.into(), ts: 5, sender: None, body: Vec::new(), notice, reply: None, reward: None, source: None, flags: Vec::new(), meta: Meta::default() }
+        ChatMessage { id: id.into(), ts: 5, sender: None, body: Vec::new(), notice: notice.map(Box::new), reply: None, reward: None, source: None, flags: Vec::new(), meta: Meta::default() }
     }
 
     fn notice(kind: NoticeKind, text: &str) -> ChatMessage {
@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn reward_lines_and_cheers_count_and_history_does_not() {
         let mut m = line("b", None);
-        m.reward = Some(RewardRef { id: "r".into(), title: Some("Louder".into()), cost: Some(5) });
+        m.reward = Some(Box::new(RewardRef { id: "r".into(), title: Some("Louder".into()), cost: Some(5) }));
         assert_eq!(classify(&m).map(|(k, _)| k), Some(ActivityKind::Redemption));
         let mut m = line("c", None);
         m.body = vec![Fragment::Cheer { prefix: "Cheer".into(), amount: 100 }, Fragment::Cheer { prefix: "Cheer".into(), amount: 50 }];

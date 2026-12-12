@@ -679,11 +679,11 @@ pub fn record_usage(app: &AppHandle, body: &[cyex_chat::model::Fragment]) {
             Provider::Ffz => EmoteSource::Ffz,
             Provider::Cyextv => EmoteSource::Cyextv,
         };
-        if !used.iter().any(|k| k.source == source && k.id == *id) {
+        if !used.iter().any(|k| k.source == source && *k.id == **id) {
             used.push(EmoteKey {
                 source,
-                id: id.clone(),
-                name: name.clone(),
+                id: id.to_string(),
+                name: name.to_string(),
             });
         }
     }

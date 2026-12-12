@@ -2,10 +2,11 @@
 //! account's own Twitch emotes (GQL sign-in first, else Helix with `user:read:emotes`).
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use cyex_chat::model::Provider;
+use cyex_core::pool::Pool;
 use cyex_emotes::seventv::{self, socket::EventApi, socket::Topic as SevenTopic};
 use cyex_emotes::{Emote, EmoteSet, Lookup, Scope};
 use cyex_twitch::gql::smilies::{self, SmileyStyle};
@@ -317,6 +318,7 @@ fn diff(before: Option<&Baseline>, sets: &[TwitchSet]) -> (Vec<gql::TwitchEmote>
 /// wins over `read`, the one read alongside it.
 fn store_sets(inner: &mut super::Inner, key: (String, String), mut sets: Vec<TwitchSet>, read: SmileyStyle) -> super::TwitchSets {
     smilies::apply(&mut sets, inner.smilies.get(&key.0).copied().unwrap_or(read));
+    share_lists(&mut sets);
     let sets = Arc::new(sets);
     let account = key.0.clone();
     inner.twitch_sets.insert(key, (Instant::now(), sets.clone()));
@@ -346,13 +348,30 @@ async fn fetch_sets(app: &AppHandle, account: &str, channel_id: &str) -> Result<
     .map_err(|e| e.to_string())
 }
 
-/// The account's lookup for its own lines, from every channel's sets it has.
+/// V114-M26 Distinct Twitch emote lists kept; past this the rest go unshared.
+const TWITCH_LISTS_CAP: usize = 50_000;
+
+/// V114-M26 One copy of each emote list: an account reads mostly the same sets in every
+/// channel it opens (and two accounts share Twitch's global ones).
+fn share_lists(sets: &mut [TwitchSet]) {
+    static LISTS: OnceLock<Pool<Vec<gql::TwitchEmote>>> = OnceLock::new();
+    let pool = LISTS.get_or_init(|| Pool::new(TWITCH_LISTS_CAP));
+    for s in sets {
+        s.emotes = pool.share(&*s.emotes, |_| s.emotes.clone());
+    }
+}
+
+/// The account's lookup for its own lines, from every channel's sets it has. V114-M26 A
+/// set read in many channels is turned into records once (its list is shared, see
+/// [`share_lists`]); which channel's copy wins a name was never fixed.
 fn rebuild_mine(inner: &mut super::Inner, account: &str) {
+    let mut seen = HashSet::new();
     let mine: Vec<EmoteSet> = inner
         .twitch_sets
         .iter()
         .filter(|((a, _), _)| a == account)
         .flat_map(|(_, (_, s))| s.iter())
+        .filter(|s| seen.insert(Arc::as_ptr(&s.emotes)))
         .map(|s| {
             let emotes = s.emotes.iter().map(twitch_emote).collect();
             EmoteSet::new(s.id.clone(), Provider::Twitch, Scope::Global, emotes)
@@ -401,6 +420,7 @@ fn restyle(inner: &mut super::Inner, account: &str, style: SmileyStyle) {
         if a == account {
             let mut fresh = sets.as_ref().clone();
             smilies::apply(&mut fresh, style);
+            share_lists(&mut fresh);
             *sets = Arc::new(fresh);
         }
     }
@@ -466,7 +486,7 @@ mod tests {
             animated: false,
             modifiers: Vec::new(),
         };
-        vec![TwitchSet { id: "0".into(), owner: None, emotes: vec![emote("25", "Kappa"), emote("1", ":)")], tier: None }]
+        vec![TwitchSet { id: "0".into(), owner: None, emotes: vec![emote("25", "Kappa"), emote("1", ":)")].into(), tier: None }]
     }
 
     #[test]
@@ -476,7 +496,7 @@ mod tests {
         // Nothing known: nothing is new, nothing changed.
         assert_eq!(diff(None, &sets()), (Vec::new(), false));
         let mut old = sets();
-        old[0].emotes.truncate(1);
+        Arc::make_mut(&mut old[0].emotes).truncate(1);
         kept.insert(("me".to_owned(), "2".to_owned()), (Instant::now(), Arc::new(old.clone())));
         // Another channel's read stands in for this one.
         let other = known_ids(&kept, "me", "1").unwrap();
@@ -498,7 +518,7 @@ mod tests {
     #[test]
     fn v108_c35g_a_baseline_taken_earlier_outlives_a_refresh() {
         let mut old = sets();
-        old[0].emotes.truncate(1);
+        Arc::make_mut(&mut old[0].emotes).truncate(1);
         let mut kept = HashMap::new();
         kept.insert(("me".to_owned(), "1".to_owned()), (Instant::now(), Arc::new(old)));
         let baseline = known_ids(&kept, "me", "1").unwrap();
@@ -588,9 +608,27 @@ mod tests {
 
         // A fetch that read Robot before the pick still lands in Glitch.
         store_sets(&mut inner, ("me".into(), "10".into()), sets(), SmileyStyle::Robot);
-        assert!(inner.twitch_sets.values().all(|(_, s)| s.iter().flat_map(|s| &s.emotes).all(|e| e.id != "1")));
+        assert!(inner.twitch_sets.values().all(|(_, s)| s.iter().flat_map(|s| s.emotes.iter()).all(|e| e.id != "1")));
 
         restyle(&mut inner, "me", SmileyStyle::Robot);
         assert_eq!(own(&inner, ":)"), "1");
+    }
+
+    #[test]
+    fn v114_m26_channels_share_an_accounts_lists_until_one_changes() {
+        let mut inner = super::super::Inner::default();
+        let a = store_sets(&mut inner, ("me".into(), "1".into()), sets(), SmileyStyle::Robot);
+        let b = store_sets(&mut inner, ("me".into(), "2".into()), sets(), SmileyStyle::Robot);
+        assert!(Arc::ptr_eq(&a[0].emotes, &b[0].emotes), "one list for both channels");
+        let mut other = sets();
+        let mut extra = other[0].emotes[0].clone();
+        extra.id = "30".into();
+        extra.name = "Other".into();
+        Arc::make_mut(&mut other[0].emotes).push(extra);
+        let c = store_sets(&mut inner, ("me".into(), "3".into()), other, SmileyStyle::Robot);
+        let c0 = c.iter().find(|s| s.id == "0").unwrap();
+        assert!(!Arc::ptr_eq(&a[0].emotes, &c0.emotes));
+        assert_eq!((a[0].emotes.len(), c0.emotes.len()), (2, 3), "the change stays in its channel");
+        assert_eq!(own(&inner, "Kappa"), "25");
     }
 }

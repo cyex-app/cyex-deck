@@ -134,10 +134,11 @@ pub fn apply(sets: &mut Vec<EmoteSet>, style: SmileyStyle) {
     let others: Vec<SmileyStyle> = SmileyStyle::ALL.into_iter().filter(|s| *s != style).collect();
     let smiley_sets = SmileyStyle::ALL.map(SmileyStyle::set_id);
     for set in sets.iter_mut().filter(|s| smiley_sets.contains(&s.id.as_str())) {
-        set.emotes.retain(|e| !others.iter().any(|o| o.owns(&e.id)));
+        let emotes = std::sync::Arc::make_mut(&mut set.emotes);
+        emotes.retain(|e| !others.iter().any(|o| o.owns(&e.id)));
         // Twitch names smileys by their old regex (`\:-?(p|P)`); the menu and Tab must
         // insert what Twitch matches in a message (`:P`).
-        for e in &mut set.emotes {
+        for e in emotes {
             if let Some(code) = SmileyStyle::code_for(&e.id) {
                 code.clone_into(&mut e.name);
             }
@@ -156,11 +157,11 @@ pub fn apply(sets: &mut Vec<EmoteSet>, style: SmileyStyle) {
         modifiers: Vec::new(),
     });
     match sets.iter_mut().find(|s| s.id == style.set_id()) {
-        Some(set) => set.emotes.extend(emotes),
+        Some(set) => std::sync::Arc::make_mut(&mut set.emotes).extend(emotes),
         None => sets.push(EmoteSet {
             id: style.set_id().to_owned(),
             owner: None,
-            emotes: emotes.collect(),
+            emotes: std::sync::Arc::new(emotes.collect()),
             tier: None,
         }),
     }
@@ -232,7 +233,7 @@ mod tests {
         EmoteSet {
             id: id.into(),
             owner: None,
-            emotes,
+            emotes: emotes.into(),
             tier: None,
         }
     }

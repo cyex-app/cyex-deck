@@ -112,14 +112,14 @@ impl Facts<'_> {
         let s = m.sender.as_ref();
         let has = |f: Flag| Value::Bool(m.has(f));
         let kind = |k: NoticeKind| Value::Bool(m.notice.as_ref().is_some_and(|n| n.kind == k));
-        let badge = |set: &str| s.and_then(|s| s.badges.iter().find(|b| b.set == set));
+        let badge = |set: &str| s.and_then(|s| s.badges.iter().find(|b| &*b.set == set));
         match v {
             Var::AuthorBadges => Value::List(
-                s.map(|s| s.badges.iter().map(|b| Value::Str(b.set.clone())).collect())
+                s.map(|s| s.badges.iter().map(|b| Value::Str(b.set.to_string())).collect())
                     .unwrap_or_default(),
             ),
             Var::AuthorExternalBadges => Value::List(Vec::new()),
-            Var::AuthorColor => Value::Str(s.map(|s| s.color.dark.clone()).unwrap_or_default()),
+            Var::AuthorColor => Value::Str(s.map(|s| s.color.dark.to_string()).unwrap_or_default()),
             Var::AuthorName => Value::Str(s.map(|s| s.display.clone()).unwrap_or_default()),
             Var::AuthorLogin => Value::Str(s.map(|s| s.login.clone()).unwrap_or_default()),
             Var::AuthorUserId => Value::Str(s.map(|s| s.id.clone()).unwrap_or_default()),

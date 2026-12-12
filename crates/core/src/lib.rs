@@ -8,6 +8,7 @@ pub mod login;
 pub mod markdown;
 pub mod number;
 pub mod palette;
+pub mod pool;
 pub mod version;
 
 /// V113-23 On since 0.1.12 (cyex.tv is live). V112-23 While false, cyex.tv was "coming soon": its emotes, live socket, cosmetics, personal sets, sign-in and

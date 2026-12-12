@@ -11,7 +11,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use crate::cosmetics::BadgeDef;
-use crate::model::{Emote, EmoteSet, Scope};
+use crate::model::{Emote, EmoteSet, Scope, word_of};
 
 const API: &str = "https://api.frankerfacez.com/v1";
 
@@ -141,9 +141,9 @@ impl RawEmote {
         e.modifier = self.modifier.then_some(self.modifier_flags);
         e.animated = self.animated.is_some_and(|a| a.is_object());
         e.size = self.width.zip(self.height);
-        e.owner_key = self.owner.as_ref().and_then(|o| o.name.clone());
-        e.owner = self.owner.map(|o| o.display_name);
-        e.added_at = self.created_at;
+        e.owner_key = word_of(self.owner.as_ref().and_then(|o| o.name.as_deref()));
+        e.owner = word_of(self.owner.map(|o| o.display_name));
+        e.added_at = self.created_at.map(Into::into);
         e
     }
 }
