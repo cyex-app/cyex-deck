@@ -410,11 +410,13 @@ pub fn open(
         snapshot,
         older_pending: u32::try_from(older.len()).unwrap_or(u32::MAX),
     };
-    drop(inner);
     // Before the answer: the view holds batches that come early and applies them after the snapshot.
+    // Under the lock, so no history queued for the room can reach this view first (the page takes
+    // the first history after an open for these older lines).
     if let Some(early) = early {
         let _ = early.send(vec![RoomEvent::History { messages: older }]);
     }
+    drop(inner);
     if !follows {
         shown::changed(app);
     }

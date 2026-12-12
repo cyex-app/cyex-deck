@@ -9,7 +9,7 @@ import { LastRead } from '../../lib/capped';
 
 /** V114 Channels whose FFZ badge pictures are kept. V114-M40 Past this, the ones no badge has read
  *  for KEEP_MS go when a new channel is asked; one dropped is asked again. Each is two small records. */
-const MAX_ROOMS = 100;
+const MAX_ROOMS = 1000;
 const KEEP_MS = 10 * 60_000;
 
 class Rooms {

@@ -74,17 +74,25 @@ pub(super) fn channel_of(app: AppHandle, login: String, id: String, generation: 
         let (found, merged) = {
             // V114-M35 The permit is held only across the disk read and the merge: neither waits
             // on another chat's turn, so the gate can't deadlock, and a dropped task (app quit)
-            // gives its permit back. A chat closed while it waited skips the read. A chat shown
-            // while it waited still waits its turn (lane read before): at most the queue ahead.
-            let _turn = match lane {
-                cyex_twitch::pace::Lane::Front => None,
-                cyex_twitch::pace::Lane::Back => {
-                    let turn = KEPT_GATE.acquire().await.ok();
-                    if !joined(&app, &login, generation) {
-                        return;
+            // gives its permit back. A chat closed while it waited skips the read; one shown
+            // while it waited stops waiting (the lane is read again every 100 ms).
+            let _turn = if lane == cyex_twitch::pace::Lane::Front {
+                None
+            } else {
+                let turn = loop {
+                    tokio::select! {
+                        turn = KEPT_GATE.acquire() => break turn.ok(),
+                        () = tokio::time::sleep(Duration::from_millis(100)) => {
+                            if crate::chat::shown::lane(&app, &login) == cyex_twitch::pace::Lane::Front {
+                                break None;
+                            }
+                        }
                     }
-                    turn
+                };
+                if !joined(&app, &login, generation) {
+                    return;
                 }
+                turn
             };
             let kept = super::cache::read_many(&app, super::providers::channel_keys(&id, want)).await;
             let (found, kept) = super::providers::kept_channel(&id, sets_off, kept);
