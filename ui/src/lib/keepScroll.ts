@@ -50,7 +50,8 @@ export function keepScroll(node: HTMLElement, key: string) {
   node.addEventListener('wheel', onUser, { passive: true });
   node.addEventListener('pointerdown', onUser, { passive: true });
   node.addEventListener('keydown', onUser);
-  const hover = pauseHover(node);
+  // Not in Settings: its fields and sliders need the press itself, not only the click.
+  const hover = key === 'settings' ? { destroy() {} } : pauseHover(node);
 
   return {
     destroy() {

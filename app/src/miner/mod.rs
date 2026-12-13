@@ -36,7 +36,6 @@ pub use tabs::chat_rooms;
 
 use crate::auth::gql_auth; // V107-R18: miner submodules reach it via super::
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -73,7 +72,7 @@ pub struct Miner {
     last: Mutex<Option<MinerStatus>>,
     /// V115-P2 Pages showing the channel rows (the Miner page): `miner:status` carries them
     /// only while one does.
-    rows: AtomicUsize,
+    rows: Mutex<HashSet<String>>,
     /// V115-P2 Keeps `miner:status` to one event per [`STATUS_GAP`].
     pace: Mutex<Pace>,
 }
@@ -338,7 +337,7 @@ pub fn init(app: &AppHandle) {
         session_start: now_ms(),
         log: log::Log::default(),
         last: Mutex::default(),
-        rows: AtomicUsize::new(0),
+        rows: Mutex::new(HashSet::new()),
         pace: Mutex::default(),
     });
     channels::spawn(app);
@@ -448,7 +447,7 @@ fn http(app: &AppHandle) -> cyex_twitch::Http {
 
 /// The status now, for a window that just opened; with the rows while the Miner page shows.
 pub fn status(app: &AppHandle) -> MinerStatus {
-    let rows = app.state::<Miner>().rows.load(Ordering::Relaxed) > 0;
+    let rows = !app.state::<Miner>().rows.lock().unwrap_or_else(|p| p.into_inner()).is_empty();
     let s = settings(app);
     status_of(&lock(app), &s, now_ms() / 1000, rows)
 }
@@ -460,14 +459,25 @@ pub fn account(app: &AppHandle) -> Option<String> {
 
 /// V115-P2 The Miner page opened (`on`) or closed: the status with or without the rows from now
 /// on. Returns the status now.
-pub fn watch_rows(app: &AppHandle, on: bool) -> MinerStatus {
-    let rows = &app.state::<Miner>().rows;
-    if on {
-        rows.fetch_add(1, Ordering::Relaxed);
-    } else {
-        let _ = rows.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
+/// Counted by window, so a window that closes or reloads without saying so lets go too ([`forget_rows`]).
+pub fn watch_rows(app: &AppHandle, window: &str, on: bool) -> MinerStatus {
+    {
+        let miner = app.state::<Miner>();
+        let mut rows = miner.rows.lock().unwrap_or_else(|p| p.into_inner());
+        if on {
+            rows.insert(window.to_owned());
+        } else {
+            rows.remove(window);
+        }
     }
     status(app)
+}
+
+/// V115-P2 A window went away: it no longer wants the rows.
+pub fn forget_rows(app: &AppHandle, window: &str) {
+    if let Some(miner) = app.try_state::<Miner>() {
+        miner.rows.lock().unwrap_or_else(|p| p.into_inner()).remove(window);
+    }
 }
 
 /// V115-P2 The header numbers come from the channels as they are; the rows are built only
@@ -560,6 +570,15 @@ fn emit_status(app: &AppHandle) {
     let Some(miner) = app.try_state::<Miner>() else {
         return;
     };
+    // V115-P2 Start, stop, another account or a problem show at once; only the busy numbers wait.
+    let urgent = {
+        let now = status_of(&lock(app), &settings(app), now_ms() / 1000, false);
+        let last = miner.last.lock().unwrap_or_else(|p| p.into_inner());
+        last.as_ref().is_some_and(|l| urgent_change(l, &now))
+    };
+    if urgent {
+        return send_status(app);
+    }
     let ask = miner.pace.lock().unwrap_or_else(|p| p.into_inner()).ask(Instant::now());
     match ask {
         Ask::Now => send_status(app),
@@ -574,6 +593,11 @@ fn emit_status(app: &AppHandle) {
             });
         }
     }
+}
+
+/// V115-P2 What may not wait for the pace: whether it mines, for whom, and what is wrong.
+fn urgent_change(last: &MinerStatus, now: &MinerStatus) -> bool {
+    last.running != now.running || last.account != now.account || last.problem != now.problem
 }
 
 /// Sends the status if it differs from the last one sent.

@@ -209,6 +209,8 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             paint::forget(app, window.label());
             // V115-P4 Its drawn people stop getting looks pushed.
             crate::emotes::forget_looks(app, window.label());
+            // V115-P2 Its Miner page no longer asks for the channel rows.
+            crate::miner::forget_rows(app, window.label());
             // V110-N13 Its poll and prediction cards' watches.
             crate::streammanager::votes::forget(app, window.label());
         }

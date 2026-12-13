@@ -23,8 +23,8 @@ pub fn miner_status(app: AppHandle) -> MinerStatus {
 /// V115-P2 The Miner page opened or closed: `miner:status` carries the channel rows only while
 /// it is open. The status now, with the rows when `on`.
 #[tauri::command]
-pub fn miner_rows(app: AppHandle, on: bool) -> MinerStatus {
-    m::watch_rows(&app, on)
+pub fn miner_rows(app: AppHandle, window: tauri::Window, on: bool) -> MinerStatus {
+    m::watch_rows(&app, window.label(), on)
 }
 
 #[tauri::command]
