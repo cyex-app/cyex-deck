@@ -13,6 +13,7 @@
 // lines go in, which ends a browser glide; the loop carries on from there.
 
 import { reduced } from './motion';
+import { platform } from './platform';
 import { aim, atBottom, carry, clampTop, ENGINE_MS, frame, type Glide, type Heading, heading, moves, NOTCH_PX, notches } from './scrollMath';
 
 export type GlideBy = 'engine' | 'script';
@@ -55,6 +56,9 @@ function pick(): GlideBy {
   } catch {
     // No storage: the default.
   }
+  // L154 WebKitGTK keeps the frame loop whatever `CSS.supports` says: its browser glide is a
+  // main-thread animation too, and a chat moving the view (older lines in) ends it.
+  if (platform.os === 'linux') return 'script';
   return typeof CSS !== 'undefined' && CSS.supports('overflow-anchor', 'auto') ? 'engine' : 'script';
 }
 
