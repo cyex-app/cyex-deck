@@ -12,6 +12,7 @@
   import { errorText } from '../../lib/errors';
   import { ago } from '../../lib/format';
   import { toast } from '../../lib/toast.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   let { account, login, list }: { account: string; login: string; list: LowTrustEntry[] } = $props();
 
@@ -37,7 +38,7 @@
     <ul>
       {#each list as w (w.userId)}
         <li>
-          <span class="name"><UserLink channel={login} login={w.login}>{w.display}</UserLink></span>
+          <span class="name"><UserLink channel={login} login={w.login}>{whoName(w.login, w.display)}</UserLink></span>
           <span class="meta">{w.restricted ? 'Restricted' : 'Monitored'} · {ago(w.ts)}</span>
           <Button small variant="ghost" disabled={busy[w.userId]} onclick={() => void remove(w)}>Remove</Button>
         </li>

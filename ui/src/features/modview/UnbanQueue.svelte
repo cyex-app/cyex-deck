@@ -25,6 +25,7 @@
   import { errorText } from '../../lib/errors';
   import UnbanDetail from './UnbanDetail.svelte';
   import { isSplit, listMove, nextAfter, orderRequests } from './unban';
+  import { whoName } from '../../lib/who.svelte';
 
   let { account, login, popped = false }: { account: string; login: string; popped?: boolean } = $props();
 
@@ -140,7 +141,7 @@
         } else void focusDetail();
       }
     } catch (e) {
-      const who = r.display || r.login;
+      const who = whoName(r.login, r.display);
       toast.error(`Couldn’t ${approve ? `unban ${who}` : `deny ${who}’s request`}: ${errorText(e)}`);
     } finally {
       busy[r.id] = false;
@@ -193,7 +194,7 @@
               >
                 <Avatar src={r.avatar} name={r.display || r.login} size={32} />
                 <span class="who">
-                  <span class="name"><bdi>{r.display || r.login}</bdi></span>
+                  <span class="name"><bdi>{whoName(r.login, r.display)}</bdi></span>
                   <span class="last">
                     {#if asked(r.createdAt)}<span class="when">{asked(r.createdAt)}</span><span class="dot">·</span>{/if}
                     <!-- V108-F58 C13 bdi: mixed-direction text isolates, the ellipsis stays at the end. -->

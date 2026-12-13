@@ -11,11 +11,13 @@
   import { toast } from '../../lib/toast.svelte';
   import { statsIpc, type WatchStreamRow, type WatchStreamSort } from '../../ipc/stats';
   import Clips from './Clips.svelte';
+  import { lookups } from './lookup.svelte';
   import { query } from './query.svelte';
   import type { StatsNav } from './resume';
   import StreamRow from './StreamRow.svelte';
   import { S } from './strings';
   import { statsPlace } from './view.svelte';
+  import { UNKNOWN } from './who';
 
   interface Props {
     nav: StatsNav;
@@ -41,9 +43,12 @@
     void statsPlace.rev;
     return statsIpc.channels({ kind: 'all' });
   });
+  $effect(() => lookups.want(channels.data ?? []));
   const channelOptions = $derived([
     { value: '', label: S.allChannels },
-    ...[...(channels.data ?? [])].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ value: c.key, label: c.name })),
+    ...(channels.data ?? [])
+      .map((c) => ({ value: c.key, label: lookups.label(c) || UNKNOWN }))
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })),
   ]);
 
   let rows = $state.raw<WatchStreamRow[]>([]);

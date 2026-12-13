@@ -10,7 +10,9 @@ use std::time::{Duration, Instant};
 
 use cyex_chat::model::{ChatMessage, plain};
 use cyex_chat::rules::Outcome;
-use tauri::AppHandle;
+use cyex_settings::Partition;
+use cyex_settings::schema::Chat;
+use tauri::{AppHandle, Manager};
 
 use crate::toasts::{self, Open, Pop};
 
@@ -32,7 +34,11 @@ pub fn notify(app: &AppHandle, channel: &str, m: &ChatMessage, outcome: &Outcome
     if outcome.flash {
         toasts::flash(app);
     }
-    let from = || m.sender.as_ref().map(|s| s.display.clone()).unwrap_or_default();
+    // V115-09 The sender's name by the Names setting.
+    let from = || {
+        let style = app.state::<crate::settings::Settings>().read::<Chat>(Partition::Chat).names;
+        m.sender.as_ref().map(|s| style.text(&s.login, &s.display)).unwrap_or_default()
+    };
     // R9 One sound and one pop-up per message; flash dedups through `FLASHING`. V107-H16 An
     // id is only taken by what actually played, so a silent match can't swallow a sound.
     if outcome.sound && !crate::tabs::mute::hushes_login(app, channel) && first(&SOUNDED, &m.id) {

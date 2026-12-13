@@ -109,8 +109,9 @@ pub(crate) fn channel_row(key: &str, a: &ChannelAgg, names: &Names) -> WatchChan
 pub(crate) fn channel_ref(key: &str, names: &Names) -> WatchChannelRow {
     WatchChannelRow {
         key: key.to_owned(),
-        login: names.login(key),
-        name: names.name(key),
+        // V115-ST20 Empty when unknown: the page looks the name up, never shows the id.
+        login: names.known_login(key),
+        name: names.known_name(key),
         avatar: names.channels.get(key).and_then(|n| n.avatar.clone()),
         ..WatchChannelRow::default()
     }

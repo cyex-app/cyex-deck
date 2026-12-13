@@ -20,6 +20,7 @@
   import MinerHeaderStats from './MinerHeaderStats.svelte';
   import MinerLog from './MinerLog.svelte';
   import MinerStats from './MinerStats.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     /** Opens Settings → Miner. */
@@ -62,7 +63,7 @@
     const badge = statusLine({ badges: miner.badges, focus: miner.focus, channels: st.channels, streakBreak: st.streakBreak });
     if (badge) return badge;
     const mining = miner.mining;
-    const watching = st.channels.filter((c) => c.watching).map((c) => c.name);
+    const watching = st.channels.filter((c) => c.watching).map((c) => whoName(c.login, c.name));
     const parts = [];
     if (mining.length) parts.push(`Mining ${mining.join(' and ')}`);
     if (watching.length) parts.push(`watching ${watching.join(' and ')} here`);

@@ -178,7 +178,7 @@
 </Row>
 
 <SectionHead title="Messages" />
-<Row setting="chat.names" label="Name first" hint="Usercards always show both.">
+<Row setting="chat.names" label="Name first" hint="Across the app, not only chat. Usercards always show both.">
   <Segmented
     label="Name first"
     options={FIRST}

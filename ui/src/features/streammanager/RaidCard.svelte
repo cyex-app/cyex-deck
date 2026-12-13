@@ -19,6 +19,7 @@
   import { accounts } from '../../lib/accounts.svelte';
   import { useOwner } from './owner';
   import { gate } from '../../lib/gate.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   const PICKS = 6;
   const owner = useOwner();
@@ -137,7 +138,7 @@
           <li>
             <button class="pick" onclick={() => (target = p.login)}>
               <Avatar src={p.avatar} name={p.name} size={20} />
-              <span class="name">{p.name}</span>
+              <span class="name">{whoName(p.login, p.name)}</span>
               <span class="meta">{formatNumber(p.viewers)}{p.category ? ` · ${p.category}` : ''}</span>
             </button>
           </li>

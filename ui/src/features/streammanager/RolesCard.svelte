@@ -22,6 +22,7 @@
   import SmProblem from './SmProblem.svelte';
   import { sm } from './streammanager.svelte';
   import When from './When.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   let list = $state<CmAssigned[]>([]);
   let loading = $state(true);
@@ -110,7 +111,7 @@
         <li>
           <Avatar src={r.avatar} name={r.display} size={28} />
           <span class="who">
-            <span class="name">{r.display}</span>
+            <span class="name">{whoName(r.login, r.display)}</span>
             <span class="meta">
               {ROLE_LABEL[r.role]}
               {#if r.since}· since <When at={r.since} day />{/if}

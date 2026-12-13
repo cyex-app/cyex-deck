@@ -2,6 +2,7 @@
 <script lang="ts">
   import Icon from '../../components/Icon.svelte';
   import { LAYOUT_LABELS, type Layout, type Nav, picked } from './open.svelte';
+  import { whoText } from '../../lib/who.svelte';
 
   let { nav }: { nav: Nav } = $props();
 
@@ -14,8 +15,8 @@
 
 {#if picked.list.length}
   <div class="bar" role="toolbar" aria-label="Picked channels">
-    <span class="names" title={picked.list.map((c) => c.name).join(', ')}>
-      {picked.list.length === 1 ? picked.list[0].name : `${picked.list.length} channels`}
+    <span class="names" title={picked.list.map((c) => whoText(c.login, c.name)).join(', ')}>
+      {picked.list.length === 1 ? whoText(picked.list[0].login, picked.list[0].name) : `${picked.list.length} channels`}
     </span>
     <span class="hint">Side by side:</span>
     {#each BUTTONS as b (b.layout)}

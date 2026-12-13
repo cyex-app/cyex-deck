@@ -16,6 +16,7 @@
   import Loading from '../../components/Loading.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import { type MenuEntry, openMenuAt } from '../../components/menu.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   /** Twitch allows the host plus five guests. */
   const SLOTS = 5;
@@ -88,8 +89,8 @@
       {#each together.requests as r (r.userId)}
         <li>
           <Avatar src={r.avatar} name={r.name} size={20} />
-          <span class="name" title={r.message || undefined}>{r.name}</span>
-          <Button small variant="link" disabled={busy} onclick={() => act(smIpc.joinAnswer(r.userId, true), `${r.name} can join.`)}>Let in</Button>
+          <span class="name" title={r.message || undefined}>{whoName(r.login, r.name)}</span>
+          <Button small variant="link" disabled={busy} onclick={() => act(smIpc.joinAnswer(r.userId, true), `${whoName(r.login, r.name)} can join.`)}>Let in</Button>
           <span class="wide-only">
             <Button small variant="link" disabled={busy} onclick={() => act(smIpc.joinAnswer(r.userId, false))}>Decline</Button>
           </span>
@@ -115,7 +116,7 @@
         <li>
           <span class="slot">{g.slotId === '0' ? 'Host' : `Slot ${g.slotId}`}</span>
           <span class="dot" class:live={g.isLive} use:tooltip={g.isLive ? 'On stream' : 'Not on stream'}></span>
-          <span class="name">{g.userName || g.userLogin}</span>
+          <span class="name">{whoName(g.userLogin, g.userName)}</span>
           {#if g.slotId !== '0'}
             <Button small variant="link" disabled={busy} onclick={() => act(smIpc.togetherSlot(session.id, g.userId, g.slotId, true))}>Take off</Button>
           {/if}
@@ -128,7 +129,7 @@
       <ul>
         {#each together.invites as i (i.userId)}
           <li>
-            <span class="name">{i.name}</span>
+            <span class="name">{whoName(i.login, i.name)}</span>
             <span class="status">{i.status === 'READY' ? 'Ready' : i.status === 'ACCEPTED' ? 'Joining' : 'Invited'}</span>
             {#if i.status === 'READY' && freeSlot}
               <Button small variant="link" disabled={busy} onclick={() => act(smIpc.togetherSlot(session.id, i.userId, freeSlot!, false))}>Put on stream</Button>

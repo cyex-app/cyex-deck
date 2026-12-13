@@ -2,6 +2,7 @@
 // Videos page, a clip. Everything goes through the app's own tab code; nothing is fetched here.
 
 import { type Channel, openChannel } from '../browse/open.svelte';
+import type { Resolvers } from './lookup';
 import { openTarget, tileState } from '../player/players.svelte';
 import { tabs, tiles } from '../tabs/tabs.svelte';
 
@@ -12,6 +13,8 @@ export interface StatsNav {
   account: () => string | null;
   /** A channel by login, for rows that only know the login (clips). */
   resolve: (login: string) => Promise<Channel | null>;
+  /** V115-ST17/ST20 Display-only: names by id, box art by category name (the app's own lookups). */
+  lookup: Resolvers;
 }
 
 /** A channel row's key is its id, or "@login" while the id isn't known. */

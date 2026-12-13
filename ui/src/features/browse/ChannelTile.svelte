@@ -11,6 +11,7 @@
   import QuickOpen from './QuickOpen.svelte';
   import { keys, warm } from './quickKeys.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
+  import { whoName, whoText } from '../../lib/who.svelte';
 
   /** V108-N03 "next: 2026/10/30 20:00", when the channel has a stream planned. */
   let { card, nav, next = '' }: { card: ChannelCard; nav: Nav; next?: string } = $props();
@@ -31,7 +32,7 @@
     oncontextmenu={(e) => (e.preventDefault(), openMenu(e, cardMenu(nav, card)))}
   >
     <Avatar src={card.avatar} name={card.name} size={52} />
-    <span class="name" title={card.name}>{card.name}</span>
+    <span class="name" title={whoText(card.login, card.name)}>{whoName(card.login, card.name)}</span>
     <span class="last" use:tooltip={{ label: card.lastLive ? formatDate(new Date(card.lastLive)) : '', when: () => !!card.lastLive }}>
       {last ? `Live ${last}` : 'Not live lately'}
     </span>

@@ -63,6 +63,7 @@
   import TileActions from './TileActions.svelte';
   import { chatRoute, DEFAULT_RATIO, tabs, tiles } from './tabs.svelte';
   import { chatSideOf, shareOf, TILE_PANELS, tileMin, tileTree, turnedShares } from './tileLayout';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     tile: Tile;
@@ -381,7 +382,7 @@
 
   const unlocked = $derived(layout.isUnlocked(tab.id));
   const count = $derived(leaves(shown).length);
-  const tileGrab = $derived(tiled ? (e: PointerEvent) => drag.begin(e, { kind: 'tile', id: tile.id }, tile.channel.name) : undefined);
+  const tileGrab = $derived(tiled ? (e: PointerEvent) => drag.begin(e, { kind: 'tile', id: tile.id }, whoName(tile.channel.login, tile.channel.name)) : undefined);
 
   /** In an unlocked tab a panel drags to a side of another (V103-05); in a tiled tab the
    * header drags the tile (U3). */
@@ -402,7 +403,7 @@
 
   /** 1.58 */
   function popChat() {
-    void popOut(chatRoute(tile.id), `${tile.channel.name} chat`);
+    void popOut(chatRoute(tile.id), `${whoName(tile.channel.login, tile.channel.name)} chat`);
   }
 
   /** V108-N13 A click on a stream tile moves the sound to it. After the tile's own buttons ran,
@@ -544,7 +545,7 @@
     bind:inner
     min={tileMin}
     tile={tile.id}
-    label={(id) => `${tile.channel.name} ${names[id] ?? id}`}
+    label={(id) => `${whoName(tile.channel.login, tile.channel.name)} ${names[id] ?? id}`}
     {hosted}
     kept={keptTree}
     onresize={resized}

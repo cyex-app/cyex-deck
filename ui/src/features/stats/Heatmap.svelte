@@ -48,6 +48,8 @@
   }
 
   const HOURS = [0, 6, 12, 18];
+  /** V115-ST19 An hour label starts exactly over its column: 24 columns, 23 gaps of 3 px. */
+  const hourLeft = (h: number) => `calc((100% - ${(COLS - 1) * 3}px) * ${h / COLS} + ${h * 3}px)`;
 </script>
 
 <div class="heat">
@@ -85,7 +87,7 @@
     {/each}
   </div>
   <div class="hours" aria-hidden="true">
-    {#each HOURS as h (h)}<span style:left="{(h / COLS) * 100}%">{hourLabel(h)}</span>{/each}
+    {#each HOURS as h (h)}<span style:left={hourLeft(h)}>{hourLabel(h)}</span>{/each}
   </div>
   <div class="legend" aria-hidden="true">
     <span>{S.less}</span>

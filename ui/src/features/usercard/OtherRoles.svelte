@@ -8,6 +8,7 @@
   import type { RoleChannel } from '../../ipc/bindings/RoleChannel';
   import { usercardIpc } from '../../ipc/rules';
   import { appendChannels, ROLE_LABELS, roleSummary, sinceText } from './facts';
+  import { whoText } from '../../lib/who.svelte';
 
   let { userId, channel }: { userId: string; channel: string } = $props();
 
@@ -78,7 +79,7 @@
       <div class="list" aria-label={`${ROLE_LABELS[open]} in`}>
         {#each list as c (c.id)}
           <div class="row" class:ended={!c.active}>
-            <span class="name">{c.name}{#if here(c)}<span class="dim"> · here</span>{/if}</span>
+            <span class="name">{whoText(c.login, c.name)}{#if here(c)}<span class="dim"> · here</span>{/if}</span>
             <span class="since">{c.active ? sinceText(c.since) : 'ended'}</span>
           </div>
         {/each}

@@ -27,6 +27,7 @@
   import { ACTION_KINDS, moderatorsIn, visibleActions } from './modActions';
   import { errorText } from '../../lib/errors';
   import Select from '../../components/Select.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     items: ModLine[];
@@ -94,7 +95,7 @@
       data-user={p.login}
       onclick={() => void openCard(p.login)}
       onkeydown={(e) => e.key === 'Enter' && void openCard(p.login)}
-      oncontextmenu={(e) => nameMenu(e, p.login)}>{p.name}</span
+      oncontextmenu={(e) => nameMenu(e, p.login)}>{whoName(p.login, p.name)}</span
     >
   {:else}<span class="who">{p?.name ?? fallback}</span>{/if}
 {/snippet}
@@ -109,7 +110,7 @@
       label="Moderator"
       width="max(40%, 150px)"
       value={moderator}
-      options={[{ value: '', label: 'Any mod' }, ...mods.map((m) => ({ value: m.login, label: m.name }))]}
+      options={[{ value: '', label: 'Any mod' }, ...mods.map((m) => ({ value: m.login, label: whoName(m.login, m.name) }))]}
       onchange={(v) => (moderator = v)}
     />
     <input placeholder="User" aria-label="User" bind:value={user} />

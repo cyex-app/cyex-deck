@@ -15,6 +15,7 @@
   import SmBar from '../streammanager/SmBar.svelte';
   import SmProblem from '../streammanager/SmProblem.svelte';
   import { PERIOD_NOTE, PERIODS } from './supporters';
+  import { whoName } from '../../lib/who.svelte';
 
   const owner = useOwner();
   const login = $derived(owner.who?.login ?? '');
@@ -53,7 +54,7 @@
     chatIpc.openUsercard(login, l.userLogin).catch((e) => toast.error(errorText(e)));
   }
 
-  const name = (l: DashLeader) => l.userName || l.userLogin;
+  const name = (l: DashLeader) => whoName(l.userLogin, l.userName);
 </script>
 
 <SmBar>

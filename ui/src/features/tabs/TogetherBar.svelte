@@ -12,6 +12,7 @@
   import { tabs } from './tabs.svelte';
   import { barShows } from './together.ts';
   import { together } from './together.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     /** The tile this chat sits in. */
@@ -30,7 +31,7 @@
     !!o && o.host.id === tile && barShows(o.offer, together.uncheckedIn(o.session), together.dismissed[o.tab.id], o.key),
   );
   const closing = $derived(tab && together.closing[tab.id]?.host === login ? together.closing[tab.id] : null);
-  const names = $derived(o ? listNames(o.offer.map((p) => p.name)) : '');
+  const names = $derived(o ? listNames(o.offer.map((p) => whoName(p.login, p.name))) : '');
 </script>
 
 {#if shows && o}

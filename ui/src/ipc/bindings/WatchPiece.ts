@@ -5,4 +5,4 @@ export type WatchPiece = { startMs: number, endMs: number, kind: WatchKind,
 /**
  * Channel key.
  */
-channel: string, name: string, category: string | null, };
+channel: string, login: string, name: string, category: string | null, };

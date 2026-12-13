@@ -1,5 +1,7 @@
 // V115-ST5 Shapes shared by the Stats view's parts.
 
+import type { ChannelLike } from './who';
+
 /** A number card: label, value, an optional tooltip and dim line under the value. */
 export interface StatCard {
   label: string;
@@ -11,10 +13,11 @@ export interface StatCard {
 /** A row of a bar list: a channel or a category with its time. */
 export interface BarRow {
   key: string;
+  /** A channel row: picture and name (ChannelName). */
+  channel?: ChannelLike;
+  /** A category row: its name for the box art (null: "No category"), `name` the text shown. */
+  category?: string | null;
   name: string;
-  /** Channel picture; categories show an initials tile. */
-  avatar?: string | null;
-  tile?: boolean;
   secs: number;
   /** "34 %", shown after the time. */
   share?: string;

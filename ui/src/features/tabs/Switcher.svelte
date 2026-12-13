@@ -30,6 +30,7 @@
   import MentionCount from './MentionCount.svelte';
   import { label, tabs, tiles } from './tabs.svelte';
   import { errorText } from '../../lib/errors';
+  import { whoText } from '../../lib/who.svelte';
   import { scrollWithin } from '../../lib/scrollWithin';
 
   interface Props {
@@ -192,7 +193,7 @@
           .map(
             (c): Choice => ({
               key: `f${c.id}`,
-              label: c.name,
+              label: whoText(c.login, c.name),
               score: score(c.login, c.name),
               hint: c.stream ? (c.stream.game?.name ?? 'Live') : 'Followed',
               live: c.stream ? (c.stream.rerun ? 'rerun' : 'live') : null,
@@ -209,7 +210,7 @@
           .map(
             (c): Choice => ({
               key: `l${c.id}`,
-              label: c.name,
+              label: whoText(c.login, c.name),
               score: score(c.login, c.name),
               hint: c.stream ? (c.stream.game?.name ?? 'Live') : 'Offline',
               live: c.stream ? (c.stream.rerun ? 'rerun' : 'live') : null,
@@ -217,7 +218,7 @@
             }),
           )
       : [];
-    const exact = [...followed, ...live].some((c) => c.label.toLowerCase() === q);
+    const exact = [...followed, ...live].some((c) => c.label.toLowerCase() === q || c.label.toLowerCase().startsWith(`${q} (`));
     // Best match first; ties keep tabs, then followed, views, settings pages, search.
     const rest = [...tabChoices, ...followed, ...views, ...modviews, ...pages, ...live];
     if (q) rest.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));

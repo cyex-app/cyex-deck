@@ -41,6 +41,7 @@
   import { playerReloads } from '../tabs/reload';
   import { tabs } from '../tabs/tabs.svelte';
   import { trackPlayer } from '../stats/watch.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     id: string;
@@ -256,7 +257,7 @@
     play: () => void video?.play().catch(() => {}),
     pause: () => video?.pause(),
     seekBy: (s: number) => video && seek(video.currentTime + s),
-    media: () => ({ title: info?.title || 'Video', artist: info?.channelName || tile?.channel.name || '', artwork: info?.thumbnail }),
+    media: () => ({ title: info?.title || 'Video', artist: info?.channelName ? whoName(info.channelLogin, info.channelName) : tile ? whoName(tile.channel.login, tile.channel.name) : '', artwork: info?.thumbnail }),
   };
 
   /** V101-17 */
@@ -308,7 +309,7 @@
       onpause={save}
       onended={save}
     ></video>
-    {#if pip}<PipNotice name={info?.channelName || tile?.channel.name || 'The video'} avatar={null} />{/if}
+    {#if pip}<PipNotice name={info?.channelName ? whoName(info.channelLogin, info.channelName) : tile ? whoName(tile.channel.login, tile.channel.name) : 'The video'} avatar={null} />{/if}
     {#if failure}
       <div class="center">
         {failure === 'subs'

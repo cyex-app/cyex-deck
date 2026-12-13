@@ -603,6 +603,14 @@ impl Store {
         Ok(Written { changed: true, reached: self.crossed() })
     }
 
+    /// V115-ST20 The login and display name of a channel chatted in, as the room knows them
+    /// now (latest wins; the id keeps its data). A channel never watched gets its name here.
+    pub fn chat_channel(&mut self, channel: &str, login: &str, name: &str) {
+        if self.index().names.learn(channel, login, name) {
+            self.dirty.names = true;
+        }
+    }
+
     /// V115-ST11 One message the app sent and Twitch confirmed: counted for the account and
     /// channel on today's local date, with its emotes (`provider`, `id`, `name`). Never the text.
     pub fn chat_sent(&mut self, account: &str, channel: &str, emotes: &[(String, String, String)]) -> Written {

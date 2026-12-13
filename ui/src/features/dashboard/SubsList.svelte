@@ -20,6 +20,7 @@
   import SmBar from '../streammanager/SmBar.svelte';
   import SmProblem from '../streammanager/SmProblem.svelte';
   import { giftLine, shownSubs, SUB_SORTS, type SubSort, subName, tierLabel } from './supporters';
+  import { whoName } from '../../lib/who.svelte';
 
   const owner = useOwner();
   const login = $derived(owner.who?.login ?? '');
@@ -70,7 +71,7 @@
         <button class="pick" onclick={() => open(s)}>
           <Avatar src="" name={subName(s)} size={28} />
           <span class="who">
-            <span class="name">{subName(s)}</span>
+            <span class="name">{whoName(s.userLogin, s.userName)}</span>
             {#if giftLine(s)}<span class="meta">{giftLine(s)}</span>{/if}
           </span>
           <span class="tier">{tierLabel(s.tier)}</span>

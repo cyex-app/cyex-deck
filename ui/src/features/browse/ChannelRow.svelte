@@ -15,6 +15,7 @@
   import QuickOpen from './QuickOpen.svelte';
   import { keys, warm } from './quickKeys.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   /** V108-N03 "next: 2026/10/30 20:00", when the channel has a stream planned. */
   let { card, nav, next = '' }: { card: ChannelCard; nav: Nav; next?: string } = $props();
@@ -46,7 +47,7 @@
       <Avatar src={card.avatar} name={card.name} size={26} />
       {#if stream}<span class="dot" class:rerun={stream.rerun}></span>{/if}
     </span>
-    <span class="name">{card.name}</span>
+    <span class="name">{whoName(card.login, card.name)}</span>
     {#if stream}
       <span class="game">{stream.game?.name ?? ''}</span>
       <span class="title"><EmojiText text={stream.title} /></span>

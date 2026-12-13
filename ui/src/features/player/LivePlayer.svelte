@@ -58,6 +58,7 @@
   import { audioFocus } from '../tabs/audioFocus.svelte';
   import { livePosition } from '../stats/position';
   import { trackPlayer } from '../stats/watch.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     tile: Tile;
@@ -429,7 +430,7 @@
     seekBy: (s: number) => rewind.seekBy(s),
     toLive: () => void rewind.toLive(),
     pause: () => (engine ? engine.pause() : video?.pause()),
-    media: () => ({ title: info?.stream?.title || tile.channel.name, artist: tile.channel.name, artwork: info?.avatar }),
+    media: () => ({ title: info?.stream?.title || whoName(tile.channel.login, tile.channel.name), artist: whoName(tile.channel.login, tile.channel.name), artwork: info?.avatar }),
   };
 
   /** V110-U66 Theatre from the player's menu, for a stream in a tab. */
@@ -560,7 +561,7 @@
       playsinline
       data-live-stream
     ></video>
-    {#if pip}<PipNotice name={tile.channel.name} avatar={info?.avatar} />{/if}
+    {#if pip}<PipNotice name={whoName(tile.channel.login, tile.channel.name)} avatar={info?.avatar} />{/if}
     {#if engine?.choice === 'audio'}
       <div class="center">
         <Avatar src={info?.avatar} name={tile.channel.name} size={72} />
@@ -571,7 +572,7 @@
       <div class="center">
         <span>
           {failure === 'offline'
-            ? `${tile.channel.name} went offline.`
+            ? `${whoName(tile.channel.login, tile.channel.name)} went offline.`
             : failure === 'geo'
               ? 'Not available in your country.'
               : 'The stream didn’t load.'}

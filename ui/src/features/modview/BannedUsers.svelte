@@ -20,6 +20,7 @@
   import { latest } from '../../lib/latest';
   import { toast } from '../../lib/toast.svelte';
   import { banChanges, lookupOf, mergeBans, shownBans } from './banned';
+  import { whoName } from '../../lib/who.svelte';
 
   let { account, login, actions }: { account: string; login: string; actions: ModLine[] } = $props();
 
@@ -157,7 +158,7 @@
         {#each rows as b (b.userId)}
           <li>
             <div class="who">
-              <span class="name"><UserLink channel={login} login={b.userLogin}>{b.userName || b.userLogin}</UserLink></span>
+              <span class="name"><UserLink channel={login} login={b.userLogin}>{whoName(b.userLogin, b.userName)}</UserLink></span>
               <span class="meta">
                 {b.expiresAt ? until(b.expiresAt) : 'Banned'}{b.createdAt ? ` · ${ago(Date.parse(b.createdAt))}` : ''}{by(b) ? ` · by ${by(b)}` : ''}
               </span>

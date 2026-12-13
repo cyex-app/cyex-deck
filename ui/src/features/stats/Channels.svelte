@@ -1,6 +1,5 @@
 <!-- V115-ST8 Every channel watched in the range: search, four sorts, a page per channel. -->
 <script lang="ts">
-  import Avatar from '../../components/Avatar.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
   import Loading from '../../components/Loading.svelte';
   import SearchField from '../../components/SearchField.svelte';
@@ -8,8 +7,10 @@
   import WindowedGrid from '../../components/WindowedGrid.svelte';
   import { formatDate } from '../../lib/format';
   import { statsIpc, type WatchChannelRow } from '../../ipc/stats';
+  import ChannelName from './ChannelName.svelte';
   import { formatWatch, plural, toRange } from './format';
   import { CHANNEL_SORTS, type ChannelSort, sortChannels } from './lists';
+  import { lookups } from './lookup.svelte';
   import { query } from './query.svelte';
   import { S } from './strings';
   import { statsPlace } from './view.svelte';
@@ -37,13 +38,12 @@
     <div class="empty"><EmptyState icon="users" text={search.trim() ? S.noChannelMatch : S.noChannelsInRange} /></div>
   {:else}
     <div class="head" aria-hidden="true">
-      <span></span><span>Channel</span><span class="r">Watched</span><span class="r">Days</span><span class="r">Last watched</span>
+      <span>Channel</span><span class="r">Watched</span><span class="r">Days</span><span class="r">Last watched</span>
     </div>
     <WindowedGrid items={rows} key={byKey} estimate={37} memo="stats-channels">
       {#snippet item(r)}
-        <button class="row" onclick={() => statsPlace.push({ kind: 'channel', key: r.key, name: r.name })}>
-          <Avatar src={r.avatar} name={r.name} size={24} />
-          <span class="name cap-text">{r.name}</span>
+        <button class="row" onclick={() => statsPlace.push({ kind: 'channel', key: r.key, name: lookups.label(r) })}>
+          <ChannelName channel={r} size={24} />
           <span class="r num">{formatWatch(r.secs)}</span>
           <span class="r num dim">{plural(r.days, 'day')}</span>
           <span class="r num dim">{r.lastMs ? formatDate(new Date(r.lastMs)) : ''}</span>
@@ -71,7 +71,7 @@
   .head,
   .row {
     display: grid;
-    grid-template-columns: 24px minmax(0, 1fr) 84px 76px 100px;
+    grid-template-columns: minmax(0, 1fr) 72px 72px 96px;
     align-items: center;
     gap: 12px;
     padding: 0 8px;
@@ -102,11 +102,6 @@
   }
   .row:focus-visible {
     outline-offset: -2px;
-  }
-  .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .r {
     text-align: right;

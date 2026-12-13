@@ -32,6 +32,7 @@
   import { useOwner } from './owner';
   import { sm } from './streammanager.svelte';
   import When from './When.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     /** Reward id to show, or '' for all. */
@@ -164,7 +165,7 @@
           <div class="head">
             {#if r.login}
               <button class="who" type="button" onclick={() => r.login && orToast(chatIpc.openUsercard(from.channel || owner.who?.login || r.login, r.login), 'open the card')}>
-                {r.name ?? r.login}
+                {r.name ? whoName(r.login ?? '', r.name) : r.login}
               </button>
             {:else}
               <span class="who gone">Someone</span>

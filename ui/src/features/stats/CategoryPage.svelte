@@ -10,6 +10,7 @@
   import { formatWatch, monthLabel, monthShort, RANGES, toRange } from './format';
   import Heatmap from './Heatmap.svelte';
   import { categoryName } from './lists';
+  import { lookups } from './lookup.svelte';
   import { query } from './query.svelte';
   import { S } from './strings';
   import type { BarRow, Column, StatCard } from './types';
@@ -36,13 +37,13 @@
   const months = $derived(
     (c?.months ?? []).map((m): Column => ({ key: m.month, label: monthShort(m.month), value: m.secs, tip: `${monthLabel(m.month)} · ${formatWatch(m.secs)}` })),
   );
-  const channels = $derived((c?.channels ?? []).map((r): BarRow => ({ key: r.key, name: r.name, avatar: r.avatar, secs: r.secs })));
+  const channels = $derived((c?.channels ?? []).map((r): BarRow => ({ key: r.key, name: r.name, channel: r, secs: r.secs })));
 </script>
 
 <div class="page">
   <header>
     <CategoryTile {name} size={30} />
-    <h2>{categoryName(name)}</h2>
+    <h2 class="cap-text clip">{categoryName(name)}</h2>
   </header>
 
   {#if !q.loading && !c}
@@ -60,7 +61,7 @@
     {#if channels.length}
       <section>
         <h3>Channels</h3>
-        <BarList rows={channels} onpick={(r) => statsPlace.push({ kind: 'channel', key: r.key, name: r.name })} />
+        <BarList rows={channels} onpick={(r) => r.channel && statsPlace.push({ kind: 'channel', key: r.key, name: lookups.label(r.channel) })} />
       </section>
     {/if}
   {/if}
@@ -79,8 +80,12 @@
     gap: 12px;
   }
   h2 {
+    min-width: 0;
     margin: 0;
+    overflow: hidden;
     font-size: 1.05rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   h3 {
     margin: 0 0 8px;

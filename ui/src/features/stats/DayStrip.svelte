@@ -3,7 +3,9 @@
   import { tooltip } from '../../components/tooltip.svelte';
   import type { WatchPiece } from '../../ipc/stats';
   import { hourLabel } from './format';
+  import { lookups } from './lookup.svelte';
   import { hourMarks, stripPieces } from './strip';
+  import { UNKNOWN } from './who';
 
   interface Props {
     day: string;
@@ -12,7 +14,9 @@
 
   let { day, pieces }: Props = $props();
 
-  const shown = $derived(stripPieces(day, pieces));
+  const who = (p: WatchPiece) => ({ key: p.channel, login: p.login, name: p.name });
+  $effect(() => lookups.want(pieces.map(who)));
+  const shown = $derived(stripPieces(day, pieces, (p) => lookups.label(who(p)) || UNKNOWN));
   const marks = $derived(hourMarks(day).filter((m) => m.hour % 3 === 0));
 </script>
 

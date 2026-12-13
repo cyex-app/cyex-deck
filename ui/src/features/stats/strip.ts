@@ -22,7 +22,8 @@ export function dayBounds(day: string): [number, number] | null {
   return [d.getTime(), next.getTime()];
 }
 
-export function stripPieces(day: string, pieces: readonly WatchPiece[]): StripPiece[] {
+/** `label`: how a piece's channel shows (the page's `showName` and lookups). */
+export function stripPieces(day: string, pieces: readonly WatchPiece[], label: (p: WatchPiece) => string = (p) => p.name): StripPiece[] {
   const b = dayBounds(day);
   if (!b) return [];
   const [from, to] = b;
@@ -37,7 +38,7 @@ export function stripPieces(day: string, pieces: readonly WatchPiece[]): StripPi
         left: ((s - from) / len) * 100,
         width: Math.max(0.2, ((e - s) / len) * 100),
         kind: p.kind,
-        tip: `${p.name} · ${categoryName(p.category)} · ${formatTime(new Date(p.startMs))} to ${formatTime(new Date(p.endMs))}`,
+        tip: `${label(p)} · ${categoryName(p.category)} · ${formatTime(new Date(p.startMs))} to ${formatTime(new Date(p.endMs))}`,
       };
     })
     .filter((p): p is StripPiece => p !== null);

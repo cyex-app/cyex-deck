@@ -1,14 +1,15 @@
 <!-- V115-ST10 One stream: who, when, what, how long, the parts bar and Continue in VOD. -->
 <script lang="ts">
-  import Avatar from '../../components/Avatar.svelte';
   import Button from '../../components/Button.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import { formatDate, formatTime } from '../../lib/format';
   import type { WatchStreamRow } from '../../ipc/stats';
+  import ChannelName from './ChannelName.svelte';
   import { formatWatch } from './format';
   import { categoryName } from './lists';
   import { resumeAction } from './parts';
   import PartsBar from './PartsBar.svelte';
+  import { lookups } from './lookup.svelte';
   import { findVod, openVodAt, type StatsNav } from './resume';
 
   interface Props {
@@ -25,23 +26,25 @@
   function go() {
     const a = action;
     if (!a) return;
-    if (a.kind === 'find') void findVod(nav, ch);
-    else void openVodAt(nav, ch, a.vodId, a.at);
+    const c = { key: ch.key, login: lookups.login(ch), name: ch.name };
+    if (a.kind === 'find') void findVod(nav, c);
+    else void openVodAt(nav, c, a.vodId, a.at);
   }
 </script>
 
 <div class="stream">
-  <Avatar src={ch.avatar} name={ch.name} size={28} />
   <div class="main">
     <div class="top">
-      <span class="who cap-text">{ch.name}</span>
+      <span class="who"><ChannelName channel={ch} size={20} strong /></span>
       <span class="when">{formatDate(started)} {formatTime(started)}</span>
-      <span class="cat">{categoryName(row.category)}</span>
-      <span class="grow"></span>
+      <span class="cat cap-text clip">{categoryName(row.category)}</span>
       <span class="time">{formatWatch(row.secs)}</span>
     </div>
-    <div class="title" use:tooltip={{ label: row.title ?? '', when: () => !!row.title }}>{row.title ?? ''}</div>
-    <PartsBar lengthS={row.lengthS} parts={row.parts} resume={row.resume} />
+    <!-- Under the name, past the picture (20 px and the 8 px gap). -->
+    <div class="below">
+      <div class="title cap-text clip" use:tooltip={{ label: row.title ?? '', when: () => !!row.title }}>{row.title ?? ''}</div>
+      <PartsBar lengthS={row.lengthS} parts={row.parts} resume={row.resume} />
+    </div>
   </div>
   <div class="act">
     {#if action?.kind === 'again'}
@@ -56,7 +59,7 @@
 <style>
   .stream {
     display: grid;
-    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 150px;
     align-items: center;
     gap: 12px;
     padding: 8px;
@@ -69,20 +72,24 @@
     gap: 4px;
     min-width: 0;
   }
+  /* Fixed columns: a long name or category cuts off and never moves the date or the time. */
   .top {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) 128px minmax(0, 1fr) 64px;
+    align-items: center;
+    gap: 12px;
     min-width: 0;
   }
   .who {
-    font-weight: 600;
-    white-space: nowrap;
+    min-width: 0;
   }
   .when,
   .time {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  .time {
+    text-align: right;
   }
   .when,
   .cat {
@@ -94,10 +101,15 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .grow {
-    flex: 1;
+  .below {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding-left: 28px;
   }
   .title {
+    min-height: 1em;
     overflow: hidden;
     color: var(--dim);
     text-overflow: ellipsis;
@@ -108,7 +120,6 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 4px;
-    min-width: 128px;
   }
   .note {
     color: var(--dim);

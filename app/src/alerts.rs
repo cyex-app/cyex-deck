@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use cyex_settings::Partition;
-use cyex_settings::schema::{Browse, HiddenCategory, LiveAlerts, Notifications, Tabs};
+use cyex_settings::schema::{Browse, Chat, HiddenCategory, LiveAlerts, Notifications, Tabs};
 use cyex_twitch::gql::{self, ChannelCard, ChannelInfo, GameRef, LiveStream};
 use tauri::{AppHandle, Manager};
 
@@ -427,7 +427,9 @@ fn alert(app: &AppHandle, n: &Notifications, card: ChannelCard, message: Option<
         crate::discord::go_live(app, &card, message.as_deref());
     }
     let text = alert_text(&card, message);
-    let title = alert_title(&card.name, &mark);
+    // V115-09 The channel's name by the Names setting, like everywhere else.
+    let name = app.state::<Settings>().read::<Chat>(Partition::Chat).names.text(&card.login, &card.name);
+    let title = alert_title(&name, &mark);
     // V108-C37 The same alert as a card in the app's corner; it has its own switch.
     cards::show(
         app,

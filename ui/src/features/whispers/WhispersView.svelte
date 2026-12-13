@@ -21,6 +21,7 @@
   import { errorText } from '../../lib/errors';
   import Loading from '../../components/Loading.svelte';
   import SearchField from '../../components/SearchField.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     popout?: boolean;
@@ -69,7 +70,8 @@
   // A pop-out is titled after the open conversation.
   $effect(() => {
     if (!popout) return;
-    const other = selected ? s.threads.find((t) => t.other.login === selected)?.other.name ?? selected : null;
+    const o = selected ? s.threads.find((t) => t.other.login === selected)?.other : undefined;
+    const other = o ? whoName(o.login, o.name) : selected;
     void currentWindow.setTitle(other ? `Whispers · ${other}` : 'Whispers');
   });
 
@@ -177,7 +179,7 @@
             <Avatar src={t.other.avatar} name={t.other.name} size={32} />
             <span class="who">
               <span class="line1">
-                <span class="name">{t.other.name}</span>
+                <span class="name">{whoName(t.other.login, t.other.name)}</span>
                 {#if t.muted}<Icon name="bellOff" size={12} />{/if}
                 <span class="when">{t.lastTs ? ago(t.lastTs) : ''}</span>
               </span>

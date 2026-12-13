@@ -13,9 +13,11 @@ test('display name first, login in brackets only when it differs', () => {
 });
 
 test('username first, for everyone', () => {
-  assert.deepEqual(shownName(plain, 'username'), { name: 'foo' });
+  assert.deepEqual(shownName(plain, 'username'), { name: 'Foo' });
+  assert.deepEqual(shownName({ login: 'foo', display: '' }, 'username'), { name: 'foo' });
   assert.deepEqual(shownName(local, 'username'), { name: 'sai' });
-  assert.deepEqual(shownName(plain, 'usernameDisplay'), { name: 'foo' });
+  assert.deepEqual(shownName(plain, 'usernameDisplay'), { name: 'Foo' });
+  assert.deepEqual(shownName({ login: 'foo', display: '' }, 'usernameDisplay'), { name: 'foo' });
   assert.deepEqual(shownName(local, 'usernameDisplay'), { name: 'sai', extra: local.display });
 });
 

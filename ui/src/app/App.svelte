@@ -89,6 +89,7 @@
   import { useRootEffects } from './root.svelte';
   import { useNavHistory } from '../lib/navHistory.svelte';
   import { statsPlace } from '../features/stats/view.svelte';
+  import { statsLookups } from './statsLookups';
 
   // Views opened now and then load after the window is up (see the warm-up below).
   const minerView = lazy(() => import('../features/miner/MinerView.svelte'));
@@ -663,6 +664,7 @@
     show: (id: string) => open(id),
     account: () => accounts.current?.userId ?? null,
     resolve: async (login: string) => (await tabsIpc.lookup(login)).find((x) => x.login === login.toLowerCase()) ?? null,
+    lookup: statsLookups,
   };
 
   // V115-ST16 "See stats" on a tab's menu.

@@ -13,6 +13,7 @@
   import ResubShare from './ResubShare.svelte';
   import { errorText } from '../../lib/errors';
   import Loading from '../../components/Loading.svelte';
+  import { whoName, whoText } from '../../lib/who.svelte';
 
   let { account, login, onclose }: { account: string; login: string; onclose: () => void } = $props();
 
@@ -40,7 +41,7 @@
     if (!info) return;
     try {
       await subsIpc.prime(account, info.channel.id);
-      toast.success(`Subscribed to ${info.channel.name} with Prime.`);
+      toast.success(`Subscribed to ${whoName(info.channel.login, info.channel.name)} with Prime.`);
       await load();
     } catch (e) {
       toast.error(errorText(e));
@@ -57,7 +58,7 @@
     <div class="who">
       <Avatar src={info.channel.avatar} name={info.channel.name} size={36} />
       <div>
-        <div class="name">{info.channel.name}</div>
+        <div class="name">{whoText(info.channel.login, info.channel.name)}</div>
         <div class="state">
           {#if info.sub}
             {tierLabel(info.sub.tier)}{#if info.sub.months} · {months(info.sub.months)}{/if} · {standing(info.sub)}

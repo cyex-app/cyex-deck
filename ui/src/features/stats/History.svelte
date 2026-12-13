@@ -1,7 +1,10 @@
-<!-- V115-ST7 History: a month at a time, days newest first with their channels. -->
+<!-- V115-ST7 History: a month at a time, days newest first with their channels. V115-ST19 One
+     aligned list: date, weekday and total in fixed columns, then the channels inline as
+     "picture name 2m", wrapping on one baseline. -->
 <script lang="ts">
   import EmptyState from '../../components/EmptyState.svelte';
   import IconButton from '../../components/IconButton.svelte';
+  import ChannelName from './ChannelName.svelte';
   import { statsIpc } from '../../ipc/stats';
   import { dayLabel, formatWatch, localMonth, monthLabel, shiftMonth, weekday } from './format';
   import { moreText } from './lists';
@@ -37,11 +40,11 @@
             <span class="date">{dayLabel(d.day)}</span>
             <span class="wd">{weekday(d.day)}</span>
             <span class="total">{formatWatch(d.secs)}</span>
-            <span class="chips">
+            <span class="chans">
               {#each d.channels as c (c.key)}
-                <span class="chip"><span class="cap-text">{c.name}</span> <span class="t">{formatWatch(c.secs)}</span></span>
+                <span class="ch"><ChannelName channel={c} size={16} /><span class="t">{formatWatch(c.secs)}</span></span>
               {/each}
-              {#if d.more}<span class="chip more">{moreText(d.more)}</span>{/if}
+              {#if d.more}<span class="ch more">{moreText(d.more)}</span>{/if}
             </span>
           </button>
         </li>
@@ -77,12 +80,13 @@
   }
   .day {
     display: grid;
-    grid-template-columns: 88px 92px 76px minmax(0, 1fr);
-    align-items: center;
-    gap: 10px;
+    grid-template-columns: 84px 84px 64px minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
     width: 100%;
     min-height: 36px;
-    padding: 4px 8px;
+    padding: 8px;
+    line-height: 20px;
     background: none;
     border: none;
     border-bottom: 1px solid var(--border);
@@ -102,30 +106,32 @@
   .total,
   .t {
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .total {
+    text-align: right;
   }
   .wd {
     color: var(--muted);
   }
-  .chips {
+  .chans {
     display: flex;
-    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 16px;
     min-width: 0;
-    overflow: hidden;
   }
-  .chip {
-    flex: none;
-    max-width: 180px;
-    overflow: hidden;
-    padding: 1px 6px;
-    background: var(--neutral-chip);
-    border-radius: var(--radius);
-    color: var(--text);
-    font-size: 0.78rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .ch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 240px;
+    min-width: 0;
+    height: 20px;
   }
-  .chip .t,
+  .t,
   .more {
+    flex: none;
     color: var(--muted);
   }
 </style>

@@ -495,6 +495,26 @@ pub enum NameStyle {
     UsernameDisplay,
 }
 
+impl NameStyle {
+    /// V115-09 How a name reads in a text built in Rust (an alert, a pop-up), the same as the page's
+    /// `styledText`: a display name that only differs in letter case shows once, as cased.
+    pub fn text(self, login: &str, display: &str) -> String {
+        let same = display.is_empty() || login.is_empty() || display.to_lowercase() == login.to_lowercase();
+        let (first, other) = match self {
+            Self::Display => (if display.is_empty() { login } else { display }, None),
+            Self::DisplayLogin if !same => (display, Some(login)),
+            Self::Username if !same => (login, None),
+            Self::UsernameDisplay if !same => (login, Some(display)),
+            _ => (if display.is_empty() { login } else { display }, None),
+        };
+        match (first.is_empty(), other) {
+            (true, _) => display.to_owned(),
+            (false, Some(o)) => format!("{first} ({o})"),
+            (false, None) => first.to_owned(),
+        }
+    }
+}
+
 /// C5
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1170,5 +1190,23 @@ mod tests {
         assert_eq!(read("displayLogin"), NameStyle::DisplayLogin);
         assert_eq!(serde_json::to_string(&NameStyle::Username).unwrap(), r#""username""#);
         assert_eq!(Chat::default().names, NameStyle::DisplayLogin);
+    }
+
+    #[test]
+    fn v115_09_names_read_by_style() {
+        use NameStyle::*;
+        let t = |s: NameStyle, l: &str, d: &str| s.text(l, d);
+        assert_eq!(t(Username, "lolspers", "私はアホです"), "lolspers");
+        assert_eq!(t(Username, "liptongod", "LiptonGod"), "LiptonGod");
+        assert_eq!(t(UsernameDisplay, "lolspers", "私はアホです"), "lolspers (私はアホです)");
+        assert_eq!(t(UsernameDisplay, "liptongod", "LiptonGod"), "LiptonGod");
+        assert_eq!(t(Display, "lolspers", "私はアホです"), "私はアホです");
+        assert_eq!(t(Display, "liptongod", "LiptonGod"), "LiptonGod");
+        assert_eq!(t(DisplayLogin, "lolspers", "私はアホです"), "私はアホです (lolspers)");
+        assert_eq!(t(DisplayLogin, "liptongod", "LiptonGod"), "LiptonGod");
+        for s in [Display, DisplayLogin, Username, UsernameDisplay] {
+            assert_eq!(t(s, "foo", ""), "foo");
+            assert_eq!(t(s, "", "Foo"), "Foo");
+        }
     }
 }

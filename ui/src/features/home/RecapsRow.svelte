@@ -12,6 +12,7 @@
   import { formatDate } from '../../lib/format';
   import StoryViewer from '../player/StoryViewer.svelte';
   import { recapCandidates } from './recaps';
+  import { whoName, whoText } from '../../lib/who.svelte';
 
   interface Props {
     follows: readonly ChannelCard[] | null;
@@ -52,12 +53,12 @@
     <h2>Recaps <span class="count">{tiles.length}</span></h2>
     <div class="row">
       {#each tiles as { r, c } (c.id)}
-        <button class="tile" onclick={() => (playing = c)} aria-label="{c.name}, recap of {formatDate(new Date(r.createdAt))}">
+        <button class="tile" onclick={() => (playing = c)} aria-label="{whoText(c.login, c.name)}, recap of {formatDate(new Date(r.createdAt))}">
           <span class="pic">
             {#if r.image}<img src={r.image} alt="" loading="lazy" decoding="async" />{/if}
             <span class="who"><Avatar src={c.avatar} name={c.name} size={20} /></span>
           </span>
-          <span class="name" title={c.name}>{c.name}</span>
+          <span class="name" title={whoText(c.login, c.name)}>{whoName(c.login, c.name)}</span>
           <span class="date">{formatDate(new Date(r.createdAt))}</span>
         </button>
       {/each}
@@ -65,7 +66,7 @@
   </section>
 {/if}
 {#if playing && account}
-  <StoryViewer channelId={playing.id} {account} name={playing.name} avatar={playing.avatar} recaps onclose={() => (playing = null)} />
+  <StoryViewer channelId={playing.id} {account} name={whoName(playing.login, playing.name)} avatar={playing.avatar} recaps onclose={() => (playing = null)} />
 {/if}
 
 <style>
