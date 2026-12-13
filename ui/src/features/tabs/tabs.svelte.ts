@@ -15,7 +15,7 @@ import { tabsIpc } from '../../ipc/tabs';
 import { windowsIpc } from '../../ipc/windows';
 import { accounts } from '../../lib/accounts.svelte';
 import { settings } from '../../lib/settings.svelte';
-import { whoText } from '../../lib/who.svelte';
+import { styledText } from '../../lib/nameStyle.ts';
 import { toast } from '../../lib/toast.svelte';
 import { audioFocus } from './audioFocus.svelte';
 import { hiddenTabs } from './barLayout';
@@ -349,12 +349,13 @@ export function tiles(tab: Tab): Tile[] {
   return tab.columns.flatMap((c) => c.tiles);
 }
 
-/** 1.22 The alias (always as the user typed it), or the channel names by the Names setting (V115-09). */
+/** 1.22 The alias (always as the user typed it), or the usernames. V115-09 A tab always shows the
+ *  username, whatever the Names setting says, in its own letter case (LiptonGod, not liptongod). */
 export function label(tab: Tab): string {
-  return tab.alias ?? tiles(tab).map((t) => t.feed ?? whoText(t.channel.login, t.channel.name)).join(', ');
+  return tab.alias ?? tiles(tab).map((t) => t.feed ?? styledText({ login: t.channel.login, display: t.channel.name }, 'username')).join(', ');
 }
 
-/** What Sort tabs A-Z orders by: the alias, or the display names as they are, whatever the Names setting shows. */
+/** What Sort tabs A-Z orders by: what the tab shows. */
 export function sortLabel(tab: Tab): string {
-  return tab.alias ?? tiles(tab).map((t) => t.feed ?? t.channel.name).join(', ');
+  return label(tab);
 }
