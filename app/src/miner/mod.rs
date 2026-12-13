@@ -213,12 +213,23 @@ struct Chan {
     /// When the points context and the drops were last read (ms).
     context_at: i64,
     drops_at: i64,
-    /// Playback token and when it was issued (ms).
-    token: Option<(AccessToken, i64)>,
+    /// Playback token, when it was issued (ms), and the media playlist read with it.
+    token: Option<Playback>,
     /// Last minute spade took (ms).
     watched_at: i64,
     /// Seconds watched not yet written to the stats.
     unlogged_secs: u64,
+}
+
+/// A channel's playback token. V115-L4 The media playlist address read with it goes with it, for
+/// the broadcast it was read on, so the master playlist is read once per token, not every look.
+#[derive(Clone)]
+struct Playback {
+    token: AccessToken,
+    /// When it was issued (ms).
+    at: i64,
+    /// (broadcast id, media playlist address)
+    media: Option<(String, String)>,
 }
 
 impl Chan {
@@ -448,7 +459,8 @@ fn http(app: &AppHandle) -> cyex_twitch::Http {
 /// The status now, for a window that just opened; with the rows while the Miner page shows.
 pub fn status(app: &AppHandle) -> MinerStatus {
     let rows = !app.state::<Miner>().rows.lock().unwrap_or_else(|p| p.into_inner()).is_empty();
-    let s = settings(app);
+    // V115-L3 Shared copy: read on every status event.
+    let s = app.state::<Settings>().read_arc::<MinerSettings>(Partition::Miner);
     status_of(&lock(app), &s, now_ms() / 1000, rows)
 }
 

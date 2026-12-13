@@ -11,6 +11,7 @@ import { latest } from '../../lib/latest';
 import { reuseList, reuseMap } from '../../lib/reuse';
 import { settings } from '../../lib/settings.svelte';
 import { toast } from '../../lib/toast.svelte';
+import { applyUpdate } from './followsUpdate';
 
 const POLL_MS = 60_000;
 const byId = (c: ChannelCard) => c.id;
@@ -26,6 +27,8 @@ class HomeStore {
   loading = $state(false);
   /** Whose follows `follows` holds. */
   private owner: string | null = null;
+  /** V115-L2 The app's version of the list `follows` holds. */
+  private version: number | null = null;
 
   /** Accounts that can list follows (1.54). */
   get able(): string[] {
@@ -51,8 +54,11 @@ class HomeStore {
     const live = this.refreshes.begin();
     const favLive = this.favSeq.begin();
     this.loading = true;
+    // V115-L2 The list this page holds and its version: the app sends only what changed since.
+    const base = this.owner === account ? this.follows : null;
+    const have = base ? this.version : null;
     const [follows, favorites] = await Promise.allSettled([
-      account ? homeIpc.follows(account, force) : Promise.resolve(null),
+      account ? this.loadFollows(account, force, base, have) : Promise.resolve(null),
       homeIpc.channels(ids),
     ]);
     if (!live()) return;
@@ -60,11 +66,11 @@ class HomeStore {
     // V115-H3 Unchanged channels keep their objects, an unchanged list stays the same list.
     if (favorites.status === 'fulfilled' && favLive()) this.favorites = reuseList(this.favorites, favorites.value, byId);
     // V108-N03 Not awaited: the cards show first, the "next" lines follow.
-    void this.loadNext(follows.status === 'fulfilled' ? (follows.value ?? []) : (this.follows ?? []));
+    void this.loadNext(follows.status === 'fulfilled' ? (follows.value?.list ?? []) : (this.follows ?? []));
     if (this.account !== account) return;
     if (follows.status === 'fulfilled') {
-      const prev = this.owner === account ? this.follows : null;
-      this.follows = follows.value && reuseList(prev, follows.value, byId);
+      this.follows = follows.value?.list ?? null;
+      this.version = follows.value?.version ?? null;
       this.owner = account;
       this.error = null;
     } else {
@@ -74,6 +80,21 @@ class HomeStore {
       // v1.07 A sentence, not the raw Rust error (or [object Object]).
       this.error = errorText(follows.reason, 'load who you follow');
     }
+  }
+
+  /** V115-L2 The account's follows as `base` (version `have`) plus what changed since. A change
+   *  that doesn't fit `base` asks once more for the whole list as the app keeps it. */
+  private async loadFollows(
+    account: string,
+    force: boolean,
+    base: ChannelCard[] | null,
+    have: number | null,
+  ): Promise<{ list: ChannelCard[]; version: number }> {
+    const got = await homeIpc.followsUpdate(account, force, have);
+    const list = applyUpdate(base, got);
+    if (list) return { list, version: got.version };
+    const whole = await homeIpc.followsUpdate(account, false, null);
+    return { list: applyUpdate(base, whole) ?? [], version: whole.version };
   }
 
   /** V108-N03 One batched read for the offline channels on screen. The app keeps answers

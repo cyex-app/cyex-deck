@@ -8,7 +8,6 @@
   import IconButton from '../../components/IconButton.svelte';
   import { openMenuAt } from '../../components/menu.svelte';
   import Segmented from '../../components/Segmented.svelte';
-  import type { Category } from '../../ipc/bindings/Category';
   import type { GameRef } from '../../ipc/bindings/GameRef';
   import type { StreamFilter } from '../../ipc/bindings/StreamFilter';
   import type { StreamSort } from '../../ipc/bindings/StreamSort';
@@ -28,6 +27,7 @@
   import TeamPage from './TeamPage.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import { keepScroll } from '../../lib/keepScroll';
+  import { categoryHead, dropSpot, keepCategoryHead, spotKey } from './cache.svelte';
 
   let { onopen }: { onopen: (tabId: string) => void } = $props();
 
@@ -53,8 +53,9 @@
   let typed = $state(discover.place.kind === 'search' ? discover.place.text : '');
   let timer: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => clearTimeout(timer));
-  /** The category on screen, once Twitch says what it is. */
-  let info = $state<Category | null>(null);
+  /** V115-08 Bumped by Refresh: what shows is built again from a new load. */
+  let round = $state(0);
+  let scroller = $state<HTMLDivElement>();
 
   const filter = $derived<StreamFilter>({
     sort: discover.sort,
@@ -62,6 +63,32 @@
     tag: discover.tag,
   });
   const filterKey = $derived(JSON.stringify(filter));
+  /** V115-08 What shows: its kept list and its own scroll spot (cache.svelte.ts). */
+  const spot = $derived.by(() => {
+    switch (place.kind) {
+      case 'streams':
+        return `streams ${filterKey}`;
+      case 'category':
+        return place.clips ? `clips ${place.slug}` : `category ${place.slug} ${filterKey}`;
+      case 'clips':
+        return 'clips ';
+      case 'team':
+        return `team ${place.name}`;
+      case 'search':
+        return `search ${place.text}`;
+      default:
+        return place.kind;
+    }
+  });
+  /** The category on screen, once Twitch says what it is (kept, so a kept list has its head). */
+  const info = $derived(place.kind === 'category' ? (categoryHead(place.slug) ?? null) : null);
+
+  /** V115-08 Loads what shows again from Twitch, from the top. */
+  function refresh() {
+    dropSpot(spot);
+    if (scroller) scroller.scrollTop = 0;
+    round++;
+  }
   /** Where sort, language and tag apply: the stream lists, not a category's clips. */
   const lists = $derived(place.kind === 'streams' || (place.kind === 'category' && !place.clips));
   /** None is lit while searching or on a team's page. */
@@ -102,7 +129,7 @@
   async function loadCategory(slug: string, after: string | null) {
     const found = await discoverIpc.category(slug, filter, after);
     if (!found) throw new Error('That category is gone.');
-    if (!after) info = found.category;
+    if (!after) keepCategoryHead(found.category);
     return found.streams;
   }
 </script>
@@ -134,61 +161,66 @@
       </button>
       <LanguagePicker />
     {/if}
+    <IconButton icon="refresh" label="Refresh" hint="Load this again." onclick={refresh} />
   </header>
 
-  <div class="scroll" use:keepScroll={'discover'}>
-    {#if lists && discover.tag}
-      <div class="chips">
-        <button class="chip" aria-label="Show all tags" onclick={() => (discover.tag = null)}>
-          {discover.tag}<Icon name="x" size={12} />
-        </button>
-      </div>
-    {/if}
-
-    {#if place.kind === 'streams'}
-      <StreamList
-        key="streams {filterKey}"
-        load={(after) => discoverIpc.streams(filter, after)}
-        {nav}
-        oncategory={category}
-        ontag={tag}
-      />
-    {:else if place.kind === 'categories'}
-      <CategoryList />
-    {:else if place.kind === 'clips'}
-      <ClipsList />
-    {:else if place.kind === 'team'}
-      {#key place.name}<TeamPage name={place.name} display={place.display} {nav} oncategory={category} ontag={tag} />{/key}
-    {:else if place.kind === 'category'}
-      {@const slug = place.slug}
-      <div class="cat-head">
-        {#if info?.slug === slug && info.boxArt}<img src={info.boxArt} alt="" />{/if}
-        <div>
-          <h1>{info?.slug === slug ? info.name : place.name}</h1>
-          {#if info?.slug === slug}
-            <span class="sub">
-              {formatNumber(info.viewers)} viewers{info.followers ? ` · ${formatNumber(info.followers)} followers` : ''}
-            </span>
-          {/if}
+  <div class="scroll" bind:this={scroller} use:keepScroll={spotKey(spot)}>
+    {#key round}
+      {#if lists && discover.tag}
+        <div class="chips">
+          <button class="chip" aria-label="Show all tags" onclick={() => (discover.tag = null)}>
+            {discover.tag}<Icon name="x" size={12} />
+          </button>
         </div>
-      </div>
-      <div class="views">
-        <Segmented label="Category" options={VIEWS} value={place.clips ? 'clips' : 'streams'} onchange={(v) => discover.showClips(v === 'clips')} />
-      </div>
-      {#if place.clips}
-        {#key slug}<ClipsList {slug} />{/key}
-      {:else}
-        <StreamList
-          key="category {slug} {filterKey}"
-          load={(after) => loadCategory(slug, after)}
-          {nav}
-          ontag={tag}
-          showGame={false}
-        />
       {/if}
-    {:else}
-      <SearchResults text={place.text} {nav} />
-    {/if}
+
+      {#if place.kind === 'streams'}
+        <StreamList
+          place="streams"
+          filter={filterKey}
+          load={(after) => discoverIpc.streams(filter, after)}
+          {nav}
+          oncategory={category}
+          ontag={tag}
+        />
+      {:else if place.kind === 'categories'}
+        <CategoryList />
+      {:else if place.kind === 'clips'}
+        <ClipsList />
+      {:else if place.kind === 'team'}
+        {#key place.name}<TeamPage name={place.name} display={place.display} {nav} oncategory={category} ontag={tag} />{/key}
+      {:else if place.kind === 'category'}
+        {@const slug = place.slug}
+        <div class="cat-head">
+          {#if info?.slug === slug && info.boxArt}<img src={info.boxArt} alt="" />{/if}
+          <div>
+            <h1>{info?.slug === slug ? info.name : place.name}</h1>
+            {#if info?.slug === slug}
+              <span class="sub">
+                {formatNumber(info.viewers)} viewers{info.followers ? ` · ${formatNumber(info.followers)} followers` : ''}
+              </span>
+            {/if}
+          </div>
+        </div>
+        <div class="views">
+          <Segmented label="Category" options={VIEWS} value={place.clips ? 'clips' : 'streams'} onchange={(v) => discover.showClips(v === 'clips')} />
+        </div>
+        {#if place.clips}
+          {#key slug}<ClipsList {slug} />{/key}
+        {:else}
+          <StreamList
+            place="category {slug}"
+            filter={filterKey}
+            load={(after) => loadCategory(slug, after)}
+            {nav}
+            ontag={tag}
+            showGame={false}
+          />
+        {/if}
+      {:else}
+        <SearchResults text={place.text} {nav} />
+      {/if}
+    {/key}
   </div>
   <PickedBar {nav} />
   <Peek />

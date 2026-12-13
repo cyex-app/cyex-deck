@@ -42,6 +42,7 @@ mod profile_images;
 mod scheme;
 mod settings;
 mod sound;
+mod stats;
 mod streamer;
 mod streammanager;
 mod subs;
@@ -167,6 +168,8 @@ fn main() {
             feeds::init(handle);
             alerts::init(handle);
             badges::init(handle);
+            // V115-ST2 State only, no IO.
+            stats::init(handle);
             windows::init(handle)?;
             // V108-N21 Shut down or log off can end the app before RunEvent::Exit.
             let ends = handle.clone();
@@ -189,8 +192,15 @@ fn main() {
         .expect("cyex deck failed to start");
 
     app.run(|app, event| {
+        // V115-ST2 Windows send what they counted before the app quits.
+        if let RunEvent::ExitRequested { code, api, .. } = &event
+            && stats::hold_exit(app, *code)
+        {
+            api.prevent_exit();
+        }
         if let RunEvent::Exit = event {
             settings::flush_now(app);
+            stats::flush_now(app);
             // V108-N21
             tabs::clean_exit(app);
         }

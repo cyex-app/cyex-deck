@@ -207,6 +207,8 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             api.prevent_close();
             hide_on_close(app, window);
         }
+        // V115-ST2 A counting window sends what it counted before it goes.
+        WindowEvent::CloseRequested { api, .. } if crate::stats::hold_close(window) => api.prevent_close(),
         WindowEvent::Resized(_) if window.label() == MAIN && hides_to_tray(app, window) => {
             let _ = window.hide();
         }
@@ -238,6 +240,7 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             crate::miner::forget_rows(app, window.label());
             // V110-N13 Its poll and prediction cards' watches.
             crate::streammanager::votes::forget(app, window.label());
+            crate::stats::forget(app, window.label());
         }
         _ => {}
     }

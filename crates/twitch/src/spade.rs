@@ -94,9 +94,25 @@ pub async fn touch_segments(
     user_agent: &str,
     all: bool,
 ) -> Result<usize> {
+    let media_url = media_url(http, login, token).await?;
+    touch_media(http, &media_url, user_agent, all, false).await
+}
+
+/// V115-L4 The lowest quality's playlist address from the master playlist. A player reads the
+/// master once per token and then only the media playlist, so the miner keeps this with its token.
+pub async fn media_url(http: &Http, login: &str, token: &AccessToken) -> Result<String> {
     let master = usher::text(http, &usher::live_url(login, token, "h264")).await?;
-    let media_url = last_uri(&master).ok_or_else(|| broken("no variant"))?;
+    last_uri(&master).map(str::to_owned).ok_or_else(|| broken("no variant"))
+}
+
+/// V115-L4 The second half of [`touch_segments`]: the media playlist at `media_url`, then the
+/// segments. `kept`: the address was kept from an earlier look, so a playlist that says the
+/// stream ended counts as a failure (the caller looks again from the master).
+pub async fn touch_media(http: &Http, media_url: &str, user_agent: &str, all: bool, kept: bool) -> Result<usize> {
     let media = usher::text(http, media_url).await?;
+    if kept && ended(&media) {
+        return Err(broken("playlist ended"));
+    }
     let segments = segment_uris(&media, all);
     if segments.is_empty() {
         return Err(broken("no segment"));
@@ -127,6 +143,11 @@ pub fn segment_uris(playlist: &str, all: bool) -> Vec<&str> {
     } else {
         uris.next_back().into_iter().collect()
     }
+}
+
+/// V115-L4 A media playlist whose stream is over.
+fn ended(playlist: &str) -> bool {
+    playlist.lines().any(|l| l.trim() == "#EXT-X-ENDLIST")
 }
 
 /// Sends one minute: spade answers 204 when it took it.
@@ -218,5 +239,11 @@ mod tests {
         assert_eq!(segment_uris(media, false), ["https://v/3.ts"]);
         assert!(segment_uris("#EXTM3U\n", true).is_empty());
         assert!(segment_uris("#EXTM3U\n", false).is_empty());
+    }
+
+    #[test]
+    fn v115_l4_an_ended_playlist_is_told() {
+        assert!(ended("#EXTM3U\n#EXTINF:2.0,\nhttps://v/1.ts\n#EXT-X-ENDLIST\n"));
+        assert!(!ended("#EXTM3U\n#EXTINF:2.0,live\nhttps://v/1.ts\n"));
     }
 }

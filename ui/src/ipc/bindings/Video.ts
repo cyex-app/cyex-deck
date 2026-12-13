@@ -17,4 +17,8 @@ recording: boolean,
 /**
  * Subscribers only.
  */
-restricted: boolean, thumbnail: string | null, channelLogin: string, channelName: string, game: string | null, };
+restricted: boolean, thumbnail: string | null, 
+/**
+ * V115-ST10 The owner's user id; empty when Twitch left it out.
+ */
+channelId: string, channelLogin: string, channelName: string, game: string | null, };

@@ -43,6 +43,7 @@
   import PluginsSection from './sections/PluginsSection.svelte';
   import RecordingsSection from './sections/RecordingsSection.svelte';
   import SoundSection from './sections/SoundSection.svelte';
+  import StatsSection from './sections/StatsSection.svelte';
   import StreamManagerSection from './sections/StreamManagerSection.svelte';
   import StreamerSection from './sections/StreamerSection.svelte';
   import WindowsSection from './sections/WindowsSection.svelte';
@@ -90,6 +91,7 @@
     recordings: RecordingsSection,
     player: PlayerSection,
     miner: MinerSection,
+    stats: StatsSection,
     streammanager: StreamManagerSection,
     streamer: StreamerSection,
     about: AboutSection,

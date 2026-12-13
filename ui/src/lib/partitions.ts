@@ -22,13 +22,14 @@ export const PARTITION_LABELS: Record<Partition, string> = {
   uploader: 'Image uploads',
   combos: '7TV combos',
   menus: 'Menus',
+  stats: 'Stats',
 };
 
 export const ALL_PARTITIONS = Object.keys(PARTITION_LABELS) as Partition[];
 
 /** Partitions that can be exported or shared. Accounts, plugin settings and the image uploader (they can hold
- * keys) stay on this PC. */
-export const PORTABLE_PARTITIONS = ALL_PARTITIONS.filter((p) => p !== 'accounts' && p !== 'plugins' && p !== 'uploader');
+ * keys) stay on this PC, and so do the watch stats settings (V115-ST4). */
+export const PORTABLE_PARTITIONS = ALL_PARTITIONS.filter((p) => p !== 'accounts' && p !== 'plugins' && p !== 'uploader' && p !== 'stats');
 
 /** N3-5 Parts in the app's menu order, whatever order the file lists them in. */
 export function inMenuOrder(partitions: Partition[]): Partition[] {

@@ -22,6 +22,8 @@ const PENDING_TTL_MS: i64 = 30_000;
 const LATE_MS: i64 = 60_000;
 /// "No reply" sends kept for a late answer.
 const LATE_MAX: usize = 20;
+/// V115-ST11 Confirmed send texts a room keeps until the app takes them.
+const CONFIRMED_KEPT: usize = 32;
 
 pub const NO_REPLY: &str = "Not sent: no reply from Twitch.";
 pub const LOST: &str = "Not sent: lost the connection.";
@@ -150,6 +152,11 @@ impl Room {
             }
         }?;
         self.taken = Some((p.sent_as.clone(), now_ms));
+        // V115-ST11 Once per send Twitch took; a room nobody drains keeps only the last few.
+        if self.confirmed.len() >= CONFIRMED_KEPT {
+            self.confirmed.remove(0);
+        }
+        self.confirmed.push(p.text.clone());
         Some(p)
     }
 
@@ -387,5 +394,37 @@ mod tests {
         assert!(retry_helps("msg_followersonly") && retry_helps("msg_emoteonly"));
         assert!(!retry_helps("msg_banned") && !retry_helps("msg_timedout") && !retry_helps("msg_rejected"));
         assert!(!retry_helps("msg_warned"));
+    }
+
+    /// V115-ST11 Each send Twitch took is handed over once: USERSTATE, the relayed line, a late
+    /// answer. Refused, unanswered and other people's lines give nothing.
+    #[test]
+    fn confirmed_sends_are_taken_once() {
+        let mut r = room();
+        send(&mut r, "one", "n1", 0);
+        r.wrote("n1", 0);
+        feed(&mut r, &userstate("n1", "s1"), 100);
+        send(&mut r, "two", "n2", 0);
+        r.wrote("n2", 0);
+        feed(&mut r, "@client-nonce=n2;id=s2;user-id=42 :me!me@me.tmi.twitch.tv PRIVMSG #chan :two", 200);
+        // The USERSTATE after the relayed line has nothing left to confirm.
+        feed(&mut r, &userstate("n2", "s2"), 300);
+        assert_eq!(r.take_confirmed(), vec!["one", "two"]);
+        assert!(r.take_confirmed().is_empty());
+        // Unanswered, then a late answer: once.
+        send(&mut r, "three", "n3", 0);
+        r.wrote("n3", 0);
+        r.unanswered(CONFIRM_MS);
+        assert!(r.take_confirmed().is_empty());
+        feed(&mut r, &userstate("n3", "s3"), CONFIRM_MS + 1_000);
+        assert_eq!(r.take_confirmed(), vec!["three"]);
+        // Refused.
+        send(&mut r, "four", "n4", 0);
+        r.wrote("n4", CONFIRM_MS + 2_000);
+        feed(&mut r, "@msg-id=msg_duplicate :tmi.twitch.tv NOTICE #chan :Your message is identical", CONFIRM_MS + 2_100);
+        // Someone else's line, and our own from another app (no nonce of ours).
+        feed(&mut r, "@id=x1;user-id=7 :u7!u@u PRIVMSG #chan :hi", CONFIRM_MS + 2_200);
+        feed(&mut r, "@id=x2;user-id=42 :me!me@me.tmi.twitch.tv PRIVMSG #chan :from my phone", CONFIRM_MS + 2_300);
+        assert!(r.take_confirmed().is_empty());
     }
 }

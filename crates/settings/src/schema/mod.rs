@@ -22,6 +22,7 @@ mod panels;
 mod player;
 mod plugins;
 mod sound;
+mod stats;
 mod streammanager;
 mod tabs;
 mod theme_link;
@@ -68,6 +69,8 @@ pub use panels::{PanelNode, SplitDir, sanitize as sanitize_panels};
 pub use player::{Corner, Player, Quality};
 pub use plugins::{PluginEntry, Plugins};
 pub use sound::{OutputDevice, Sound};
+// V115-ST4
+pub use stats::{KeepFor, MAX_EXCLUDED as MAX_STATS_EXCLUDED, MilestoneShow, Stats as StatsSettings};
 pub use streammanager::{ActivityFilters, ModActionFilters, Obs, StreamManager};
 pub use tabs::{
     Closed, Column, FeedKind, GroupColor, ImportColumn, ImportTab, Resolved, Tab, TabChannel, TabError, TabGroup, TabLook, TabOp, Tabs, Tile, TileShow, Zone,
@@ -80,7 +83,8 @@ pub use windows::{Geometry, Layout, PanelWindow, Windows};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-pub trait Schema: Serialize + DeserializeOwned + Default {
+/// V115-L3 `Clone + Send + Sync + 'static` so the store can keep one typed copy per partition.
+pub trait Schema: Serialize + DeserializeOwned + Default + Clone + Send + Sync + 'static {
     /// Clamp or repair values serde accepted but the app can't use.
     fn sanitize(&mut self) {}
 }

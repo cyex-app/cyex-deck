@@ -35,10 +35,12 @@ pub enum Partition {
     Combos,
     /// V110-U67 How the menus are arranged.
     Menus,
+    /// V115-ST4 Watch stats' switches (the data is its own folder).
+    Stats,
 }
 
 impl Partition {
-    pub const ALL: [Partition; 20] = [
+    pub const ALL: [Partition; 21] = [
         Partition::General,
         Partition::Appearance,
         Partition::Chat,
@@ -59,6 +61,7 @@ impl Partition {
         Partition::Uploader,
         Partition::Combos,
         Partition::Menus,
+        Partition::Stats,
     ];
 
     pub fn key(self) -> &'static str {
@@ -83,6 +86,7 @@ impl Partition {
             Partition::Uploader => "uploader",
             Partition::Combos => "combos",
             Partition::Menus => "menus",
+            Partition::Stats => "stats",
         }
     }
 
@@ -94,7 +98,7 @@ impl Partition {
     /// can hold their keys, and so can the image uploader's URL and headers (V105-11), so all three stay out of exports and share codes. Backups still
     /// include them.
     pub fn is_portable(self) -> bool {
-        !matches!(self, Partition::Accounts | Partition::Plugins | Partition::Uploader)
+        !matches!(self, Partition::Accounts | Partition::Plugins | Partition::Uploader | Partition::Stats)
     }
 
     pub fn file_name(self) -> String {
@@ -125,6 +129,7 @@ impl Partition {
             Partition::Uploader => roundtrip::<schema::Uploader>(value),
             Partition::Combos => roundtrip::<schema::Combos>(value),
             Partition::Menus => roundtrip::<schema::MenuLayouts>(value),
+            Partition::Stats => roundtrip::<schema::StatsSettings>(value),
         }
     }
 
@@ -167,7 +172,7 @@ mod tests {
         assert_eq!(Partition::from_key("nope"), None);
         // V106-33 Folded into highlights by `legacy`, never a partition again.
         assert_eq!(Partition::from_key("mentions"), None);
-        assert_eq!(Partition::ALL.len(), 20);
+        assert_eq!(Partition::ALL.len(), 21);
     }
 
     #[test]
@@ -180,6 +185,8 @@ mod tests {
         assert!(Partition::Combos.is_portable());
         // V110-U67 Menu layouts hold labels and links only.
         assert!(Partition::Menus.is_portable());
+        // V115-ST4 The excluded channels and the switches stay on this PC (15).
+        assert!(!Partition::Stats.is_portable());
     }
 
     #[test]

@@ -167,6 +167,8 @@ export const ICONS = {
   regex:
     '<path d="M17 3v10"/><path d="m12.67 5.5 8.66 5"/><path d="m12.67 10.5 8.66-5"/><path d="M9 17a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-2z"/>',
   music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  // V115-ST5 Stats (Lucide chart-column).
+  chartBar: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   // V109-B14 The cyex mark (BrandMark's bars at 0.8 so it weighs like the stroke icons), middle bar in the readable accent.
   cyex:
     '<g fill="currentColor" stroke="none" transform="translate(2 3.2) scale(0.8)"><rect width="15" height="6"/><rect x="7" y="8" width="18" height="6" style="fill:var(--accent-text)"/><rect y="16" width="15" height="6"/></g>',

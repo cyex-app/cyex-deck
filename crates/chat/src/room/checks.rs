@@ -50,6 +50,11 @@ impl Room {
         std::mem::take(&mut self.outcomes)
     }
 
+    /// V115-ST11 The texts of sends Twitch confirmed since the last call.
+    pub fn take_confirmed(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.confirmed)
+    }
+
     /// C17 Puts a translation on a message that's still here.
     pub fn set_translation(&mut self, id: &str, t: Translation) -> Option<RoomEvent> {
         let slot = self.buffer.iter_mut().rev().find(|m| m.id == id)?;

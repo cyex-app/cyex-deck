@@ -1,0 +1,18 @@
+[package]
+name = "cyex-stats"
+description = "Watch stats kept on this PC: pieces, streams, chat counts, milestones (15)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# V115-ST15 Nothing here may reach the network: `guard_tests.rs` checks this list.
+[dependencies]
+cyex-core.workspace = true
+cyex-settings.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+ts-rs.workspace = true
+
+[lints]
+workspace = true

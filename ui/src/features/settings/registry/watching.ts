@@ -13,6 +13,15 @@ const bet = (field: string, label: string, description?: string, keys?: string[]
   anchor: 'miner.bets.enabled',
 });
 
+/** V115-ST4 A Stats row below the switch. */
+const stat = (field: string, label: string, description?: string, keywords?: string[]): Entry => ({
+  id: `stats.${field}`,
+  page: 'stats',
+  label,
+  description,
+  keywords: ['stats', ...(keywords ?? [])],
+});
+
 export const WATCHING: Entry[] = [
   // Player
   {
@@ -176,4 +185,24 @@ export const WATCHING: Entry[] = [
   bet('stealth', 'Stay small', 'Never bet more than the biggest bet on that side.'),
   bet('delay', 'When to bet', undefined, ['miner.bets.delayMode']),
   bet('filter', 'Only bet if', undefined, ['miner.bets.filter.by', 'miner.bets.filter.cmp', 'miner.bets.filter.value']),
+
+  // V115-ST4 Stats
+  {
+    id: 'stats.enabled',
+    page: 'stats',
+    label: 'Keep stats',
+    description: 'Everything stays on this PC. Nothing is sent anywhere.',
+    keywords: ['watch time', 'statistics', 'history', 'lurkr', 'privacy'],
+  },
+  stat('watchTime', 'Watch time', 'Minutes per channel and category, by day and hour.', ['hours watched']),
+  stat('streamParts', 'Parts of streams', 'Which parts of each stream you saw, for Continue in VOD. Needs watch time.', ['resume', 'continue in vod']),
+  stat('chat', 'Chat activity', 'How many messages you send per channel and your most used emotes. Never the messages.', ['messages', 'emotes']),
+  stat('milestones', 'Milestones', 'A small note when you pass a total, like 100 hours with a channel.', ['achievements']),
+  stat('keep', 'Keep for', 'Older months are deleted on the 1st.', ['retention', 'delete old']),
+  stat('countHeard', 'Streams you only hear', 'A stream in a tab you can’t see counts while it isn’t muted.', ['background', 'audio']),
+  stat('countVods', 'Count VODs'),
+  stat('countClips', 'Count clips'),
+  stat('excluded', 'Channels not counted', 'Nothing is counted for these, not even chat.', ['exclude', 'ignore']),
+  { id: 'stats:export', page: 'stats', label: 'Export stats', description: 'A JSON file with everything kept.', keywords: ['backup', 'json', 'download'] },
+  { id: 'stats:delete', page: 'stats', label: 'Delete stats', description: 'The last hour, today, 7 or 30 days, or everything.', keywords: ['clear', 'remove', 'erase'] },
 ];

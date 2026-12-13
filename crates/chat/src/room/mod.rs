@@ -120,6 +120,8 @@ pub struct Room {
     repeats: Repeats,
     /// What live messages should make the app do, until it takes them.
     outcomes: Vec<(Arc<ChatMessage>, Outcome)>,
+    /// V115-ST11 Texts of sends Twitch confirmed, until the app takes them (watch stats).
+    confirmed: Vec<String>,
     /// C24 When the connection dropped, while it's gone.
     lost_at: Option<i64>,
     /// V111-08 Whether the room still hears its channel (`alive`).
@@ -167,6 +169,7 @@ impl Room {
             hook: None,
             repeats: Repeats::default(),
             outcomes: Vec::new(),
+            confirmed: Vec::new(),
             lost_at: None,
             alive: alive::Alive::default(),
             presence: presence::Batches::default(),

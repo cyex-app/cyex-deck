@@ -807,6 +807,7 @@ dependencies = [
  "cyex-player",
  "cyex-plugins",
  "cyex-settings",
+ "cyex-stats",
  "cyex-twitch",
  "gtk",
  "image",
@@ -930,6 +931,18 @@ dependencies = [
  "time",
  "ts-rs",
  "url",
+]
+
+[[package]]
+name = "cyex-stats"
+version = "0.1.14"
+dependencies = [
+ "cyex-core",
+ "cyex-settings",
+ "serde",
+ "serde_json",
+ "time",
+ "ts-rs",
 ]
 
 [[package]]

@@ -46,6 +46,7 @@ import { Steer } from './steer';
 import { tune } from './tuning';
 import { exposeLive, ll7Old, streamFmp4 } from './fmp4Stream';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
+import { hlsAnchor } from './hlsAnchor';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
 import { type Owed, owePlay, oweToggle } from './soundGate';
 import { soundGate } from './soundGate.svelte';
@@ -546,12 +547,14 @@ export class Engine {
   }
 
   /** rd-2 The old instance goes for good: nothing of it loads on. L148 While the sound server
-   *  doesn't answer it only stops loading; it's destroyed once the server is back. */
+   *  doesn't answer it only stops loading; it's destroyed once the server is back. V115-T1
+   *  Otherwise it's kept a moment, stopped and detached, so hls.js's worker lives on for the next
+   *  instance (hlsAnchor.ts). */
   private dropHls(): void {
     const hls = this.hls;
     this.hls = null;
     if (!hls) return;
-    if (!soundGate.blocked) return hls.destroy();
+    if (!soundGate.blocked) return hlsAnchor.retire(hls);
     hls.stopLoad();
     this.doomed.push(hls);
   }

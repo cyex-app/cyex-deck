@@ -276,6 +276,11 @@ impl Settings {
         self.lock().read(p)
     }
 
+    /// V115-L3 The partition typed and shared, for timers and other hot paths: no copy.
+    pub fn read_arc<T: Schema>(&self, p: Partition) -> Arc<T> {
+        self.lock().read_arc(p)
+    }
+
     /// Applies a merge patch and saves soon. `notify` broadcasts the new value to every
     /// window; window geometry updates skip it to avoid flooding the UI while dragging.
     pub fn patch(&self, app: &AppHandle, p: Partition, patch: &Value, notify: bool) -> Result<Value, String> {
@@ -489,6 +494,10 @@ impl Settings {
         }
         if changed.iter().any(|(p, _)| *p == Partition::Miner) {
             crate::miner::on_settings(app);
+        }
+        // V115-ST4 Turned off: nothing more is counted or kept in memory.
+        if changed.iter().any(|(p, _)| *p == Partition::Stats) {
+            crate::stats::settings_changed(app);
         }
         if changed.iter().any(|(p, _)| *p == Partition::Commands) {
             crate::chat::run::rebuild(app);

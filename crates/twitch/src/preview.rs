@@ -329,6 +329,7 @@ mod tests {
             recording: false,
             restricted: false,
             thumbnail: Some("https://vod/t-320x180.jpg".into()),
+            channel_id: "1".into(),
             channel_login: "a".into(),
             channel_name: "A".into(),
             game: Some("Chess".into()),

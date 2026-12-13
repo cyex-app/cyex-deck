@@ -9,7 +9,7 @@ import { settings } from './settings.svelte';
 
 type Hides = keyof Pick<
   StreamerMode,
-  'hideLinkPreviews' | 'hideAvatars' | 'hideModActions' | 'hideWhispers' | 'noNotifications' | 'muteSounds'
+  'hideLinkPreviews' | 'hideAvatars' | 'hideModActions' | 'hideWhispers' | 'noNotifications' | 'muteSounds' | 'hideStats'
 >;
 
 class Streamer {

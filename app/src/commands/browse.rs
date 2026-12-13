@@ -20,6 +20,18 @@ pub async fn home_follows(app: AppHandle, account: String, force: bool) -> CmdRe
     follows::follows(&app, &account, force).await
 }
 
+/// V115-L2 Home's minute: what changed in the follows since the version the page holds
+/// (`have`); the whole list when it holds none or `force`.
+#[tauri::command]
+pub async fn home_follows_update(
+    app: AppHandle,
+    account: String,
+    force: bool,
+    have: Option<u64>,
+) -> CmdResult<follows::FollowsUpdate> {
+    follows::update(&app, &account, force, have).await
+}
+
 /// H2 Channels by user id, e.g. favorites. Public.
 #[tauri::command]
 pub async fn home_channels(app: AppHandle, ids: Vec<String>) -> CmdResult<Vec<ChannelCard>> {

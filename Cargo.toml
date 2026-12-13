@@ -19,6 +19,7 @@ cyex-miner = { path = "crates/miner" }
 cyex-eventsub = { path = "crates/eventsub" }
 cyex-moderation = { path = "crates/moderation" }
 cyex-plugins = { path = "crates/plugins" }
+cyex-stats = { path = "crates/stats" }
 
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"

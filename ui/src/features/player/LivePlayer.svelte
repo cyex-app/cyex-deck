@@ -58,6 +58,8 @@
   import { everyShown, onShown, pageHidden } from '../../lib/awake';
   import { tabs } from '../tabs/tabs.svelte';
   import { audioFocus } from '../tabs/audioFocus.svelte';
+  import { livePosition } from '../stats/position';
+  import { trackPlayer } from '../stats/watch.svelte';
 
   interface Props {
     tile: Tile;
@@ -244,6 +246,24 @@
       replay: settings.v.player.replayMinutes,
     };
     untrack(() => r.watch(o));
+  });
+  // V115-ST3 Watch stats: nothing runs while they're off.
+  trackPlayer(() => {
+    const stream = info?.stream;
+    if (!video || !stream) return null;
+    const e = engine;
+    const r = rewind;
+    return {
+      video,
+      kind: 'live',
+      channel: { ...tile.channel, avatar: info?.avatar ?? null },
+      category: stream.game,
+      startedAt: stream.startedAt,
+      title: stream.title,
+      vodId: r.vodId,
+      stalled: !!e?.stalled,
+      position: () => livePosition(e, r, stream.startedAt),
+    };
   });
   // Q21 a An offline player drops the chat bar now, not on the next clock tick.
   $effect(() => {

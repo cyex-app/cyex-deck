@@ -35,6 +35,7 @@ mod roles;
 mod rules;
 mod settings;
 mod sound;
+mod stats;
 mod terms;
 mod modwidgets;
 mod streammanager;
@@ -120,6 +121,22 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         subs::twitch_connect,
         subs::twitch_connected,
         browse::home_follows,
+        browse::home_follows_update,
+        stats::stats_watch,
+        stats::stats_status,
+        stats::stats_overview,
+        stats::stats_history,
+        stats::stats_day,
+        stats::stats_channels,
+        stats::stats_channel,
+        stats::stats_categories,
+        stats::stats_category,
+        stats::stats_streams,
+        stats::stats_clips,
+        stats::stats_chat,
+        stats::stats_milestones,
+        stats::stats_export,
+        stats::stats_delete,
         miner::miner_status,
         miner::miner_rows,
         miner::miner_log,
