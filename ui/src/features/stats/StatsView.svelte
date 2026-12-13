@@ -1,0 +1,209 @@
+<!-- V115-ST5 The Stats view: header with the page switch and range, the first-run screen, the
+     off line, the streamer-mode cover, and a back stack for channel, category and day pages.
+     No timers: it reads again on `stats:changed` and after a delete. Everything stays local. -->
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Button from '../../components/Button.svelte';
+  import IconButton from '../../components/IconButton.svelte';
+  import Segmented from '../../components/Segmented.svelte';
+  import Select from '../../components/Select.svelte';
+  import { keyTaken } from '../../lib/escape';
+  import { statsIpc, type WatchStatus } from '../../ipc/stats';
+  import Categories from './Categories.svelte';
+  import CategoryPage from './CategoryPage.svelte';
+  import ChannelPage from './ChannelPage.svelte';
+  import Channels from './Channels.svelte';
+  import Chat from './Chat.svelte';
+  import DayPage from './DayPage.svelte';
+  import FirstRun from './FirstRun.svelte';
+  import { dayLabel, RANGES, type RangeKey } from './format';
+  import History from './History.svelte';
+  import Milestones from './Milestones.svelte';
+  import Overview from './Overview.svelte';
+  import { patchStats, statsHidden, statsPrefs } from './prefs.svelte';
+  import type { StatsNav } from './resume';
+  import StreamerCover from './StreamerCover.svelte';
+  import Streams from './Streams.svelte';
+  import { S } from './strings';
+  import { PAGES, RANGED, type StatsPage, statsPlace } from './view.svelte';
+
+  interface Props {
+    /** Opens Settings › Stats. */
+    onsettings: () => void;
+    nav: StatsNav;
+  }
+
+  let { onsettings, nav }: Props = $props();
+
+  let status = $state.raw<WatchStatus | null>(null);
+  let width = $state(1200);
+  /** "Show anyway" in streamer mode, until the view closes. */
+  let shownAnyway = $state(false);
+  let scroller = $state<HTMLElement>();
+
+  const on = $derived(statsPrefs().enabled);
+  const hidden = $derived(statsHidden() && !shownAnyway);
+  const first = $derived(!!status && !on && !status.hasData);
+  const sub = $derived(statsPlace.sub);
+  const narrow = $derived(width < 720);
+  const ranged = $derived(sub ? sub.kind !== 'day' : RANGED.has(statsPlace.page));
+
+  async function readStatus() {
+    try {
+      status = await statsIpc.status();
+    } catch {
+      // Shown as the first-run screen until it reads.
+    }
+  }
+
+  // Again when stats turn on or off, and after every write or delete.
+  $effect(() => {
+    void on;
+    void statsPlace.rev;
+    void readStatus();
+  });
+
+  onMount(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void statsIpc.onChanged(() => statsPlace.changed()).then((un) => (gone ? un() : (stop = un)));
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  });
+
+  function turnOn() {
+    void patchStats({ enabled: true });
+  }
+
+  function pick(page: StatsPage) {
+    statsPlace.go(page);
+    scroller?.scrollTo({ top: 0 });
+  }
+
+  function back() {
+    if (statsPlace.back()) scroller?.scrollTo({ top: 0 });
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    if (!statsPlace.stack.length || keyTaken(e) || e.isComposing) return;
+    const esc = e.key === 'Escape' && !e.altKey && !e.ctrlKey;
+    const altLeft = e.key === 'ArrowLeft' && e.altKey && !e.ctrlKey && !e.shiftKey;
+    if (!esc && !altLeft) return;
+    const t = e.target as HTMLElement | null;
+    if (esc && t?.closest('input, textarea, [contenteditable="true"]')) return;
+    e.preventDefault();
+    back();
+  }
+</script>
+
+<svelte:window {onkeydown} />
+
+<div class="stats" bind:clientWidth={width}>
+  <header>
+    {#if sub}
+      <IconButton icon="chevronLeft" label={S.back} hint="Escape or Alt+Left" onclick={back} />
+    {/if}
+    <h1>{S.title}</h1>
+    {#if status?.since}<span class="since">{S.keptSince(dayLabel(status.since))}</span>{/if}
+    {#if !first && !hidden}
+      {#if narrow}
+        <Select label={S.page} width="150px" value={statsPlace.page} options={PAGES} onchange={(v) => pick(v as StatsPage)} />
+      {:else}
+        <Segmented label={S.page} options={PAGES} value={statsPlace.page} onchange={pick} />
+      {/if}
+    {/if}
+    <span class="grow"></span>
+    {#if ranged && !first && !hidden}
+      <Select label={S.range} width="120px" value={statsPlace.range} options={RANGES} onchange={(v) => (statsPlace.range = v as RangeKey)} />
+    {/if}
+    <IconButton icon="settings" label={S.settings} onclick={onsettings} />
+  </header>
+
+  {#if !on && status?.hasData && !hidden}
+    <div class="off" role="status">
+      <span>{S.offLine}</span>
+      <Button small onclick={turnOn}>{S.turnOn}</Button>
+    </div>
+  {/if}
+
+  <div class="scroll" bind:this={scroller}>
+    {#if hidden}
+      <StreamerCover onshow={() => (shownAnyway = true)} />
+    {:else if !status}
+      <!-- Reading the status: a blank page for a moment, not a wrong screen. -->
+    {:else if first}
+      <FirstRun onturnon={turnOn} {onsettings} />
+    {:else if sub?.kind === 'channel'}
+      {#key sub.key}<ChannelPage key={sub.key} name={sub.name} {nav} {on} />{/key}
+    {:else if sub?.kind === 'category'}
+      {#key sub.name}<CategoryPage name={sub.name} />{/key}
+    {:else if sub?.kind === 'day'}
+      {#key sub.day}<DayPage day={sub.day} />{/key}
+    {:else if statsPlace.page === 'overview'}
+      <Overview since={status.since} />
+    {:else if statsPlace.page === 'history'}
+      <History />
+    {:else if statsPlace.page === 'channels'}
+      <Channels />
+    {:else if statsPlace.page === 'categories'}
+      <Categories />
+    {:else if statsPlace.page === 'streams'}
+      <Streams {nav} />
+    {:else if statsPlace.page === 'chat'}
+      <Chat />
+    {:else}
+      <Milestones />
+    {/if}
+  </div>
+</div>
+
+<style>
+  .stats {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+  .since {
+    color: var(--dim);
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .grow {
+    flex: 1;
+  }
+  .off {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px 40px;
+    scrollbar-gutter: stable;
+    /* V115-S2 Opaque, so it scrolls on its own layer (HomeView). */
+    background: var(--page);
+  }
+</style>

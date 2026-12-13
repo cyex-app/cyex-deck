@@ -208,7 +208,8 @@ class TabsStore {
    * here it only ever shows muted. A held tab with every player muted shows crossed too (V102-15). */
   sound(tab: Tab): TabSoundMode {
     const players = tiles(tab).filter((t) => !t.feed && t.show.player);
-    const heldMuted = this.held === tab.id && players.length > 0 && players.every((t) => t.muted);
+    // V115-T3 `held` read last: a switch moves it, and only tabs with every player muted look at it.
+    const heldMuted = players.length > 0 && players.every((t) => t.muted) && this.held === tab.id;
     const heard = tiles(tab).filter((t) => !this.focusHushed(tab, t.id));
     return tabSoundMode(sounding.wouldPlay(new Set(heard.map((t) => t.id))), this.muted.has(tab.id), heldMuted, this.liveStreamIds(tab).length > 0);
   }

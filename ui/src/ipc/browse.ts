@@ -5,6 +5,7 @@ import type { CategoryStreams } from './bindings/CategoryStreams';
 import type { ChannelCard } from './bindings/ChannelCard';
 import type { ChannelSchedule } from './bindings/ChannelSchedule';
 import type { Clip } from './bindings/Clip';
+import type { FollowsUpdate } from './bindings/FollowsUpdate';
 import type { ClipPeriod } from './bindings/ClipPeriod';
 import type { ClipSort } from './bindings/ClipSort';
 import type { NextStream } from './bindings/NextStream';
@@ -19,6 +20,9 @@ import type { TeamRef } from './bindings/TeamRef';
 export const homeIpc = {
   /** 1.6 The account's follows. `force` fetches the whole list again. */
   follows: (account: string, force = false) => invoke<ChannelCard[]>('home_follows', { account, force }),
+  /** V115-L2 What changed since version `have` of the list (`null`: the whole list). */
+  followsUpdate: (account: string, force: boolean, have: number | null) =>
+    invoke<FollowsUpdate>('home_follows_update', { account, force, have }),
   /** H2 Channels by user id. */
   channels: (ids: string[]) => invoke<ChannelCard[]>('home_channels', { ids }),
 };

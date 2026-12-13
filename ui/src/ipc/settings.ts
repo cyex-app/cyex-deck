@@ -27,6 +27,7 @@ import type { Notifications } from './bindings/Notifications';
 import type { Partition } from './bindings/Partition';
 import type { Player } from './bindings/Player';
 import type { Plugins } from './bindings/Plugins';
+import type { StatsSettings } from './bindings/StatsSettings';
 import type { StreamManager } from './bindings/StreamManager';
 import type { Tabs } from './bindings/Tabs';
 import type { Uploader } from './bindings/Uploader';
@@ -54,6 +55,8 @@ export interface SettingsValues {
   uploader: Uploader;
   combos: Combos;
   menus: MenuLayouts;
+  /** V115-ST4 Watch stats: on this PC only, never exported or shared. */
+  stats: StatsSettings;
 }
 
 /** JSON merge patch shape: nested objects merge, arrays replace, `null` resets to default. */

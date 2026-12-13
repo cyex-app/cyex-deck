@@ -32,4 +32,8 @@ noNotifications: boolean,
 /**
  * Mention, highlight and whisper sounds.
  */
-muteSounds: boolean, };
+muteSounds: boolean, 
+/**
+ * V115-ST15 The Stats page and milestone cards.
+ */
+hideStats: boolean, };

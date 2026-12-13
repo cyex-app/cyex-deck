@@ -72,7 +72,10 @@ pub async fn player_clip(app: AppHandle, slug: String) -> CmdResult<player::clip
 
 #[tauri::command]
 pub async fn player_video(app: AppHandle, id: String) -> CmdResult<Option<Video>> {
-    gql::video(&http(&app), &id).await.map_err(message)
+    gql::video(&http(&app), &id)
+        .await
+        .inspect(|v| crate::stats::vods::learn(&app, v.iter().map(seen)))
+        .map_err(message)
 }
 
 /// P6
@@ -230,7 +233,22 @@ pub async fn channel_videos(
     kind: Option<VideoKind>,
     sort: VideoSort,
 ) -> CmdResult<Vec<Video>> {
-    gql::channel_videos(&http(&app), &login, kind, sort).await.map_err(message)
+    gql::channel_videos(&http(&app), &login, kind, sort)
+        .await
+        .inspect(|list| crate::stats::vods::learn(&app, list.iter().map(seen)))
+        .map_err(message)
+}
+
+/// V115-ST10 A VOD the app read, for stats to link to its stream (local only).
+fn seen(v: &Video) -> crate::stats::vods::Seen<'_> {
+    crate::stats::vods::Seen {
+        channel_id: &v.channel_id,
+        login: &v.channel_login,
+        id: &v.id,
+        archive: v.kind == VideoKind::Archive,
+        published_at: &v.published_at,
+        length: v.length,
+    }
 }
 
 /// 1.1 Stories need a GQL sign-in: without one, there's no ring.

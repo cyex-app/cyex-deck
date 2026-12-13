@@ -417,11 +417,7 @@ async fn watch_one(app: &AppHandle, id: &str, spade_url: &str) -> bool {
         let focus = st.focus.as_ref().is_some_and(|f| f.0 == id);
         st.channels.iter().find(|c| c.id == id).and_then(|c| {
             let stream = c.stream.clone()?;
-            let cached = c
-                .token
-                .as_ref()
-                .filter(|t| now - t.1 < TOKEN_AGE)
-                .map(|t| t.0.clone());
+            let cached = kept(c.token.as_ref(), &stream.id, now);
             Some((c.login.clone(), stream, cached, focus || (claim_drops && c.drops)))
         })
     };
@@ -429,13 +425,13 @@ async fn watch_one(app: &AppHandle, id: &str, spade_url: &str) -> bool {
         return false;
     };
     let http = http(app);
-    let playback = match cached {
-        Some(t) => t,
+    let (playback, issued, media) = match cached {
+        Some(k) => k,
         None => {
             match gql::stream_token(&http, gql_auth(&token, &client_id), None, &login, Player::SITE).await {
                 Ok(t) => {
-                    set_token(app, id, Some((t.clone(), now)));
-                    t
+                    set_token(app, id, Some(super::Playback { token: t.clone(), at: now, media: None }));
+                    (t, now, None)
                 }
                 Err(e) => {
                     eprintln!("miner: no playback token for {login}: {e}");
@@ -446,11 +442,15 @@ async fn watch_one(app: &AppHandle, id: &str, spade_url: &str) -> bool {
         }
     };
     // V110-U68 Every segment for a badge or drops: that is what moves their progress.
-    if let Err(e) = spade::touch_segments(&http, &login, &playback, TV_USER_AGENT, all).await {
+    let (read, touched) = look(&http, &login, &playback, media.clone(), all).await;
+    if let Err(e) = touched {
         eprintln!("miner: couldn't reach {login}'s stream: {e}");
         set_token(app, id, None);
         super::badges::reached(app, id, false);
         return slow_or(app, id, e.is_rate_limited(), "Couldn’t reach the stream.");
+    }
+    if let Some(url) = read.filter(|u| media.as_ref() != Some(u)) {
+        keep_media(app, id, issued, &stream.id, url);
     }
     super::badges::reached(app, id, true);
     let minute = spade::Minute {
@@ -529,10 +529,52 @@ async fn confirm_streak(app: &AppHandle, token: &str, client_id: &str, id: &str)
     }
 }
 
-fn set_token(app: &AppHandle, id: &str, token: Option<(gql::AccessToken, i64)>) {
+fn set_token(app: &AppHandle, id: &str, token: Option<super::Playback>) {
     let mut st = lock(app);
     if let Some(c) = st.channels.iter_mut().find(|c| c.id == id) {
         c.token = token;
+    }
+}
+
+/// V115-L4 The kept token while it is young enough (with when it was issued), and the media
+/// playlist read with it when that was on this broadcast.
+fn kept(p: Option<&super::Playback>, broadcast: &str, now: i64) -> Option<(gql::AccessToken, i64, Option<String>)> {
+    let p = p.filter(|p| now - p.at < TOKEN_AGE)?;
+    let media = p.media.as_ref().filter(|(b, _)| b == broadcast).map(|(_, url)| url.clone());
+    Some((p.token.clone(), p.at, media))
+}
+
+/// V115-L4 Looks at the stream through the kept media playlist. Without one, or when it fails
+/// (except for Twitch's brake), through the master as before, so a minute only fails where it
+/// failed before. The media playlist address that was read, and the result.
+async fn look(
+    http: &cyex_twitch::Http,
+    login: &str,
+    token: &gql::AccessToken,
+    kept: Option<String>,
+    all: bool,
+) -> (Option<String>, cyex_twitch::Result<usize>) {
+    if let Some(url) = kept {
+        match spade::touch_media(http, &url, TV_USER_AGENT, all, true).await {
+            Ok(n) => return (Some(url), Ok(n)),
+            Err(e) if e.is_rate_limited() => return (None, Err(e)),
+            Err(e) => eprintln!("miner: kept playlist of {login}: {e}; reading the master again"),
+        }
+    }
+    match spade::media_url(http, login, token).await {
+        Ok(url) => {
+            let touched = spade::touch_media(http, &url, TV_USER_AGENT, all, false).await;
+            (Some(url), touched)
+        }
+        Err(e) => (None, Err(e)),
+    }
+}
+
+/// V115-L4 Keeps the media playlist with the token it was read with (not with a newer one).
+fn keep_media(app: &AppHandle, id: &str, issued: i64, broadcast: &str, url: String) {
+    let mut st = lock(app);
+    if let Some(p) = st.channels.iter_mut().find(|c| c.id == id).and_then(|c| c.token.as_mut()).filter(|p| p.at == issued) {
+        p.media = Some((broadcast.to_owned(), url));
     }
 }
 
@@ -693,5 +735,21 @@ mod tests {
         assert!(!break_expired(&mut st, true, &slots, t0 + BREAK_MAX_MS + 1));
         assert!(!break_expired(&mut st, false, &slots, t0 + BREAK_MAX_MS + 2));
         assert!(st.break_since.is_none());
+    }
+
+    #[test]
+    fn v115_l4_the_media_playlist_lives_and_dies_with_its_token_and_broadcast() {
+        use super::{TOKEN_AGE, kept};
+        use crate::miner::Playback;
+        let token = cyex_twitch::gql::AccessToken { value: "v".into(), signature: "s".into() };
+        let url = "https://m/160.m3u8".to_owned();
+        let p = Playback { token: token.clone(), at: 1_000, media: Some(("b1".into(), url.clone())) };
+        // Same broadcast, token young: token and playlist kept.
+        assert_eq!(kept(Some(&p), "b1", 1_000 + TOKEN_AGE - 1), Some((token.clone(), 1_000, Some(url))));
+        // Another broadcast (a restart): the token stays, the playlist is read again.
+        assert_eq!(kept(Some(&p), "b2", 2_000), Some((token, 1_000, None)));
+        // Token too old: both go.
+        assert_eq!(kept(Some(&p), "b1", 1_000 + TOKEN_AGE), None);
+        assert_eq!(kept(None, "b1", 0), None);
     }
 }

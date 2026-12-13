@@ -6,6 +6,7 @@ export const ACTIONS = {
   'nav.miner': { label: 'Go to the miner', default: 'Ctrl+3' },
   'nav.streamManager': { label: 'Go to the stream manager', default: 'Ctrl+4' },
   'nav.whispers': { label: 'Go to whispers', default: 'Ctrl+5' },
+  'nav.stats': { label: 'Go to stats', default: 'Ctrl+6' }, // V115-ST5
   'settings.open': { label: 'Open settings', default: 'Ctrl+,' },
   'window.pin': { label: 'Pin window on top', default: 'Ctrl+Shift+P' },
   'tabs.switcher': { label: 'Go to a tab or channel', default: 'Ctrl+K' },

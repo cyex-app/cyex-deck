@@ -1,6 +1,9 @@
 <!-- V114-27 A team's page: banner, about and its members, live ones first (the same cards
-     as home). Public data; Twitch lists the first 100 members. -->
+     as home). Public data; Twitch lists the first 100 members. V115-08 Kept for the session
+     (cache.svelte.ts). -->
 <script lang="ts">
+  import { untrack } from 'svelte';
+
   import Avatar from '../../components/Avatar.svelte';
   import Button from '../../components/Button.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
@@ -15,6 +18,8 @@
   import type { Nav } from '../browse/open.svelte';
   import StreamCard from '../browse/StreamCard.svelte';
   import { visibleCards } from './hidden';
+  import { keepPage, keptPage, newPage } from './cache.svelte';
+  import { refreshInPlace } from './listCache';
 
   interface Props {
     /** The team's URL name. */
@@ -28,7 +33,13 @@
 
   let { name, display, nav, oncategory, ontag }: Props = $props();
 
-  let team = $state<Team | null>(null);
+  const keyOf = (n: string) => `team ${n}`;
+  // svelte-ignore state_referenced_locally
+  const kept = keptPage<Team>(keyOf(name))?.value ?? null;
+  // svelte-ignore state_referenced_locally
+  if (!kept) newPage(keyOf(name));
+  // V115-08 There before the first paint when kept, so the spot lands at once.
+  let team = $state.raw<Team | null>(kept);
   let missing = $state(false);
   let problem = $state<string | null>(null);
   let bannerBroken = $state(false);
@@ -39,13 +50,36 @@
     const n = name;
     void attempt;
     let alive = true;
-    team = null;
     missing = false;
     problem = null;
+    const have = attempt ? undefined : untrack(() => keptPage<Team>(keyOf(n)));
+    if (have) {
+      // V115-08 Kept: as it was; stale, members are brought up to date in place. One who went
+      // live or offline stays where they are until the page is loaded again.
+      team = have.value;
+      if (!have.fresh) {
+        teamIpc
+          .page(n)
+          .then((t) => {
+            if (!alive || !t || !team) return;
+            const members = refreshInPlace(team.members, t.members, (m) => m.id, (a, b) => !!a.stream === !!b.stream);
+            team = { ...t, members };
+            keepPage(keyOf(n), keyOf(n), team);
+          })
+          .catch(() => {});
+      }
+      return () => (alive = false);
+    }
+    team = null;
     bannerBroken = false;
     teamIpc
       .page(n)
-      .then((t) => alive && (t ? (team = t) : (missing = true)))
+      .then((t) => {
+        if (!alive) return;
+        if (!t) return (missing = true);
+        team = t;
+        keepPage(keyOf(n), keyOf(n), t);
+      })
       .catch((e) => alive && (problem = errorText(e)));
     return () => (alive = false);
   });

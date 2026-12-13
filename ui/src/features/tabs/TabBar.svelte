@@ -11,12 +11,12 @@
   import { openMenu } from '../../components/menu.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import type { Tab } from '../../ipc/bindings/Tab';
-  import type { TabGroup } from '../../ipc/bindings/TabGroup';
   import { BASE, byKeyboard, EASE, reduced } from '../../lib/motion';
   import { settings } from '../../lib/settings.svelte';
   import { openAdd, openEdit } from './dialog.svelte';
   import GroupChip from './GroupChip.svelte';
   import { GROUP_COLORS } from './groupColors';
+  import { type BarItem, reuseItems, sameSet } from './barItems';
   import { barMaxHeight, plusFits } from './barLayout';
   import { stepTab, WheelSteps } from './cycle';
   import { slideDeltas, type Spot } from './slide';
@@ -41,7 +41,7 @@
 
   let { vertical = false, chrome = false, current, onopen, width, oneRow = false }: Props = $props();
 
-  type Item = { kind: 'group'; group: TabGroup; count: number } | { kind: 'tab'; tab: Tab; color?: string };
+  type Item = BarItem;
 
   const DENSITY = {
     comfortable: { h: 32, pad: 12, font: '0.86rem', width: 200 },
@@ -60,15 +60,20 @@
     const rows = oneRow ? barMaxHeight('limit', 1, size.h + 6) : barMaxHeight(a.tabRows, a.tabMaxRows, size.h + 6);
     return chrome && a.tabRows === 'limit' ? `max(var(--row, 0px), ${rows})` : rows;
   });
-  /** F17 */
-  const hidden = $derived(tabs.hidden(current));
+  /** F17 V115-T3 The same set while the same tabs are left out, so a switch doesn't rebuild the rows. */
+  let lastHidden = new Set<string>();
+  const hidden = $derived.by(() => (lastHidden = sameSet(lastHidden, tabs.hidden(current))));
   /** The one tab Tab reaches: the shown one, else the first. */
   const stopId = $derived.by(() => {
     const ids = items.flatMap((i) => (i.kind === 'tab' ? [i.tab.id] : []));
     return current && ids.includes(current) ? current : (ids[0] ?? null);
   });
 
-  const items = $derived.by(() => {
+  /** V115-T3 Rows that didn't change stay the same objects (barItems.ts). */
+  let lastItems: Item[] = [];
+  const items = $derived.by(() => (lastItems = reuseItems(lastItems, buildItems())));
+
+  function buildItems(): Item[] {
     const out: Item[] = [];
     let last: string | null = null;
     for (const tab of tabs.list) {
@@ -82,7 +87,7 @@
       out.push({ kind: 'tab', tab, color: group ? GROUP_COLORS[group.color].css : undefined });
     }
     return out;
-  });
+  }
 
   let selected = $state<Set<string>>(new Set());
   let anchor: string | null = null;

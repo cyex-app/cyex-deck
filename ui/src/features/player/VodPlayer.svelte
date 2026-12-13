@@ -40,6 +40,7 @@
   import PipNotice from './PipNotice.svelte';
   import { playerReloads } from '../tabs/reload';
   import { tabs } from '../tabs/tabs.svelte';
+  import { trackPlayer } from '../stats/watch.svelte';
 
   interface Props {
     id: string;
@@ -143,6 +144,24 @@
 
   $effect(() => {
     if (video) sound.apply(video);
+  });
+
+  // V115-ST3 Watch stats: nothing runs while they're off.
+  trackPlayer(() => {
+    const v = video;
+    const m = info;
+    if (!v || !m) return null;
+    // V115-ST10 The owner's id once the backend sends it; else the tab's channel when it is the owner.
+    const owner = m.channelId || (tile?.channel.login === m.channelLogin ? tile.channel.id : null);
+    return {
+      video: v,
+      kind: 'vod',
+      channel: { id: owner, login: m.channelLogin, name: m.channelName },
+      category: m.game,
+      vodId: id,
+      vod: { kind: m.kind, publishedAt: m.publishedAt, lengthS: m.length, title: m.title },
+      position: () => v.currentTime,
+    };
   });
 
   $effect(() => {

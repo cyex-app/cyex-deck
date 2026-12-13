@@ -25,6 +25,7 @@
   import { layer } from '../../lib/escape';
   import { releaseMedia } from '../../lib/releaseMedia';
   import { formatDate } from '../../lib/format';
+  import { trackPlayer } from '../stats/watch.svelte';
 
   interface Props {
     slug: string;
@@ -74,6 +75,21 @@
 
   // svelte-ignore state_referenced_locally
   void load(slug, 0);
+
+  // V115-ST3 Watch stats: nothing runs while they're off.
+  trackPlayer(() => {
+    const v = video;
+    const c = clip?.clip;
+    if (!v || !c) return null;
+    return {
+      video: v,
+      kind: 'clip',
+      channel: { id: tile?.channel.login === c.channelLogin ? tile.channel.id : null, login: c.channelLogin, name: c.channelName },
+      category: c.game,
+      clip: { slug: c.slug, title: c.title, lengthS: c.duration },
+      position: () => v.currentTime,
+    };
+  });
   let gone = false;
   onDestroy(() => {
     gone = true;

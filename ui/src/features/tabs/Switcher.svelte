@@ -65,6 +65,7 @@
     { view: 'discover', label: 'Discover', icon: 'compass', shown: () => true },
     // V102-20 Greyed out in the title bar without a GQL sign-in; here it says so.
     { view: 'miner', label: 'Miner', icon: 'pickaxe', shown: () => true },
+    { view: 'stats', label: 'Stats', icon: 'chartBar', shown: () => true }, // V115-ST5
     { view: 'streamManager', label: 'Stream manager', icon: 'radio', shown: () => accounts.any('streamManager') },
     { view: 'whispers', label: 'Whispers', icon: 'whisper', shown: () => accounts.can('whispers') },
     { view: 'cosmetics', label: '7TV paint and badge', icon: 'seventv', shown: () => accounts.list.length > 0 },

@@ -73,9 +73,11 @@ fn lock(app: &AppHandle) -> MutexGuard<'_, Inner> {
 }
 
 fn mode(app: &AppHandle) -> StreamerMode {
+    // V115-L3 Every 10 s in Auto: the shared copy, only this field cloned.
     app.state::<Settings>()
-        .read::<General>(Partition::General)
+        .read_arc::<General>(Partition::General)
         .streamer
+        .clone()
 }
 
 pub fn init(app: &AppHandle) {

@@ -161,6 +161,8 @@ pub struct StreamerMode {
     pub no_notifications: bool,
     /// Mention, highlight and whisper sounds.
     pub mute_sounds: bool,
+    /// V115-ST15 The Stats page and milestone cards.
+    pub hide_stats: bool,
 }
 
 impl Default for StreamerMode {
@@ -174,6 +176,7 @@ impl Default for StreamerMode {
             hide_whispers: true,
             no_notifications: true,
             mute_sounds: false,
+            hide_stats: true,
         }
     }
 }

@@ -11,6 +11,7 @@
 <script lang="ts" generics="T">
   import type { Snippet } from 'svelte';
 
+  import { addSpotFinder } from '../lib/scrollSpot';
   import { autoFill, heightFor, itemRange, learn, rowRanks, rowTops, spacers, trackCount, visibleRows } from '../lib/windowing';
 
   interface Props<T> {
@@ -148,9 +149,16 @@
     const target: EventTarget = scroller ?? window;
     target.addEventListener('scroll', later, { passive: true });
 
+    // V115-08 Where a card that isn't built is, so a view coming back at another width can find it.
+    const unfind = addSpotFinder(el, (k) => {
+      const i = items.findIndex((t) => key(t) === k);
+      return i < 0 ? null : (tops[Math.floor(i / Math.max(1, cols))] ?? null);
+    });
+
     columns();
     read();
     return () => {
+      unfind();
       cancelAnimationFrame(frame);
       target.removeEventListener('scroll', later);
       added.disconnect();

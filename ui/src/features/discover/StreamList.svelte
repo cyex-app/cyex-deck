@@ -1,4 +1,6 @@
-<!-- Live streams a page at a time (1.7). Starts over when `key` changes. -->
+<!-- Live streams a page at a time (1.7). V115-08 Kept for the session by place and filter: another
+     place (or this one again after leaving Discover) comes back as it was; a new filter loads
+     from the top, as before. -->
 <script lang="ts">
   import { untrack } from 'svelte';
 
@@ -11,23 +13,29 @@
   import type { Nav } from '../browse/open.svelte';
   import StreamCard from '../browse/StreamCard.svelte';
   import { visibleCards } from './hidden';
-  import { Paged } from './paged.svelte';
+  import { keptList } from './cache.svelte';
+  import type { Paged } from './paged.svelte';
   import PagedEnd from './PagedEnd.svelte';
 
   interface Props {
     load: (after: string | null) => Promise<Page<ChannelCard>>;
-    /** What the list shows; a new one loads it again. */
-    key: string;
+    /** Where the list shows (e.g. "streams", "category <slug>"); another one is kept apart. */
+    place: string;
+    /** Its sort, languages and tag; a new one loads the list again from the top. */
+    filter: string;
     nav: Nav;
     oncategory?: (game: GameRef) => void;
     ontag?: (tag: string) => void;
     showGame?: boolean;
   }
 
-  let { load, key, nav, oncategory, ontag, showGame = true }: Props = $props();
+  let { load, place, filter, nav, oncategory, ontag, showGame = true }: Props = $props();
 
+  // V115-08 There before the first paint, so a kept list lays out whole and its spot is exact.
   // svelte-ignore state_referenced_locally
-  const list = new Paged<ChannelCard>(load);
+  let list = $state.raw<Paged<ChannelCard>>(keptList(`${place} ${filter}`, load));
+  // svelte-ignore state_referenced_locally
+  let was = { place, filter };
 
   // V108-N05 Inside a category its own name isn't a reason to hide (showGame is off there).
   const shown = $derived(
@@ -41,9 +49,13 @@
   const byId = (c: ChannelCard) => c.id;
   const rank = (c: ChannelCard) => streamRank(c, { game: showGame, tags: !!ontag });
 
-  $effect(() => {
-    void key;
-    untrack(() => void list.reset(load));
+  // Before the update draws, so the swap and its scroll spot land together.
+  $effect.pre(() => {
+    const now = { place, filter };
+    if (now.place === was.place && now.filter === was.filter) return;
+    const fresh = now.place === was.place;
+    was = now;
+    untrack(() => (list = keptList(`${now.place} ${now.filter}`, load, fresh)));
   });
 </script>
 

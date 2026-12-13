@@ -1,0 +1,317 @@
+//! V115-ST1 The small side files next to the watch months: names, streams, clips, chat,
+//! milestones and meta. Each carries `"v"`; all are written whole and atomically.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::FORMAT;
+
+fn v1() -> u32 {
+    FORMAT
+}
+
+/// Anything with a format version.
+pub trait Versioned {
+    fn version(&self) -> u32;
+}
+
+macro_rules! versioned {
+    ($($t:ty),*) => {$(
+        impl Versioned for $t {
+            fn version(&self) -> u32 {
+                self.v
+            }
+        }
+    )*};
+}
+
+versioned!(Meta, Names, Milestones, Streams, Clips, ChatMonth);
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Meta {
+    #[serde(default = "v1")]
+    pub v: u32,
+    /// First day kept, local.
+    #[serde(default)]
+    pub since: Option<String>,
+    /// The UTC month written last; a new one closes it (compaction).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<String>,
+}
+
+impl Default for Meta {
+    fn default() -> Self {
+        Self { v: FORMAT, since: None, last: None }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Name {
+    pub login: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
+    /// Last watched, UTC ms.
+    #[serde(default)]
+    pub seen: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Names {
+    #[serde(default = "v1")]
+    pub v: u32,
+    #[serde(default)]
+    pub channels: BTreeMap<String, Name>,
+}
+
+impl Default for Names {
+    fn default() -> Self {
+        Self { v: FORMAT, channels: BTreeMap::new() }
+    }
+}
+
+impl Names {
+    /// The id key a login belongs to, when one is known.
+    pub fn id_of_login(&self, login: &str) -> Option<&str> {
+        self.channels
+            .iter()
+            .find(|(k, n)| !k.starts_with('@') && n.login.eq_ignore_ascii_case(login))
+            .map(|(k, _)| k.as_str())
+    }
+
+    /// `@login` keys become their id once known.
+    pub fn resolve<'a>(&'a self, key: &'a str) -> &'a str {
+        match crate::keys::login_of_key(key) {
+            Some(login) => self.id_of_login(login).unwrap_or(key),
+            None => key,
+        }
+    }
+
+    pub fn login(&self, key: &str) -> String {
+        self.channels
+            .get(key)
+            .map(|n| n.login.clone())
+            .or_else(|| crate::keys::login_of_key(key).map(str::to_owned))
+            .unwrap_or_else(|| key.to_owned())
+    }
+
+    pub fn name(&self, key: &str) -> String {
+        self.channels.get(key).map(|n| n.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| self.login(key))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Milestones {
+    #[serde(default = "v1")]
+    pub v: u32,
+    /// Id -> when, UTC ms.
+    #[serde(default)]
+    pub reached: BTreeMap<String, i64>,
+}
+
+impl Default for Milestones {
+    fn default() -> Self {
+        Self { v: FORMAT, reached: BTreeMap::new() }
+    }
+}
+
+/// Where a stream was left, by wall time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Resume {
+    /// The piece's end, UTC ms.
+    pub e: i64,
+    /// Media second there.
+    pub at: f64,
+}
+
+/// A stream (or a VOD that matches none, or a clip-free VOD key) and what was seen of it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StreamRec {
+    /// Channel key.
+    pub c: String,
+    /// Start (live) or publish time (VOD), unix s.
+    pub st: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ti: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vod: Option<String>,
+    /// Longest uptime seen, s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub up: Option<f64>,
+    /// VOD length, s.
+    #[serde(default)]
+    pub len: Option<f64>,
+    /// Last category seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g: Option<String>,
+    /// A VOD-only key's type: `archive`, `highlight` or `upload`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vk: Option<String>,
+    /// Watched, ms (overlap between windows taken out).
+    #[serde(default)]
+    pub w: i64,
+    /// Watched parts in media seconds: live, VOD.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pl: Vec<(f64, f64)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pv: Vec<(f64, f64)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r: Option<Resume>,
+}
+
+impl StreamRec {
+    /// Takes in what another record of the same stream saw (a VOD watched before its link was known).
+    pub fn absorb(&mut self, other: StreamRec) {
+        self.w += other.w;
+        for (a, b) in other.pl {
+            crate::range::insert(&mut self.pl, a, b, PART_TOL);
+        }
+        for (a, b) in other.pv {
+            crate::range::insert(&mut self.pv, a, b, PART_TOL);
+        }
+        if other.r.is_some_and(|o| self.r.is_none_or(|r| o.e > r.e)) {
+            self.r = other.r;
+        }
+        self.len = match (self.len, other.len) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (a, b) => a.or(b),
+        };
+        if self.vod.is_none() {
+            self.vod = other.vod;
+        }
+    }
+}
+
+/// Watched parts closer than this are one.
+pub const PART_TOL: f64 = 1.0;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Streams {
+    #[serde(default = "v1")]
+    pub v: u32,
+    #[serde(default)]
+    pub streams: BTreeMap<String, StreamRec>,
+    /// VOD id -> stream key.
+    #[serde(default)]
+    pub vods: BTreeMap<String, String>,
+}
+
+impl Default for Streams {
+    fn default() -> Self {
+        Self { v: FORMAT, streams: BTreeMap::new(), vods: BTreeMap::new() }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ClipRec {
+    /// Channel login.
+    pub c: String,
+    #[serde(default)]
+    pub cn: String,
+    #[serde(default)]
+    pub ti: String,
+    #[serde(default)]
+    pub g: Option<String>,
+    #[serde(default)]
+    pub len: f64,
+    #[serde(default)]
+    pub plays: u32,
+    /// Seconds watched.
+    #[serde(default)]
+    pub secs: f64,
+    #[serde(default)]
+    pub last: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Clips {
+    #[serde(default = "v1")]
+    pub v: u32,
+    #[serde(default)]
+    pub clips: BTreeMap<String, ClipRec>,
+}
+
+impl Default for Clips {
+    fn default() -> Self {
+        Self { v: FORMAT, clips: BTreeMap::new() }
+    }
+}
+
+/// One local day of one account's chat: messages per channel key, emote uses per
+/// `provider:id`. Never the text.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChatDay {
+    #[serde(default)]
+    pub ch: BTreeMap<String, u32>,
+    #[serde(default)]
+    pub em: BTreeMap<String, u32>,
+}
+
+impl ChatDay {
+    pub fn messages(&self) -> u32 {
+        self.ch.values().sum()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChatMonth {
+    #[serde(default = "v1")]
+    pub v: u32,
+    #[serde(default)]
+    pub days: BTreeMap<String, ChatDay>,
+    /// `provider:id` -> emote name.
+    #[serde(default)]
+    pub names: BTreeMap<String, String>,
+}
+
+impl Default for ChatMonth {
+    fn default() -> Self {
+        Self { v: FORMAT, days: BTreeMap::new(), names: BTreeMap::new() }
+    }
+}
+
+impl ChatMonth {
+    pub fn add(&mut self, other: &ChatMonth) {
+        for (day, d) in &other.days {
+            let mine = self.days.entry(day.clone()).or_default();
+            for (c, n) in &d.ch {
+                *mine.ch.entry(c.clone()).or_default() += n;
+            }
+            for (e, n) in &d.em {
+                *mine.em.entry(e.clone()).or_default() += n;
+            }
+        }
+        for (k, v) in &other.names {
+            self.names.insert(k.clone(), v.clone());
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.days.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shapes_match_the_spec() {
+        let m: Meta = serde_json::from_str(r#"{"v":1,"since":"2026-12-13"}"#).unwrap();
+        assert_eq!(m.since.as_deref(), Some("2026-12-13"));
+        let s: Streams = serde_json::from_str(
+            r#"{"v":1,"streams":{"71092938:1765612000":{"c":"71092938","st":1765612000,"ti":"x","vod":"2345","up":21600,"len":null}},"vods":{"2345":"71092938:1765612000"}}"#,
+        )
+        .unwrap();
+        assert_eq!(s.streams["71092938:1765612000"].up, Some(21600.0));
+        let c: ChatMonth =
+            serde_json::from_str(r#"{"v":1,"days":{"2026-12-13":{"ch":{"71092938":12},"em":{"seventv:01F":4}}},"names":{"seventv:01F":"KEKW"}}"#)
+                .unwrap();
+        assert_eq!(c.days["2026-12-13"].messages(), 12);
+        let n: Names = serde_json::from_str(r#"{"v":1,"channels":{"1":{"login":"xqc","name":"xQc","seen":5}}}"#).unwrap();
+        assert_eq!(n.resolve("@xqc"), "1");
+        assert_eq!(n.resolve("@nobody"), "@nobody");
+        assert_eq!(n.name("@other"), "other");
+    }
+}

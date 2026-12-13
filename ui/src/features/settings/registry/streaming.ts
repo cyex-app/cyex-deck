@@ -64,4 +64,5 @@ export const STREAMING: Entry[] = [
   hide('hideWhispers', 'Hide whispers', 'In chat, and their pop-ups and sounds.'),
   hide('noNotifications', 'No notifications', 'Windows pop-ups and cards in the app: live, drops, badges, whispers, the bell.'),
   hide('muteSounds', 'Mute alerts', 'Mentions, highlights and whispers.'),
+  hide('hideStats', 'Hide stats', 'Covers the Stats page and holds back milestone cards.'),
 ];

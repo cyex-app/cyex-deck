@@ -49,6 +49,8 @@ export const GROUPS = [
     pages: [
       { id: 'player', label: 'Player', icon: 'tv', hint: 'Ads, latency, rewind and how much the player uses.' },
       { id: 'miner', label: 'Miner', icon: 'pickaxe', hint: 'Collects channel points while you watch and claims bonus chests.' },
+      // V115-ST4 Its own page, the switch first.
+      { id: 'stats', label: 'Stats', icon: 'chartBar', hint: 'Your own watch time, streams, chat and milestones.' },
     ],
   },
   {

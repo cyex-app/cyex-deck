@@ -22,6 +22,8 @@ pub enum Kind {
     Live,
     Drop,
     Badge,
+    /// V115-ST12 Stats gates it itself (`stats::cards`).
+    Milestone,
 }
 
 impl Kind {
@@ -30,6 +32,7 @@ impl Kind {
             Kind::Live => c.live,
             Kind::Drop => c.drops,
             Kind::Badge => c.badges,
+            Kind::Milestone => true,
         }
     }
 }

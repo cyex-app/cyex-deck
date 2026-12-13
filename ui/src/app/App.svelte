@@ -88,9 +88,11 @@
   import StreamerBar from './StreamerBar.svelte';
   import { useRootEffects } from './root.svelte';
   import { useNavHistory } from '../lib/navHistory.svelte';
+  import { statsPlace } from '../features/stats/view.svelte';
 
   // Views opened now and then load after the window is up (see the warm-up below).
   const minerView = lazy(() => import('../features/miner/MinerView.svelte'));
+  const statsView = lazy(() => import('../features/stats/StatsView.svelte')); // V115-ST5
   const subsView = lazy(() => import('../features/subs/SubsView.svelte'));
   const cosmeticsView = lazy(() => import('../features/cosmetics/CosmeticsView.svelte'));
   const cyexView = lazy(() => import('../features/accounts/CyexView.svelte'));
@@ -99,7 +101,7 @@
   const viewSheet = lazy(() => import('./ViewSheet.svelte'));
   const settingsSheet = lazy(() => import('../features/settings/SettingsSheet.svelte'));
 
-  type Fixed = 'home' | 'discover' | 'miner' | 'streamManager' | 'subs' | 'modview';
+  type Fixed = 'home' | 'discover' | 'miner' | 'stats' | 'streamManager' | 'subs' | 'modview';
   /** V109-B15 Pages that float over the window like Settings. */
   /** V111-11 Whispers and Global mentions float over the window like Settings. */
   type Over = 'whispers' | 'mentions';
@@ -367,6 +369,7 @@
     'nav.miner': () => (canMine ? show('miner') : gate.ask('gql')),
     'nav.streamManager': () => canManage && show('streamManager'),
     'nav.whispers': () => canWhisper && toggleOver('whispers'),
+    'nav.stats': () => show('stats'),
     'settings.open': toggleSettings,
     'window.pin': () => currentWindow.togglePin(),
     'tabs.switcher': () => (switcher = true),
@@ -473,6 +476,7 @@
       else if (o.kind === 'room') void popOut(roomRoute(o.login, null), `${o.login} chat`);
       else if (o.kind === 'drops') (canMine ? show('miner') : gate.ask('gql')); // V108-C37
       else if (o.kind === 'settings') openSettings(o.page);
+      else if (o.kind === 'stats') (statsPlace.openPage(o.page), show('stats')); // V115-ST A milestone card opens its page.
       else follow(o.url, (l) => void openLogin(l));
     });
     return () => {
@@ -654,6 +658,18 @@
     openSettings('miner');
   }
 
+  /** V115-ST8/ST10 What the Stats view opens: tabs, a VOD at a spot, clips. */
+  const statsNav = {
+    show: (id: string) => open(id),
+    account: () => accounts.current?.userId ?? null,
+    resolve: async (login: string) => (await tabsIpc.lookup(login)).find((x) => x.login === login.toLowerCase()) ?? null,
+  };
+
+  // V115-ST16 "See stats" on a tab's menu.
+  $effect(() => {
+    if (statsPlace.asked) untrack(() => show('stats'));
+  });
+
   /** U4 Why streamer mode is on (or was turned off) and what a click does. */
   const streamerHint = $derived(
     !streamer.active
@@ -718,6 +734,7 @@
         lock={canMine ? null : 'gql'}
         onclick={() => show('miner')}
       />
+      <IconButton icon="chartBar" label="Stats" hint="Your watch time, streams and chat." active={fixed === 'stats'} onclick={() => show('stats')} />
       {#if canManage}
         <IconButton
           icon="radio"
@@ -840,6 +857,8 @@
             <DiscoverView onopen={open} />
           {:else if fixed === 'miner' && canMine}
             {#await minerView() then { default: MinerView }}<MinerView onsettings={minerSettings} />{/await}
+          {:else if fixed === 'stats'}
+            {#await statsView() then { default: StatsView }}<StatsView onsettings={() => openSettings('stats')} nav={statsNav} />{/await}
           {:else if fixed === 'streamManager' && canManage}
             <StreamManagerView onpopout={popOutManager} onsignin={manageAccounts} />
           {:else if fixed === 'subs'}

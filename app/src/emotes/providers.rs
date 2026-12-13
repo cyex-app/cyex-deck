@@ -294,7 +294,8 @@ fn plan_with(c: &ChatSettings, cyextv_ready: bool) -> Plan {
 }
 
 pub fn current(app: &AppHandle) -> Plan {
-    plan(&app.state::<Settings>().read::<ChatSettings>(Partition::Chat))
+    // V115-L3 Shared copy: asked for on every emote load.
+    plan(&app.state::<Settings>().read_arc::<ChatSettings>(Partition::Chat))
 }
 
 /// What a channel fetch brought.

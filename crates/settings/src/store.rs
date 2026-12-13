@@ -1,7 +1,8 @@
+use std::any::{Any, TypeId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 use time::Date;
@@ -50,7 +51,12 @@ pub struct Store {
     old_mentions_unreadable: bool,
     /// V110-F82 Never written this session (see [`LoadReport::blocked`]).
     blocked: BTreeSet<Partition>,
+    /// V115-L3 Typed copies by partition and type, made on the first read and dropped whenever
+    /// the partition's value changes ([`Store::put`] is the only way to change one).
+    typed: Mutex<BTreeMap<(Partition, TypeId), Typed>>,
 }
+
+type Typed = Arc<dyn Any + Send + Sync>;
 
 /// V110-F82 How often a file that can't be opened is tried again at start, and the wait between.
 const OPEN_WAITS: u32 = 5;
@@ -214,6 +220,7 @@ impl Store {
             clock,
             old_mentions_unreadable: false,
             blocked,
+            typed: Mutex::default(),
         };
         for p in changed {
             store.mark_dirty(p);
@@ -260,7 +267,7 @@ impl Store {
             }
         };
         let (h, merged) = folded;
-        self.values.insert(Partition::Highlights, serde_json::to_value(h)?);
+        self.put(Partition::Highlights, serde_json::to_value(h)?);
         self.mark_dirty(Partition::Highlights);
         report.merged = Some(merged);
         Ok(())
@@ -280,14 +287,38 @@ impl Store {
 
     /// Typed copy of a partition.
     pub fn read<T: Schema>(&self, p: Partition) -> T {
-        serde_json::from_value(self.get(p).clone()).unwrap_or_default()
+        T::clone(&self.read_arc(p))
+    }
+
+    /// V115-L3 The partition typed, shared: parsed once per change, not per read.
+    pub fn read_arc<T: Schema>(&self, p: Partition) -> Arc<T> {
+        let key = (p, TypeId::of::<T>());
+        if let Some(hit) = self.typed().get(&key).cloned().and_then(|t| t.downcast::<T>().ok()) {
+            return hit;
+        }
+        let fresh = Arc::new(serde_json::from_value::<T>(self.get(p).clone()).unwrap_or_default());
+        self.typed().insert(key, fresh.clone());
+        fresh
+    }
+
+    fn typed(&self) -> MutexGuard<'_, BTreeMap<(Partition, TypeId), Typed>> {
+        self.typed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// V115-L3 Stores a partition's new value and drops its typed copies.
+    fn put(&mut self, p: Partition, value: Value) {
+        self.values.insert(p, value);
+        self.typed
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|(q, _), _| *q != p);
     }
 
     /// Replaces a partition after running it through the schema. Returns the stored value.
     pub fn set(&mut self, p: Partition, value: Value) -> Result<&Value> {
         let normalized = p.normalize(value)?;
         if self.values[&p] != normalized {
-            self.values.insert(p, normalized);
+            self.put(p, normalized);
             self.mark_dirty(p);
         }
         Ok(&self.values[&p])
@@ -373,7 +404,7 @@ impl Store {
                 }
             };
             self.blocked.remove(&p);
-            self.values.insert(p, value);
+            self.put(p, value);
             if changed {
                 self.mark_dirty(p);
             }

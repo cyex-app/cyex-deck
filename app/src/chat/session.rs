@@ -594,6 +594,8 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
     let outcomes = entry.room.take_outcomes();
     // V108-N25 Spikes and events this line made.
     let moments = entry.room.take_moments();
+    // V115-ST11 Sends Twitch confirmed, for watch stats (an atomic read while they're off).
+    let sent = crate::stats::chat::confirmed(app, &mut entry.room, &emotes);
     let live: Vec<_> = events
         .iter()
         .filter_map(|e| match e {
@@ -664,6 +666,9 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
     }
     for m in own {
         crate::emotes::record_usage(app, &m.body);
+    }
+    if let Some(sent) = sent {
+        crate::stats::chat::sent(app, identity, channel, sent);
     }
     if lit {
         unread::emit(app, &key, news);

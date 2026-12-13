@@ -1,5 +1,8 @@
-<!-- 1.7 Channels and categories matching what's typed. Live channels first. -->
+<!-- 1.7 Channels and categories matching what's typed. Live channels first. V115-08 Kept for the
+     session per search (cache.svelte.ts), with the channels loaded through More. -->
 <script lang="ts">
+  import { untrack } from 'svelte';
+
   import EmptyState from '../../components/EmptyState.svelte';
   import WindowedGrid from '../../components/WindowedGrid.svelte';
   import type { Category } from '../../ipc/bindings/Category';
@@ -12,25 +15,62 @@
   import { discover } from './discover.svelte';
   import { visibleCategories } from './hidden';
   import { errorText } from '../../lib/errors';
+  import { keepPage, keptPage, newPage } from './cache.svelte';
+  import { refreshInPlace } from './listCache';
 
   let { text, nav }: { text: string; nav: Nav } = $props();
 
-  let channels = $state.raw<ChannelCard[]>([]);
-  let categories = $state.raw<Category[]>([]);
+  interface Found {
+    channels: ChannelCard[];
+    cursor: string | null;
+    categories: Category[];
+  }
+  const keyOf = (q: string) => `search ${q}`;
+  // svelte-ignore state_referenced_locally
+  const kept = keptPage<Found>(keyOf(text));
+  // svelte-ignore state_referenced_locally
+  if (!kept) newPage(keyOf(text));
+
+  // V115-08 There before the first paint when kept, so the spot lands at once.
+  let channels = $state.raw<ChannelCard[]>(kept?.value.channels ?? []);
+  let categories = $state.raw<Category[]>(kept?.value.categories ?? []);
   // V108-N05 Hidden categories stay out of the results too; channels are shown as found.
   const shownCategories = $derived(
     visibleCategories({ categories: settings.v.browse.hiddenCategories, tags: [] }, categories),
   );
-  let cursor = $state<string | null>(null);
+  let cursor = $state<string | null>(kept?.value.cursor ?? null);
   let loading = $state(false);
   let error = $state<string | null>(null);
+
+  const keep = (q: string, loaded: boolean) => keepPage<Found>(keyOf(q), keyOf(q), { channels, cursor, categories }, loaded);
 
   $effect(() => {
     const q = text;
     let alive = true;
     gen++;
-    loading = true;
     error = null;
+    const have = untrack(() => keptPage<Found>(keyOf(q)));
+    if (have) {
+      // V115-08 Kept: as it was left; stale, the results listed are brought up to date in place.
+      channels = have.value.channels;
+      cursor = have.value.cursor;
+      categories = have.value.categories;
+      loading = false;
+      if (!have.fresh) {
+        discoverIpc
+          .search(q)
+          .then((r) => {
+            if (!alive) return;
+            channels = refreshInPlace(channels, r.channels.items, byId);
+            categories = refreshInPlace(categories, r.categories, (c) => c.id);
+            keep(q, true);
+          })
+          .catch(() => {});
+      }
+      return () => (alive = false);
+    }
+    newPage(keyOf(q));
+    loading = true;
     discoverIpc
       .search(q)
       .then((r) => {
@@ -38,6 +78,7 @@
         channels = liveFirst(r.channels.items);
         cursor = r.channels.cursor;
         categories = r.categories;
+        keep(q, true);
       })
       .catch((e) => alive && (error = errorText(e)))
       .finally(() => alive && (loading = false));
@@ -64,6 +105,7 @@
       const seen = new Set(channels.map((c) => c.id));
       channels = [...channels, ...page.items.filter((c) => !seen.has(c.id))];
       cursor = page.cursor;
+      keep(text, false);
     } catch (e) {
       if (mine !== gen) return;
       error = errorText(e);

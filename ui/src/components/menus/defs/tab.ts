@@ -25,6 +25,8 @@ export interface TabCtx {
   layout: LayoutPart | null;
   look: MenuEntry | null;
   mineFirst: MenuEntry | null;
+  /** V115-ST16 The channel's page in Stats, while stats are on. */
+  stats: Act | null;
   /** The Group submenu, labelled for one tab or several. */
   group: MenuEntry;
   /** V114-31 Pin tab / Unpin tab (all the selected tabs are pinned). */
@@ -84,6 +86,7 @@ export const TAB_DEF: MenuDef<TabCtx> = {
     row('reset', 'Reset layout', 'undo', (c) => (c.layout?.reset ? { label: 'Reset layout', icon: 'undo', run: c.layout.reset } : null), { when: 'after moving panels' }),
     row('look', 'Chat look', 'chat', (c) => c.look),
     row('mineFirst', 'Star in the miner', 'pickaxe', (c) => c.mineFirst, { when: 'miner accounts' }),
+    row('stats', 'See stats', 'chartBar', (c) => (c.stats ? { label: 'See stats', icon: 'chartBar', run: c.stats.run } : null), { when: 'stats are on' }),
     row('group', 'Group', 'tag', (c) => c.group, { renamable: false }),
     row('pin', 'Pin tab', 'pin', (c) => (c.pin ? { label: c.pin.label, icon: c.pin.pinned ? 'pinOff' : 'pin', run: c.pin.run } : null), { renamable: false }),
     row('colour', 'Colour', 'palette', (c) => c.colour, { renamable: false }),
@@ -112,6 +115,7 @@ export const TAB_DEF: MenuDef<TabCtx> = {
     item('held'),
     item('alerts'),
     item('mineFirst'),
+    item('stats'),
     SEP,
     group('view', 'View', [item('hideChat'), item('hideStream'), item('panels'), item('reset'), item('look')], 'layout'),
     item('group'),
@@ -139,6 +143,7 @@ export function tabSample(who: Who): TabCtx {
     layout: sampleLayout(),
     look: { label: 'Chat look', icon: 'chat', items: [{ label: 'Text size', run: noop }] },
     mineFirst: a ? { label: 'Star in the miner', icon: 'pickaxe', checked: false, run: noop } : null,
+    stats: act,
     group: { label: 'Group', icon: 'tag', items: [{ label: 'New group', icon: 'plus', run: noop }, { label: 'Blue', swatch: '#145aff', run: noop }] },
     pin: { label: 'Pin tab', pinned: false, run: noop },
     colour: { label: 'Colour', icon: 'palette', items: [{ label: 'None', icon: 'x', checked: true, run: noop }, { label: 'Blue', swatch: '#145aff', run: noop }] },

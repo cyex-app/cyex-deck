@@ -9,7 +9,7 @@ use super::{Auth, query};
 use crate::{Http, Result};
 
 const FIELDS: &str = "fragment V on Video { id title lengthSeconds publishedAt viewCount broadcastType status \
-    previewThumbnailURL(width: 320, height: 180) owner { login displayName } game { displayName } \
+    previewThumbnailURL(width: 320, height: 180) owner { id login displayName } game { displayName } \
     restriction { type } }";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -47,6 +47,8 @@ pub struct Video {
     /// Subscribers only.
     pub restricted: bool,
     pub thumbnail: Option<String>,
+    /// V115-ST10 The owner's user id; empty when Twitch left it out.
+    pub channel_id: String,
     pub channel_login: String,
     pub channel_name: String,
     pub game: Option<String>,
@@ -193,6 +195,8 @@ struct RawVideo {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawUser {
+    #[serde(default)]
+    id: String,
     login: String,
     display_name: String,
 }
@@ -212,7 +216,7 @@ struct RawRestriction {
 impl From<RawVideo> for Video {
     fn from(v: RawVideo) -> Self {
         let recording = v.status.as_deref() == Some("RECORDING");
-        let (channel_login, channel_name) = v.owner.map(|o| (o.login, o.display_name)).unwrap_or_default();
+        let (channel_id, channel_login, channel_name) = v.owner.map(|o| (o.id, o.login, o.display_name)).unwrap_or_default();
         Video {
             id: v.id,
             title: v.title.unwrap_or_default(),
@@ -230,6 +234,7 @@ impl From<RawVideo> for Video {
             thumbnail: v
                 .preview_thumbnail_url
                 .filter(|u| !u.is_empty() && !u.contains("/_404/")),
+            channel_id,
             channel_login,
             channel_name,
             game: v.game.map(|g| g.display_name),
@@ -282,5 +287,13 @@ mod tests {
         assert_eq!((list[0].kind, list[0].channel_name.as_str()), (VideoKind::Archive, "xQc"));
         assert!(list[1].restricted && !list[0].restricted);
         assert_eq!(list[1].kind, VideoKind::Highlight);
+        // V115-ST10 No owner id: empty.
+        assert_eq!(list[0].channel_id, "");
+    }
+
+    #[test]
+    fn owner_id_is_read() {
+        let v: RawVideo = serde_json::from_str(r#"{"id":"5","owner":{"id":"71092938","login":"xqc","displayName":"xQc"}}"#).unwrap();
+        assert_eq!(Video::from(v).channel_id, "71092938");
     }
 }

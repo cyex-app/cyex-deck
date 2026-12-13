@@ -55,6 +55,10 @@ pub enum Open {
     Background {
         login: String,
     },
+    /// V115-ST12 The Stats view, on a page (`milestones`).
+    Stats {
+        page: Option<String>,
+    },
 }
 
 impl Open {

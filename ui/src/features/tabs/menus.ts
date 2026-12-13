@@ -18,6 +18,7 @@ import { bindingOf } from '../../lib/hotkeys.svelte';
 import { settings } from '../../lib/settings.svelte';
 import { mineFirstEntry } from '../miner/first';
 import { modviewPlace } from '../modview/where.svelte';
+import { statsPlace } from '../stats/view.svelte';
 import { tileState } from '../player/players.svelte';
 import { openAdd, openEdit, openGroupDialog } from './dialog.svelte';
 import { COLOR_ORDER, GROUP_COLORS } from './groupColors';
@@ -66,6 +67,7 @@ export function tabCtx(tab: Tab, targets: Tab[]): TabCtx {
     layout: one && !popped ? layoutPart(tab) : null,
     look: one && !feed ? lookEntry(tab) : null,
     mineFirst: one && !feed ? mineFirstEntry(list.map((t) => t.channel)) : null,
+    stats: one && !feed && first && settings.v.stats?.enabled ? { run: () => statsPlace.openChannel(first.channel.id, first.channel.name) } : null,
     group: groupEntry(one ? 'Group' : `Group ${targets.length} tabs`, targets),
     pin: pinAct(targets),
     colour: colourEntry(targets),

@@ -44,6 +44,7 @@ import { recoverMedia } from './mediaRecover';
 import { Steer } from './steer';
 import { exposeLive, ll7Old, streamFmp4 } from './fmp4Stream';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
+import { hlsAnchor } from './hlsAnchor';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
 import { isTorn, tornDue, tornStart } from './torn';
 
@@ -495,9 +496,10 @@ export class Engine {
     this.dropHls();
   }
 
-  /** rd-2 The old instance goes for good: nothing of it loads on. */
+  /** rd-2 The old instance goes for good: nothing of it loads on. V115-T1 Kept a moment, stopped
+   *  and detached, so hls.js's worker lives on for the next instance (hlsAnchor.ts). */
   private dropHls(): void {
-    this.hls?.destroy();
+    if (this.hls) hlsAnchor.retire(this.hls);
     this.hls = null;
   }
 

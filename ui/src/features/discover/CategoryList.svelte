@@ -1,6 +1,7 @@
-<!-- Categories by viewers (1.7), with the ones you follow first (H4). -->
+<!-- Categories by viewers (1.7), with the ones you follow first (H4). V115-08 Both are kept for
+     the session (cache.svelte.ts), so coming back shows them as they were. -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { untrack } from 'svelte';
 
   import WindowedGrid from '../../components/WindowedGrid.svelte';
   import type { Category } from '../../ipc/bindings/Category';
@@ -10,32 +11,54 @@
   import { settings } from '../../lib/settings.svelte';
   import { discover } from './discover.svelte';
   import { visibleCategories } from './hidden';
-  import { Paged } from './paged.svelte';
+  import { keepFollowed, keptFollowed, keptList } from './cache.svelte';
+  import { refreshInPlace } from './listCache';
   import PagedEnd from './PagedEnd.svelte';
 
-  const list = new Paged<Category>((after) => discoverIpc.categories(after));
-  let followed = $state.raw<Category[]>([]);
-  let settled = $state(false);
+  const list = keptList<Category>('categories', (after) => discoverIpc.categories(after));
+  const account = $derived(accounts.list.find((a) => a.isDefault && a.features.includes('follow'))?.userId);
+  // svelte-ignore state_referenced_locally
+  const kept = account ? keptFollowed(account) : undefined;
+  let followed = $state.raw<Category[]>(kept?.items ?? []);
+  // svelte-ignore state_referenced_locally
+  let settled = $state(!!kept || !account);
 
   // V108-N05
   const hidden = $derived({ categories: settings.v.browse.hiddenCategories, tags: [] });
   const shownFollowed = $derived(visibleCategories(hidden, followed));
   const shownAll = $derived(visibleCategories(hidden, list.items));
 
-  const account = $derived(accounts.list.find((a) => a.isDefault && a.features.includes('follow'))?.userId);
-
-  onMount(() => void list.reset());
-
   $effect(() => {
     const id = account;
     let alive = true;
+    const have = id ? untrack(() => keptFollowed(id)) : undefined;
+    if (id && have) {
+      // V115-08 Kept: as it was; stale, its cards are brought up to date where they are.
+      followed = have.items;
+      settled = true;
+      if (!have.fresh) {
+        discoverIpc
+          .followedCategories(id)
+          .then((c) => {
+            if (!alive) return;
+            followed = refreshInPlace(followed, c, byId);
+            keepFollowed(id, followed);
+          })
+          .catch(() => {});
+      }
+      return () => (alive = false);
+    }
     followed = [];
     // The grid waits for this, so "Yours" doesn't push it down after it shows.
     settled = !id;
     if (id) {
       discoverIpc
         .followedCategories(id)
-        .then((c) => alive && (followed = c.sort((a, b) => b.viewers - a.viewers)))
+        .then((c) => {
+          if (!alive) return;
+          followed = c.sort((a, b) => b.viewers - a.viewers);
+          keepFollowed(id, followed);
+        })
         .catch(() => {})
         .finally(() => alive && (settled = true));
     }

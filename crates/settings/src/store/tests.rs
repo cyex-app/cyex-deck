@@ -1421,3 +1421,73 @@ fn screen_reader_mode_is_stored_and_exported() {
     let (again, _) = open(tmp.path(), &clock);
     assert!(again.read::<Chat>(Partition::Chat).screen_reader);
 }
+
+/// V115-L3 A read after any change sees the change: set, patch, reset, import and a restore.
+#[test]
+fn v115_l3_typed_copies_follow_every_change() {
+    let tmp = TempDir::new("store-l3-writes");
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (mut store, _) = open(tmp.path(), &clock);
+    let font = |s: &Store| s.read_arc::<General>(Partition::General).chat_font_size;
+    let first = store.read_arc::<General>(Partition::General);
+    // Read again unchanged: the same copy, not a new parse.
+    assert!(Arc::ptr_eq(&first, &store.read_arc::<General>(Partition::General)));
+
+    store.patch(Partition::General, &json!({"chatFontSize": 17})).unwrap();
+    assert_eq!(font(&store), 17);
+    assert_eq!(store.read::<General>(Partition::General).chat_font_size, 17);
+
+    let mut v = store.get(Partition::General).clone();
+    v["chatFontSize"] = json!(19);
+    store.set(Partition::General, v).unwrap();
+    assert_eq!(font(&store), 19);
+
+    let name = store.snapshot_now().unwrap().unwrap();
+    store.reset(Partition::General);
+    assert_eq!(font(&store), General::default().chat_font_size);
+
+    store.restore_snapshot(&name).unwrap();
+    assert_eq!(font(&store), 19);
+
+    let bundle = Bundle::from_json(
+        &json!({"format": "cyex-settings", "version": 1, "exported": "", "partitions": {"general": {"chatFontSize": 14}}})
+            .to_string(),
+    )
+    .unwrap();
+    store.import(bundle).unwrap();
+    assert_eq!(font(&store), 14);
+    // The copy handed out before stays as it was; only new reads see the change.
+    assert_eq!(first.chat_font_size, General::default().chat_font_size);
+}
+
+/// V115-L3 A change drops only its own partition's copies.
+#[test]
+fn v115_l3_two_partitions_keep_apart() {
+    let tmp = TempDir::new("store-l3-two");
+    let (mut store, _) = open(tmp.path(), &Arc::new(FakeClock::at(day(9))));
+    let chat = store.read_arc::<Chat>(Partition::Chat);
+    let general = store.read_arc::<General>(Partition::General);
+    store.patch(Partition::General, &json!({"tooltips": false})).unwrap();
+    assert!(!store.read_arc::<General>(Partition::General).tooltips);
+    assert!(!Arc::ptr_eq(&general, &store.read_arc::<General>(Partition::General)));
+    assert!(Arc::ptr_eq(&chat, &store.read_arc::<Chat>(Partition::Chat)));
+    store.patch(Partition::Chat, &json!({"screenReader": true})).unwrap();
+    assert!(store.read_arc::<Chat>(Partition::Chat).screen_reader);
+    assert!(!store.read_arc::<General>(Partition::General).tooltips);
+}
+
+/// V115-L3 A write the schema turns down changes nothing, the typed copy included.
+#[test]
+fn v115_l3_a_refused_write_keeps_the_copy() {
+    let tmp = TempDir::new("store-l3-refused");
+    let (mut store, _) = open(tmp.path(), &Arc::new(FakeClock::at(day(9))));
+    store.patch(Partition::General, &json!({"chatFontSize": 18})).unwrap();
+    let before = store.read_arc::<General>(Partition::General);
+    assert!(store.patch(Partition::General, &json!({"chatFontSize": "big"})).is_err());
+    let after = store.read_arc::<General>(Partition::General);
+    assert!(Arc::ptr_eq(&before, &after));
+    assert_eq!(after.chat_font_size, 18);
+    // And the next good write still lands.
+    store.patch(Partition::General, &json!({"chatFontSize": 13})).unwrap();
+    assert_eq!(store.read::<General>(Partition::General).chat_font_size, 13);
+}

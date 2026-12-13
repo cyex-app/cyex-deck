@@ -6,6 +6,8 @@
 //! V108-C39 `live.scope` can add (or swap in) the channels that have a tab, read from the tabs'
 //! own live poll (`tabs::live`), so no extra request. A card or pop-up offers to open or jump
 //! to that channel's tab.
+//! V115-L1 The minute's read of live follows also serves Home's list of the same account
+//! (`browse::follows::note_live`); alerts themselves always read fresh, as before.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -151,8 +153,14 @@ async fn live_now(app: &AppHandle, account: &str) -> Option<Vec<(ChannelCard, bo
     if let Some((token, client_id)) = auth::gql_token(app, account) {
         let http = app.state::<auth::Auth>().http.clone();
         let auth = crate::auth::gql_auth(&token, &client_id);
+        let at = std::time::Instant::now();
         match gql::followed_live_alerts(&http, auth).await {
-            Ok(Some(list)) => return Some(list.into_iter().map(|a| (a.card, a.bell)).collect()),
+            Ok(Some(list)) => {
+                // V115-L1 Home's list of this account takes it as its live check.
+                let cards = list.iter().map(|a| a.card.clone()).collect();
+                crate::browse::follows::note_live(app, account, cards, at);
+                return Some(list.into_iter().map(|a| (a.card, a.bell)).collect());
+            }
             Ok(None) => return None,
             Err(e) => eprintln!("alerts: {e}"),
         }
