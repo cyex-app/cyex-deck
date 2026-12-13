@@ -152,6 +152,8 @@
   .body {
     flex: 1;
     overflow-y: auto;
+    /* V115-S2 Opaque like .feed, so it scrolls on its own layer. */
+    background: var(--page);
   }
   .chips {
     padding: 6px 10px;

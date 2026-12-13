@@ -59,33 +59,22 @@ export function restoreOrder(before: string[], now: string[]): string[] {
   return [...before.filter((id) => here.has(id)), ...now.filter((id) => !old.has(id))];
 }
 
-/** The one move that brings `now` a step closer to `want`: the first tab out of place goes
- * before the tab that sits there. `null` when they match. Both hold the same ids. */
-export function nextMove(now: string[], want: string[]): { tab: string; before: string } | null {
-  const at = now.findIndex((id, i) => id !== want[i]);
-  return at < 0 ? null : { tab: want[at], before: now[at] };
-}
-
 export interface OrderIo {
   /** The bar's ids in order, as saved now. */
   ids(): string[];
-  /** Puts `tab` before `before`, in the group it is in, and saves. */
-  move(tab: string, before: string): Promise<void>;
+  /** Saves the bar in this order as one edit (Rust's `order`: each tab stays in its group, pins stay in front). */
+  order(ids: string[]): Promise<void>;
 }
 
 /**
- * Moves tabs one by one until the bar reads `want` (tabs that are gone meanwhile are skipped, tabs
- * that are new stay behind the rest). Stops when a move changed nothing, e.g. Rust refused it or
- * kept a pinned tab in front. `true` when the bar ended as asked.
+ * V115-P1 Saves the bar as `want` in one edit (tabs that are gone meanwhile are skipped, tabs that
+ * are new stay behind the rest). Sends nothing when the bar already reads that way. `true` when the
+ * bar ended as asked (Rust keeps a pinned tab in front, say).
  */
 export async function applyOrder(want: string[], io: OrderIo): Promise<boolean> {
-  for (let guard = want.length + 1; guard > 0; guard--) {
-    const now = io.ids();
-    const goal = restoreOrder(want, now);
-    const step = nextMove(now, goal);
-    if (!step) return true;
-    await io.move(step.tab, step.before);
-    if (io.ids().join('\n') === now.join('\n')) return false;
-  }
-  return false;
+  const now = io.ids();
+  const goal = restoreOrder(want, now);
+  if (goal.join('\n') === now.join('\n')) return true;
+  await io.order(goal);
+  return io.ids().join('\n') === goal.join('\n');
 }

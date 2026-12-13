@@ -11,8 +11,8 @@ use crate::emotes::{self, EmoteCard, menu::EmoteMenu};
 
 /// Who wears what among these users (by id), with the paints and badges they use.
 #[tauri::command]
-pub fn emotes_looks(app: AppHandle, users: Vec<String>) -> Looks {
-    emotes::looks_for(&app, &users)
+pub fn emotes_looks(app: AppHandle, window: tauri::Window, users: Vec<String>) -> Looks {
+    emotes::looks_for(&app, window.label(), &users)
 }
 
 /// V109-F78 A usercard opened: read what this user wears from 7TV, if it isn't known yet.

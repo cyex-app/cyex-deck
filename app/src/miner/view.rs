@@ -128,8 +128,7 @@ fn cache() -> std::sync::MutexGuard<'static, Option<Cached>> {
 /// The account the view reads for: the mining one, else the one picked in the miner
 /// settings, else the default.
 fn account(app: &AppHandle) -> Option<String> {
-    super::status(app)
-        .account
+    super::account(app)
         .or_else(|| super::settings(app).account)
         .or_else(|| crate::auth::accounts(app).default_id)
 }

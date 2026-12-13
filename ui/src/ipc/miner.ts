@@ -17,6 +17,8 @@ import type { TabChannel } from './bindings/TabChannel';
 
 export const minerIpc = {
   status: () => invoke<MinerStatus>('miner_status'),
+  /** V115-P2 The Miner page opened (`on`) or closed: `miner:status` carries the channel rows only while it is open. The status now. */
+  rows: (on: boolean) => invoke<MinerStatus>('miner_rows', { on }),
   log: () => invoke<LogLine[]>('miner_log'),
   /** V107-R8 Avatars and who's live while the miner is off; Rust looks up at most once a minute. */
   peek: () => invoke<MinedChannel[]>('miner_peek'),

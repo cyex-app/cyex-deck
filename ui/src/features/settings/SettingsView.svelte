@@ -528,6 +528,8 @@
   .content {
     flex: 1;
     overflow-y: auto;
+    /* V115-S2 Opaque like the sheet (solid under a wallpaper too), so it scrolls on its own layer. */
+    background: var(--bg);
     /* The column stays put when a page is short enough to need no scrollbar. */
     scrollbar-gutter: stable;
   }

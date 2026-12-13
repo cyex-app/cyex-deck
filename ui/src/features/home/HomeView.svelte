@@ -14,7 +14,10 @@
   import { settings } from '../../lib/settings.svelte';
   import ChannelRow from '../browse/ChannelRow.svelte';
   import ChannelTile from '../browse/ChannelTile.svelte';
-  import { sections } from '../browse/lists';
+  import { type Sections, filterSections, sortedSections } from '../browse/lists';
+  import { streamRank, tileRank } from '../browse/cardRank';
+  import WindowedGrid from '../../components/WindowedGrid.svelte';
+  import { nowMinute } from '../../lib/clock.svelte';
   import { nextText } from '../browse/schedule';
   import type { Nav } from '../browse/open.svelte';
   import Peek from '../browse/Peek.svelte';
@@ -47,10 +50,22 @@
   const grid = $derived(prefs.layout === 'grid');
   // V108-N05 Live channels with a hidden tag are left out. A hidden category is not: you follow them (user, 2026/11/01).
   const hiddenIn = $derived({ categories: [], tags: prefs.hiddenTags });
-  const lists = $derived.by(() => {
-    const s = sections(home.follows ?? [], home.favorites, { live: prefs.liveSort, offline: prefs.offlineSort }, query);
+  // V115-H4 Sorted when the list or the order changes; a keystroke only filters.
+  const sorted = $derived.by((): Sections => {
+    const s = sortedSections(home.follows ?? [], home.favorites, { live: prefs.liveSort, offline: prefs.offlineSort });
     return { ...s, live: visibleCards(hiddenIn, s.live) };
   });
+  const lists = $derived(filterSections(sorted, query));
+  // Each section split into live and offline once (only favorites mix them).
+  interface Split {
+    all: ChannelCard[];
+    live: ChannelCard[];
+    offline: ChannelCard[];
+  }
+  const split = (all: ChannelCard[]): Split => ({ all, live: all.filter((c) => c.stream), offline: all.filter((c) => !c.stream) });
+  const favSplit = $derived(split(lists.favorites));
+  const liveSplit = $derived({ all: lists.live, live: lists.live, offline: [] });
+  const offSplit = $derived({ all: lists.offline, live: [], offline: lists.offline });
   const owner = $derived(accounts.list.find((a) => a.userId === home.account));
   const favoriteIds = $derived(prefs.favorites.map((c) => c.id).join());
 
@@ -91,32 +106,32 @@
   }
 
   const setLayout = (layout: 'grid' | 'list') => void settings.patch('browse', { layout });
-  const live = (list: ChannelCard[]) => list.filter((c) => c.stream);
-  const offline = (list: ChannelCard[]) => list.filter((c) => !c.stream);
+  const byId = (c: ChannelCard) => c.id;
+  // V108-N03 Re-read every minute: a planned stream that started drops its line.
+  const next = (c: ChannelCard) => nextText(home.next.get(c.id), nowMinute());
+  const liveRank = (c: ChannelCard) => streamRank(c);
+  const offRank = (c: ChannelCard) => tileRank(c, next(c));
 </script>
 
-{#snippet channels(list: ChannelCard[])}
+<!-- V115-H1 Only the cards near the view are built (WindowedGrid). -->
+{#snippet channels(s: Split)}
   {#if grid}
-    {#if live(list).length}
+    {#if s.live.length}
       <div class="cards">
-        {#each live(list) as c (c.id)}
-          <StreamCard card={c} {nav} oncategory={category} ontag={tag} />
-        {/each}
+        <WindowedGrid items={s.live} key={byId} min={250} rowGap={20} colGap={14} rank={liveRank} estimate={250} memo="cards">
+          {#snippet item(c)}<StreamCard card={c} {nav} oncategory={category} ontag={tag} />{/snippet}
+        </WindowedGrid>
       </div>
     {/if}
-    {#if offline(list).length}
-      <div class="tiles">
-        {#each offline(list) as c (c.id)}
-          <ChannelTile card={c} {nav} next={nextText(home.next.get(c.id))} />
-        {/each}
-      </div>
+    {#if s.offline.length}
+      <WindowedGrid items={s.offline} key={byId} min={140} rowGap={10} colGap={10} rank={offRank} estimate={130} memo="tiles">
+        {#snippet item(c)}<ChannelTile card={c} {nav} next={next(c)} />{/snippet}
+      </WindowedGrid>
     {/if}
   {:else}
-    <div class="rows">
-      {#each list as c (c.id)}
-        <ChannelRow card={c} {nav} next={nextText(home.next.get(c.id))} />
-      {/each}
-    </div>
+    <WindowedGrid items={s.all} key={byId} estimate={36} memo="rows">
+      {#snippet item(c)}<ChannelRow card={c} {nav} next={next(c)} />{/snippet}
+    </WindowedGrid>
   {/if}
 {/snippet}
 
@@ -156,7 +171,7 @@
     {#if lists.favorites.length}
       <section>
         <h2><Icon name="starFilled" size={13} />Favorites</h2>
-        {@render channels(lists.favorites)}
+        {@render channels(favSplit)}
       </section>
     {/if}
 
@@ -164,7 +179,7 @@
       {#if lists.live.length}
         <section>
           <h2><span class="dot"></span>Live <span class="count">{lists.live.length}</span></h2>
-          {@render channels(lists.live)}
+          {@render channels(liveSplit)}
         </section>
       {/if}
       {#if !lists.live.length && lists.offline.length && !query.trim()}
@@ -181,7 +196,7 @@
               <span class="count">{lists.offline.length}</span>
             </h2>
           </button>
-          {#if offlineOpen}{@render channels(lists.offline)}{/if}
+          {#if offlineOpen}{@render channels(offSplit)}{/if}
         </section>
       {/if}
       {#if !lists.live.length && !lists.offline.length && !lists.favorites.length}
@@ -261,6 +276,9 @@
     flex: 1;
     overflow-y: auto;
     padding: 8px 20px 72px;
+    /* V115-S2 Opaque, like what it sits on: the browser can give the scroller its own layer, so a
+       scroll moves pixels instead of repainting (at 100 % scaling too). See-through under a wallpaper. */
+    background: var(--page);
   }
   section {
     margin-top: 14px;
@@ -293,28 +311,9 @@
   .fold:hover h2 {
     color: var(--text);
   }
+  /* The live grid (WindowedGrid: 250 px columns, 20/14 gaps) keeps its space above the offline tiles. */
   .cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-    gap: 20px 14px;
     margin-bottom: 14px;
-  }
-  .tiles {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: 10px;
-  }
-  .tiles > :global(*) {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 130px;
-  }
-  .rows {
-    display: flex;
-    flex-direction: column;
-  }
-  .rows > :global(*) {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 36px;
   }
   .note {
     display: flex;

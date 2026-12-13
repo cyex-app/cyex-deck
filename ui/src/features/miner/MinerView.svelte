@@ -1,6 +1,7 @@
 <!-- The points miner (08): on or off, which account mines, and its channels (1.31,
      1.33, 1.44, W3), stats (1.32) and log (W4). Settings → Miner has the rest. -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Avatar from '../../components/Avatar.svelte';
   import NeedsSignIn from '../../components/NeedsSignIn.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -36,6 +37,17 @@
     { value: 'log', label: 'Log' },
   ];
   let page = $state<Page>('channels');
+
+  // V115-P2 The channel rows come along in the status only while this page is open.
+  onMount(() => {
+    let off: (() => void) | undefined;
+    let gone = false;
+    void miner.watchRows().then((un) => (gone ? un() : (off = un)));
+    return () => {
+      gone = true;
+      off?.();
+    };
+  });
 
   const s = $derived(settings.v.miner);
   const able = $derived(accounts.list.filter((a) => a.features.includes('miner')));
@@ -178,6 +190,8 @@
     flex: 1;
     overflow-y: auto;
     padding: 12px 20px 40px;
+    /* V115-S2 Opaque, so it scrolls on its own layer (HomeView). */
+    background: var(--page);
   }
   .note {
     display: flex;

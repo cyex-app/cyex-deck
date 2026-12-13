@@ -2,10 +2,12 @@
 <script lang="ts">
   import { untrack } from 'svelte';
 
+  import WindowedGrid from '../../components/WindowedGrid.svelte';
   import type { ChannelCard } from '../../ipc/bindings/ChannelCard';
   import type { GameRef } from '../../ipc/bindings/GameRef';
   import type { Page } from '../../ipc/bindings/Page';
   import { settings } from '../../lib/settings.svelte';
+  import { streamRank } from '../browse/cardRank';
   import type { Nav } from '../browse/open.svelte';
   import StreamCard from '../browse/StreamCard.svelte';
   import { visibleCards } from './hidden';
@@ -36,23 +38,17 @@
     ),
   );
 
+  const byId = (c: ChannelCard) => c.id;
+  const rank = (c: ChannelCard) => streamRank(c, { game: showGame, tags: !!ontag });
+
   $effect(() => {
     void key;
     untrack(() => void list.reset(load));
   });
 </script>
 
-<div class="cards">
-  {#each shown as c (c.id)}
-    <StreamCard card={c} {nav} {oncategory} {ontag} {showGame} labels={list.labels[c.id]} />
-  {/each}
-</div>
+<!-- V115-H1 Only the cards near the view are built. -->
+<WindowedGrid items={shown} key={byId} min={250} rowGap={20} colGap={14} {rank} estimate={250} memo="cards">
+  {#snippet item(c)}<StreamCard card={c} {nav} {oncategory} {ontag} {showGame} labels={list.labels[c.id]} />{/snippet}
+</WindowedGrid>
 <PagedEnd {list} shown={shown.length} empty="No one is live here right now." />
-
-<style>
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-    gap: 20px 14px;
-  }
-</style>

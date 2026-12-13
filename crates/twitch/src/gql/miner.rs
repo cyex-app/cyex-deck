@@ -83,25 +83,38 @@ pub async fn points_context(http: &Http, auth: Auth<'_>, login: &str) -> Result<
     Ok(data.channel.map(PointsContext::from))
 }
 
-/// Up to 100 channels by id, with their streams. Public.
+/// Ids or logins per streams query.
+const CHUNK: usize = 100;
+/// V115-P3 Streams queries in flight at once (a 1.100 follow list is 11 of them).
+const CHUNKS_AT_ONCE: usize = 3;
+
+/// V115-P3 Runs the calls [`CHUNKS_AT_ONCE`] at a time and joins their answers in order. The
+/// first error ends it.
+async fn joined<T, Fut>(calls: Vec<Fut>) -> Result<Vec<T>>
+where
+    Fut: std::future::Future<Output = Result<Vec<T>>>,
+{
+    use futures_util::{StreamExt, TryStreamExt, stream};
+    let parts: Vec<Vec<T>> = stream::iter(calls).buffered(CHUNKS_AT_ONCE).try_collect().await?;
+    Ok(parts.into_iter().flatten().collect())
+}
+
+/// One streams query.
+async fn streams_query(http: &Http, query_text: &'static str, variables: serde_json::Value) -> Result<Vec<MinerChannel>> {
+    let data: StreamsData = query(http, Auth::PUBLIC, query_text, variables).await?;
+    Ok(data.users.into_iter().flatten().map(MinerChannel::from).collect())
+}
+
+/// Channels by id, with their streams, 100 per query. Public.
 pub async fn streams(http: &Http, ids: &[String]) -> Result<Vec<MinerChannel>> {
-    let mut out = Vec::with_capacity(ids.len());
-    for chunk in ids.chunks(100) {
-        let data: StreamsData = query(http, Auth::PUBLIC, STREAMS, json!({ "ids": chunk })).await?;
-        out.extend(data.users.into_iter().flatten().map(MinerChannel::from));
-    }
-    Ok(out)
+    let calls = ids.chunks(CHUNK).map(|c| streams_query(http, STREAMS, json!({ "ids": c }))).collect();
+    joined(calls).await
 }
 
 /// W1 The same by login, for streams playing in the app.
 pub async fn streams_by_logins(http: &Http, logins: &[String]) -> Result<Vec<MinerChannel>> {
-    let mut out = Vec::with_capacity(logins.len());
-    for chunk in logins.chunks(100) {
-        let data: StreamsData =
-            query(http, Auth::PUBLIC, STREAMS_BY_LOGIN, json!({ "logins": chunk })).await?;
-        out.extend(data.users.into_iter().flatten().map(MinerChannel::from));
-    }
-    Ok(out)
+    let calls = logins.chunks(CHUNK).map(|c| streams_query(http, STREAMS_BY_LOGIN, json!({ "logins": c }))).collect();
+    joined(calls).await
 }
 
 /// C22 Claims a bonus chest. The new balance, or Twitch's error code.
@@ -391,6 +404,33 @@ struct ContributePayload {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[tokio::test]
+    async fn v115_p3_chunks_run_three_at_a_time_in_order() {
+        let ids: Vec<String> = (0..650).map(|n| n.to_string()).collect();
+        let (now, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let (now, most) = (&now, &most);
+        let calls = ids
+            .chunks(CHUNK)
+            .map(|chunk| async move {
+                most.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+                for _ in 0..5 {
+                    tokio::task::yield_now().await;
+                }
+                now.fetch_sub(1, Ordering::SeqCst);
+                Ok(chunk.to_vec())
+            })
+            .collect();
+        let out = joined(calls).await.unwrap();
+        assert_eq!(out, ids);
+        assert_eq!(most.load(Ordering::SeqCst), CHUNKS_AT_ONCE);
+        let calls = ids
+            .chunks(CHUNK)
+            .map(|chunk| async move { if chunk[0] == "300" { Err(crate::Error::Refused("x".into())) } else { Ok(chunk.to_vec()) } })
+            .collect();
+        assert!(joined::<String, _>(calls).await.is_err());
+    }
 
     #[test]
     fn v110_u68_streak_counts_read_as_text_or_number() {

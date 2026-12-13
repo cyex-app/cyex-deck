@@ -27,12 +27,13 @@ pub fn init(app: &AppHandle) {
 
 fn sample(app: &AppHandle, secs: u64) -> serde_json::Value {
     let (live, peak, blocks, total) = crate::sys::heap::stats();
-    let tasks = tokio::runtime::Handle::try_current()
-        .map(|h| h.metrics().num_alive_tasks())
-        .unwrap_or(0);
+    let (tasks, workers) = tokio::runtime::Handle::try_current()
+        .map(|h| (h.metrics().num_alive_tasks(), h.metrics().num_workers()))
+        .unwrap_or((0, 0));
     serde_json::json!({
         "s": secs, "heapMB": mb(live), "peakMB": mb(peak), "blocks": blocks, "allocs": total,
-        "tasks": tasks, "chat": crate::chat::probe(app), "emotes": crate::emotes::probe(app),
+        // V115-P5 The async workers the app runs on.
+        "tasks": tasks, "workers": workers, "chat": crate::chat::probe(app), "emotes": crate::emotes::probe(app),
     })
 }
 

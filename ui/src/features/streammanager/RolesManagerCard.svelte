@@ -221,7 +221,7 @@
               {#if r.modified}<span class="at"><When at={r.modified} {now} /></span>{/if}
             </div>
             <div class="chips">
-              {#each r.roles as role (role)}
+              {#each r.roles as role, i (i)}
                 <span class="chip">
                   {ROLE_NAME[role]}
                   <button class="rm" aria-label="Remove {ROLE_NAME[role]}" disabled={busy[r.login]} onclick={(e) => arm(e, r, role)}>

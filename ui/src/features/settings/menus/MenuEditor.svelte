@@ -321,7 +321,7 @@
     {#if chips.length}<li>Your own entries can use {chips.map((c) => `$(${c})`).join(' ')}.</li>{/if}
   </ul>
 </div>
-{#each notes as n (n)}<p class="soft">{n}</p>{/each}
+{#each notes as n, i (i)}<p class="soft">{n}</p>{/each}
 
 <span class="sr-only" role="status" aria-live="polite">{said}</span>
 

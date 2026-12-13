@@ -101,7 +101,9 @@ pub fn spawn(app: AppHandle) {
 }
 
 fn on(app: &AppHandle) -> bool {
-    wanted(&app.state::<Settings>().read::<ChatSettings>(Partition::Chat), cyex_core::CYEXTV_READY)
+    // V115-P4 The settings are read only while cyex.tv is ready.
+    cyex_core::CYEXTV_READY
+        && wanted(&app.state::<Settings>().read::<ChatSettings>(Partition::Chat), cyex_core::CYEXTV_READY)
 }
 
 /// V112-23 The setting counts only while cyex.tv is ready: off, nothing is looked up or followed.

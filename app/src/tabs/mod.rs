@@ -3,6 +3,7 @@
 //! closed tabs (U10), importing a Chatterino layout (V1041-02). The tab model and its rules
 //! live in `cyex_settings::schema::tabs`.
 
+mod changed;
 mod closed;
 pub mod follow;
 pub mod import;
@@ -28,6 +29,7 @@ use crate::settings::Settings;
 pub fn init(app: &AppHandle) {
     app.manage(closed::ClosedTabs::default());
     app.manage(mute::Muted::default());
+    changed::init(app);
     resume::init(app);
     import::init(app);
     // V108-N21 After a crash they wait for the user's pick (`resume`).
@@ -42,13 +44,23 @@ fn start(app: &AppHandle) {
     live::spawn(app);
 }
 
-/// The tabs partition changed, from any window, an import or a restored backup.
+/// The tabs partition changed, from any window, an import or a restored backup. V115-P1 Each
+/// follower runs only when what it reads changed: a tab switch moves the shown chats and what
+/// plugins see, nothing else.
 pub fn on_changed(app: &AppHandle) {
-    rooms::sync(app);
-    mute::prune(app);
-    live::nudge(app);
-    crate::miner::on_settings(app);
-    crate::plugins::events::layout(app);
+    let d = changed::take(app);
+    if d.members {
+        rooms::sync(app);
+        mute::prune(app);
+        live::nudge(app);
+        crate::miner::on_settings(app);
+    }
+    if d.members || d.active {
+        crate::chat::shown::tabs_changed(app);
+    }
+    if d.any {
+        crate::plugins::events::layout(app);
+    }
 }
 
 /// Joins and leaves rooms again, e.g. when the chats the miner sits in change.

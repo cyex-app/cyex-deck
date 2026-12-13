@@ -85,3 +85,27 @@ export function positionAt(g: Glide, now: number): number {
 export function frame(g: Glide, now: number, max: number): { top: number; done: boolean } {
   return { top: clampTop(positionAt(g, now), max), done: now - g.start >= SCROLL_MS };
 }
+
+/** V115-S1 A notch handed to the browser (`scrollTo` with `smooth`): where the view set out,
+ *  its target, and until when it may still be on its way. */
+export interface Heading {
+  from: number;
+  to: number;
+  until: number;
+}
+
+/** V115-S1 How long a browser glide may take: Chromium's programmatic curve is 200 ms at most;
+ *  some room for a late frame. */
+export const ENGINE_MS = 300;
+
+/**
+ * V115-S1 Where the next notch counts from: the target of a browser glide still on its way, so
+ * notches add up as in `aim`; else where the view is. A view off the glide's path (something
+ * moved it: lines put in above, a jump) counts from where it is, so nothing jumps back.
+ */
+export function heading(h: Heading | null | undefined, top: number, now: number): number {
+  if (!h || now >= h.until) return top;
+  const lo = Math.min(h.from, h.to) - CLOSE;
+  const hi = Math.max(h.from, h.to) + CLOSE;
+  return top >= lo && top <= hi ? h.to : top;
+}

@@ -734,3 +734,72 @@ fn old_tab_files_load_unpinned_and_uncoloured() {
     let tab: Tab = serde_json::from_str(r#"{"id":"x","columns":[]}"#).unwrap();
     assert!(!tab.pinned && tab.color.is_none());
 }
+
+/// V115-P1 What Sort tabs did before `Order`: one `Move` per step (in the tab's own group), the
+/// first tab out of place before the one sitting there, until the bar matches or a move changes
+/// nothing. Returns how many moves it sent.
+fn moves_one_by_one(t: &mut Tabs, want: &[String]) -> usize {
+    let mut sent = 0;
+    for _ in 0..=want.len() {
+        let now: Vec<String> = order(t).into_iter().map(str::to_owned).collect();
+        let mut goal: Vec<String> = want.iter().filter(|id| now.contains(id)).cloned().collect();
+        goal.extend(now.iter().filter(|id| !want.contains(id)).cloned());
+        let Some(at) = now.iter().zip(&goal).position(|(n, g)| n != g) else {
+            return sent;
+        };
+        let group = t.tab(&goal[at]).unwrap().group.clone();
+        apply(t, TabOp::Move { tab: goal[at].clone(), before: Some(now[at].clone()), group });
+        sent += 1;
+        if order(t) == now.iter().map(String::as_str).collect::<Vec<_>>() {
+            return sent;
+        }
+    }
+    sent
+}
+
+/// A bar with two groups, pinned tabs loose and in a group, and loose tabs between.
+fn mixed() -> Tabs {
+    let mut t = tabs(&["a", "b", "c", "d", "e", "f", "g", "h", "i"]);
+    apply(&mut t, TabOp::NewGroup { tabs: ids(&["c", "d", "e"]), name: "g".into(), color: GroupColor::Blue });
+    apply(&mut t, TabOp::NewGroup { tabs: ids(&["g", "h"]), name: "h".into(), color: GroupColor::Red });
+    apply(&mut t, TabOp::Pin { tabs: ids(&["b", "d"]), pinned: true });
+    t
+}
+
+#[test]
+fn ordering_at_once_equals_the_moves_one_by_one() {
+    let base = mixed();
+    let bar: Vec<String> = order(&base).into_iter().map(str::to_owned).collect();
+    // Every rotation and its reverse, plus lists with closed and missing ids.
+    let mut wants: Vec<Vec<String>> = Vec::new();
+    for k in 0..bar.len() {
+        let mut w = bar.clone();
+        w.rotate_left(k);
+        wants.push(w.clone());
+        w.reverse();
+        wants.push(w);
+    }
+    wants.push(ids(&["i", "gone", "a", "h"]));
+    wants.push(ids(&["e", "e", "c", "f"]));
+    wants.push(Vec::new());
+    for want in wants {
+        let mut one = base.clone();
+        moves_one_by_one(&mut one, &want);
+        let mut all = base.clone();
+        apply(&mut all, TabOp::Order { ids: want.clone() });
+        assert_eq!(all, one, "order {want:?}");
+    }
+}
+
+#[test]
+fn ordering_sorts_inside_groups_and_skips_closed_tabs() {
+    let mut t = mixed();
+    assert_eq!(order(&t), ["b", "a", "d", "c", "e", "f", "g", "h", "i"]);
+    // Z-A as Sort tabs asks for it: pins in place, groups sorted inside, loose tabs around them.
+    apply(&mut t, TabOp::Order { ids: ids(&["b", "i", "d", "e", "c", "gone", "f", "h", "g", "a"]) });
+    assert_eq!(order(&t), ["b", "i", "d", "e", "c", "f", "h", "g", "a"]);
+    assert!(t.tab("gone").is_none());
+    let same = t.clone();
+    apply(&mut t, TabOp::Order { ids: order(&same).into_iter().map(str::to_owned).collect() });
+    assert_eq!(t, same);
+}

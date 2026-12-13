@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { markOf, nearest, place } from './scrollMarks.ts';
+import { FAST_MS, marked, markOf, nearest, newMark, place, sameTicks, SLOW_MS } from './scrollMarks.ts';
 
 test('highlights use their own color, else their kind', () => {
   assert.deepEqual(markOf({ id: 'a', highlight: { kind: 'mention' } }), { color: '--accent-line', rank: 8 });
@@ -53,4 +53,26 @@ test('the closest tick within reach is picked', () => {
   assert.equal(nearest(t, 101)?.id, 'a');
   assert.equal(nearest(t, 107)?.id, 'b');
   assert.equal(nearest(t, 150), null);
+});
+
+test('V115-S5 nothing marked is nothing to do', () => {
+  assert.equal(marked([{ id: 'a' }, { id: 'b', notice: { kind: 'info' } }]).size, 0);
+  assert.deepEqual([...marked([{ id: 'a' }, { id: 'b', notice: { kind: 'raid' } }]).keys()], ['b']);
+});
+
+test('V115-S5 a marked line since the last look redraws soon; older ones wait', () => {
+  const lines = [{ id: 'a', highlight: { kind: 'mention' } }, { id: 'b' }, { id: 'c' }];
+  assert.equal(newMark(lines, 'b'), false, 'only plain lines came in');
+  assert.equal(newMark(lines, undefined), true, 'first look');
+  assert.equal(newMark([...lines, { id: 'd', notice: { kind: 'sub' } }], 'c'), true);
+  assert.equal(newMark(lines, 'gone', 2), false, 'looks back only so far');
+  assert.ok(FAST_MS < SLOW_MS);
+});
+
+test('V115-S5 the same ticks need no redraw', () => {
+  const t = place([at('a', 500), at('b', 1500)], 2000, 400);
+  assert.ok(sameTicks(t, place([at('a', 500), at('b', 1500)], 2000, 400)));
+  assert.ok(!sameTicks(t, place([at('a', 500), at('b', 1600)], 2000, 400)));
+  assert.ok(!sameTicks(t, t.slice(1)));
+  assert.ok(sameTicks([], []));
 });

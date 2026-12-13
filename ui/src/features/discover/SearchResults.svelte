@@ -1,6 +1,7 @@
 <!-- 1.7 Channels and categories matching what's typed. Live channels first. -->
 <script lang="ts">
   import EmptyState from '../../components/EmptyState.svelte';
+  import WindowedGrid from '../../components/WindowedGrid.svelte';
   import type { Category } from '../../ipc/bindings/Category';
   import type { ChannelCard } from '../../ipc/bindings/ChannelCard';
   import { discoverIpc } from '../../ipc/browse';
@@ -48,6 +49,8 @@
     return [...list.filter((c) => c.stream), ...list.filter((c) => !c.stream)];
   }
 
+  const byId = (c: ChannelCard) => c.id;
+
   /** Bumped per query: a "more" for an older one is dropped. */
   let gen = 0;
 
@@ -88,9 +91,10 @@
 
 {#if channels.length}
   <h2>Channels</h2>
-  <div class="rows">
-    {#each channels as c (c.id)}<ChannelRow card={c} {nav} />{/each}
-  </div>
+  <!-- V115-H1 A long result list builds only the rows near the view. -->
+  <WindowedGrid items={channels} key={byId} estimate={36}>
+    {#snippet item(c)}<ChannelRow card={c} {nav} />{/snippet}
+  </WindowedGrid>
   {#if cursor}
     <button class="more" disabled={loading} onclick={more}>{loading ? 'Loading…' : 'More channels'}</button>
   {/if}
@@ -110,10 +114,6 @@
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
     gap: 14px 10px;
     margin-bottom: 20px;
-  }
-  .rows {
-    display: flex;
-    flex-direction: column;
   }
   .more {
     display: block;

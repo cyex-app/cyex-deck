@@ -233,6 +233,8 @@
     flex: 1;
     overflow-y: auto;
     padding: 16px 20px 72px;
+    /* V115-S2 Opaque, so it scrolls on its own layer (HomeView). */
+    background: var(--page);
   }
   .chips {
     display: flex;

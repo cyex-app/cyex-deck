@@ -121,6 +121,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         subs::twitch_connected,
         browse::home_follows,
         miner::miner_status,
+        miner::miner_rows,
         miner::miner_log,
         miner::miner_log_clear,
         miner::miner_peek,

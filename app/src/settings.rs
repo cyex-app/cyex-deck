@@ -464,7 +464,6 @@ impl Settings {
     fn after_change(&self, app: &AppHandle, changed: &[(Partition, &Value)], notify: bool) {
         if changed.iter().any(|(p, _)| *p == Partition::Tabs) {
             crate::tabs::on_changed(app);
-            crate::chat::shown::tabs_changed(app);
         }
         if changed
             .iter()

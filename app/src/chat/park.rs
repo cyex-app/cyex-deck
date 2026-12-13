@@ -83,12 +83,21 @@ pub fn held_lines(inner: &Inner) -> usize {
     hidden + inner.parked.lines()
 }
 
+/// V115-P9 Under the budget and the parked count: nothing to cut (what `budget::cuts` finds then).
+fn within(inner: &Inner) -> bool {
+    inner.parked.rooms.len() <= budget::PARKED_MAX && held_lines(inner) <= budget::LINE_BUDGET
+}
+
 /// Brings hidden and parked rooms under the line budget. Shown rooms don't count.
 pub fn enforce(inner: &mut Inner) {
-    let mut keys: Vec<(RoomKey, bool)> = Vec::new();
+    // V115-P9 The usual case every 10 s: no lists built, no keys copied.
+    if within(inner) {
+        return;
+    }
+    let mut keys: Vec<(&RoomKey, bool)> = Vec::new();
     let mut held: Vec<Held> = Vec::new();
     for (key, e) in inner.rooms.iter().filter(|(_, e)| e.views.is_empty()) {
-        keys.push((key.clone(), false));
+        keys.push((key, false));
         held.push(Held {
             lines: e.room.kept(),
             last_shown: e.last_shown,
@@ -97,7 +106,7 @@ pub fn enforce(inner: &mut Inner) {
         });
     }
     for (key, p) in &inner.parked.rooms {
-        keys.push((key.clone(), true));
+        keys.push((key, true));
         held.push(Held {
             lines: p.room.kept(),
             last_shown: p.at,
@@ -105,16 +114,19 @@ pub fn enforce(inner: &mut Inner) {
             small: false,
         });
     }
-    for cut in budget::cuts(&held, budget::LINE_BUDGET, budget::PARKED_MAX) {
-        match cut {
-            Cut::Shrink(i) => {
-                if let Some(e) = inner.rooms.get_mut(&keys[i].0) {
-                    e.room.set_background(true);
-                }
-            }
-            Cut::Drop(i) => {
-                inner.parked.rooms.remove(&keys[i].0);
-            }
+    // Only the keys cut are copied.
+    let cuts: Vec<(RoomKey, bool)> = budget::cuts(&held, budget::LINE_BUDGET, budget::PARKED_MAX)
+        .into_iter()
+        .map(|cut| match cut {
+            Cut::Shrink(i) => (keys[i].0.clone(), false),
+            Cut::Drop(i) => (keys[i].0.clone(), true),
+        })
+        .collect();
+    for (key, drop) in cuts {
+        if drop {
+            inner.parked.rooms.remove(&key);
+        } else if let Some(e) = inner.rooms.get_mut(&key) {
+            e.room.set_background(true);
         }
     }
 }
@@ -197,6 +209,21 @@ mod tests {
         assert!(held_lines(&inner) <= budget::LINE_BUDGET);
         assert!(inner.rooms[&key("c0")].room.background(), "shown longest ago");
         assert!(!inner.rooms[&key("c39")].room.background(), "shown last");
+    }
+
+    #[test]
+    fn v115_p9_under_the_budget_nothing_is_looked_at() {
+        let mut inner = Inner::default();
+        assert!(within(&inner));
+        inner.rooms.insert(key("a"), crate::chat::Entry::hidden(room(3), 1));
+        inner.parked.park(key("b"), room(2), 1, true);
+        assert!(within(&inner));
+        for i in 0..budget::PARKED_MAX {
+            inner.parked.park(key(&format!("p{i}")), room(1), 2, true);
+        }
+        assert!(!within(&inner), "one parked chat too many");
+        enforce(&mut inner);
+        assert!(within(&inner));
     }
 
     #[test]

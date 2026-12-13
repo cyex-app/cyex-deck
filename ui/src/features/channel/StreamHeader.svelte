@@ -10,13 +10,12 @@
   import { tooltip } from '../../components/tooltip.svelte';
   import type { ChannelInfo } from '../../ipc/bindings/ChannelInfo';
   import type { Tile } from '../../ipc/bindings/Tile';
-  import { nowSecond } from '../../lib/clock.svelte';
   import { formatNumber } from '../../lib/format';
   import { liveTip, offlineTip } from './channelTip';
   import { knownLastStream, loadLastStream } from './channelInfo.svelte';
   import type { Page } from '../player/players.svelte';
   import StoryRing from '../player/StoryRing.svelte';
-  import { uptime } from '../player/time';
+  import Uptime from './Uptime.svelte';
   import ViewerChart from './ViewerChart.svelte';
 
   interface Props {
@@ -69,7 +68,6 @@
   />
   <div class="what">
     {#if stream}
-      {@const up = uptime(stream.startedAt, nowSecond())}
       <span class="title" onpointerenter={() => (hoverAt = Date.now())} use:tooltip={nameTip}>
         <span class="dot" class:rerun={stream.rerun}></span><span class="text">{stream.title || tile.channel.name}</span>
       </span>
@@ -78,7 +76,7 @@
             class="watching"
             aria-expanded={chart}
             use:tooltip={'Viewers over time'}
-            onclick={() => (chart = !chart)}>{formatNumber(stream.viewers)} watching</button><Popover bind:open={chart} align="start" label="Viewers over time"><ViewerChart channelId={tile.channel.id} /></Popover></span>{#if up}{' · '}<span class="up">{up}</span>{/if}
+            onclick={() => (chart = !chart)}>{formatNumber(stream.viewers)} watching</button><Popover bind:open={chart} align="start" label="Viewers over time"><ViewerChart channelId={tile.channel.id} /></Popover></span><Uptime startedAt={stream.startedAt} />
       </span>
     {:else}
       <!-- V110-F84 In its own span: ellipsis doesn't reach text straight inside a flex box. -->
@@ -146,9 +144,6 @@
     /* Room for the hit area below, which the ellipsis clip would cut. Layout unchanged. */
     padding-block: 5px;
     margin-block: -5px;
-  }
-  .up {
-    font-variant-numeric: tabular-nums;
   }
   .wrap {
     display: inline;

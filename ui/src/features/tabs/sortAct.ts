@@ -1,5 +1,5 @@
-// V115-02 "Sort tabs" in the tab bar's menu: reads the bar, sorts it once, saves the new order the
-// way a drag does (one Move per tab that has to change) and offers Undo for 10 seconds.
+// V115-02 "Sort tabs" in the tab bar's menu: reads the bar, sorts it once, saves the new order
+// as one edit (V115-P1 Rust's `order`, one change and one save) and offers Undo for 10 seconds.
 
 import type { Tab } from '../../ipc/bindings/Tab';
 import { settings } from '../../lib/settings.svelte';
@@ -22,10 +22,10 @@ function viewersOf(tab: Tab): number | null {
 
 const rows = (): SortTab[] => tabs.list.map((t) => ({ id: t.id, name: label(t), group: t.group ?? null, pinned: !!t.pinned, viewers: viewersOf(t) }));
 
-/** The saved bar, moved one tab at a time like a drag (the group a tab is in stays). */
+/** The saved bar, put in order in one edit (the group a tab is in stays). */
 const io: OrderIo = {
   ids: () => snapshot(tabs.list),
-  move: async (tab, before) => void (await tabs.apply({ op: 'move', tab, before, group: tabs.tab(tab)?.group ?? null })),
+  order: async (ids) => void (await tabs.apply({ op: 'order', ids })),
 };
 
 /** Sorts the bar once (a snapshot of now, not a rule). Does nothing while tabs are locked or when the order would not change. */

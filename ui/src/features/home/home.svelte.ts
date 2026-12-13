@@ -8,10 +8,12 @@ import { accounts } from '../../lib/accounts.svelte';
 import { everyShown } from '../../lib/awake';
 import { errorText } from '../../lib/errors';
 import { latest } from '../../lib/latest';
+import { reuseList, reuseMap } from '../../lib/reuse';
 import { settings } from '../../lib/settings.svelte';
 import { toast } from '../../lib/toast.svelte';
 
 const POLL_MS = 60_000;
+const byId = (c: ChannelCard) => c.id;
 
 class HomeStore {
   /** Account picked in home's header; `null` follows the default. */
@@ -55,12 +57,14 @@ class HomeStore {
     ]);
     if (!live()) return;
     this.loading = false;
-    if (favorites.status === 'fulfilled' && favLive()) this.favorites = favorites.value;
+    // V115-H3 Unchanged channels keep their objects, an unchanged list stays the same list.
+    if (favorites.status === 'fulfilled' && favLive()) this.favorites = reuseList(this.favorites, favorites.value, byId);
     // V108-N03 Not awaited: the cards show first, the "next" lines follow.
     void this.loadNext(follows.status === 'fulfilled' ? (follows.value ?? []) : (this.follows ?? []));
     if (this.account !== account) return;
     if (follows.status === 'fulfilled') {
-      this.follows = follows.value;
+      const prev = this.owner === account ? this.follows : null;
+      this.follows = follows.value && reuseList(prev, follows.value, byId);
       this.owner = account;
       this.error = null;
     } else {
@@ -77,13 +81,13 @@ class HomeStore {
   private async loadNext(follows: ChannelCard[]): Promise<void> {
     const ids = [...new Set([...follows, ...this.favorites].filter((c) => !c.stream).map((c) => c.id))];
     if (!ids.length) {
-      this.next = new Map();
+      if (this.next.size) this.next = new Map();
       return;
     }
     const live = this.nextSeq.begin();
     try {
       const got = await scheduleIpc.next(ids);
-      if (live()) this.next = new Map(got.map((n) => [n.id, n]));
+      if (live()) this.next = reuseMap(this.next, new Map(got.map((n) => [n.id, n])));
     } catch {
       // The lines stay as they were.
     }
@@ -107,7 +111,7 @@ class HomeStore {
     const live = this.favSeq.begin();
     try {
       const f = await homeIpc.channels(ids);
-      if (live()) this.favorites = f;
+      if (live()) this.favorites = reuseList(this.favorites, f, byId);
     } catch {
       // Kept as they were; the next refresh tries again.
     }

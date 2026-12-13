@@ -11,9 +11,11 @@
   import { tooltip } from '../../components/tooltip.svelte';
   import { cardClick, cardMenu } from './cardMenu';
   import { labelChip } from './labels';
+  import { nowMinute } from '../../lib/clock.svelte';
   import { preview, uptimeShort } from './lists';
   import { type Nav, picked } from './open.svelte';
   import QuickOpen from './QuickOpen.svelte';
+  import { keys, warm } from './quickKeys.svelte';
 
   interface Props {
     card: ChannelCard;
@@ -34,9 +36,11 @@
   const stream = $derived(card.stream!);
   const click = $derived(cardClick(nav, card));
   const started = $derived(Date.parse(stream.startedAt));
+  // V115-H2 The quick buttons are built on first hover or focus (or while the keyboard is in use).
+  let hot = $state(false);
 </script>
 
-<div class="card" class:picked={picked.has(card.id)}>
+<div class="card" class:picked={picked.has(card.id)} use:warm={() => (hot = true)}>
   <button
     class="pic"
     aria-label="Open {card.name}"
@@ -45,7 +49,7 @@
     onmousedown={click.onmousedown}
     oncontextmenu={(e) => (e.preventDefault(), openMenu(e, cardMenu(nav, card)))}
   >
-    <img src={preview(card.login)} alt="" loading="lazy" decoding="async" />
+    <img src={preview(card.login, 440, 248, nowMinute())} alt="" loading="lazy" decoding="async" />
     {#if stream.rerun || chip}
       <span class="badges">
         {#if stream.rerun}<span class="tag rerun">Rerun</span>{/if}
@@ -53,9 +57,9 @@
       </span>
     {/if}
     <span class="tag viewers">{formatShort(stream.viewers)} {stream.viewers === 1 ? 'viewer' : 'viewers'}</span>
-    {#if started}<span class="tag uptime">{uptimeShort(stream.startedAt)}</span>{/if}
+    {#if started}<span class="tag uptime">{uptimeShort(stream.startedAt, nowMinute())}</span>{/if}
   </button>
-  <div class="quick"><QuickOpen channel={card} {nav} /></div>
+  <div class="quick">{#if hot || keys.on}<QuickOpen channel={card} {nav} />{/if}</div>
   <div class="info">
     <Avatar src={card.avatar} name={card.name} size={32} />
     <div class="text">
@@ -70,7 +74,8 @@
       {/if}
       {#if ontag && stream.tags.length}
         <div class="tags">
-          {#each stream.tags.slice(0, 3) as t (t)}
+          <!-- V115-07 By place: a stream can carry the same tag twice, and a repeated key took the whole list down. -->
+          {#each stream.tags.slice(0, 3) as t, i (i)}
             <button class="chip" title={t} onclick={() => ontag(t)}>{t}</button>
           {/each}
           {#if stream.tags.length > 3}<span class="more" title={stream.tags.slice(3).join(', ')}>+{stream.tags.length - 3}</span>{/if}

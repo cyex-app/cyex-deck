@@ -178,6 +178,7 @@ pub fn exports_changed(app: &AppHandle) {
         state.wants_lines.store(any, Ordering::Relaxed);
         let events = running.iter().any(|p| Event::CHAT.iter().any(|e| p.has(*e)));
         state.wants_events.store(events, Ordering::Relaxed);
+        crate::chat::plugin_events(events);
     }
     let _ = app.emit(CHANGED_EVENT, ());
 }

@@ -14,13 +14,13 @@
 //   there; otherwise the lines just above the box stay where they were.
 // - Scrolled up or paused, the drawn window holds; following again for SHRINK_MS shrinks it.
 // - V114 Scrolled up or paused, at most CAP lines are drawn. Lines past that wait below: the
-//   bottom of the window draws STEP newer ones, and following again goes straight to the newest.
+//   bottom of the window draws NEWER_STEP newer ones, and following again goes straight to the newest.
 // - V108-C01 A chat that opens draws FIRST lines; the list widens it to WINDOW a frame later.
 // - The first placement at the bottom ignores the pause (v1.07 t1): a chat that opens under a
 //   resting mouse still starts at its newest line.
 
 import { glideMs } from './glide.ts';
-import { around, CAP, endOf, FIRST, hold, newer, older, SHRINK_MS, startOf, WINDOW, type From } from './lineWindow.ts';
+import { around, CAP, endOf, FIRST, hold, nearTop, newer, older, SHRINK_MS, startOf, WINDOW, type From } from './lineWindow.ts';
 
 type Item = { id: string; ts: number };
 
@@ -319,7 +319,7 @@ export class ChatScroll<T extends Item = Item> {
     if (!this.#below && (down || m.height <= m.client)) this.#follow(true);
     else if (this.#dragging) this.#follow(false);
     else if (this.#following && !this.paused) out = 'bottom';
-    if (!this.#following && m.top < m.client && this.#older()) out = 'older';
+    if (!this.#following && nearTop(m.top, m.client) && this.#older()) out = 'older';
     return out;
   }
 
@@ -398,7 +398,7 @@ export class ChatScroll<T extends Item = Item> {
     return true;
   }
 
-  /** V114 STEP newer lines at the bottom of a capped window. */
+  /** V114 NEWER_STEP newer lines at the bottom of a capped window. */
   #newer(): boolean {
     if (this.#growing) return false;
     const next = newer(this.#src.lines(), this.#from, undefined, this.#size, CAP);

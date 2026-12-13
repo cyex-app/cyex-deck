@@ -193,6 +193,14 @@ pub fn changed(app: &AppHandle) {
     });
 }
 
+/// V115-P6 A view's own chat panel opened or closed: not counted as shown, but [`lane`] counts
+/// every view, so waiting loads look again.
+pub fn nudge(app: &AppHandle) {
+    if let Some(shown) = app.try_state::<Shown>() {
+        shown.wake.send_modify(|n| *n += 1);
+    }
+}
+
 /// Sends once `until` has passed.
 fn send_at(app: &AppHandle, until: Instant) {
     let app = app.clone();

@@ -102,7 +102,7 @@
     {#if lock.warning.reason}<p class="reason">{lock.warning.reason}</p>{/if}
     {#if lock.warning.rules.length}
       <ul class="rules" aria-label="Rules cited">
-        {#each lock.warning.rules as rule (rule)}<li>{rule}</li>{/each}
+        {#each lock.warning.rules as rule, i (i)}<li>{rule}</li>{/each}
       </ul>
     {/if}
     <p class="hint">Acknowledge it to chat again.</p>

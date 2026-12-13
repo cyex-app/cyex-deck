@@ -60,6 +60,24 @@ use tauri::RunEvent;
 #[global_allocator]
 static HEAP: sys::heap::Counting = sys::heap::Counting;
 
+/// V115-P5 Async workers. Tokio's default is one per core (16 here), and the app's timers wake them
+/// all through the day; the work is network waits and short locks. Blocking calls go to
+/// `spawn_blocking`, which keeps its own default pool.
+const WORKERS: usize = 4;
+
+/// V115-P5 Set before the builder exists: nothing may have touched Tauri's runtime yet.
+fn runtime() {
+    match tokio::runtime::Builder::new_multi_thread().worker_threads(WORKERS).enable_all().build() {
+        Ok(rt) => {
+            // Lives as long as the app; never dropped (a drop would wait for blocking work).
+            let rt: &'static tokio::runtime::Runtime = Box::leak(Box::new(rt));
+            tauri::async_runtime::set(rt.handle().clone());
+        }
+        // Tauri then builds its default one on first use.
+        Err(e) => eprintln!("async runtime: {e}"),
+    }
+}
+
 fn main() {
     // V111-25 A mocks build never runs on the real settings: without a test data folder it
     // stops before it reads or writes anything (an agent's test run once started without one).
@@ -68,6 +86,7 @@ fn main() {
         eprintln!("test build: set {} to a test data folder", paths::DATA_DIR_VAR);
         std::process::exit(2);
     }
+    runtime();
     let builder = tauri::Builder::default();
     // Must be the first plugin: a second launch focuses the running app instead.
     // Mocks builds only: CYEX_MULTI with CYEX_DATA_DIR lets test copies run side by side.

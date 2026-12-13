@@ -188,6 +188,8 @@
     flex: 1;
     overflow-y: auto;
     padding: 8px 16px 16px;
+    /* V115-S2 Opaque, so it scrolls on its own layer (HomeView). */
+    background: var(--page);
   }
   h3 {
     margin: 14px 0 6px;
