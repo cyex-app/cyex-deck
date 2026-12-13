@@ -25,6 +25,7 @@ export const WATCHING: Entry[] = [
   {
     id: 'player.lowLatency',
     page: 'player',
+    needs: 'lowLatency',
     label: 'Low latency',
     description: 'A few seconds behind the stream instead of about ten.',
     keywords: ['delay'],

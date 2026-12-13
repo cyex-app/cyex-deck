@@ -44,4 +44,10 @@ lowMemory: boolean,
 /**
  * L124 Cross-fades between whole-page states (`document.startViewTransition`). L144 Never on Linux.
  */
-viewTransitions: boolean, };
+viewTransitions: boolean, 
+/**
+ * L153 Twitch's low latency (the newest segment played as it arrives). Off on Linux media
+ * stacks older than GStreamer 1.24 / WebKitGTK 2.52 (the AppImage's): the setting hides and
+ * streams play as with it off (`sys::media::low_latency_works`).
+ */
+lowLatency: boolean, };

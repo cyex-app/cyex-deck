@@ -23,6 +23,7 @@
   import { bindingOf } from '../../lib/hotkeys.svelte';
   import { latest } from '../../lib/latest';
   import { BASE, reduced } from '../../lib/motion';
+  import { platform } from '../../lib/platform';
   import { settings } from '../../lib/settings.svelte';
   import { toast } from '../../lib/toast.svelte';
   import Celebration from './Celebration.svelte';
@@ -131,7 +132,8 @@
   // values restart the stream.
   const login = $derived(tile.channel.login);
   const account = $derived(tile.account);
-  const lowLatency = $derived(settings.v.player.lowLatency);
+  // L153 Not on a Linux media stack that breaks on it (the AppImage's): plays as with it off.
+  const lowLatency = $derived(settings.v.player.lowLatency && platform.lowLatency);
 
   $effect(() => {
     if (!video) return;

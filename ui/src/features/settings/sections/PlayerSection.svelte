@@ -64,7 +64,7 @@
   <Toggle label="Block ads" checked={p.blockAds} onchange={(v) => settings.patch('player', { blockAds: v })} />
 </Row>
 
-<Row setting="player.lowLatency" label="Low latency" hint="A few seconds behind the stream instead of about ten.">
+<Row setting="player.lowLatency" needs="lowLatency" label="Low latency" hint="A few seconds behind the stream instead of about ten.">
   <Toggle label="Low latency" checked={p.lowLatency} onchange={(v) => settings.patch('player', { lowLatency: v })} />
 </Row>
 

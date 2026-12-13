@@ -44,6 +44,10 @@ pub struct Platform {
     pub low_memory: bool,
     /// L124 Cross-fades between whole-page states (`document.startViewTransition`). L144 Never on Linux.
     pub view_transitions: bool,
+    /// L153 Twitch's low latency (the newest segment played as it arrives). Off on Linux media
+    /// stacks older than GStreamer 1.24 / WebKitGTK 2.52 (the AppImage's): the setting hides and
+    /// streams play as with it off (`sys::media::low_latency_works`).
+    pub low_latency: bool,
 }
 
 impl Platform {
@@ -61,6 +65,7 @@ impl Platform {
             thumbnails: true,
             low_memory: true,
             view_transitions: true,
+            low_latency: true,
         }
     }
 
@@ -83,6 +88,7 @@ impl Platform {
             // L144 Off on all Linux: WebKitGTK 2.52.6 crashed in the first one with its DMABUF
             // renderer off (L124), and none ran with a GPU on 2.50.
             view_transitions: false,
+            low_latency: true,
         }
     }
 
@@ -114,7 +120,7 @@ impl Platform {
                 var("WAYLAND_DISPLAY").as_deref(),
                 var("GDK_BACKEND").as_deref(),
             );
-            p.with_probes(probes(wait))
+            Platform { low_latency: crate::sys::media::low_latency_works(), ..p.with_probes(probes(wait)) }
         }
     }
 }
@@ -284,6 +290,7 @@ mod tests {
                 && p.thumbnails
                 && p.low_memory
                 && p.view_transitions
+                && p.low_latency
         );
     }
 

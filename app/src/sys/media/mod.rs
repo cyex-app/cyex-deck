@@ -5,7 +5,28 @@
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
 
-pub use imp::tune_decoders;
+pub use imp::{low_latency_works, tune_decoders};
+
+/// L153 The oldest media stack Twitch's low latency is used on: GStreamer 1.24 with WebKitGTK
+/// 2.52 (Ubuntu 24.04's, played clean). Low latency appends the segment still being made in
+/// pieces as it arrives, plus Twitch's prefetch segments; the AppImage's own stack (GStreamer
+/// 1.20, WebKitGTK 2.50.4 from the 22.04 build host) decoded that without its reference frames
+/// (grey smeared blocks, "Missing reference picture" from avdec_h264) and stalled ("Stream
+/// stalled. Trying again…"); 0.1.13 stayed broken, 0.1.12 broke too and mostly recovered
+/// (2026/12/13, WSL, low latency on: 4 of 4 runs of 0.1.13, 3 of 5 of 0.1.12; off: 0 of 3, and
+/// no decoder errors at all).
+/// Older stacks play as with the setting off.
+#[cfg(any(not(windows), test))]
+const LOW_LATENCY_GST: (u32, u32) = (1, 24);
+#[cfg(any(not(windows), test))]
+const LOW_LATENCY_WEBKIT: (u32, u32) = (2, 52);
+
+/// L153 Whether low latency may be used with this GStreamer and WebKitGTK (major, minor); an
+/// unknown version counts as too old.
+#[cfg(any(not(windows), test))]
+pub fn low_latency_stack(gstreamer: Option<(u32, u32)>, webkit: Option<(u32, u32)>) -> bool {
+    gstreamer.is_some_and(|v| v >= LOW_LATENCY_GST) && webkit.is_some_and(|v| v >= LOW_LATENCY_WEBKIT)
+}
 
 /// L81 Hardware decoders that reach the GPU through WSL's paravirtual driver (CUDA / Vulkan).
 /// Under WSL WebKit picked `nvh264dec` (its rank beats `avdec_h264`), copied each frame to
@@ -67,7 +88,22 @@ pub fn registry_file(
 
 #[cfg(test)]
 mod tests {
-    use super::{feature_ranks, is_wsl, registry_file};
+    use super::{feature_ranks, is_wsl, low_latency_stack, registry_file};
+
+    #[test]
+    fn l153_low_latency_needs_gstreamer_1_24_and_webkitgtk_2_52() {
+        // The 0.1.12/0.1.13 AppImage: GStreamer 1.20, WebKitGTK 2.50.4.
+        assert!(!low_latency_stack(Some((1, 20)), Some((2, 50))));
+        // Ubuntu 24.04 (.deb): GStreamer 1.24, WebKitGTK 2.52.
+        assert!(low_latency_stack(Some((1, 24)), Some((2, 52))));
+        assert!(low_latency_stack(Some((1, 28)), Some((2, 54))));
+        assert!(low_latency_stack(Some((2, 0)), Some((3, 0))));
+        // Either one too old, or not known.
+        assert!(!low_latency_stack(Some((1, 22)), Some((2, 52))));
+        assert!(!low_latency_stack(Some((1, 24)), Some((2, 50))));
+        assert!(!low_latency_stack(None, Some((2, 52))));
+        assert!(!low_latency_stack(Some((1, 24)), None));
+    }
 
     #[test]
     fn appimage_gets_its_own_registry() {

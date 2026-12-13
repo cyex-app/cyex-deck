@@ -22,6 +22,7 @@ export const WINDOWS: Platform = {
   thumbnails: true,
   lowMemory: true,
   viewTransitions: true,
+  lowLatency: true,
 };
 
 export const platform: Platform = { ...WINDOWS };
