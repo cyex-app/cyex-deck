@@ -96,3 +96,21 @@ test('labels never show the id', () => {
   assert.equal(channelAvatar({ key: '1', login: '', name: '' }, { login: 'a', name: 'A', avatar: 'p.png' }), 'p.png');
   assert.equal(channelLogin({ key: '@xqc', login: '', name: '' }), 'xqc');
 });
+
+test('V115-ST27 a shown picture that is missing or broken is looked up, even with a name', () => {
+  const chatOnly = { key: '9001', login: 'satxris', name: 'satxris' };
+  assert.ok(!needsLookup(chatOnly), 'names only: the name is known');
+  assert.ok(needsLookup(chatOnly, true), 'a picture is shown and none is kept');
+  const kept = { ...chatOnly, avatar: 'https://old.png' };
+  assert.ok(!needsLookup(kept, true));
+  const broken = (u: string) => u === 'https://old.png';
+  assert.ok(needsLookup(kept, true, broken), 'the kept one failed to load');
+  assert.ok(!needsLookup({ key: '@satxris', login: '', name: '' }, true), 'no id to ask with');
+  // The lookup's picture replaces a missing or broken one; a broken answer shows the letter.
+  const found = { login: 'satxris', name: 'satxris', avatar: 'https://new.png' };
+  assert.equal(channelAvatar(chatOnly, found), 'https://new.png');
+  assert.equal(channelAvatar(kept, found), 'https://old.png');
+  assert.equal(channelAvatar(kept, found, broken), 'https://new.png');
+  assert.equal(channelAvatar(kept, { ...found, avatar: 'https://old.png' }, broken), null);
+  assert.equal(channelAvatar(kept, undefined, broken), null);
+});

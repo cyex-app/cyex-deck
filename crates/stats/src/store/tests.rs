@@ -304,19 +304,22 @@ fn v115_st20_chat_channels_show_names_never_ids() {
     let (mut s, _) = store(&dir);
     s.chat_sent("55", "1294600497", &[]);
     s.chat_sent("55", "2", &[]);
-    s.chat_channel("2", "xiaoyou", "小有");
+    s.chat_channel("2", "xiaoyou", "小有", Some("https://a/2.png"));
     let logins = std::collections::HashMap::new();
     let c = s.chat(Some("55"), &WatchRange::Today, &logins);
     let unknown = c.channels.iter().find(|ch| ch.key == "1294600497").unwrap();
     assert_eq!((unknown.login.as_str(), unknown.name.as_str()), ("", ""));
     let known = c.channels.iter().find(|ch| ch.key == "2").unwrap();
     assert_eq!((known.login.as_str(), known.name.as_str()), ("xiaoyou", "小有"));
+    // V115-ST27 Its picture is kept with the name, and a send without one keeps it.
+    assert_eq!(known.avatar.as_deref(), Some("https://a/2.png"));
     // A rename: latest wins, the counts stay with the id.
-    s.chat_channel("2", "newname", "NewName");
+    s.chat_channel("2", "newname", "NewName", None);
     s.flush().unwrap();
     let c = s.chat(Some("55"), &WatchRange::Today, &logins);
     let known = c.channels.iter().find(|ch| ch.key == "2").unwrap();
     assert_eq!((known.login.as_str(), known.name.as_str(), known.messages), ("newname", "NewName", 1));
+    assert_eq!(known.avatar.as_deref(), Some("https://a/2.png"));
 }
 
 #[test]

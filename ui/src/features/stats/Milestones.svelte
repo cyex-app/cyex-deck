@@ -1,7 +1,8 @@
 <!-- V115-ST12 Milestones. V115-ST22 Grouped (Overall, Channels, Categories) with pictures, each
-     group showing its first few with "Show all". Fixed columns: every bar starts at the same x
+     list showing its first few with "Show all". Fixed columns: every bar starts at the same x
      and has the same width, values sit right-aligned in tabular figures, so nothing moves when
-     a number changes. -->
+     a number changes. V115-ST27 Each group folds (remembered per list), and Channels splits into
+     Watch time and Messages so a column means one thing all the way down. -->
 <script lang="ts">
   import Button from '../../components/Button.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
@@ -9,12 +10,27 @@
   import type { IconName } from '../../components/icons';
   import { tooltip } from '../../components/tooltip.svelte';
   import { formatDate } from '../../lib/format';
-  import { statsIpc, type WatchAbout, type WatchNext } from '../../ipc/stats';
+  import { statsIpc, type WatchAbout, type WatchMilestone, type WatchNext } from '../../ipc/stats';
   import CategoryTile from './CategoryTile.svelte';
   import ChannelName from './ChannelName.svelte';
   import { categoryName } from './lists';
   import { lookups } from './lookup.svelte';
-  import { byGroup, FIRST, GROUPS, type MilestoneGroup, milestoneTitle, overallLabel, perChannel, progress, progressText, stepText } from './milestones';
+  import {
+    byGroup,
+    FIRST,
+    GROUPS,
+    groupHead,
+    groupLists,
+    type MilestoneList,
+    milestoneTitle,
+    overallLabel,
+    progress,
+    progressText,
+    readFolded,
+    saveFolded,
+    stepText,
+    toggleFolded,
+  } from './milestones';
   import { statsPrefs } from './prefs.svelte';
   import { query } from './query.svelte';
   import { S } from './strings';
@@ -29,7 +45,15 @@
   const m = $derived(q.data);
   const next = $derived(byGroup(m?.next ?? []));
   const reached = $derived(byGroup(m?.reached ?? []));
-  const nextChannels = $derived(perChannel(next.channels));
+
+  /** V115-ST27 Folded groups per list (`next:channels`), remembered on this PC. */
+  let folded = $state(readFolded());
+  function fold(id: string) {
+    folded = toggleFolded(folded, id);
+    saveFolded(folded);
+  }
+  const uid = $props.id();
+  const count = <T,>(lists: MilestoneList<T>[]) => lists.reduce((n, l) => n + l.items.length, 0);
 
   /** "Show all" per section and group. */
   let all = $state<Record<string, boolean>>({});
@@ -37,7 +61,6 @@
 
   const ICONS: Record<string, IconName> = { all: 'clock', streak: 'history', chatAll: 'chat' };
   const title = (a: WatchAbout) => milestoneTitle(a, a.channel ? lookups.label(a.channel) || UNKNOWN : '');
-  const nextCount = (g: MilestoneGroup) => (g === 'channels' ? nextChannels.length : next[g].length);
 </script>
 
 {#snippet label(a: WatchAbout)}
@@ -50,20 +73,69 @@
   {/if}
 {/snippet}
 
-{#snippet meter(n: WatchNext, first: boolean)}
-  <li class="row next" use:tooltip={{ label: title(n.about) }}>
-    {#if first}{@render label(n.about)}{:else}<span></span>{/if}
-    <span class="track" role="progressbar" aria-label={title(n.about)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress(n))}>
-      <span class="fill" style:width="{progress(n)}%"></span>
-    </span>
-    <span class="num">{progressText(n)}</span>
-  </li>
-{/snippet}
-
 {#snippet more(id: string, total: number)}
   {#if total > FIRST}
     <div class="more">
       <Button variant="link" onclick={() => flip(id)}>{all[id] ? S.showFewer : S.showAll(total)}</Button>
+    </div>
+  {/if}
+{/snippet}
+
+<!-- V115-ST27 A group's head folds and opens it; folded, it says how many it holds. No motion:
+     the lists below move, no width changes. -->
+{#snippet head(id: string, name: string, total: number, open: boolean)}
+  <h4 class="head">
+    <button class="fold" aria-expanded={open} aria-controls="{uid}-{id}" onclick={() => fold(id)}>
+      <Icon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
+      <span>{groupHead(name, total, !open)}</span>
+    </button>
+  </h4>
+{/snippet}
+
+{#snippet nextGroup(id: string, name: string, lists: MilestoneList<WatchNext>[])}
+  {@const open = !folded.includes(id)}
+  {@render head(id, name, count(lists), open)}
+  {#if open}
+    <div id="{uid}-{id}">
+      {#each lists as l (l.key)}
+        {@const more_id = `${id}:${l.key}`}
+        {#if l.label}<h5 class="kind">{l.label}</h5>{/if}
+        <ol class="st-list">
+          {#each all[more_id] ? l.items : l.items.slice(0, FIRST) as n (n.id)}
+            <li class="row next" use:tooltip={{ label: title(n.about) }}>
+              {@render label(n.about)}
+              <span class="track" role="progressbar" aria-label={title(n.about)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress(n))}>
+                <span class="fill" style:width="{progress(n)}%"></span>
+              </span>
+              <span class="num">{progressText(n)}</span>
+            </li>
+          {/each}
+        </ol>
+        {@render more(more_id, l.items.length)}
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet reachedGroup(id: string, name: string, lists: MilestoneList<WatchMilestone>[])}
+  {@const open = !folded.includes(id)}
+  {@render head(id, name, count(lists), open)}
+  {#if open}
+    <div id="{uid}-{id}">
+      {#each lists as l (l.key)}
+        {@const more_id = `${id}:${l.key}`}
+        {#if l.label}<h5 class="kind">{l.label}</h5>{/if}
+        <ol class="st-list">
+          {#each all[more_id] ? l.items : l.items.slice(0, FIRST) as r (r.id)}
+            <li class="row done" use:tooltip={{ label: title(r.about) }}>
+              {@render label(r.about)}
+              <span class="step">{stepText(r.about)}</span>
+              <span class="num">{formatDate(new Date(r.atMs))}</span>
+            </li>
+          {/each}
+        </ol>
+        {@render more(more_id, l.items.length)}
+      {/each}
     </div>
   {/if}
 {/snippet}
@@ -76,20 +148,8 @@
       <section>
         <h3 class="st-h">{S.nextUp}</h3>
         {#each GROUPS as g (g.value)}
-          {#if nextCount(g.value)}
-            {@const id = `next-${g.value}`}
-            <h4>{g.label}</h4>
-            <ol class="st-list">
-              {#if g.value === 'channels'}
-                {#each all[id] ? nextChannels : nextChannels.slice(0, FIRST) as b (b.key)}
-                  {#each b.items as n, i (n.id)}{@render meter(n, i === 0)}{/each}
-                {/each}
-              {:else}
-                {#each all[id] ? next[g.value] : next[g.value].slice(0, FIRST) as n (n.id)}{@render meter(n, true)}{/each}
-              {/if}
-            </ol>
-            {@render more(id, nextCount(g.value))}
-          {/if}
+          {@const lists = groupLists(next[g.value], g.value, true)}
+          {#if lists.length}{@render nextGroup(`next:${g.value}`, g.label, lists)}{/if}
         {/each}
       </section>
     {/if}
@@ -100,21 +160,8 @@
         <EmptyState icon="star" align="start" text={S.noMilestones} />
       {:else}
         {#each GROUPS as g (g.value)}
-          {#if reached[g.value].length}
-            {@const id = `reached-${g.value}`}
-            {@const rows = all[id] ? reached[g.value] : reached[g.value].slice(0, FIRST)}
-            <h4>{g.label}</h4>
-            <ol class="st-list">
-              {#each rows as r (r.id)}
-                <li class="row done" use:tooltip={{ label: title(r.about) }}>
-                  {@render label(r.about)}
-                  <span class="step">{stepText(r.about)}</span>
-                  <span class="num">{formatDate(new Date(r.atMs))}</span>
-                </li>
-              {/each}
-            </ol>
-            {@render more(id, reached[g.value].length)}
-          {/if}
+          {@const lists = groupLists(reached[g.value], g.value, false)}
+          {#if lists.length}{@render reachedGroup(`reached:${g.value}`, g.label, lists)}{/if}
         {/each}
       {/if}
     </section>
@@ -123,11 +170,40 @@
 
 <style>
   /* V115-ST26 Layout from layout.css: label takes the slack, bar and values on the column's edge. */
-  h4 {
-    margin: 14px 0 4px;
+  /* V115-ST27 A group's head: the whole row folds it. */
+  .head {
+    margin: 10px 0 2px;
+  }
+  .fold {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 28px;
     padding: 0 var(--st-row-pad);
+    background: none;
+    border: none;
+    border-radius: var(--radius);
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+  }
+  .fold:hover {
+    background: var(--row-hover);
+    color: var(--text);
+  }
+  .fold:focus-visible {
+    outline-offset: -2px;
+  }
+  /* A kind inside Channels: under the head's text (past the 14 px chevron and its gap). */
+  .kind {
+    margin: 6px 0 2px;
+    padding: 0 var(--st-row-pad) 0 calc(var(--st-row-pad) + 20px);
     color: var(--dim);
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     font-weight: 600;
   }
   /* One column set per section, the same in every group: label | bar | value. */

@@ -135,6 +135,18 @@ impl Names {
         }
         before != (n.login.clone(), n.name.clone())
     }
+
+    /// V115-ST27 The channel's picture as the app has it now (latest wins). Only for a
+    /// channel with a name record (`learn` first); empty or unchanged: false.
+    pub fn learn_avatar(&mut self, key: &str, avatar: &str) -> bool {
+        let avatar = avatar.trim();
+        let Some(n) = self.channels.get_mut(key).filter(|_| !avatar.is_empty()) else { return false };
+        if n.avatar.as_deref() == Some(avatar) {
+            return false;
+        }
+        n.avatar = Some(avatar.to_owned());
+        true
+    }
 }
 
 /// V115-ST21 The login, with the display name in brackets when it is more than a casing
@@ -399,6 +411,18 @@ mod tests {
         assert_eq!(n.shown("123").as_deref(), Some("new (小有)"));
         assert!(!n.learn("@x", "x", "X"));
         assert!(!n.learn("1", "", ""));
+    }
+
+    #[test]
+    fn v115_st27_a_chat_channel_keeps_its_latest_picture() {
+        let mut n = Names::default();
+        assert!(!n.learn_avatar("123", "https://a/1.png"), "no record yet");
+        n.learn("123", "satxris", "satxris");
+        assert!(n.learn_avatar("123", "https://a/1.png"));
+        assert!(!n.learn_avatar("123", "https://a/1.png"));
+        assert!(!n.learn_avatar("123", " "));
+        assert!(n.learn_avatar("123", "https://a/2.png"));
+        assert_eq!(n.channels["123"].avatar.as_deref(), Some("https://a/2.png"));
     }
 
     #[test]

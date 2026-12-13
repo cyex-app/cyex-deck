@@ -16,13 +16,14 @@
 
   let { channel, size = 24, strong = false }: Props = $props();
 
-  $effect(() => lookups.want([channel]));
+  // V115-ST27 With a picture shown, a missing or broken one is looked up too.
+  $effect(() => lookups.want([channel], size > 0));
 
   const label = $derived(lookups.label(channel));
 </script>
 
 <span class="who">
-  {#if size}<Avatar src={lookups.avatar(channel)} name={label} {size} />{/if}
+  {#if size}<Avatar src={lookups.avatar(channel)} name={label} {size} onfail={lookups.failed} />{/if}
   {#if label}
     <span class="name cap-text clip" class:strong use:cutTip={label}>{label}</span>
   {:else}

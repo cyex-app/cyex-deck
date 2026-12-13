@@ -63,6 +63,12 @@ fn display_name(app: &AppHandle, channel_id: &str) -> String {
     tabs.tiles().find(|t| t.channel.id == channel_id).map(|t| t.channel.name.clone()).unwrap_or_default()
 }
 
+/// V115-ST27 The channel's picture from the tabs' last live check (already in memory, nothing
+/// asked); `None` when no tab has it.
+fn avatar(app: &AppHandle, channel_id: &str) -> Option<String> {
+    crate::tabs::live::snapshot(app).into_iter().find(|c| c.id == channel_id).and_then(|c| c.avatar).filter(|a| !a.is_empty())
+}
+
 /// After the room lock: counts them for the account, unless the channel isn't counted.
 pub fn sent(app: &AppHandle, identity: &Identity, login: &str, sent: Sent) {
     let Identity::Account(account) = identity else { return };
@@ -73,13 +79,14 @@ pub fn sent(app: &AppHandle, identity: &Identity, login: &str, sent: Sent) {
     let (app, account, login) = (app.clone(), account.clone(), login.to_owned());
     tauri::async_runtime::spawn_blocking(move || {
         let name = display_name(&app, &sent.channel_id);
+        let picture = avatar(&app, &sent.channel_id);
         // Checked again under the store's lock: turned off meanwhile, nothing is made or kept.
         let reached = super::counting(
             &app,
             |s| s.chat && !s.excludes(Some(&sent.channel_id), login.as_str()),
             |store, _| {
                 // Named first, so a milestone this send crosses reads the name.
-                store.chat_channel(&sent.channel_id, &login, &name);
+                store.chat_channel(&sent.channel_id, &login, &name, picture.as_deref());
                 sent.messages.iter().flat_map(|emotes| store.chat_sent(&account, &sent.channel_id, emotes).reached).collect::<Vec<_>>()
             },
         );
