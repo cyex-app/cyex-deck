@@ -148,6 +148,9 @@ struct Sink {
     id: u32,
     view: View,
     filters: Vec<Arc<Filter>>,
+    /// V115-P8 Batches kept back while the open's older lines go out (after the lock), so none
+    /// reaches the view before them. `None`: sent as they come.
+    held: Option<Vec<RoomEvent>>,
 }
 
 struct Entry {
@@ -397,7 +400,12 @@ pub fn open(
     // view alone, drawn a piece per frame (historyDrip.ts), so a tab switch isn't one big parse.
     let older = split_open(&mut snapshot.messages, OPEN_TAIL);
     let early = (!older.is_empty()).then(|| view.clone());
-    entry.views.push(Sink { id, view, filters });
+    entry.views.push(Sink {
+        id,
+        view,
+        filters,
+        held: early.is_some().then(Vec::new),
+    });
     // V107-R16 Polls and predictions follow the first view (`votes`).
     chat.channels.view_opened(app, &login, account_of(&identity));
     let was_unread = std::mem::take(&mut entry.unread).level != Unread::Seen;
@@ -410,14 +418,18 @@ pub fn open(
         snapshot,
         older_pending: u32::try_from(older.len()).unwrap_or(u32::MAX),
     };
+    drop(inner);
     // Before the answer: the view holds batches that come early and applies them after the snapshot.
-    // Under the lock, so no history queued for the room can reach this view first (the page takes
-    // the first history after an open for these older lines).
+    // V115-P8 After the lock (turning up to 700 lines into JSON held up every chat); the sink holds
+    // the flusher's batches until then, so no history queued for the room can reach this view first
+    // (the page takes the first history after an open for these older lines).
     if let Some(early) = early {
         let _ = early.send(vec![RoomEvent::History { messages: older }]);
+        release(&chat, &key, id);
     }
-    drop(inner);
-    if !follows {
+    if follows {
+        shown::nudge(app);
+    } else {
         shown::changed(app);
     }
     if was_unread {
@@ -575,12 +587,28 @@ fn room_open(app: &AppHandle, key: &RoomKey) -> bool {
     app.try_state::<Chat>().is_some_and(|chat| chat.lock().rooms.contains_key(key))
 }
 
+/// V115-P8 The batches a view held while its older lines went out, now. Sent under the lock, so
+/// no newer batch passes them (the flusher sends only after it lets go).
+fn release(chat: &Chat, key: &RoomKey, view: u32) {
+    let mut inner = chat.lock();
+    let Some(sink) = inner.rooms.get_mut(key).and_then(|e| e.views.iter_mut().find(|s| s.id == view)) else {
+        return;
+    };
+    if let Some(held) = sink.held.take()
+        && !held.is_empty()
+    {
+        let _ = sink.view.send(held);
+    }
+}
+
 /// Closes a view. A room no other view shows and no tab holds is left.
 pub fn close(app: &AppHandle, view: u32) {
     let chat = app.state::<Chat>();
     let mut inner = chat.lock();
     let Some((key, _)) = inner.views.remove(&view) else { return };
-    if !inner.follows.remove(&view) {
+    if inner.follows.remove(&view) {
+        shown::nudge(app);
+    } else {
         shown::changed(app);
     }
     chat.channels.view_closed(app, &key.1);
@@ -1047,13 +1075,32 @@ fn account_of(identity: &Identity) -> Option<&str> {
     }
 }
 
-/// Queues events for a room's views and wakes the flush task.
+/// V115-P7 Plugins take chat events (`plugins::exports_changed`): rooms without views queue
+/// everything then, since one of them may be the channel's reporter (`flush`).
+static PLUGIN_EVENTS: AtomicBool = AtomicBool::new(false);
+
+/// V115-P7 Set when plugins' wishes change.
+pub fn plugin_events(on: bool) {
+    PLUGIN_EVENTS.store(on, Ordering::Relaxed);
+}
+
+/// Queues events for a room's views and wakes the flush task. V115-P7 A room no view shows
+/// queues only what `flush` acts on without views; the rest was thrown away there.
 fn queue(entry: &mut Entry, events: impl IntoIterator<Item = RoomEvent>, wake: &Notify) {
     let before = entry.outbox.len();
-    entry.outbox.extend(events);
+    let all = !entry.views.is_empty() || PLUGIN_EVENTS.load(Ordering::Relaxed);
+    entry.outbox.extend(events.into_iter().filter(|e| queued(all, e)));
     if before == 0 && !entry.outbox.is_empty() {
         wake.notify_one();
     }
+}
+
+/// V115-P7 Whether an event goes to the flusher. `all`: the room has views or plugins listen.
+/// Otherwise only V109-F79's word on our own ban, timeout or warning, which outlives views. (Held
+/// lines (C19) of a room without views went nowhere either; its unread marks, mentions, logs and
+/// kept lines are made before `queue`.)
+fn queued(all: bool, e: &RoomEvent) -> bool {
+    all || matches!(e, RoomEvent::Restricted { .. })
 }
 
 /// 1.13 Per account: logins of the chats open (refused ones not) and the logins Twitch refused (V105-05).
@@ -1123,7 +1170,17 @@ pub fn probe(app: &AppHandle) -> serde_json::Value {
 mod open_tests {
     use super::*;
     use cyex_chat::irc::Line;
+    use cyex_chat::model::Restriction;
     use cyex_chat::tokenize::NoEmotes;
+
+    #[test]
+    fn v115_p7_a_room_without_views_queues_only_its_restrictions() {
+        let line = RoomEvent::Wipe;
+        let said = RoomEvent::Restricted { how: Restriction::Banned };
+        assert!(queued(true, &line) && queued(true, &said), "shown, or plugins listen: everything");
+        assert!(!queued(false, &line), "hidden: nobody would get it");
+        assert!(queued(false, &said), "V109-F79 outlives views");
+    }
 
     fn lines(n: usize) -> Vec<Arc<ChatMessage>> {
         let mut r = Room::new("chan", None);

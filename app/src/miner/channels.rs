@@ -2,7 +2,7 @@
 //! or your follows. Looked up once a minute (and when Hermes says a stream went up) for who's
 //! live; each live one's points context is read on going live and every 30 minutes.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use cyex_miner::slots::SETTLE_MS;
@@ -278,19 +278,56 @@ fn wanted(s: &MinerSettings, follows: &[Named]) -> Vec<Wanted> {
 fn set_channels(app: &AppHandle, wanted: &[Wanted], found: Option<&[MinerChannel]>) {
     let now = now_ms();
     let mut st = lock(app);
-    let helper_of: std::collections::HashMap<String, String> = st
+    let helper_of: HashMap<String, String> = st
         .helpers
         .iter()
         .map(|h| (h.channel_id.clone(), h.campaign_id.clone()))
         .collect();
-    let mut events: Vec<(String, &str)> = Vec::new();
-    let mut old: Vec<Chan> = std::mem::take(&mut st.channels);
+    let old = std::mem::take(&mut st.channels);
+    let (list, events) = merge(old, wanted, found, &helper_of, st.account.is_none(), now);
+    st.channels = list;
+    let live: HashSet<&str> = st
+        .channels
+        .iter()
+        .filter(|c| c.stream.is_some())
+        .map(|c| c.id.as_str())
+        .collect();
+    let slots: Vec<String> = st
+        .slots
+        .iter()
+        .filter(|id| live.contains(id.as_str()))
+        .cloned()
+        .collect();
+    st.slots = slots;
+    drop(st);
+    for (name, text) in events {
+        log::add(app, LogKind::Channel, Some(&name), text);
+    }
+}
+
+/// The new list in `wanted`'s order, each channel keeping what was known about it, and the
+/// went live / went offline lines to log. V115-P3 Looked up by id in maps, so a long follow
+/// list costs a pass, not a search per channel.
+fn merge(
+    old: Vec<Chan>,
+    wanted: &[Wanted],
+    found: Option<&[MinerChannel]>,
+    helper_of: &HashMap<String, String>,
+    signed_out: bool,
+    now: i64,
+) -> (Vec<Chan>, Vec<(String, &'static str)>) {
+    let mut events: Vec<(String, &'static str)> = Vec::new();
+    let mut old: HashMap<String, Chan> = old.into_iter().map(|c| (c.id.clone(), c)).collect();
+    let mut found_by: HashMap<&str, &MinerChannel> = HashMap::new();
+    for f in found.unwrap_or_default() {
+        found_by.entry(f.id.as_str()).or_insert(f);
+    }
     let mut list = Vec::with_capacity(wanted.len());
     for w in wanted {
         let (id, login, name) = &w.named;
         let mut fresh = false;
-        let mut c = match old.iter().position(|c| c.id == *id) {
-            Some(i) => old.swap_remove(i),
+        let mut c = match old.remove(id) {
+            Some(c) => c,
             None => {
                 fresh = true;
                 Chan::new(id, login, name)
@@ -298,15 +335,15 @@ fn set_channels(app: &AppHandle, wanted: &[Wanted], found: Option<&[MinerChannel
         };
         c.helper_for = helper_of.get(id).cloned();
         c.place = w.place;
-        let Some(found) = found else {
-            if st.account.is_none() {
+        if found.is_none() {
+            if signed_out {
                 c.stream = None;
                 c.live_since = 0;
             }
             list.push(c);
             continue;
-        };
-        match found.iter().find(|f| f.id == *id) {
+        }
+        match found_by.get(id.as_str()) {
             Some(f) => {
                 c.login = f.login.clone();
                 c.name = f.name.clone();
@@ -346,24 +383,7 @@ fn set_channels(app: &AppHandle, wanted: &[Wanted], found: Option<&[MinerChannel
         }
         list.push(c);
     }
-    st.channels = list;
-    let live: HashSet<&str> = st
-        .channels
-        .iter()
-        .filter(|c| c.stream.is_some())
-        .map(|c| c.id.as_str())
-        .collect();
-    let slots: Vec<String> = st
-        .slots
-        .iter()
-        .filter(|id| live.contains(id.as_str()))
-        .cloned()
-        .collect();
-    st.slots = slots;
-    drop(st);
-    for (name, text) in events {
-        log::add(app, LogKind::Channel, Some(&name), text);
-    }
+    (list, events)
 }
 
 pub(super) fn went_offline(c: &mut Chan, now: i64) {
@@ -526,6 +546,55 @@ pub fn nudge(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cyex_twitch::gql::miner::MinerStream;
+
+    fn want(id: &str, place: u32) -> Wanted {
+        Wanted {
+            named: (id.into(), id.into(), id.into()),
+            place: Some(place),
+        }
+    }
+
+    fn seen(id: &str, live: Option<&str>) -> MinerChannel {
+        MinerChannel {
+            id: id.into(),
+            login: id.into(),
+            name: id.to_uppercase(),
+            avatar: None,
+            stream: live.map(|s| MinerStream {
+                id: s.into(),
+                started_at: String::new(),
+                game: None,
+                title: String::new(),
+                viewers: 1,
+            }),
+        }
+    }
+
+    #[test]
+    fn v115_p3_merge_keeps_each_channel_by_id_in_the_new_order() {
+        let mut kept = Chan::new("b", "b", "B");
+        kept.balance = Some(500);
+        kept.stream = seen("b", Some("s1")).stream;
+        let old = vec![Chan::new("a", "a", "A"), kept, Chan::new("gone", "gone", "GONE")];
+        let wanted = [want("c", 1), want("b", 2), want("a", 3)];
+        let found = [seen("a", Some("s2")), seen("b", None), seen("a", None), seen("c", None)];
+        let helpers = HashMap::from([("c".to_owned(), "camp".to_owned())]);
+        let (list, events) = merge(old, &wanted, Some(&found), &helpers, false, 1_000);
+        let ids: Vec<&str> = list.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["c", "b", "a"]);
+        // What was known stays; the first answer per id counts.
+        assert_eq!(list[1].balance, Some(500));
+        assert!(list[1].stream.is_none() && list[2].stream.is_some());
+        assert_eq!(list[0].helper_for.as_deref(), Some("camp"));
+        assert_eq!(list[2].place, Some(3));
+        assert_eq!(events, [("B".to_owned(), "Went offline."), ("A".to_owned(), "Went live.")]);
+        // A failed check keeps the streams, unless signed out.
+        let (kept, _) = merge(list, &wanted, None, &helpers, false, 2_000);
+        assert!(kept[2].stream.is_some());
+        let (out, _) = merge(kept, &wanted, None, &helpers, true, 3_000);
+        assert!(out.iter().all(|c| c.stream.is_none()));
+    }
 
     #[test]
     fn v110_f85_a_failed_context_read_waits_5_minutes_and_a_refresh_reads_a_few() {

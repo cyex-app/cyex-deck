@@ -77,8 +77,10 @@
   font-weight: 600;
 }
 /* V108-F58 C9 min-width 0 lets the flex child shrink, so the ellipsis shows instead of a hard cut. */
+/* V115-04 Basis auto: with a basis of 0 a long hint took its full width first and squeezed the label to
+   one letter (and, wrapped, spilled over the rows above and below a 30 px row). The hint gives way first. */
 .cx-text {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   /* V111-35 Cap-centred like .cap-text; the padding keeps ascenders and descenders inside the clip. */
@@ -95,9 +97,22 @@
   font-size: 0.78rem;
 }
 .cx-hint {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
   text-box: trim-both cap alphabetic;
+  padding-block: 0.3em;
+  margin-block: -0.3em;
   color: var(--dim);
   font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* V115-03 The info icon at the end of a row: its sentence is the row's tip. */
+.cx-info {
+  display: flex;
+  flex: none;
+  color: var(--dim);
 }
 .cx-swatch {
   width: 12px;

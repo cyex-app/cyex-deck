@@ -3,22 +3,26 @@
   import Avatar from '../../components/Avatar.svelte';
   import { openMenu } from '../../components/menu.svelte';
   import type { ChannelCard } from '../../ipc/bindings/ChannelCard';
+  import { nowMinute } from '../../lib/clock.svelte';
   import { formatDate } from '../../lib/format';
   import { cardClick, cardMenu } from './cardMenu';
   import { since } from './lists';
   import { type Nav, picked } from './open.svelte';
   import QuickOpen from './QuickOpen.svelte';
+  import { keys, warm } from './quickKeys.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
 
   /** V108-N03 "next: 2026/10/30 20:00", when the channel has a stream planned. */
   let { card, nav, next = '' }: { card: ChannelCard; nav: Nav; next?: string } = $props();
 
   const click = $derived(cardClick(nav, card));
-  const last = $derived(since(card.lastLive));
+  const last = $derived(since(card.lastLive, nowMinute()));
   const sub = $derived([card.lastGame, card.lastTitle].filter(Boolean).join(' · '));
+  // V115-H2 The quick buttons are built on first hover or focus (or while the keyboard is in use).
+  let hot = $state(false);
 </script>
 
-<div class="tile" class:picked={picked.has(card.id)}>
+<div class="tile" class:picked={picked.has(card.id)} use:warm={() => (hot = true)}>
   <button
     class="body"
     onclick={click.onclick}
@@ -34,7 +38,7 @@
     {#if sub}<span class="sub" use:tooltip={{ label: sub }}>{sub}</span>{/if}
     {#if next}<span class="next">{next}</span>{/if}
   </button>
-  <div class="quick"><QuickOpen channel={card} {nav} flat /></div>
+  <div class="quick">{#if hot || keys.on}<QuickOpen channel={card} {nav} flat />{/if}</div>
 </div>
 
 <style>

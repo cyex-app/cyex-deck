@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { ChannelCard } from '../../ipc/bindings/ChannelCard';
-import { matches, preview, sections, since, uptimeShort } from './lists.ts';
+import { filterSections, matches, preview, sections, since, sortedSections, uptimeShort } from './lists.ts';
 
 function card(login: string, viewers: number | null, startedAt = '2026-10-10T10:00:00Z', lastLive: string | null = null): ChannelCard {
   return {
@@ -73,4 +73,30 @@ test('uptime stops at minutes', () => {
   assert.equal(uptimeShort(start, at(31 * 3600)), '1d 7h');
   assert.equal(uptimeShort(start, at(20)), '1m');
   assert.equal(uptimeShort('x'), '');
+});
+
+test('V115-H4 sorting once, then filtering, gives what sorting the filtered list gave', () => {
+  const follows = ['b_chess', 'Ä', 'a', 'z', 'ä', 'c_chess', '_x', 'B', '10', '9'].map((l, i) =>
+    card(l, i % 3 === 0 ? null : (i * 7) % 5, `2026-10-10T1${i}:00:00Z`, `2026-10-0${(i % 9) + 1}T00:00:00Z`),
+  );
+  const fav = [card('fav', 3), card('fav_off', null, '', '2026-10-02T00:00:00Z')];
+  for (const live of ['viewers', 'uptime', 'name'] as const) {
+    for (const offline of ['lastLive', 'name'] as const) {
+      const sorted = sortedSections(follows, fav, { live, offline });
+      for (const q of ['', 'ches', ' B ', 'fav', 'nothing']) {
+        const once = filterSections(sorted, q);
+        // What it did before: filter first, then sort.
+        const keep = (c: ChannelCard) => matches(c, q);
+        const old = sortedSections(follows.filter(keep), fav.filter(keep), { live, offline });
+        assert.deepEqual(once, old, `${live}/${offline}/${q}`);
+        assert.ok(once.live.every((c) => matches(c, q)) && once.offline.every((c) => matches(c, q)));
+      }
+      assert.equal(filterSections(sorted, '  '), sorted, 'nothing typed: the same sections');
+    }
+  }
+  // The collator orders names like localeCompare did.
+  const byName = sortedSections(follows, [], { live: 'name', offline: 'name' });
+  const want = (list: ChannelCard[]) => [...list].sort((a, b) => a.login.localeCompare(b.login)).map((c) => c.login);
+  assert.deepEqual(byName.live.map((c) => c.login), want(byName.live));
+  assert.deepEqual(byName.offline.map((c) => c.login), want(byName.offline));
 });

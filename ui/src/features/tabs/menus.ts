@@ -11,7 +11,6 @@ import { BAR_DEF, type BarCtx, closeTabs, GROUP_DEF, type GroupCtx } from '../..
 import { TILE_DEF, type TileCtx } from '../../components/menus/defs/tile';
 import { menuEntries } from '../../components/menus/use';
 import type { Tab } from '../../ipc/bindings/Tab';
-import type { TabBarSide } from '../../ipc/bindings/TabBarSide';
 import type { TabGroup } from '../../ipc/bindings/TabGroup';
 import type { Tile } from '../../ipc/bindings/Tile';
 import { copy } from '../../lib/clipboard';
@@ -22,7 +21,10 @@ import { modviewPlace } from '../modview/where.svelte';
 import { tileState } from '../player/players.svelte';
 import { openAdd, openEdit, openGroupDialog } from './dialog.svelte';
 import { COLOR_ORDER, GROUP_COLORS } from './groupColors';
+import { positionItems } from './barPosition';
 import { setBarSide } from './barSide';
+import { sortTabs } from './sortAct';
+import type { SortMode } from './tabSort';
 import { audioFocus } from './audioFocus.svelte';
 import { takeSound } from './takeSound';
 import { dragged, layout } from './layout.svelte';
@@ -203,6 +205,7 @@ export function barMenu(): MenuEntry[] {
     add: { hint: bindingOf('tabs.new') || undefined, run: () => openAdd() },
     onlyLive: onlyLiveSwitch(),
     lock: lockSwitch(),
+    sort: sortEntry(),
     position: positionEntry(),
     reopen: reopenPart(),
     closePops: closePopsPart(),
@@ -212,23 +215,23 @@ export function barMenu(): MenuEntry[] {
 
 /** V110-U52 Where the bar sits, with "Above chat" (over the chat column, while the chat is beside the stream). */
 function positionEntry(): MenuEntry {
-  const now = settings.v.appearance.tabBarSide;
-  const side = (label: string, value: TabBarSide, hint?: string): MenuEntry => ({
+  return { label: 'Tab bar position', icon: 'layout', items: positionItems(settings.v.appearance.tabBarSide, setBarSide) };
+}
+
+/** V115-02 Sorts the tabs once; nothing while tabs are locked (the rows are greyed and do nothing). */
+function sortEntry(): MenuEntry {
+  const locked = settings.v.appearance.tabLock;
+  const by = (label: string, mode: SortMode): MenuEntry => ({
     label,
-    hint,
-    checked: now === value,
-    run: () => setBarSide(value),
+    disabled: locked,
+    hint: locked ? 'Locked' : undefined,
+    note: locked ? 'Tabs are locked' : undefined,
+    run: () => void sortTabs(mode),
   });
   return {
-    label: 'Tab bar position',
-    icon: 'layout',
-    items: [
-      side('Top', 'top'),
-      side('Above chat', 'aboveChat', 'Only when the chat is beside the stream.'),
-      side('Bottom', 'bottom'),
-      side('Left', 'left'),
-      side('Right', 'right'),
-    ],
+    label: 'Sort tabs',
+    icon: 'list',
+    items: [by('A–Z', 'az'), by('Z–A', 'za'), by('Live first', 'live'), by('Most viewers first', 'viewers')],
   };
 }
 

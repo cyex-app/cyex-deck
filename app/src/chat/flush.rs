@@ -81,9 +81,11 @@ fn flush(app: &AppHandle) -> Option<i64> {
         let filtered = entry.views.iter().any(|s| !s.filters.is_empty());
         let live = filtered && crate::tabs::live::is_live(app, login);
         // A closed window drops its channel; close() removes the view soon after.
-        for sink in &entry.views {
+        for sink in &mut entry.views {
             if sink.filters.is_empty() {
-                out.push((sink.view.clone(), batch.clone()));
+                if let Some(b) = route(&mut sink.held, batch.clone()) {
+                    out.push((sink.view.clone(), b));
+                }
                 continue;
             }
             let ok = |m: &ChatMessage| passes(&sink.filters, m, login, live);
@@ -100,8 +102,10 @@ fn flush(app: &AppHandle) -> Option<i64> {
                     other => Some(other.clone()),
                 })
                 .collect();
-            if !mine.is_empty() {
-                out.push((sink.view.clone(), mine));
+            if !mine.is_empty()
+                && let Some(b) = route(&mut sink.held, mine)
+            {
+                out.push((sink.view.clone(), b));
             }
         }
     }
@@ -110,6 +114,18 @@ fn flush(app: &AppHandle) -> Option<i64> {
         let _ = view.send(batch);
     }
     next
+}
+
+/// V115-P8 A batch for one view: to send now, or kept (in order) while the view waits for the
+/// open's older lines (`chat::release`).
+fn route(held: &mut Option<Vec<RoomEvent>>, batch: Vec<RoomEvent>) -> Option<Vec<RoomEvent>> {
+    match held {
+        Some(kept) => {
+            kept.extend(batch);
+            None
+        }
+        None => Some(batch),
+    }
 }
 
 /// C19 Puts new chat lines on hold and returns what may go out now.
@@ -156,5 +172,21 @@ fn strike(entry: &mut Entry, gone: Option<&Gone>, hit: impl Fn(&ChatMessage) -> 
                 *message = Arc::new(m);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v115_p8_a_view_waiting_for_its_older_lines_keeps_batches_in_order() {
+        let mut held = Some(Vec::new());
+        assert!(route(&mut held, vec![RoomEvent::Wipe]).is_none());
+        assert!(route(&mut held, vec![RoomEvent::Cleared]).is_none());
+        let kept = held.take().unwrap();
+        assert!(matches!(kept.as_slice(), [RoomEvent::Wipe, RoomEvent::Cleared]));
+        // Released: batches go straight out again.
+        assert!(matches!(route(&mut held, vec![RoomEvent::Wipe]).as_deref(), Some([RoomEvent::Wipe])));
     }
 }

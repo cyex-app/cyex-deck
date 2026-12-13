@@ -95,6 +95,10 @@
     background: var(--surface-hover);
     color: var(--text);
   }
+  /* V115-06 The focus ring reaches 4 px past the button: on top, so a hovered neighbour's fill doesn't cover it. */
+  .icon-btn:focus-visible {
+    z-index: 1;
+  }
   /* ka-4 Press feedback, at once. */
   .icon-btn:active:not(:disabled) {
     opacity: 0.6;

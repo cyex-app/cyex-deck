@@ -49,6 +49,12 @@ pub fn live(app: &AppHandle, changes: Vec<LiveChange>) {
 /// did (a resize or a live check's rename doesn't count).
 pub fn layout(app: &AppHandle) {
     let Some(state) = app.try_state::<PluginState>() else { return };
+    // V115-P1 Not built while no running plugin follows it (a tab switch with none is free). The
+    // last one is forgotten, so a plugin that starts later hears the next change whatever it is.
+    if !running(app).iter().any(|p| p.has(Event::LayoutChanged)) {
+        *state.last_layout.lock().unwrap_or_else(|p| p.into_inner()) = cyex_plugins::Layout::default();
+        return;
+    }
     let now = host::layout(app);
     let mut last = state.last_layout.lock().unwrap_or_else(|p| p.into_inner());
     if *last == now {

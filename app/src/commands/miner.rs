@@ -20,6 +20,13 @@ pub fn miner_status(app: AppHandle) -> MinerStatus {
     m::status(&app)
 }
 
+/// V115-P2 The Miner page opened or closed: `miner:status` carries the channel rows only while
+/// it is open. The status now, with the rows when `on`.
+#[tauri::command]
+pub fn miner_rows(app: AppHandle, window: tauri::Window, on: bool) -> MinerStatus {
+    m::watch_rows(&app, window.label(), on)
+}
+
 #[tauri::command]
 pub fn miner_log(app: AppHandle) -> Vec<LogLine> {
     m::log::lines(&app)
@@ -39,8 +46,7 @@ pub async fn miner_peek(app: AppHandle) -> Vec<m::MinedChannel> {
 
 /// Whose stats show: the mining account, else the one picked, else the default.
 fn stats_account(app: &AppHandle) -> Option<String> {
-    m::status(app)
-        .account
+    m::account(app)
         .or_else(|| app.state::<Settings>().read::<Miner>(Partition::Miner).account)
         .or_else(|| crate::auth::accounts(app).default_id)
 }

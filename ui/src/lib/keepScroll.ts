@@ -3,6 +3,10 @@
 // saved spot is retried as the content grows, until it's reached, the user scrolls, or 3 s pass.
 //
 //   <div class="scroll" use:keepScroll={'home'}>
+//
+// V115-S3 These are the long lists, so they also start no hovers while they scroll (scrollHover.ts).
+
+import { pauseHover } from './scrollHover';
 
 const saved = new Map<string, number>();
 const GIVE_UP_MS = 3000;
@@ -46,10 +50,13 @@ export function keepScroll(node: HTMLElement, key: string) {
   node.addEventListener('wheel', onUser, { passive: true });
   node.addEventListener('pointerdown', onUser, { passive: true });
   node.addEventListener('keydown', onUser);
+  // Not in Settings: its fields and sliders need the press itself, not only the click.
+  const hover = key === 'settings' ? { destroy() {} } : pauseHover(node);
 
   return {
     destroy() {
       stop();
+      hover.destroy();
       resize.disconnect();
       node.removeEventListener('scroll', onScroll);
       node.removeEventListener('wheel', onUser);

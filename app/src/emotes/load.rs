@@ -58,6 +58,18 @@ pub fn channel(app: AppHandle, login: String, id: String, generation: u64) {
     channel_of(app, login, id, generation, idle.not());
 }
 
+/// V115-P6 Returns once views or tabs changed (a chat's lane may have). Without the tick
+/// (no shown state, as in tests) it falls back to the old 100 ms look.
+async fn lane_may_change(wake: &mut Option<tokio::sync::watch::Receiver<u64>>) {
+    if let Some(rx) = wake {
+        if rx.changed().await.is_ok() {
+            return;
+        }
+        *wake = None;
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+}
+
 /// V110-E13 The sets of those in `want` only: a join asks for what's switched on, turning a
 /// provider on asks for just that one.
 pub(super) fn channel_of(app: AppHandle, login: String, id: String, generation: u64, want: Which) {
@@ -69,20 +81,23 @@ pub(super) fn channel_of(app: AppHandle, login: String, id: String, generation: 
     }
     tauri::async_runtime::spawn(async move {
         let sets_off = super::providers::current(&app).sets_off;
+        // V115-P6 Subscribed before the lane is read, so no change in between is missed.
+        let mut wake = crate::chat::shown::wake(&app);
         let lane = crate::chat::shown::lane(&app, &login);
         // V111-14 The kept sets first, so the chat (and its history, `ready`) has them at once.
         let (found, merged) = {
             // V114-M35 The permit is held only across the disk read and the merge: neither waits
             // on another chat's turn, so the gate can't deadlock, and a dropped task (app quit)
             // gives its permit back. A chat closed while it waited skips the read; one shown
-            // while it waited stops waiting (the lane is read again every 100 ms).
+            // while it waited stops waiting (V115-P6 the lane is read again when views or tabs
+            // change, not every 100 ms).
             let _turn = if lane == cyex_twitch::pace::Lane::Front {
                 None
             } else {
                 let turn = loop {
                     tokio::select! {
                         turn = KEPT_GATE.acquire() => break turn.ok(),
-                        () = tokio::time::sleep(Duration::from_millis(100)) => {
+                        () = lane_may_change(&mut wake) => {
                             if crate::chat::shown::lane(&app, &login) == cyex_twitch::pace::Lane::Front {
                                 break None;
                             }

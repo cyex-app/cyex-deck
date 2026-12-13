@@ -16,7 +16,19 @@ running: boolean, account: string | null,
 /**
  * Why it isn't mining, in words.
  */
-problem: string | null, channels: Array<MinedChannel>, 
+problem: string | null, 
+/**
+ * Every listed channel; V115-P2 only while `rows` (the Miner page is open), else empty.
+ */
+channels: Array<MinedChannel>, 
+/**
+ * V115-P2 `channels` is filled.
+ */
+rows: boolean, 
+/**
+ * V115-P2 Names of the channels getting watch time now, in list order (always sent).
+ */
+mining: Array<string>, 
 /**
  * Drops still being earned.
  */

@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
+  import WindowedGrid from '../../components/WindowedGrid.svelte';
   import type { Category } from '../../ipc/bindings/Category';
   import { discoverIpc } from '../../ipc/browse';
   import { accounts } from '../../lib/accounts.svelte';
@@ -42,6 +43,7 @@
   });
 
   const open = (c: Category) => discover.go({ kind: 'category', slug: c.slug, name: c.name });
+  const byId = (c: Category) => c.id;
 </script>
 
 {#if shownFollowed.length}
@@ -52,8 +54,11 @@
   <h2>All</h2>
 {/if}
 {#if settled}
-  <div class="grid">
-    {#each shownAll as c (c.id)}<CategoryCard category={c} onopen={open} />{/each}
+  <!-- V115-H1 Only the categories near the view are built. -->
+  <div class="all">
+    <WindowedGrid items={shownAll} key={byId} min={118} rowGap={16} colGap={12} estimate={200} memo="categories">
+      {#snippet item(c)}<CategoryCard category={c} onopen={open} />{/snippet}
+    </WindowedGrid>
   </div>
 {/if}
 <PagedEnd {list} shown={shownAll.length} empty="No categories right now." />
@@ -69,6 +74,9 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
     gap: 16px 12px;
+    margin-bottom: 18px;
+  }
+  .all {
     margin-bottom: 18px;
   }
 </style>

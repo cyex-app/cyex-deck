@@ -5,6 +5,7 @@
   import Avatar from '../../components/Avatar.svelte';
   import { openMenu } from '../../components/menu.svelte';
   import type { ChannelCard } from '../../ipc/bindings/ChannelCard';
+  import { nowMinute } from '../../lib/clock.svelte';
   import { formatDate, formatNumber } from '../../lib/format';
   import { cardClick, cardMenu } from './cardMenu';
   import { uptime } from '../player/time';
@@ -12,6 +13,7 @@
   import { type Nav, picked } from './open.svelte';
   import { peekAt, unpeek, unpeekFrom } from './peeking.svelte';
   import QuickOpen from './QuickOpen.svelte';
+  import { keys, warm } from './quickKeys.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
 
   /** V108-N03 "next: 2026/10/30 20:00", when the channel has a stream planned. */
@@ -19,14 +21,16 @@
 
   const click = $derived(cardClick(nav, card));
   const stream = $derived(card.stream);
-  const last = $derived(since(card.lastLive));
+  const last = $derived(since(card.lastLive, nowMinute()));
   // "Live 2 days ago · Just Chatting · title"; the full title rides in the tooltip.
   const offline = $derived([last ? `Live ${last}` : '', next, card.lastGame, card.lastTitle].filter(Boolean).join(' · '));
   const ownPeek = (node: HTMLElement) => ({ destroy: () => unpeekFrom(node) });
+  // V115-H2 The quick buttons are built on first hover or focus (or while the keyboard is in use).
+  let hot = $state(false);
   const offlineTip = $derived([card.lastLive ? formatDate(new Date(card.lastLive)) : '', next, card.lastGame, card.lastTitle].filter(Boolean).join(' · '));
 </script>
 
-<div class="row" class:picked={picked.has(card.id)}>
+<div class="row" class:picked={picked.has(card.id)} use:warm={() => (hot = true)}>
   <button
     use:ownPeek
     class="main"
@@ -47,12 +51,12 @@
       <span class="game">{stream.game?.name ?? ''}</span>
       <span class="title"><EmojiText text={stream.title} /></span>
       <span class="num">{formatNumber(stream.viewers)}</span>
-      <span class="num dim">{uptime(stream.startedAt)}</span>
+      <span class="num dim">{uptime(stream.startedAt, nowMinute())}</span>
     {:else}
       <span class="title dim" use:tooltip={{ label: offlineTip, when: () => !!offlineTip }}>{offline}</span>
     {/if}
   </button>
-  <div class="quick"><QuickOpen channel={card} {nav} flat /></div>
+  <div class="quick">{#if hot || keys.on}<QuickOpen channel={card} {nav} flat />{/if}</div>
 </div>
 
 <style>

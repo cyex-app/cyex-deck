@@ -74,6 +74,10 @@ pub enum TabOp {
         before: Option<String>,
         group: Option<String>,
     },
+    /// V115-P1 The bar in this order, as one edit (Sort tabs and its Undo): the same result as
+    /// moving the tabs one at a time, each staying in its group. Ids of closed tabs are skipped,
+    /// tabs not listed go behind in the order they have.
+    Order { ids: Vec<String> },
     /// U3 Next to `target` on the side `zone`. The middle swaps the two.
     MoveTile { tile: String, target: String, zone: Zone },
     /// U3 Into its own tab, before `before` (last if `None`).
@@ -428,6 +432,10 @@ impl Tabs {
                 self.tabs.insert(at, moved);
                 Ok(None)
             }
+            TabOp::Order { ids } => {
+                self.order(&ids);
+                Ok(None)
+            }
             TabOp::MoveTile { tile, target, zone } => {
                 self.move_tile(&tile, &target, zone)?;
                 Ok(None)
@@ -623,6 +631,29 @@ impl Tabs {
         before
             .and_then(|b| self.tabs.iter().position(|t| t.id == b))
             .unwrap_or(self.tabs.len())
+    }
+
+    /// V115-P1 Moves tabs one at a time toward `want`, as a drag would: the first tab out of
+    /// place goes before the one sitting there, in its own group, and the order rules run after
+    /// each move. Stops when the bar matches or a move changed nothing (a pinned tab held its
+    /// place).
+    fn order(&mut self, want: &[String]) {
+        for _ in 0..=want.len() {
+            let now: Vec<String> = self.tabs.iter().map(|t| t.id.clone()).collect();
+            let goal = super::order::restore(want, &now);
+            let Some(at) = now.iter().zip(&goal).position(|(n, g)| n != g) else {
+                return;
+            };
+            let from = self.tabs.iter().position(|t| t.id == goal[at]).expect("goal holds the bar's ids");
+            let moved = self.tabs.remove(from);
+            let to = self.position(Some(&now[at]));
+            self.tabs.insert(to, moved);
+            super::order::group_together(&mut self.tabs);
+            super::order::pins_first(&mut self.tabs);
+            if self.tabs.iter().map(|t| &t.id).eq(now.iter()) {
+                return;
+            }
+        }
     }
 
     pub(super) fn locate(&self, tile: &str) -> Result<At, TabError> {

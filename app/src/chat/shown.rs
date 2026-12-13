@@ -193,6 +193,14 @@ pub fn changed(app: &AppHandle) {
     });
 }
 
+/// V115-P6 A view's own chat panel opened or closed: not counted as shown, but [`lane`] counts
+/// every view, so waiting loads look again.
+pub fn nudge(app: &AppHandle) {
+    if let Some(shown) = app.try_state::<Shown>() {
+        shown.wake.send_modify(|n| *n += 1);
+    }
+}
+
 /// Sends once `until` has passed.
 fn send_at(app: &AppHandle, until: Instant) {
     let app = app.clone();
@@ -276,8 +284,9 @@ fn active_logins(app: &AppHandle) -> Arc<HashSet<String>> {
 /// B5 The tab settings changed: the active tab may have.
 pub fn tabs_changed(app: &AppHandle) {
     if let Some(shown) = app.try_state::<Shown>() {
-        shown.wake.send_modify(|n| *n += 1);
+        // V115-P6 The cache goes first: a waiter woken by the tick must not read the old tab's logins.
         *shown.active.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        shown.wake.send_modify(|n| *n += 1);
     }
 }
 

@@ -6,7 +6,11 @@ use cyex_core::color::{DEFAULT_ACCENT, Theme};
 
 use super::appearance::{Appearance, CustomTheme, Wallpaper};
 
-pub const BUILTIN_IDS: [&str; 5] = ["midnight", "forest", "dusk", "ocean", "ember"];
+/// V115-01 The two neutral themes; Mono dark is what a new install starts on.
+pub const MONO_DARK: &str = "monodark";
+pub const MONO_LIGHT: &str = "monolight";
+
+pub const BUILTIN_IDS: [&str; 7] = [MONO_DARK, MONO_LIGHT, "midnight", "forest", "dusk", "ocean", "ember"];
 
 fn theme(id: &str, name: &str, base: Theme, accent: &str, colors: &[(&str, &str)]) -> CustomTheme {
     CustomTheme {
@@ -25,6 +29,38 @@ fn theme(id: &str, name: &str, base: Theme, accent: &str, colors: &[(&str, &str)
 
 static BUILTINS: LazyLock<Vec<CustomTheme>> = LazyLock::new(|| {
     vec![
+        // V115-01 Greys only, the accent a grey too (so buttons, selection and links are neutral).
+        // Status colors (red, yellow, green, cyan) are the base's own.
+        theme(
+            MONO_DARK,
+            "Mono dark",
+            Theme::Dark,
+            "#e6e6e6",
+            &[
+                ("bg", "#1c1c1c"),
+                ("surface", "#242424"),
+                ("elevated", "#2d2d2d"),
+                ("border", "#333333"),
+                ("text", "#ebebeb"),
+                ("muted", "#b5b5b5"),
+                ("dim", "#9e9e9e"),
+            ],
+        ),
+        theme(
+            MONO_LIGHT,
+            "Mono light",
+            Theme::Light,
+            "#1f1f1f",
+            &[
+                ("bg", "#f2f2f2"),
+                ("surface", "#ffffff"),
+                ("elevated", "#ffffff"),
+                ("border", "#dadada"),
+                ("text", "#1a1a1a"),
+                ("muted", "#4d4d4d"),
+                ("dim", "#616161"),
+            ],
+        ),
         theme(
             "midnight",
             "Midnight",

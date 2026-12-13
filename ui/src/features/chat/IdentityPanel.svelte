@@ -294,7 +294,7 @@
                 onclick={() => !on && smile(c)}
               >
                 <span class="faces">
-                  {#each c.preview as id (id)}<img src={img(id)} alt="" />{/each}
+                  {#each c.preview as id, i (i)}<img src={img(id)} alt="" />{/each}
                 </span>
                 {STYLE_NAME[c.style]}
               </button>

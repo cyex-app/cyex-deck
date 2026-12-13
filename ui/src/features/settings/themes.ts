@@ -58,10 +58,10 @@ export type ThemeChoice =
   | { kind: 'builtin'; theme: CustomTheme }
   | { kind: 'custom'; theme: CustomTheme };
 
-/** Colors for the little previews of Dark and Light; keep in sync with tokens.css. */
+/** Colors for the little previews of cyex dark and cyex light; keep in sync with tokens.css. */
 export const PLAIN_PREVIEW: Record<Theme, { label: string; bg: string; surface: string; text: string }> = {
-  dark: { label: 'Dark', bg: '#1e1f23', surface: '#26272c', text: '#e8e8ea' },
-  light: { label: 'Light', bg: '#f3f3f4', surface: '#ffffff', text: '#1b1c20' },
+  dark: { label: 'cyex dark', bg: '#1e1f23', surface: '#26272c', text: '#e8e8ea' },
+  light: { label: 'cyex light', bg: '#f3f3f4', surface: '#ffffff', text: '#1b1c20' },
 };
 
 export const DEFAULT_ACCENT = '#145aff';

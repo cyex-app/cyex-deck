@@ -10,13 +10,12 @@
   import { tooltip } from '../../components/tooltip.svelte';
   import type { ChannelInfo } from '../../ipc/bindings/ChannelInfo';
   import type { Tile } from '../../ipc/bindings/Tile';
-  import { nowSecond } from '../../lib/clock.svelte';
   import { formatNumber } from '../../lib/format';
   import { liveTip, offlineTip } from './channelTip';
   import { knownLastStream, loadLastStream } from './channelInfo.svelte';
   import type { Page } from '../player/players.svelte';
   import StoryRing from '../player/StoryRing.svelte';
-  import { uptime } from '../player/time';
+  import Uptime from './Uptime.svelte';
   import ViewerChart from './ViewerChart.svelte';
 
   interface Props {
@@ -34,9 +33,13 @@
   const stream = $derived(info?.stream);
   // V113-06 Hovering the name says what's on, or what was.
   let hoverAt = $state(0);
-  const nameTip = $derived(
-    stream ? liveTip(stream, hoverAt || Date.now()) : offlineTip(tile.channel.name, knownLastStream(tile.channel.login), hoverAt || Date.now()),
-  );
+  // V115-05 It opens under the picture at the bar's start, not under the middle of the bar.
+  let bar = $state<HTMLElement>();
+  const nameTip = $derived({
+    ...(stream ? liveTip(stream, hoverAt || Date.now()) : offlineTip(tile.channel.name, knownLastStream(tile.channel.login), hoverAt || Date.now())),
+    align: 'start' as const,
+    anchor: () => bar?.firstElementChild as HTMLElement | null,
+  });
   /** "Stream" isn't the stream manager's `radio`, which looked like the same button (V101-28). */
   const PAGES: { kind: 'stream' | 'about' | 'clips' | 'videos'; label: string; icon: IconName }[] = [
     { kind: 'stream', label: 'Stream', icon: 'tv' },
@@ -53,7 +56,7 @@
 
 <!-- The header drags a tile in a tiled tab (U3); its buttons stay clickable. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<header onpointerdown={onheaderdown}>
+<header bind:this={bar} onpointerdown={onheaderdown}>
   <StoryRing
     channelId={tile.channel.id}
     account={tile.account}
@@ -65,7 +68,6 @@
   />
   <div class="what">
     {#if stream}
-      {@const up = uptime(stream.startedAt, nowSecond())}
       <span class="title" onpointerenter={() => (hoverAt = Date.now())} use:tooltip={nameTip}>
         <span class="dot" class:rerun={stream.rerun}></span><span class="text">{stream.title || tile.channel.name}</span>
       </span>
@@ -74,7 +76,7 @@
             class="watching"
             aria-expanded={chart}
             use:tooltip={'Viewers over time'}
-            onclick={() => (chart = !chart)}>{formatNumber(stream.viewers)} watching</button><Popover bind:open={chart} align="start" label="Viewers over time"><ViewerChart channelId={tile.channel.id} /></Popover></span>{#if up}{' · '}<span class="up">{up}</span>{/if}
+            onclick={() => (chart = !chart)}>{formatNumber(stream.viewers)} watching</button><Popover bind:open={chart} align="start" label="Viewers over time"><ViewerChart channelId={tile.channel.id} /></Popover></span><Uptime startedAt={stream.startedAt} />
       </span>
     {:else}
       <!-- V110-F84 In its own span: ellipsis doesn't reach text straight inside a flex box. -->
@@ -142,9 +144,6 @@
     /* Room for the hit area below, which the ellipsis clip would cut. Layout unchanged. */
     padding-block: 5px;
     margin-block: -5px;
-  }
-  .up {
-    font-variant-numeric: tabular-nums;
   }
   .wrap {
     display: inline;

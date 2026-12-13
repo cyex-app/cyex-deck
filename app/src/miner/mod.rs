@@ -37,6 +37,7 @@ pub use tabs::chat_rooms;
 use crate::auth::gql_auth; // V107-R18: miner submodules reach it via super::
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use cyex_miner::badges::{Badge, BadgeView, EarnedBadge, Helper};
 use cyex_miner::recent::Bet as RecentBet;
@@ -69,6 +70,54 @@ pub struct Miner {
     pub session_start: i64,
     log: log::Log,
     last: Mutex<Option<MinerStatus>>,
+    /// V115-P2 Pages showing the channel rows (the Miner page): `miner:status` carries them
+    /// only while one does.
+    rows: Mutex<HashSet<String>>,
+    /// V115-P2 Keeps `miner:status` to one event per [`STATUS_GAP`].
+    pace: Mutex<Pace>,
+}
+
+/// V115-P2 The least time between two `miner:status` events.
+const STATUS_GAP: Duration = Duration::from_secs(2);
+
+/// V115-P2 Paces the status event: the first change goes out at once, changes inside the gap
+/// go out once at its end, built then (so the last state always arrives).
+#[derive(Default)]
+struct Pace {
+    last: Option<Instant>,
+    queued: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Ask {
+    Now,
+    /// Send after this long (and call [`Pace::fire`] then).
+    After(Duration),
+    /// A send at the end of the gap is coming already.
+    Queued,
+}
+
+impl Pace {
+    fn ask(&mut self, now: Instant) -> Ask {
+        if self.queued {
+            return Ask::Queued;
+        }
+        match self.last.map(|l| now.saturating_duration_since(l)) {
+            Some(since) if since < STATUS_GAP => {
+                self.queued = true;
+                Ask::After(STATUS_GAP - since)
+            }
+            _ => {
+                self.last = Some(now);
+                Ask::Now
+            }
+        }
+    }
+
+    fn fire(&mut self, now: Instant) {
+        self.queued = false;
+        self.last = Some(now);
+    }
 }
 
 #[derive(Default)]
@@ -212,7 +261,12 @@ pub struct MinerStatus {
     pub account: Option<String>,
     /// Why it isn't mining, in words.
     pub problem: Option<String>,
+    /// Every listed channel; V115-P2 only while `rows` (the Miner page is open), else empty.
     pub channels: Vec<MinedChannel>,
+    /// V115-P2 `channels` is filled.
+    pub rows: bool,
+    /// V115-P2 Names of the channels getting watch time now, in list order (always sent).
+    pub mining: Vec<String>,
     /// Drops still being earned.
     pub drops: Vec<drops::DropProgress>,
     /// V110-U68 Badges that can be earned by watching, one per campaign.
@@ -283,6 +337,8 @@ pub fn init(app: &AppHandle) {
         session_start: now_ms(),
         log: log::Log::default(),
         last: Mutex::default(),
+        rows: Mutex::new(HashSet::new()),
+        pace: Mutex::default(),
     });
     channels::spawn(app);
     watch::spawn(app);
@@ -389,32 +445,77 @@ fn http(app: &AppHandle) -> cyex_twitch::Http {
     app.state::<crate::auth::Auth>().http.clone()
 }
 
-/// The status now, for a window that just opened.
+/// The status now, for a window that just opened; with the rows while the Miner page shows.
 pub fn status(app: &AppHandle) -> MinerStatus {
+    let rows = !app.state::<Miner>().rows.lock().unwrap_or_else(|p| p.into_inner()).is_empty();
     let s = settings(app);
-    let now_secs = now_ms() / 1000;
-    let st = lock(app);
-    let channels: Vec<MinedChannel> = st.channels.iter().map(|c| mined(&st, &s, c)).collect();
+    status_of(&lock(app), &s, now_ms() / 1000, rows)
+}
+
+/// The mining account, once it has a GQL sign-in.
+pub fn account(app: &AppHandle) -> Option<String> {
+    lock(app).account.clone()
+}
+
+/// V115-P2 The Miner page opened (`on`) or closed: the status with or without the rows from now
+/// on. Returns the status now.
+/// Counted by window, so a window that closes or reloads without saying so lets go too ([`forget_rows`]).
+pub fn watch_rows(app: &AppHandle, window: &str, on: bool) -> MinerStatus {
+    {
+        let miner = app.state::<Miner>();
+        let mut rows = miner.rows.lock().unwrap_or_else(|p| p.into_inner());
+        if on {
+            rows.insert(window.to_owned());
+        } else {
+            rows.remove(window);
+        }
+    }
+    status(app)
+}
+
+/// V115-P2 A window went away: it no longer wants the rows.
+pub fn forget_rows(app: &AppHandle, window: &str) {
+    if let Some(miner) = app.try_state::<Miner>() {
+        miner.rows.lock().unwrap_or_else(|p| p.into_inner()).remove(window);
+    }
+}
+
+/// V115-P2 The header numbers come from the channels as they are; the rows are built only
+/// when asked for.
+fn status_of(st: &State, s: &MinerSettings, now_secs: i64, rows: bool) -> MinerStatus {
     let header = session::header(
-        channels.iter().map(|c| session::Row {
+        st.channels.iter().map(|c| session::Row {
             helper: c.helper_for.is_some(),
-            live: c.live,
-            watching: c.mining || c.watching,
+            live: c.stream.is_some(),
+            watching: st.slots.contains(&c.id) || st.watching.contains(&c.id),
             balance: c.balance,
-            gain: c.session_gain,
+            gain: c.session.gain(c.balance),
         }),
         st.started_at,
     );
+    let mining = st
+        .channels
+        .iter()
+        .filter(|c| st.slots.contains(&c.id))
+        .map(|c| c.name.clone())
+        .collect();
+    let channels = if rows {
+        st.channels.iter().map(|c| mined(st, s, c)).collect()
+    } else {
+        Vec::new()
+    };
     MinerStatus {
         running: st.account.is_some(),
         account: st.account.clone(),
         problem: st.problem.clone(),
         channels,
+        rows,
+        mining,
         drops: st.drop_progress.clone(),
-        badges: cyex_miner::badges::views(&st.badges, &st.helpers, &s, now_secs),
+        badges: cyex_miner::badges::views(&st.badges, &st.helpers, s, now_secs),
         focus: st.focus.as_ref().map(|f| f.1.clone()),
         earned: st.earned.clone(),
-        retry_at: badges::retry_at(&st, &s, now_secs),
+        retry_at: badges::retry_at(st, s, now_secs),
         header,
         streak_break: st.streak_break,
     }
@@ -463,8 +564,44 @@ fn emit_bets(app: &AppHandle) {
     let _ = app.emit(BETS_EVENT, bets(app));
 }
 
-/// Tells windows when anything they show changed.
+/// Tells windows when anything they show changed. V115-P2 At most once per [`STATUS_GAP`]: a
+/// burst (a refresh, balances, streaks) sends the state at its end.
 fn emit_status(app: &AppHandle) {
+    let Some(miner) = app.try_state::<Miner>() else {
+        return;
+    };
+    // V115-P2 Start, stop, another account or a problem show at once; only the busy numbers wait.
+    let urgent = {
+        let now = status_of(&lock(app), &settings(app), now_ms() / 1000, false);
+        let last = miner.last.lock().unwrap_or_else(|p| p.into_inner());
+        last.as_ref().is_some_and(|l| urgent_change(l, &now))
+    };
+    if urgent {
+        return send_status(app);
+    }
+    let ask = miner.pace.lock().unwrap_or_else(|p| p.into_inner()).ask(Instant::now());
+    match ask {
+        Ask::Now => send_status(app),
+        Ask::Queued => {}
+        Ask::After(wait) => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(wait).await;
+                let miner = app.state::<Miner>();
+                miner.pace.lock().unwrap_or_else(|p| p.into_inner()).fire(Instant::now());
+                send_status(&app);
+            });
+        }
+    }
+}
+
+/// V115-P2 What may not wait for the pace: whether it mines, for whom, and what is wrong.
+fn urgent_change(last: &MinerStatus, now: &MinerStatus) -> bool {
+    last.running != now.running || last.account != now.account || last.problem != now.problem
+}
+
+/// Sends the status if it differs from the last one sent.
+fn send_status(app: &AppHandle) {
     let status = status(app);
     let miner = app.state::<Miner>();
     let mut last = miner.last.lock().unwrap_or_else(|p| p.into_inner());
@@ -510,6 +647,56 @@ mod tests {
         assert!(reread_due(None));
         assert!(!reread_due(Some(Duration::from_secs(5))));
         assert!(reread_due(Some(SPADE_REREAD)));
+    }
+
+    #[test]
+    fn v115_p2_status_events_are_paced_and_the_last_one_comes() {
+        let t0 = Instant::now();
+        let mut p = Pace::default();
+        assert_eq!(p.ask(t0), Ask::Now);
+        // Inside the gap: one send at its end, the rest ride along.
+        assert_eq!(p.ask(t0 + Duration::from_millis(500)), Ask::After(Duration::from_millis(1500)));
+        assert_eq!(p.ask(t0 + Duration::from_millis(900)), Ask::Queued);
+        p.fire(t0 + STATUS_GAP);
+        assert_eq!(p.ask(t0 + STATUS_GAP + Duration::from_millis(100)), Ask::After(Duration::from_millis(1900)));
+        p.fire(t0 + 2 * STATUS_GAP);
+        assert_eq!(p.ask(t0 + 3 * STATUS_GAP), Ask::Now);
+    }
+
+    fn chan(id: &str, live: bool, balance: u64) -> Chan {
+        let mut c = Chan::new(id, id, &id.to_uppercase());
+        c.balance = Some(balance);
+        if live {
+            c.stream = Some(MinerStream {
+                id: format!("s{id}"),
+                started_at: String::new(),
+                game: None,
+                title: String::new(),
+                viewers: 1,
+            });
+        }
+        c
+    }
+
+    #[test]
+    fn v115_p2_rows_only_when_asked_with_the_same_header() {
+        let st = State {
+            account: Some("me".into()),
+            channels: vec![chan("a", true, 100), chan("b", true, 50), chan("c", false, 7)],
+            slots: vec!["b".into(), "a".into()],
+            watching: vec!["c".into()],
+            ..State::default()
+        };
+        let s = MinerSettings::default();
+        let full = status_of(&st, &s, 0, true);
+        let slim = status_of(&st, &s, 0, false);
+        assert_eq!(full.channels.len(), 3);
+        assert!(full.rows && !slim.rows && slim.channels.is_empty());
+        assert_eq!(slim.header, full.header);
+        assert_eq!((slim.header.channels, slim.header.live, slim.header.watching, slim.header.total_points), (3, 2, 3, 157));
+        // List order, as the rows have it.
+        assert_eq!(slim.mining, ["A", "B"]);
+        assert_eq!(full.mining, slim.mining);
     }
 
     #[test]

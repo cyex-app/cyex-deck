@@ -61,7 +61,10 @@ tabUnread: TabUnread,
  */
 themes: Array<CustomTheme>, 
 /**
- * U8 The custom theme in use; empty for plain dark or light. `theme` follows its base.
+ * U8 The custom or built-in theme in use; empty for "cyex dark" or "cyex light" (the plain
+ * `theme`). `theme` follows its base.
+ * V115-01 A file without the key is an older one: it stays on plain dark or light, while a
+ * new install (`Appearance::default`) starts on Mono dark.
  */
 themeId: string, 
 /**

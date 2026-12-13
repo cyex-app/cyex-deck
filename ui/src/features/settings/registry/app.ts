@@ -141,8 +141,8 @@ export const APP: Entry[] = [
     id: 'appearance.theme',
     page: 'appearance',
     label: 'Theme',
-    description: 'Dark, light or a built-in theme.',
-    keywords: ['dark mode', 'light mode', 'colors', 'midnight', 'forest', 'dusk', 'ocean', 'ember'],
+    description: 'cyex dark, cyex light, Mono dark, Mono light or another built-in theme.',
+    keywords: ['dark mode', 'light mode', 'colors', 'mono', 'monochrome', 'grey', 'gray', 'midnight', 'forest', 'dusk', 'ocean', 'ember'],
     keys: ['appearance.themeId'],
   },
   {

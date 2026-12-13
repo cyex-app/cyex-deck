@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { around, endOf, hold, newer, older, startOf, STEP, WINDOW } from './lineWindow.ts';
+import { around, endOf, hold, nearTop, NEWER_STEP, newer, older, OLDER_VIEWS, startOf, STEP, WINDOW } from './lineWindow.ts';
 
 const lines = (n: number, first = 0) => Array.from({ length: n }, (_, i) => ({ id: `m${first + i}`, ts: (first + i) * 10 }));
 
@@ -45,7 +45,9 @@ test('older lines come STEP at a time until all are drawn', () => {
     from = f;
     starts.push(startOf(list, from));
   }
-  assert.deepEqual(starts, [750 - STEP, 750 - 2 * STEP, 750 - 3 * STEP, 750 - 4 * STEP, 0]);
+  const want = Array.from({ length: Math.ceil(750 / STEP) }, (_, i) => Math.max(0, 750 - (i + 1) * STEP));
+  assert.deepEqual(starts, want);
+  assert.equal(starts.at(-1), 0);
   assert.equal(older(list, from), undefined);
   assert.equal(older(lines(100), null), undefined);
 });
@@ -74,9 +76,10 @@ test('V114 a capped window ends CAP lines after its first, and steps newer to th
   const from = { id: 'm100', ts: 1000 };
   assert.equal(endOf(list, from, WINDOW, 700), 800);
   assert.equal(endOf(list, from), 2000, 'no cap: to the newest line');
-  assert.deepEqual(newer(list, from, STEP, WINDOW, 700), { id: 'm250', ts: 2500 });
-  assert.deepEqual(newer(list, { id: 'm1250', ts: 12500 }, STEP, WINDOW, 700), { id: 'm1300', ts: 13000 }, 'never past the newest 700');
-  assert.equal(newer(list, { id: 'm1300', ts: 13000 }, STEP, WINDOW, 700), undefined, 'nothing cut off below');
+  assert.deepEqual(newer(list, from, NEWER_STEP, WINDOW, 700), { id: 'm250', ts: 2500 });
+  assert.deepEqual(newer(list, from, undefined, WINDOW, 700), { id: 'm250', ts: 2500 }, 'NEWER_STEP by default');
+  assert.deepEqual(newer(list, { id: 'm1250', ts: 12500 }, NEWER_STEP, WINDOW, 700), { id: 'm1300', ts: 13000 }, 'never past the newest 700');
+  assert.equal(newer(list, { id: 'm1300', ts: 13000 }, NEWER_STEP, WINDOW, 700), undefined, 'nothing cut off below');
   assert.equal(newer(list, from), undefined, 'uncapped: nothing below');
 });
 
@@ -86,4 +89,13 @@ test('V114 a jump below a capped window draws it; inside it, nothing to do', () 
   assert.equal(around(list, from, 500, 50, WINDOW, 700), undefined);
   assert.deepEqual(around(list, from, 1500, 50, WINDOW, 700), { id: 'm1450', ts: 14500 });
   assert.equal(around(list, from, 1500), undefined, 'uncapped: drawn already');
+});
+
+test('V115-S4 older lines come in small steps, started two list heights before the top', () => {
+  assert.equal(STEP, 50);
+  assert.equal(OLDER_VIEWS, 2);
+  assert.ok(nearTop(0, 600));
+  assert.ok(nearTop(1199, 600));
+  assert.ok(!nearTop(1200, 600));
+  assert.ok(!nearTop(0, 0), 'a list with no height draws nothing more');
 });

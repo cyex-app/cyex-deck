@@ -533,6 +533,8 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    /* V115-S2 Opaque like the menu, so it scrolls on its own layer. */
+    background: var(--elevated);
     padding: 4px 8px 8px;
     /* fg-5 Room for a focus ring at the edges. */
     scroll-padding: 6px 0;

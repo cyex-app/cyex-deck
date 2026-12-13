@@ -22,10 +22,34 @@ class MinerStore {
   /** V114-52 This session's bets, newest first; filled while the Bets page is open. */
   bets = $state.raw<RecentBet[]>([]);
   private started = false;
+  /** V115-P2 Miner pages showing the channel rows. */
+  private rowsWanted = 0;
 
   /** 1.33 Channels getting watch time from the miner now. */
   get mining(): string[] {
-    return (this.status?.channels ?? []).filter((c) => c.mining).map((c) => c.name);
+    return this.status?.mining ?? [];
+  }
+
+  /** V115-P2 A status without rows (sent before the page asked for them) keeps the rows shown. */
+  private land(s: MinerStatus): void {
+    this.status = this.rowsWanted > 0 && !s.rows && this.status?.rows ? { ...s, rows: true, channels: this.status.channels } : s;
+  }
+
+  /** V115-P2 Asks Rust for the channel rows while the Miner page is open; call the returned function to stop. */
+  async watchRows(): Promise<() => void> {
+    this.rowsWanted++;
+    try {
+      this.land(await minerIpc.rows(true));
+    } catch {
+      // The status stays as it was.
+    }
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      this.rowsWanted--;
+      void minerIpc.rows(false).catch(() => {});
+    };
   }
 
   /** V110-U68 Open badge campaigns, with progress. */
@@ -69,14 +93,14 @@ class MinerStore {
   async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
-    await minerIpc.onStatus((s) => (this.status = s));
+    await minerIpc.onStatus((s) => this.land(s));
     await minerIpc.onLog((l) => {
       if (this.log.length && this.log[this.log.length - 1].id >= l.id) return;
       this.log = [...this.log, l].slice(-LOG_MAX);
     });
     await minerIpc.onLogCleared(() => (this.log = []));
     const [status, log] = await Promise.all([minerIpc.status(), minerIpc.log()]);
-    this.status = status;
+    this.land(status);
     this.log = log;
   }
 }

@@ -1,7 +1,7 @@
 //! Tab order rules (U5): a group's tabs sit together, and closing the shown tab shows
 //! the one next to it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::Tab;
 
@@ -53,6 +53,20 @@ fn flush(run: &mut Vec<Tab>, out: &mut Vec<Tab>) {
         run.sort_by_key(|t| !t.pinned);
     }
     out.append(run);
+}
+
+/// V115-P1 `want` without the ids not in `now` (closed tabs stay closed) or listed twice, then
+/// the ids of `now` it doesn't list, in their order (tabs opened since go behind).
+pub(super) fn restore(want: &[String], now: &[String]) -> Vec<String> {
+    let here: HashSet<&str> = now.iter().map(String::as_str).collect();
+    let mut seen = HashSet::new();
+    let mut out: Vec<String> = want
+        .iter()
+        .filter(|id| here.contains(id.as_str()) && seen.insert(id.as_str()))
+        .cloned()
+        .collect();
+    out.extend(now.iter().filter(|id| !seen.contains(id.as_str())).cloned());
+    out
 }
 
 /// The tab to show once `closing` are gone and `active` was one of them: the next one

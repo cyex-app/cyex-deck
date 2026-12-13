@@ -17,7 +17,9 @@ export interface Sorting {
   offline: OfflineSort;
 }
 
-const byName = (a: ChannelCard, b: ChannelCard) => a.login.localeCompare(b.login);
+// V115-H4 One collator for every compare (localeCompare builds one per call); same order.
+const collator = new Intl.Collator();
+const byName = (a: ChannelCard, b: ChannelCard) => collator.compare(a.login, b.login);
 const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) || 0 : 0);
 
 function sortLive(list: ChannelCard[], sort: LiveSort): ChannelCard[] {
@@ -35,31 +37,38 @@ function sortOffline(list: ChannelCard[], sort: OfflineSort): ChannelCard[] {
 
 /** Whether a channel matches what's typed in the filter box (H1). */
 export function matches(c: ChannelCard, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    c.login.includes(q) ||
-    c.name.toLowerCase().includes(q) ||
-    !!c.stream?.game?.name.toLowerCase().includes(q)
-  );
+  return has(c, query.trim().toLowerCase());
 }
 
-/** Favorites first (live ones on top), then the rest of the follows, live and offline. */
-export function sections(
-  follows: ChannelCard[],
-  favorites: ChannelCard[],
-  sorting: Sorting,
-  query = '',
-): Sections {
+/** `matches` for a query already trimmed and lowercased. */
+const has = (c: ChannelCard, q: string): boolean =>
+  !q || c.login.includes(q) || c.name.toLowerCase().includes(q) || !!c.stream?.game?.name.toLowerCase().includes(q);
+
+/** V115-H4 Favorites first (live ones on top), then the rest of the follows, live and offline,
+ *  sorted. Runs when the list or the order changes, not per keystroke. */
+export function sortedSections(follows: ChannelCard[], favorites: ChannelCard[], sorting: Sorting): Sections {
   const starred = new Set(favorites.map((c) => c.id));
-  const favLive = sortLive(favorites.filter((c) => c.stream && matches(c, query)), sorting.live);
-  const favOff = sortOffline(favorites.filter((c) => !c.stream && matches(c, query)), sorting.offline);
-  const rest = follows.filter((c) => !starred.has(c.id) && matches(c, query));
+  const favLive = sortLive(favorites.filter((c) => c.stream), sorting.live);
+  const favOff = sortOffline(favorites.filter((c) => !c.stream), sorting.offline);
+  const rest = follows.filter((c) => !starred.has(c.id));
   return {
     favorites: [...favLive, ...favOff],
     live: sortLive(rest.filter((c) => c.stream), sorting.live),
     offline: sortOffline(rest.filter((c) => !c.stream), sorting.offline),
   };
+}
+
+/** V115-H4 Sorted sections down to what's typed, order kept; the same object when nothing is typed. */
+export function filterSections(s: Sections, query: string): Sections {
+  const q = query.trim().toLowerCase();
+  if (!q) return s;
+  const keep = (c: ChannelCard) => has(c, q);
+  return { favorites: s.favorites.filter(keep), live: s.live.filter(keep), offline: s.offline.filter(keep) };
+}
+
+/** Favorites first (live ones on top), then the rest of the follows, live and offline. */
+export function sections(follows: ChannelCard[], favorites: ChannelCard[], sorting: Sorting, query = ''): Sections {
+  return filterSections(sortedSections(follows, favorites, sorting), query);
 }
 
 const DAY = 86_400_000;

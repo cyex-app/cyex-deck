@@ -1,7 +1,8 @@
 //! 1.57, V102-21 Our role in every open channel: the one source every mod-only control
 //! reads, here and in the UI. Rooms keep it from USERSTATE and our own lines; this adds
 //! what IRC never says (being modded or unmodded while a chat is open): Twitch's public
-//! moderated-channel answer every 30 s, and mod/unmod events and revoked mod
+//! moderated-channel answer every 30 s for chats on screen and every 5 minutes for hidden ones
+//! (V115-P9), and mod/unmod events and revoked mod
 //! subscriptions from the mod feeds. Every change goes to all windows as `mod:roles`.
 //! V102-26 A tab that shows only the stream has no room to say our role, so the same
 //! answer covers it: the channel's shield and its mod view show from it until a room
@@ -9,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cyex_chat::model::ModRole;
 use cyex_moderation::may::Caps;
@@ -21,6 +22,8 @@ use ts_rs::TS;
 use super::{Chat, Identity, queue};
 
 const CHECK_EVERY: Duration = Duration::from_secs(30);
+/// V115-P9 A chat no view shows is asked about this often (shown ones every round).
+const HIDDEN_EVERY: Duration = Duration::from_secs(300);
 /// Rooms that join together are checked together.
 const SETTLE: Duration = Duration::from_secs(2);
 
@@ -54,6 +57,8 @@ struct Roles {
     /// The check's last answer per (account, channel). Only a change acts, so a stale
     /// answer never overrules a fresh USERSTATE.
     answers: Mutex<HashMap<(String, String), bool>>,
+    /// V115-P9 When each (account, channel) was last asked about.
+    asked: Mutex<HashMap<(String, String), Instant>>,
     /// V102-26 Stream-only tiles signed in to an account: (account, login) → what we know.
     watched: Mutex<Watched>,
     wake: Notify,
@@ -319,16 +324,28 @@ fn mock_mods(app: &AppHandle) {
     }
 }
 
-/// One round of Twitch's moderated-channel answer for every room an account reads.
+/// V115-P9 Whether a room is asked about this round: shown, never asked, or hidden and last
+/// asked `HIDDEN_EVERY` ago. A room shown again is asked in the next round, as before.
+fn due(shown: bool, last: Option<Instant>, now: Instant) -> bool {
+    shown || last.is_none_or(|t| now.saturating_duration_since(t) >= HIDDEN_EVERY)
+}
+
+/// One round of Twitch's moderated-channel answer for the rooms an account reads that are due.
 async fn check(app: &AppHandle) {
     #[cfg(feature = "mocks")]
     mock_mods(app);
     // Account → (login, channel id, Twitch has told us about ourselves yet).
     let mut asks: HashMap<String, Vec<(String, String, bool)>> = HashMap::new();
+    // V115-P9 Open rooms not due this round: their last answers stay.
+    let mut resting: HashSet<(String, String)> = HashSet::new();
+    let now = Instant::now();
     {
         let Some(chat) = app.try_state::<Chat>() else {
             return;
         };
+        let roles = app.state::<Roles>();
+        let mut asked = roles.asked.lock().unwrap_or_else(|p| p.into_inner());
+        let mut open: HashSet<(String, String)> = HashSet::new();
         for ((identity, login), e) in &chat.lock().rooms {
             let Identity::Account(account) = identity else {
                 continue;
@@ -339,10 +356,17 @@ async fn check(app: &AppHandle) {
             if e.room.owner() {
                 continue;
             }
+            let key = (account.clone(), login.clone());
+            if !due(!e.views.is_empty(), asked.get(&key).copied(), now) {
+                resting.insert(key);
+                continue;
+            }
+            open.insert(key);
             asks.entry(account.clone())
                 .or_default()
                 .push((login.clone(), cid, e.room.state.own.is_some()));
         }
+        asked.retain(|k, _| open.contains(k) || resting.contains(k));
     }
     let http = app.state::<crate::auth::Auth>().http.clone();
     let mut seen = Vec::new();
@@ -355,6 +379,8 @@ async fn check(app: &AppHandle) {
             for ((login, _, known), on) in chunk.iter().zip(answers) {
                 let key = (account.clone(), login.clone());
                 seen.push(key.clone());
+                // V115-P9 Only an answer counts as asked: a failed call is tried next round.
+                app.state::<Roles>().asked.lock().unwrap_or_else(|p| p.into_inner()).insert(key.clone(), now);
                 let before = {
                     let roles = app.state::<Roles>();
                     let mut answers = roles.answers.lock().unwrap_or_else(|p| p.into_inner());
@@ -373,7 +399,7 @@ async fn check(app: &AppHandle) {
         .answers
         .lock()
         .unwrap_or_else(|p| p.into_inner())
-        .retain(|k, _| seen.contains(k));
+        .retain(|k, _| seen.contains(k) || resting.contains(k));
     check_watched(app, &http).await;
 }
 
@@ -441,10 +467,22 @@ fn acts(before: Option<bool>, now: bool, known: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use std::collections::{HashMap, HashSet};
+    use std::time::{Duration, Instant};
 
     use cyex_chat::model::ModRole;
 
     use super::{RoleEntry, Watch, acts, own_roles, owns, rewatch, watched_roles};
+
+    #[test]
+    fn v115_p9_shown_chats_every_round_hidden_ones_every_five_minutes() {
+        let now = Instant::now() + Duration::from_secs(3600);
+        let ago = |s: u64| Some(now - Duration::from_secs(s));
+        assert!(super::due(true, ago(1), now), "on screen: every round");
+        assert!(super::due(false, None, now), "never asked: now");
+        assert!(!super::due(false, ago(30), now), "hidden: not every round");
+        assert!(!super::due(false, ago(299), now));
+        assert!(super::due(false, ago(300), now));
+    }
 
     #[test]
     fn only_changes_in_the_answer_act() {

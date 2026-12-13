@@ -7,8 +7,10 @@ import {
   carry,
   clampTop,
   easeOutCubic,
+  ENGINE_MS,
   frame,
   type Glide,
+  heading,
   moves,
   NOTCH_PX,
   notches,
@@ -102,4 +104,20 @@ test('frames end after 150 ms', () => {
   const g: Glide = { from: 0, to: 180, start: 100, bottom: false };
   assert.equal(frame(g, 100 + SCROLL_MS - 1, MAX).done, false);
   assert.deepEqual(frame(g, 100 + SCROLL_MS, MAX), { top: 180, done: true });
+});
+
+test('V115-S1 browser glides: notches add to a target still on its way', () => {
+  const h = { from: 100, to: 280, until: ENGINE_MS };
+  assert.equal(heading(null, 150, 0), 150, 'nothing on its way: from the view');
+  assert.equal(heading(h, 150, 50), 280, 'on its way: from the target');
+  assert.equal(heading(h, 280, 50), 280, 'arrived early: the same');
+  assert.equal(heading(h, 150, ENGINE_MS), 150, 'over: from the view');
+  assert.equal(heading({ from: 280, to: 100, until: ENGINE_MS }, 200, 10), 100, 'upwards too');
+});
+
+test('V115-S1 a view moved off the glide (lines put in above) counts from where it is', () => {
+  const h = { from: 300, to: 120, until: ENGINE_MS };
+  assert.equal(heading(h, 1800, 50), 1800, 'never back to a target that no longer means the same lines');
+  assert.equal(heading(h, 90, 50), 90);
+  assert.equal(heading(h, 120.6, 50), 120, 'rounding is on the path');
 });

@@ -305,7 +305,7 @@
       <p class="lead">This brings in {partitionList(review.partitions)}.</p>
       {#if review.lines.length}
         <ul>
-          {#each review.lines as line (line)}<li>{line}</li>{/each}
+          {#each review.lines as line, i (i)}<li>{line}</li>{/each}
         </ul>
       {/if}
       {#if review.partitions.includes('commands')}<p class="note">Automations come in switched off.</p>{/if}

@@ -19,7 +19,7 @@ pub enum Pick {
 
 /// Every name the command takes: plain ones, built-ins, then your own.
 pub fn names(a: &Appearance) -> Vec<String> {
-    let mut out: Vec<String> = ["dark", "light", "system"].map(String::from).into();
+    let mut out: Vec<String> = ["cyex dark", "cyex light", "system"].map(String::from).into();
     out.extend(builtin_themes().iter().map(|t| t.name.clone()));
     out.extend(a.themes.iter().map(|t| t.name.clone()));
     out
@@ -36,10 +36,10 @@ pub fn resolve(a: &Appearance, arg: &str, os_dark: Option<bool>) -> Result<Pick,
     if let Some(t) = a.themes.iter().find(|t| same(&t.name)) {
         return Ok(Pick::Id(t.id.clone(), t.base));
     }
-    if same("dark") {
+    if same("dark") || same("cyex dark") {
         return Ok(Pick::Plain(Theme::Dark));
     }
-    if same("light") {
+    if same("light") || same("cyex light") {
         return Ok(Pick::Plain(Theme::Light));
     }
     if same("system") {
@@ -67,8 +67,8 @@ pub fn run(app: &AppHandle, arg: &str) -> Result<String, String> {
         .map(|t| t == tauri::Theme::Dark);
     let pick = resolve(&current, arg, os_dark)?;
     let said = match &pick {
-        Pick::Plain(Theme::Dark) => "Dark".to_owned(),
-        Pick::Plain(Theme::Light) => "Light".to_owned(),
+        Pick::Plain(Theme::Dark) => "cyex dark".to_owned(),
+        Pick::Plain(Theme::Light) => "cyex light".to_owned(),
         Pick::Id(id, _) => current
             .themes
             .iter()
@@ -107,6 +107,7 @@ mod tests {
         let a = Appearance::default();
         assert_eq!(resolve(&a, " Dark ", None), Ok(Pick::Plain(Theme::Dark)));
         assert_eq!(resolve(&a, "LIGHT", None), Ok(Pick::Plain(Theme::Light)));
+        assert_eq!(resolve(&a, "cyex dark", None), Ok(Pick::Plain(Theme::Dark)));
         assert_eq!(resolve(&a, "system", Some(false)), Ok(Pick::Plain(Theme::Light)));
         assert_eq!(resolve(&a, "system", Some(true)), Ok(Pick::Plain(Theme::Dark)));
         assert!(resolve(&a, "system", None).is_err());

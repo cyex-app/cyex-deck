@@ -1192,6 +1192,12 @@
     overflow-x: hidden;
     /* V113-01 No padding under the last line: it sits as close to the box as the line spacing allows. */
     padding: 4px 0 0;
+    /* V115-S2 Opaque like the chat (ChatView, ThreadView), so it scrolls on its own layer instead
+       of repainting. See-through under a wallpaper: --page covers the window kind, this the chat kind. */
+    background: var(--page);
+  }
+  :global(:root[data-wall='chat']) .list {
+    background: transparent;
   }
   /* The picked line shows the focus (the hover look and its buttons), not the list. */
   .list:focus {

@@ -6,7 +6,7 @@ const g = globalThis as unknown as { $state: { <T>(v?: T): T | undefined; raw: <
 g.$state = Object.assign(<T>(v?: T) => v, { raw: <T>(v: T) => v });
 const mod = await import('./chatScroll.svelte.ts');
 const { ChatScroll } = mod;
-const { CAP, FIRST, SHRINK_MS, STEP, WINDOW } = await import('./lineWindow.ts');
+const { CAP, FIRST, NEWER_STEP, SHRINK_MS, STEP, WINDOW } = await import('./lineWindow.ts');
 
 /** Timers that run only when told. */
 class FakeClock {
@@ -148,6 +148,18 @@ test('near the top draws older lines, STEP at a time, once per draw', () => {
   s.grew();
   assert.equal(s.scrolled(at(80)), 'older');
   assert.equal(s.drawn.length, WINDOW + 2 * STEP);
+});
+
+test('V115-S4 older lines start two list heights before the top', () => {
+  const { s } = setup(1000);
+  s.scrolled(bottom());
+  s.leave();
+  assert.equal(s.scrolled(at(1300)), null);
+  assert.equal(s.scrolled(at(1150)), 'older');
+  assert.equal(s.drawn.length, WINDOW + STEP);
+  // Lines put in above moved the view down, still near the top: the next step on the next scroll.
+  s.grew();
+  assert.equal(s.scrolled(at(1150 + 50 * 20)), null, 'far enough now');
 });
 
 test('a jump to an undrawn line draws it, then stops following', () => {
@@ -449,7 +461,7 @@ test('V114 following again after a capped pause goes straight to the newest line
   assert.equal(shrinks(), 1, 'the list goes back to the bottom');
 });
 
-test('V114 scrolled up, new lines past the cap wait below; the bottom draws STEP newer ones', () => {
+test('V114 scrolled up, new lines past the cap wait below; the bottom draws NEWER_STEP newer ones', () => {
   const { s, add, msgs } = setup(1000);
   s.scrolled(bottom());
   s.leave();
@@ -460,7 +472,7 @@ test('V114 scrolled up, new lines past the cap wait below; the bottom draws STEP
   assert.equal(s.scrolled(bottom()), 'newer');
   assert.equal(s.following, false, 'the bottom of a cut window is not the newest line');
   assert.equal(s.drawn.length, CAP);
-  assert.equal(s.drawn[0].id, msgs[750 + STEP].id);
+  assert.equal(s.drawn[0].id, msgs[750 + NEWER_STEP].id);
   assert.equal(s.scrolled(bottom()), null, 'one step at a time');
   s.grew();
   assert.equal(s.scrolled(bottom()), 'newer');

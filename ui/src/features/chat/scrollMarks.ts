@@ -94,3 +94,34 @@ export function nearest(ticks: readonly Tick[], y: number, reach = 4): Tick | nu
   }
   return best;
 }
+
+/** V115-S5 Redraws wait this long, so a busy chat redraws twice a second at most… */
+export const SLOW_MS = 500;
+/** …unless a marked line just came in: its tick shows about as soon as the line. */
+export const FAST_MS = 150;
+
+/** V115-S5 The lines that get a tick, by id. Empty: there is nothing to measure or draw. */
+export function marked(lines: readonly Markable[]): Map<string, MarkLook> {
+  const out = new Map<string, MarkLook>();
+  for (const m of lines) {
+    const look = markOf(m);
+    if (look) out.set(m.id, look);
+  }
+  return out;
+}
+
+/** V115-S5 A line newer than `seen` (the newest one last time) gets a tick. Looks back `reach`
+ *  lines at most, so a burst or a lost `seen` costs no more than that. */
+export function newMark(lines: readonly Markable[], seen: string | undefined, reach = 50): boolean {
+  for (let i = lines.length - 1, n = 0; i >= 0 && n < reach; i--, n++) {
+    if (lines[i].id === seen) return false;
+    if (markOf(lines[i])) return true;
+  }
+  return false;
+}
+
+/** V115-S5 The same ticks in the same places: the canvas can stay as it is. */
+export function sameTicks(a: readonly Tick[], b: readonly Tick[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((t, i) => t.id === b[i].id && t.y === b[i].y && t.color === b[i].color);
+}

@@ -86,6 +86,10 @@ impl Store {
             report.io_errors.push(format!("today's backup: {e}"));
         }
 
+        // V115-01 No settings file at all: a new install. Appearance starts on Mono dark and is
+        // written at once, so a later start (appearance.json missing, other files there) can
+        // tell an install from before Mono dark, which stays on plain dark or light.
+        let fresh = Partition::ALL.iter().all(|p| !dir.join(p.file_name()).exists());
         let mut values = BTreeMap::new();
         let mut raw_highlights = None;
         // R19 Partitions that normalizing changed (a one-time move, a sanitize fix): written at flush.
@@ -110,7 +114,8 @@ impl Store {
                 // and is not written (no quarantine, no backup restore, not dirty).
                 blocked.insert(p);
                 report.blocked.push(p);
-                let v = p.default_value();
+                // V115-01 Its file exists, so this is no new install.
+                let v = p.existing_default_value();
                 values.insert(p, if p == Partition::Chat { presence_off(v) } else { v });
                 continue;
             }
@@ -151,6 +156,12 @@ impl Store {
             };
             let value = match read {
                 Ok(Some(v)) => v,
+                // Not written: with other files there and none for this, it reads the same each start.
+                Ok(None) if p == Partition::Appearance && !fresh => p.existing_default_value(),
+                Ok(None) if p == Partition::Appearance => {
+                    changed.push(p);
+                    p.default_value()
+                }
                 Ok(None) => p.default_value(),
                 Err(_) if salvaged.is_some() => {
                     let v = salvaged.expect("checked above");

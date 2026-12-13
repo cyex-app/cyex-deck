@@ -65,6 +65,24 @@ use tauri::RunEvent;
 #[global_allocator]
 static HEAP: sys::heap::Counting = sys::heap::Counting;
 
+/// V115-P5 Async workers. Tokio's default is one per core (16 here), and the app's timers wake them
+/// all through the day; the work is network waits and short locks. Blocking calls go to
+/// `spawn_blocking`, which keeps its own default pool.
+const WORKERS: usize = 4;
+
+/// V115-P5 Set before the builder exists: nothing may have touched Tauri's runtime yet.
+fn runtime() {
+    match tokio::runtime::Builder::new_multi_thread().worker_threads(WORKERS).enable_all().build() {
+        Ok(rt) => {
+            // Lives as long as the app; never dropped (a drop would wait for blocking work).
+            let rt: &'static tokio::runtime::Runtime = Box::leak(Box::new(rt));
+            tauri::async_runtime::set(rt.handle().clone());
+        }
+        // Tauri then builds its default one on first use.
+        Err(e) => eprintln!("async runtime: {e}"),
+    }
+}
+
 fn main() {
     // L45 Before any thread: the web processes inherit the name their audio shows in the mixer.
     sys::audio::name_streams();
@@ -87,6 +105,7 @@ fn main() {
     if let Some(dir) = std::env::var_os(paths::DATA_DIR_VAR) {
         cyex_auth::secrets::use_service_name(cyex_auth::secrets::test_service_name(&dir.to_string_lossy()));
     }
+    runtime();
     let builder = tauri::Builder::default();
     // Must be the first plugin: a second launch focuses the running app instead.
     // Mocks builds only: CYEX_MULTI with CYEX_DATA_DIR lets test copies run side by side.

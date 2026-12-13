@@ -1,5 +1,5 @@
 // V107-M6 Only part of the chat is drawn: every line stays in the room's data, the list
-// draws the newest WINDOW of them. Scrolling up near the top draws STEP more; back at the
+// draws the newest WINDOW of them. Scrolling up near the top (`nearTop`) draws STEP more; back at the
 // bottom it shrinks to WINDOW again. While scrolled up, the window holds its first line
 // (`from`), so new lines below and history put in above never move what's drawn.
 
@@ -7,7 +7,13 @@ export const WINDOW = 250;
 /** V108-C01 A chat that opens (a tab switch) draws only its newest FIRST lines, the rest of the
  *  window a frame later: one emote-spam window of 250 lines (about 1.200 images) took 52-77 ms. */
 export const FIRST = 100;
-export const STEP = 150;
+/** V115-S4 Older lines per step: 150 in one task was a long frame; 50 at a time, started earlier
+ *  (OLDER_VIEWS), spreads the same lines over several frames. */
+export const STEP = 50;
+/** V115-S4 Older lines start going in this many list heights before the top. */
+export const OLDER_VIEWS = 2;
+/** V114 Newer lines per step at the bottom of a capped window (its oldest drop off). */
+export const NEWER_STEP = 150;
 /** Lines drawn above the one a jump goes to, so it doesn't sit at the very top. */
 export const JUMP_MARGIN = 50;
 /** V114 Lines drawn at most while chat doesn't follow (scrolled up or paused): a pause in a busy
@@ -45,6 +51,11 @@ export function older(list: readonly Item[], from: From, step = STEP, size = WIN
   return fromAt(list, Math.max(0, start - step));
 }
 
+/** V115-S4 Close enough to the top to draw older lines: within OLDER_VIEWS list heights. */
+export function nearTop(top: number, client: number): boolean {
+  return top < OLDER_VIEWS * client;
+}
+
 /** Index after the last drawn line: `cap` lines from the first at most. */
 export function endOf(list: readonly Item[], from: From, size = WINDOW, cap = Infinity): number {
   return Math.min(list.length, startOf(list, from, size) + cap);
@@ -60,7 +71,7 @@ export function around(list: readonly Item[], from: From, index: number, margin 
 
 /** V114 `step` newer lines for a capped window (its oldest drop off), or `undefined` when nothing
  *  is cut off below it. Never past the newest `cap` lines. */
-export function newer(list: readonly Item[], from: From, step = STEP, size = WINDOW, cap = Infinity): From | undefined {
+export function newer(list: readonly Item[], from: From, step = NEWER_STEP, size = WINDOW, cap = Infinity): From | undefined {
   const start = startOf(list, from, size);
   if (start + cap >= list.length) return undefined;
   return fromAt(list, Math.max(0, Math.min(start + step, list.length - cap)));

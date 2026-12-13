@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn plain_themes_have_no_palette() {
-        let look = look_of(&Appearance::default());
+        let look = look_of(&Appearance { theme_id: String::new(), ..Appearance::default() });
         assert!(look.palette.is_none() && look.wallpaper.is_none());
         assert_eq!(look.accent.accent, "#145aff");
     }

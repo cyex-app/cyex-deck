@@ -32,10 +32,10 @@ pub fn may_force(forced_at: i64, now: i64) -> bool {
     now - forced_at >= AUTO_GAP_MS
 }
 
-/// One room as the check sees it.
+/// One room as the check sees it. V115-P9 Borrowed: only keys acted on are copied.
 #[derive(Clone, Debug)]
-struct Seen {
-    key: RoomKey,
+struct Seen<'a> {
+    key: &'a RoomKey,
     status: ConnStatus,
     stalled: bool,
     /// Last heard the channel (someone's line, or getting in).
@@ -55,7 +55,7 @@ enum Act {
     Stamp(RoomKey),
 }
 
-fn plan(rooms: &[Seen], now: i64) -> Vec<Act> {
+fn plan(rooms: &[Seen<'_>], now: i64) -> Vec<Act> {
     let mut acts = Vec::new();
     for r in rooms {
         if !matches!(r.key.0, Identity::Account(_)) {
@@ -84,12 +84,12 @@ fn plan(rooms: &[Seen], now: i64) -> Vec<Act> {
     acts
 }
 
-fn seen(inner: &Inner, now: i64) -> Vec<Seen> {
+fn seen(inner: &Inner, now: i64) -> Vec<Seen<'_>> {
     inner
         .rooms
         .iter()
         .map(|(key, e)| Seen {
-            key: key.clone(),
+            key,
             status: e.room.status,
             stalled: e.room.stalled(now),
             heard: e.room.heard(),
@@ -116,6 +116,10 @@ fn check(app: &AppHandle) {
     let acts = {
         let chat = app.state::<Chat>();
         let mut inner = chat.lock();
+        // V115-P9 Only an account's rooms are ever acted on: signed out, nothing to look at.
+        if !inner.rooms.keys().any(|(i, _)| matches!(i, Identity::Account(_))) {
+            return;
+        }
         let acts = plan(&seen(&inner, now), now);
         for a in &acts {
             if let Act::Stamp(k) = a
@@ -147,13 +151,14 @@ mod tests {
         (Identity::Account("1".into()), login.into())
     }
 
-    fn room(key: RoomKey, status: ConnStatus) -> Seen {
+    fn room(key: &RoomKey, status: ConnStatus) -> Seen<'_> {
         Seen { key, status, stalled: false, heard: Some(NOW - 1_000), others: Some(NOW - 1_000), forced_at: 0 }
     }
 
     #[test]
     fn v111_08_our_line_only_from_the_writer_rejoins_once_a_minute() {
-        let mut r = room(acc("a"), ConnStatus::Joined);
+        let a = acc("a");
+        let mut r = room(&a, ConnStatus::Joined);
         r.stalled = true;
         assert!(matches!(plan(&[r.clone()], NOW)[..], [Act::Dead(..)]));
         r.forced_at = NOW - 30_000;
@@ -163,17 +168,18 @@ mod tests {
     #[test]
     fn v111_08_a_room_deaf_to_a_talking_channel_rejoins() {
         // Banned at 00:24, still "joined"; the anonymous chat of the channel hears people.
-        let mut dead = room(acc("satxris"), ConnStatus::Joined);
+        let (k, anon_key, kuni) = (acc("satxris"), (Identity::Anon, "satxris".into()), (Identity::Anon, "kuni".into()));
+        let mut dead = room(&k, ConnStatus::Joined);
         dead.heard = Some(NOW - 16 * 3_600_000);
         dead.others = dead.heard;
-        let anon = room((Identity::Anon, "satxris".into()), ConnStatus::Joined);
+        let anon = room(&anon_key, ConnStatus::Joined);
         assert_eq!(plan(&[dead.clone(), anon.clone()], NOW), [Act::Dead(acc("satxris"), "other chats hear it, this one doesn't")]);
         // A quiet channel (nobody heard anywhere lately) is just quiet.
         let mut quiet = anon.clone();
         quiet.others = Some(NOW - 10 * 60_000);
         assert!(plan(&[dead.clone(), quiet], NOW).is_empty());
         // Another channel's chat says nothing about this one.
-        let other = room((Identity::Anon, "kuni".into()), ConnStatus::Joined);
+        let other = room(&kuni, ConnStatus::Joined);
         assert!(plan(&[dead.clone(), other], NOW).is_empty());
         // Not again within five minutes.
         dead.forced_at = NOW - 120_000;
@@ -182,7 +188,8 @@ mod tests {
 
     #[test]
     fn v111_08_a_banned_room_tries_again_now_and_then() {
-        let mut b = room(acc("a"), ConnStatus::Banned);
+        let a = acc("a");
+        let mut b = room(&a, ConnStatus::Banned);
         b.forced_at = 0;
         assert_eq!(plan(&[b.clone()], NOW), [Act::Stamp(acc("a"))], "its clock starts first");
         b.forced_at = NOW - 60_000;
@@ -193,11 +200,12 @@ mod tests {
 
     #[test]
     fn v111_08_anonymous_and_stuck_rooms_are_left_alone() {
-        let mut anon = room((Identity::Anon, "a".into()), ConnStatus::Joined);
+        let (anon_key, a) = ((Identity::Anon, "a".into()), acc("a"));
+        let mut anon = room(&anon_key, ConnStatus::Joined);
         anon.stalled = true;
         assert!(plan(&[anon], NOW).is_empty());
         for s in [ConnStatus::Connecting, ConnStatus::Reconnecting, ConnStatus::NoAnswer, ConnStatus::Refused] {
-            let mut r = room(acc("a"), s);
+            let mut r = room(&a, s);
             r.stalled = true;
             assert!(plan(&[r], NOW).is_empty(), "{s:?}");
         }

@@ -1,4 +1,4 @@
-<!-- V106-02 The theme row: Dark, Light and the built-ins as tiles; custom themes in their menu;
+<!-- V106-02 The theme row: cyex dark, cyex light and the built-ins as tiles; custom themes in their menu;
      V109-T01 add one from a link or code. -->
 <script lang="ts">
   import type { Appearance } from '../../ipc/bindings/Appearance';
@@ -47,7 +47,7 @@
     }
   });
 
-  /** The one tile in the tab order: the checked one, else Dark (a custom theme is in use). */
+  /** The one tile in the tab order: the checked one, else cyex dark (a custom theme is in use). */
   const stop = $derived(!a.themeId ? a.theme : builtins.some((t) => t.id === a.themeId) ? a.themeId : 'dark');
 
   /** Roving focus over the tiles: one tab stop, arrows move and pick. */
@@ -79,7 +79,7 @@
     {@const b = PLAIN_PREVIEW[base]}
     <button class="theme" role="radio" aria-checked={!a.themeId && a.theme === base}
       tabindex={stop === base ? 0 : -1} onclick={() => pickPlain(base)}>
-      <!-- V106 a-8 Dark and Light show your accent too. -->
+      <!-- V106 a-8 cyex dark and cyex light show your accent too. -->
       <span class="pic" style:background={b.bg}
         ><i style:background={b.surface}></i><b style:background={b.text}></b><u style:background={fillOf(a.accent, base, !a.themeId && a.theme === base)}></u></span
       >

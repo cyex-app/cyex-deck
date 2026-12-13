@@ -303,6 +303,8 @@
     flex: 1;
     overflow-y: auto;
     padding: 4px 0;
+    /* V115-S2 Opaque like .feed, so it scrolls on its own layer. */
+    background: var(--page);
   }
   .chan {
     display: flex;
