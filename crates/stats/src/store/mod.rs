@@ -622,8 +622,12 @@ impl Store {
 
     /// V115-ST20 The login and display name of a channel chatted in, as the room knows them
     /// now (latest wins; the id keeps its data). A channel never watched gets its name here.
-    pub fn chat_channel(&mut self, channel: &str, login: &str, name: &str) {
-        if self.index().names.learn(channel, login, name) {
+    /// V115-ST27 With its picture when the app has one at hand (latest wins).
+    pub fn chat_channel(&mut self, channel: &str, login: &str, name: &str, avatar: Option<&str>) {
+        let names = &mut self.index().names;
+        let mut changed = names.learn(channel, login, name);
+        changed |= avatar.is_some_and(|a| names.learn_avatar(channel, a));
+        if changed {
             self.dirty.names = true;
         }
     }

@@ -1,9 +1,9 @@
 // V115-ST12 The Milestones page's texts and groups. V115-ST22 Grouped (Overall, Channels,
-// Categories) so the page stays short as they pile up: a channel's watch and chat milestones
-// sit together under its picture, and each group shows its first few.
+// Categories) so the page stays short as they pile up; each group shows its first few.
+// V115-ST27 Groups fold (remembered on this PC), and Channels splits into watch time and messages.
 
 import { formatNumber } from '../../lib/format.ts';
-import type { WatchAbout, WatchChannelRow, WatchNext } from '../../ipc/stats.ts';
+import type { WatchAbout, WatchNext } from '../../ipc/stats.ts';
 import { formatWatch } from './format.ts';
 
 type Progress = Pick<WatchNext, 'have' | 'need' | 'unit'>;
@@ -45,25 +45,62 @@ export function byGroup<T extends { about: WatchAbout }>(items: readonly T[]): R
   return out;
 }
 
-/** One channel's next milestones: watch time first, then chat. */
-export interface ChannelBundle<T> {
+/** V115-ST27 A list inside a group: one kind of milestone, so the value column means one thing
+ *  down the list. `label` is null when the group has one list (Overall, Categories). */
+export interface MilestoneList<T> {
   key: string;
-  channel: WatchChannelRow;
+  label: string | null;
   items: T[];
 }
 
-/** Channel rows bundled per channel, in the order each channel first shows (its nearest). */
-export function perChannel<T extends { about: WatchAbout }>(items: readonly T[]): ChannelBundle<T>[] {
-  const out = new Map<string, ChannelBundle<T>>();
-  for (const m of items) {
-    const c = m.about.channel;
-    if (!c) continue;
-    const b = out.get(c.key) ?? { key: c.key, channel: c, items: [] };
-    b.items.push(m);
-    out.set(c.key, b);
+/** V115-ST27 Channels split into watch time and messages (fixed order); the other groups stay one
+ *  list. `byProgress` (Next up): nearest first; else the order given (Reached: newest first). */
+export function groupLists<T extends { about: WatchAbout } & Partial<Progress>>(
+  items: readonly T[],
+  group: MilestoneGroup,
+  byProgress: boolean,
+): MilestoneList<T>[] {
+  const sorted = byProgress ? [...items].sort((a, b) => progress(b as Progress) - progress(a as Progress)) : [...items];
+  if (group !== 'channels') return sorted.length ? [{ key: group, label: null, items: sorted }] : [];
+  const lists: MilestoneList<T>[] = [
+    { key: 'watch', label: 'Watch time', items: sorted.filter((m) => m.about.kind === 'channel') },
+    { key: 'messages', label: 'Messages', items: sorted.filter((m) => m.about.kind === 'chatChannel') },
+  ];
+  return lists.filter((l) => l.items.length);
+}
+
+/** V115-ST27 Which groups are folded, per list (`next:channels`, `reached:overall`), remembered on
+ *  this PC like the Settings sidebar's groups. UI state, not stats data. */
+const FOLD_KEY = 'cyex.statsMilestoneGroups';
+
+type Store = Pick<Storage, 'getItem' | 'setItem'>;
+const local = (): Store | null => (typeof localStorage === 'undefined' ? null : localStorage);
+
+/** Anything unreadable counts as none folded. */
+export function readFolded(store: Store | null = local()): string[] {
+  try {
+    const v: unknown = JSON.parse(store?.getItem(FOLD_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
   }
-  const rank = (m: T) => (m.about.kind === 'channel' ? 0 : 1);
-  return [...out.values()].map((b) => ({ ...b, items: [...b.items].sort((x, y) => rank(x) - rank(y)) }));
+}
+
+export function saveFolded(folded: readonly string[], store: Store | null = local()): void {
+  try {
+    store?.setItem(FOLD_KEY, JSON.stringify(folded));
+  } catch {
+    // Not remembered; the fold holds until the page closes.
+  }
+}
+
+export function toggleFolded(folded: readonly string[], id: string): string[] {
+  return folded.includes(id) ? folded.filter((g) => g !== id) : [...folded, id];
+}
+
+/** "Channels" open, "Channels · 4" folded. */
+export function groupHead(label: string, count: number, folded: boolean): string {
+  return folded ? `${label} · ${formatNumber(count)}` : label;
 }
 
 const n = (v: number) => formatNumber(v);

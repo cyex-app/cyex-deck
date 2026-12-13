@@ -18,8 +18,14 @@ export interface ChannelLike {
   avatar?: string | null;
 }
 
-/** Rust knows no name for it, and it is an id the lookup can answer. */
-export const needsLookup = (c: ChannelLike): boolean => !c.login && !c.name && isUserId(c.key);
+/** It is an id the lookup can answer, and Rust knows no name for it, or (V115-ST27) a picture is
+ *  shown and Rust has none for it or the one it has didn't load (`broken`): a channel known only
+ *  from chat, or a picture URL that changed since it was kept. */
+export function needsLookup(c: ChannelLike, picture = false, broken: (url: string) => boolean = () => false): boolean {
+  if (!isUserId(c.key)) return false;
+  if (!c.login && !c.name) return true;
+  return picture && (!c.avatar || broken(c.avatar));
+}
 
 /** The name to show. `found`: the lookup's answer, `undefined` while it is asked (''), `null`
  *  when it found nothing. */
@@ -31,8 +37,11 @@ export function channelLabel(c: ChannelLike, found?: Found | null): string {
   return UNKNOWN;
 }
 
-export function channelAvatar(c: ChannelLike, found?: Found | null): string | null {
-  return c.avatar || found?.avatar || null;
+/** The kept picture, else the lookup's; one that failed to load is skipped (V115-ST27). */
+export function channelAvatar(c: ChannelLike, found?: Found | null, broken: (url: string) => boolean = () => false): string | null {
+  if (c.avatar && !broken(c.avatar)) return c.avatar;
+  const f = found?.avatar;
+  return f && !broken(f) ? f : null;
 }
 
 /** The login a channel opens with, as far as anything knows it. */
