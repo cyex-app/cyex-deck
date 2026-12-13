@@ -33,22 +33,22 @@
   ]);
 </script>
 
-<div class="page">
+<div class="st-page st-col">
   <h2 class="title"><span class="date">{dayLabel(day)}</span> <span class="wd">{weekday(day)}</span></h2>
   {#if !q.loading && !d}
-    <div class="empty"><EmptyState icon="history" text={S.monthEmpty(dayLabel(day))} /></div>
+    <div class="st-empty"><EmptyState icon="history" text={S.monthEmpty(dayLabel(day))} /></div>
   {:else}
     <Cards {cards} loading={!d} />
     <DayStrip {day} pieces={d?.pieces ?? []} />
     <section>
-      <h3>{S.dayPieces}</h3>
-      <ol class="groups">
+      <h3 class="st-h">{S.dayPieces}</h3>
+      <ol class="st-list">
         {#each d?.groups ?? [] as g, i (`${g.channel}|${g.category}|${i}`)}
           {@const ch = { key: g.channel, login: g.login, name: g.name, avatar: g.avatar }}
           <li>
             <button class="row" onclick={() => statsPlace.push({ kind: 'channel', key: g.channel, name: lookups.label(ch) })}>
-              <ChannelName channel={ch} size={20} />
-              <span class="cat"><CategoryTile name={g.category} size={15} /><span class="cut cap-text clip">{categoryName(g.category)}</span></span>
+              <ChannelName channel={ch} size={24} />
+              <span class="cat"><span class="st-art"><CategoryTile name={g.category} size={18} /></span><span class="cut cap-text clip">{categoryName(g.category)}</span></span>
               <span class="t">{formatWatch(g.secs)}</span>
             </button>
           </li>
@@ -59,12 +59,7 @@
 </div>
 
 <style>
-  .page {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    max-width: 960px;
-  }
+  /* V115-ST26 Layout from layout.css. */
   .title {
     margin: 0;
     font-size: 1rem;
@@ -76,28 +71,14 @@
     color: var(--muted);
     font-weight: 400;
   }
-  h3 {
-    margin: 0 0 8px;
-    color: var(--muted);
-    font-size: 0.85rem;
-  }
-  .empty {
-    display: flex;
-    padding: 40px 0;
-  }
-  .groups {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 64px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--st-num);
     gap: 12px;
     align-items: center;
     width: 100%;
-    min-height: 34px;
-    padding: 4px 8px;
+    min-height: var(--st-row);
+    padding: 4px var(--st-row-pad);
     background: none;
     border: none;
     border-bottom: 1px solid var(--border);

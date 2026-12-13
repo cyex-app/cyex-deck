@@ -20,8 +20,8 @@ const OWN = [
 const ALLOWED_FEATURES: Record<string, RegExp> = {
   // Opening a tab, a VOD at a spot, a clip: the app's own tab code.
   'features/stats/resume.ts': /^\.\.\/(browse\/open\.svelte|player\/players\.svelte|tabs\/tabs\.svelte)$/,
-  // The app's own emote picture URLs (the pictures it already shows in chat).
-  'features/stats/EmoteGrid.svelte': /^\.\.\/chat\/urls$/,
+  // The app's own emote picture URLs and sizes (the pictures it already shows in chat).
+  'features/stats/EmoteGrid.svelte': /^\.\.\/(chat\/urls|emotes\/emoteFile)$/,
   // The channel field of "Channels not counted", like the miner's list.
   'features/settings/sections/StatsSection.svelte': /^\.\.\/\.\.\/(stats\/[\w.]+|tabs\/ChannelPicker\.svelte)$|^\.\.\/SectionHead\.svelte$/,
 };

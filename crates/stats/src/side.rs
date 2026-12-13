@@ -295,11 +295,31 @@ pub struct ChatDay {
     pub ch: BTreeMap<String, u32>,
     #[serde(default)]
     pub em: BTreeMap<String, u32>,
+    /// V115-ST25 Messages per channel key and local hour (0..24) at send time, only the hours
+    /// with any. Messages counted before 0.1.15 have none (`ch` minus these is unplaced).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hr: BTreeMap<String, BTreeMap<u8, u32>>,
 }
 
 impl ChatDay {
     pub fn messages(&self) -> u32 {
         self.ch.values().sum()
+    }
+
+    /// V115-ST25 Messages of the day per local hour.
+    pub fn hours(&self) -> [u32; 24] {
+        let mut out = [0; 24];
+        for (h, n) in self.hr.values().flatten() {
+            if let Some(x) = out.get_mut(usize::from(*h)) {
+                *x += n;
+            }
+        }
+        out
+    }
+
+    /// V115-ST25 Messages with an hour (counted since hours were kept).
+    pub fn placed(&self) -> u32 {
+        self.hr.values().flat_map(BTreeMap::values).sum()
     }
 }
 
@@ -312,11 +332,15 @@ pub struct ChatMonth {
     /// `provider:id` -> emote name.
     #[serde(default)]
     pub names: BTreeMap<String, String>,
+    /// V115-ST24 `provider:id` -> whether it moves, as chat drew it (7TV, BTTV, FFZ, cyex.tv;
+    /// Twitch picks its own file). Missing for emotes counted before 0.1.15.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub an: BTreeMap<String, bool>,
 }
 
 impl Default for ChatMonth {
     fn default() -> Self {
-        Self { v: FORMAT, days: BTreeMap::new(), names: BTreeMap::new() }
+        Self { v: FORMAT, days: BTreeMap::new(), names: BTreeMap::new(), an: BTreeMap::new() }
     }
 }
 
@@ -330,9 +354,18 @@ impl ChatMonth {
             for (e, n) in &d.em {
                 *mine.em.entry(e.clone()).or_default() += n;
             }
+            for (c, hours) in &d.hr {
+                let to = mine.hr.entry(c.clone()).or_default();
+                for (h, n) in hours {
+                    *to.entry(*h).or_default() += n;
+                }
+            }
         }
         for (k, v) in &other.names {
             self.names.insert(k.clone(), v.clone());
+        }
+        for (k, v) in &other.an {
+            self.an.insert(k.clone(), *v);
         }
     }
 

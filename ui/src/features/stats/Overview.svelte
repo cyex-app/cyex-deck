@@ -44,29 +44,29 @@
   const empty = $derived(!!o && o.totals.all === 0);
 </script>
 
-<div class="page">
+<div class="st-page st-col">
   <Cards {cards} loading={!o} />
 
   {#if empty}
-    <div class="empty"><EmptyState icon="chartBar" text={S.overviewEmpty} /></div>
+    <div class="st-empty"><EmptyState icon="chartBar" text={S.overviewEmpty} /></div>
   {:else}
     <section>
-      <h2>{S.heatmap}</h2>
+      <h2 class="st-h">{S.heatmap}</h2>
       <Heatmap values={o?.heat ?? []} loading={!o} />
-      {#if o && !o.rangeSecs}<p class="note">{S.emptyRange}</p>{/if}
+      {#if o && !o.rangeSecs}<p class="st-note">{S.emptyRange}</p>{/if}
     </section>
 
-    <div class="two">
+    <div class="st-two">
       <section>
-        <header>
-          <h2>{S.topChannels}</h2>
+        <header class="st-head">
+          <h2 class="st-h">{S.topChannels}</h2>
           <Button variant="link" onclick={() => statsPlace.go('channels')}>{S.allChannels}</Button>
         </header>
         <Bars rows={channels} loading={o ? 0 : 5} onpick={openChannel} />
       </section>
       <section>
-        <header>
-          <h2>{S.topCategories}</h2>
+        <header class="st-head">
+          <h2 class="st-h">{S.topCategories}</h2>
           <Button variant="link" onclick={() => statsPlace.go('categories')}>{S.allCategories}</Button>
         </header>
         <Bars rows={categories} loading={o ? 0 : 5} onpick={(r) => statsPlace.push({ kind: 'category', name: r.key || null })} />
@@ -75,15 +75,15 @@
 
     {#if o?.days.length}
       <section>
-        <h2>{S.recentDays}</h2>
-        <ol class="days">
+        <h2 class="st-h">{S.recentDays}</h2>
+        <ol class="st-list">
           {#each o.days as d (d.day)}
             <li>
               <button class="day" onclick={() => statsPlace.push({ kind: 'day', day: d.day })}>
                 <span class="date">{dayLabel(d.day)}</span>
                 <span class="wd">{weekday(d.day)}</span>
+                <span class="top">{#if d.channels[0]}<ChannelName channel={d.channels[0]} size={20} />{/if}</span>
                 <span class="total">{formatWatch(d.secs)}</span>
-                <span class="top">{#if d.channels[0]}<ChannelName channel={d.channels[0]} size={18} />{/if}</span>
               </button>
             </li>
           {/each}
@@ -94,54 +94,16 @@
 </div>
 
 <style>
-  .page {
-    display: flex;
-    flex-direction: column;
-    gap: 22px;
-    max-width: 1100px;
-  }
-  section {
-    min-width: 0;
-  }
-  header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  h2 {
-    margin: 0 0 8px;
-    color: var(--muted);
-    font-size: 0.85rem;
-  }
-  .two {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: 22px 28px;
-  }
-  .note {
-    margin: 6px 0 0;
-    color: var(--dim);
-    font-size: 0.82rem;
-  }
-  .empty {
-    display: flex;
-    padding: 40px 0;
-  }
-  .days {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    max-width: 640px;
-  }
+  /* V115-ST26 Layout from layout.css; a recent day: date, weekday, top channel (the slack), total
+     on the column's right edge. */
   .day {
     display: grid;
-    grid-template-columns: 84px 84px 64px minmax(0, 1fr);
+    grid-template-columns: var(--st-date) var(--st-date) minmax(0, 1fr) var(--st-num);
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 34px;
-    padding: 4px 8px;
+    min-height: var(--st-row);
+    padding: 4px var(--st-row-pad);
     background: none;
     border: none;
     border-bottom: 1px solid var(--border);

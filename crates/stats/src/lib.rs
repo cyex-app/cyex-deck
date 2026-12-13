@@ -20,7 +20,7 @@ mod guard_tests;
 mod testutil;
 
 pub use model::*;
-pub use store::{Store, VodFact, Written};
+pub use store::{SentEmote, Store, VodFact, Written};
 
 /// The files' format version (`"v"`).
 pub const FORMAT: u32 = 1;

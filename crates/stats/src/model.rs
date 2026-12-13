@@ -436,6 +436,9 @@ pub struct WatchEmote {
     pub id: String,
     pub name: String,
     pub uses: u32,
+    /// V115-ST24 Whether chat draws it moving: from the month files, else the emote data the
+    /// app has loaded; `None` when neither knows (shown still). Twitch: `None`, its file picks.
+    pub animated: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -461,6 +464,12 @@ pub struct WatchChat {
     pub busiest: Option<WatchDayCount>,
     /// Top 50.
     pub emotes: Vec<WatchEmote>,
+    /// V115-ST25 Messages per weekday and local hour in the range: 168, Monday 00:00 first.
+    pub heat: Vec<u32>,
+    /// V115-ST25 Messages in the range counted before hours were kept (not in `heat`).
+    pub unplaced: u32,
+    /// V115-ST25 The first day in the range with hours (`yyyy-mm-dd`).
+    pub hours_from: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]

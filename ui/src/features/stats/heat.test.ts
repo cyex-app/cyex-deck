@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { setAppClock } from '../../lib/format.ts';
-import { CELLS, cellTip, COLS, firstCell, heatSteps, moveCell } from './heat.ts';
+import { CELLS, cellTip, chatCellTip, chatHeatNote, COLS, firstCell, heatSteps, moveCell } from './heat.ts';
 
 test('empty range: every cell at step 0', () => {
   assert.deepEqual(new Set(heatSteps([])), new Set([0]));
@@ -50,4 +50,18 @@ test('focus starts on the busiest cell', () => {
   v[40] = 9;
   assert.equal(firstCell(v), 40);
   assert.equal(firstCell([]), 0);
+});
+
+test('V115-ST25 chat cell tooltip', () => {
+  setAppClock('h24');
+  assert.equal(chatCellTip(5 * COLS + 22, 14), 'Saturday 22:00 to 23:00 · 14 messages');
+  assert.equal(chatCellTip(0, 1), 'Monday 00:00 to 01:00 · 1 message');
+  assert.equal(chatCellTip(6 * COLS + 23, 1204), 'Sunday 23:00 to 00:00 · 1.204 messages');
+});
+
+test('V115-ST25 the line under When you chat', () => {
+  assert.equal(chatHeatNote({ messages: 0, unplaced: 0, hoursFrom: null }), 'No messages in this range.');
+  assert.equal(chatHeatNote({ messages: 12, unplaced: 0, hoursFrom: '2026-12-01' }), null);
+  assert.equal(chatHeatNote({ messages: 12, unplaced: 4, hoursFrom: '2026-12-13' }), 'Shows messages since 2026/12/13.');
+  assert.equal(chatHeatNote({ messages: 4, unplaced: 4, hoursFrom: null }), 'Messages you send from now on show up here.');
 });

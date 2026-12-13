@@ -1,6 +1,6 @@
 // V115-ST6 The week × hour heatmap: 7 rows (Monday first) × 24 local hours, five steps.
 
-import { formatWatch, hourLabel, WEEKDAYS } from './format.ts';
+import { dayLabel, formatWatch, hourLabel, plural, WEEKDAYS } from './format.ts';
 
 export const ROWS = 7;
 export const COLS = 24;
@@ -18,11 +18,29 @@ export function heatSteps(values: readonly number[]): number[] {
   return cells.map((v) => (v <= 0 ? 0 : v >= top ? 4 : v <= c1 ? 1 : v <= c2 ? 2 : v <= c3 ? 3 : 4));
 }
 
-/** "Tuesday 21:00 to 22:00 · 3h 20m" for cell `i`. */
-export function cellTip(i: number, secs: number): string {
+/** "Tuesday 21:00 to 22:00" for cell `i`. */
+function cellWhen(i: number): string {
   const row = Math.floor(i / COLS);
   const hour = i % COLS;
-  return `${WEEKDAYS[row]} ${hourLabel(hour)} to ${hourLabel(hour + 1)} · ${formatWatch(secs)}`;
+  return `${WEEKDAYS[row]} ${hourLabel(hour)} to ${hourLabel(hour + 1)}`;
+}
+
+/** "Tuesday 21:00 to 22:00 · 3h 20m" for cell `i`. */
+export function cellTip(i: number, secs: number): string {
+  return `${cellWhen(i)} · ${formatWatch(secs)}`;
+}
+
+/** V115-ST25 "Saturday 22:00 to 23:00 · 14 messages" for cell `i`. */
+export function chatCellTip(i: number, messages: number): string {
+  return `${cellWhen(i)} · ${plural(messages, 'message')}`;
+}
+
+/** V115-ST25 The dim line under "When you chat": messages from before hours were kept can't be
+ *  placed. Null when the grid shows every message in the range. */
+export function chatHeatNote(c: { messages: number; unplaced: number; hoursFrom: string | null }): string | null {
+  if (c.messages <= 0) return 'No messages in this range.';
+  if (c.unplaced <= 0) return null;
+  return c.hoursFrom ? `Shows messages since ${dayLabel(c.hoursFrom)}.` : 'Messages you send from now on show up here.';
 }
 
 /** Arrow keys, Home/End (row) and Ctrl+Home/End (grid): the next cell, or null for other keys. */

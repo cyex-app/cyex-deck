@@ -26,55 +26,44 @@
   const byKey = (r: WatchChannelRow) => r.key;
 </script>
 
-<div class="page">
-  <div class="tools">
-    <SearchField bind:value={search} placeholder={S.searchChannels} width="240px" small />
-    <Select label="Sort" width="160px" value={sort} options={CHANNEL_SORTS} onchange={(v) => (sort = v as ChannelSort)} />
-  </div>
-
-  {#if !q.data}
-    <Loading rows={8} />
-  {:else if !rows.length}
-    <div class="empty"><EmptyState icon="users" text={search.trim() ? S.noChannelMatch : S.noChannelsInRange} /></div>
-  {:else}
-    <div class="head" aria-hidden="true">
-      <span>Channel</span><span class="r">Watched</span><span class="r">Days</span><span class="r">Last watched</span>
+<div class="st-page st-col">
+  <section>
+    <div class="st-tools">
+      <SearchField bind:value={search} placeholder={S.searchChannels} width="240px" small />
+      <Select label="Sort" width="160px" value={sort} options={CHANNEL_SORTS} onchange={(v) => (sort = v as ChannelSort)} />
     </div>
-    <WindowedGrid items={rows} key={byKey} estimate={37} memo="stats-channels">
-      {#snippet item(r)}
-        <button class="row" onclick={() => statsPlace.push({ kind: 'channel', key: r.key, name: lookups.label(r) })}>
-          <ChannelName channel={r} size={24} />
-          <span class="r num">{formatWatch(r.secs)}</span>
-          <span class="r num dim">{plural(r.days, 'day')}</span>
-          <span class="r num dim">{r.lastMs ? formatDate(new Date(r.lastMs)) : ''}</span>
-        </button>
-      {/snippet}
-    </WindowedGrid>
-  {/if}
+
+    {#if !q.data}
+      <Loading rows={8} />
+    {:else if !rows.length}
+      <div class="st-empty"><EmptyState icon="users" text={search.trim() ? S.noChannelMatch : S.noChannelsInRange} /></div>
+    {:else}
+      <div class="head" aria-hidden="true">
+        <span>Channel</span><span class="r">Watched</span><span class="r">Days</span><span class="r">Last watched</span>
+      </div>
+      <WindowedGrid items={rows} key={byKey} estimate={37} memo="stats-channels">
+        {#snippet item(r)}
+          <button class="row" onclick={() => statsPlace.push({ kind: 'channel', key: r.key, name: lookups.label(r) })}>
+            <ChannelName channel={r} size={24} />
+            <span class="r num">{formatWatch(r.secs)}</span>
+            <span class="r num dim">{plural(r.days, 'day')}</span>
+            <span class="r num dim">{r.lastMs ? formatDate(new Date(r.lastMs)) : ''}</span>
+          </button>
+        {/snippet}
+      </WindowedGrid>
+    {/if}
+  </section>
 </div>
 
 <style>
-  .page {
-    max-width: 960px;
-  }
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-  .empty {
-    display: flex;
-    padding: 40px 0;
-  }
+  /* V115-ST26 Layout from layout.css: name takes the slack, numbers end on the column's edge. */
   .head,
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 72px 72px 96px;
+    grid-template-columns: minmax(0, 1fr) var(--st-num) var(--st-num) var(--st-date);
     align-items: center;
     gap: 12px;
-    padding: 0 8px;
+    padding: 0 var(--st-row-pad);
   }
   .head {
     padding-bottom: 6px;
@@ -87,7 +76,7 @@
   }
   .row {
     width: 100%;
-    min-height: 36px;
+    min-height: var(--st-row);
     background: none;
     border: none;
     border-bottom: 1px solid var(--border);

@@ -1,6 +1,7 @@
 <!-- V115-ST6/ST8/ST9 Channels or categories with their time as a bar: picture, name, bar, time,
      share. A row opens its page when `onpick` is given. Fixed numeric columns: a long name cuts
-     off sideways and never moves the bars or the numbers. -->
+     off sideways and never moves the bars or the numbers. V115-ST26 Sizes from layout.css: one
+     picture slot (an avatar or box art in it), so names start at one x on every list. -->
 <script lang="ts">
   import { cutTip } from '../../lib/cutTip';
   import CategoryTile from './CategoryTile.svelte';
@@ -32,10 +33,10 @@
     <li>
       <button class="row" disabled={!onpick} onclick={() => onpick?.(r)}>
         {#if r.channel}
-          <ChannelName channel={r.channel} size={22} />
+          <ChannelName channel={r.channel} size={24} />
         {:else}
           <span class="cat">
-            <CategoryTile name={r.category ?? null} size={18} />
+            <span class="st-art"><CategoryTile name={r.category ?? null} size={18} /></span>
             <span class="name cap-text clip" use:cutTip={r.name}>{r.name}</span>
           </span>
         {/if}
@@ -55,12 +56,12 @@
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(48px, 1.1fr) 64px;
+    grid-template-columns: minmax(0, 1fr) minmax(48px, 1.1fr) var(--st-num);
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 34px;
-    padding: 4px 8px;
+    min-height: var(--st-row);
+    padding: 4px var(--st-row-pad);
     background: none;
     border: none;
     border-bottom: 1px solid var(--border);
@@ -71,7 +72,7 @@
     text-align: left;
   }
   .shares .row {
-    grid-template-columns: minmax(0, 1fr) minmax(48px, 1.1fr) 64px 44px;
+    grid-template-columns: minmax(0, 1fr) minmax(48px, 1.1fr) var(--st-num) var(--st-share);
   }
   .row:not(:disabled):hover {
     background: var(--row-hover);
@@ -119,11 +120,12 @@
   }
   .skel {
     display: flex;
-    gap: 10px;
+    align-items: center;
+    gap: 8px;
   }
   .skel .pic {
-    width: 22px;
-    height: 22px;
+    width: var(--st-pic);
+    height: var(--st-pic);
     border-radius: var(--radius);
     background: var(--neutral-chip);
   }

@@ -31,7 +31,7 @@
 {#if !q.data}
   <Loading rows={6} />
 {:else if !rows.length}
-  <div class="empty"><EmptyState icon="film" text={S.noClips} /></div>
+  <div class="st-empty"><EmptyState icon="film" text={S.noClips} /></div>
 {:else}
   <WindowedGrid items={rows} key={bySlug} estimate={37} memo="stats-clips">
     {#snippet item(c)}
@@ -48,18 +48,15 @@
 {/if}
 
 <style>
-  .empty {
-    display: flex;
-    padding: 40px 0;
-  }
+  /* V115-ST26 Sizes from layout.css; numbers end on the column's edge. */
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 56px 72px 88px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 56px var(--st-num) var(--st-date);
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 36px;
-    padding: 0 8px;
+    min-height: var(--st-row);
+    padding: 0 var(--st-row-pad);
     background: none;
     border: none;
     border-bottom: 1px solid var(--border);

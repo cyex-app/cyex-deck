@@ -27,6 +27,7 @@
   import Streams from './Streams.svelte';
   import { S } from './strings';
   import { PAGES, RANGED, type StatsPage, statsPlace } from './view.svelte';
+  import './layout.css';
 
   interface Props {
     /** Opens Settings › Stats. */
@@ -127,31 +128,36 @@
 <svelte:window {onkeydown} />
 
 <div class="stats" bind:clientWidth={width} bind:this={root}>
+  <!-- V115-ST26 The header's controls sit in the pages' column: the range and the gear end on its edge. -->
   <header>
-    {#if !first && !hidden}
-      <!-- V115-ST23 Always there (nothing moves); off while there's nothing to go back to. -->
-      <IconButton icon="chevronLeft" label={S.back} hint={sub ? 'Escape or Alt+Left' : 'Alt+Left'} disabled={!statsPlace.canBack} onclick={back} />
-    {/if}
-    <h1>{S.title}</h1>
-    {#if status?.since}<span class="since">{S.keptSince(dayLabel(status.since))}</span>{/if}
-    {#if !first && !hidden}
-      {#if narrow}
-        <Select label={S.page} width="150px" value={statsPlace.page} options={PAGES} onchange={(v) => pick(v as StatsPage)} />
-      {:else}
-        <Segmented label={S.page} options={PAGES} value={statsPlace.page} onchange={pick} />
+    <div class="bar st-col">
+      {#if !first && !hidden}
+        <!-- V115-ST23 Always there (nothing moves); off while there's nothing to go back to. -->
+        <IconButton icon="chevronLeft" label={S.back} hint={sub ? 'Escape or Alt+Left' : 'Alt+Left'} disabled={!statsPlace.canBack} onclick={back} />
       {/if}
-    {/if}
-    <span class="grow"></span>
-    {#if ranged && !first && !hidden}
-      <Select label={S.range} width="120px" value={statsPlace.range} options={RANGES} onchange={(v) => (statsPlace.range = v as RangeKey)} />
-    {/if}
-    <IconButton icon="settings" label={S.settings} onclick={onsettings} />
+      <h1>{S.title}</h1>
+      {#if status?.since}<span class="since">{S.keptSince(dayLabel(status.since))}</span>{/if}
+      {#if !first && !hidden}
+        {#if narrow}
+          <Select label={S.page} width="150px" value={statsPlace.page} options={PAGES} onchange={(v) => pick(v as StatsPage)} />
+        {:else}
+          <Segmented label={S.page} options={PAGES} value={statsPlace.page} onchange={pick} />
+        {/if}
+      {/if}
+      <span class="grow"></span>
+      {#if ranged && !first && !hidden}
+        <Select label={S.range} width="120px" value={statsPlace.range} options={RANGES} onchange={(v) => (statsPlace.range = v as RangeKey)} />
+      {/if}
+      <IconButton icon="settings" label={S.settings} onclick={onsettings} />
+    </div>
   </header>
 
   {#if !on && status?.hasData && !hidden}
     <div class="off" role="status">
-      <span>{S.offLine}</span>
-      <Button small onclick={turnOn}>{S.turnOn}</Button>
+      <div class="bar st-col">
+        <span>{S.offLine}</span>
+        <Button small onclick={turnOn}>{S.turnOn}</Button>
+      </div>
     </div>
   {/if}
 
@@ -194,13 +200,20 @@
     min-width: 0;
     min-height: 0;
   }
-  header {
+  /* V115-ST26 Header and off line reserve the scrollbar's gutter as the pages do, so their
+     column's right edge is the pages' right edge in any window width. */
+  header,
+  .off {
+    padding: 12px var(--st-pad);
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+  .bar {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 10px;
-    padding: 12px 20px;
-    border-bottom: 1px solid var(--border);
   }
   h1 {
     margin: 0;
@@ -216,19 +229,18 @@
     flex: 1;
   }
   .off {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 20px;
+    padding-block: 8px;
     background: var(--surface);
-    border-bottom: 1px solid var(--border);
     color: var(--muted);
     font-size: 0.85rem;
+  }
+  .off .bar {
+    gap: 12px;
   }
   .scroll {
     flex: 1;
     overflow-y: auto;
-    padding: 16px 20px 40px;
+    padding: 16px var(--st-pad) 40px;
     scrollbar-gutter: stable;
     /* V115-S2 Opaque, so it scrolls on its own layer (HomeView). */
     background: var(--page);

@@ -83,46 +83,35 @@
   const byKey = (r: WatchStreamRow) => r.key;
 </script>
 
-<div class="page">
-  <div class="tools">
-    <Segmented label="Show" options={SHOWS} value={show} onchange={(v) => (show = v)} neutral />
-    {#if show === 'streams'}
-      <Select label="Channel" width="200px" value={channel} options={channelOptions} onchange={(v) => (channel = v)} />
-      <Select label="Sort" width="150px" value={sort} options={SORTS} onchange={(v) => (sort = v as WatchStreamSort)} />
-    {/if}
-  </div>
+<div class="st-page st-col">
+  <section>
+    <div class="st-tools">
+      <Segmented label="Show" options={SHOWS} value={show} onchange={(v) => (show = v)} neutral />
+      {#if show === 'streams'}
+        <Select label="Channel" width="200px" value={channel} options={channelOptions} onchange={(v) => (channel = v)} />
+        <Select label="Sort" width="150px" value={sort} options={SORTS} onchange={(v) => (sort = v as WatchStreamSort)} />
+      {/if}
+    </div>
 
-  {#if show === 'clips'}
-    <Clips {nav} />
-  {:else if !loaded}
-    <Loading rows={6} />
-  {:else if !rows.length}
-    <div class="empty"><EmptyState icon="tv" text={S.noStreams} /></div>
-  {:else}
-    <WindowedGrid items={rows} key={byKey} estimate={72} memo="stats-streams">
-      {#snippet item(r)}<StreamRow row={r} {nav} />{/snippet}
-    </WindowedGrid>
-    {#if rows.length < total}
-      <div class="more"><Button disabled={busy} onclick={() => void load(rows.length)}>{S.showMore}</Button></div>
+    {#if show === 'clips'}
+      <Clips {nav} />
+    {:else if !loaded}
+      <Loading rows={6} />
+    {:else if !rows.length}
+      <div class="st-empty"><EmptyState icon="tv" text={S.noStreams} /></div>
+    {:else}
+      <WindowedGrid items={rows} key={byKey} estimate={72} memo="stats-streams">
+        {#snippet item(r)}<StreamRow row={r} {nav} />{/snippet}
+      </WindowedGrid>
+      {#if rows.length < total}
+        <div class="more"><Button disabled={busy} onclick={() => void load(rows.length)}>{S.showMore}</Button></div>
+      {/if}
     {/if}
-  {/if}
+  </section>
 </div>
 
 <style>
-  .page {
-    max-width: 1000px;
-  }
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-  .empty {
-    display: flex;
-    padding: 40px 0;
-  }
+  /* V115-ST26 Layout from layout.css. */
   .more {
     display: flex;
     justify-content: center;

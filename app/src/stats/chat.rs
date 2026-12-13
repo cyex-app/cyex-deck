@@ -7,19 +7,17 @@ use cyex_chat::Room;
 use cyex_chat::model::{Fragment, Provider};
 use cyex_chat::tokenize::{Emotes, Input, tokenize};
 use cyex_settings::Partition;
+use cyex_stats::SentEmote;
 use cyex_settings::schema::Tabs;
 use tauri::{AppHandle, Manager};
 
 use crate::chat::Identity;
 use crate::settings::Settings;
 
-/// `(provider, id, name)`.
-pub type Emote = (String, String, String);
-
 /// Confirmed sends of one room, emotes found, text gone.
 pub struct Sent {
     channel_id: String,
-    messages: Vec<Vec<Emote>>,
+    messages: Vec<Vec<SentEmote>>,
 }
 
 fn provider(p: Provider) -> &'static str {
@@ -33,13 +31,15 @@ fn provider(p: Provider) -> &'static str {
 }
 
 /// The emotes of one sent text, found as the echo finds them.
-pub fn emotes_in(text: &str, sender: &str, emotes: &dyn Emotes) -> Vec<Emote> {
+pub fn emotes_in(text: &str, sender: &str, emotes: &dyn Emotes) -> Vec<SentEmote> {
     let input = Input { text, sender, emotes: "", gifs: "", bits: 0 };
     tokenize(&input, &[], emotes)
         .body
         .into_iter()
         .filter_map(|f| match f {
-            Fragment::Emote { provider: p, id, name, .. } => Some((provider(p).to_owned(), id.to_string(), name.to_string())),
+            Fragment::Emote { provider: p, id, name, look, .. } => {
+                Some(SentEmote::new(provider(p), &id, &name, look.animated == Some(true)))
+            }
             _ => None,
         })
         .collect()

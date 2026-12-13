@@ -23,69 +23,55 @@
   const days = $derived(q.data ?? []);
 </script>
 
-<div class="page">
-  <div class="stepper">
-    <IconButton icon="chevronLeft" label={S.prevMonth} onclick={() => step(-1)} />
-    <span class="month">{monthLabel(month)}</span>
-    <IconButton icon="chevronRight" label={S.nextMonth} disabled={month >= thisMonth} onclick={() => step(1)} />
-  </div>
+<div class="st-page st-col">
+  <section>
+    <div class="st-tools">
+      <IconButton icon="chevronLeft" label={S.prevMonth} onclick={() => step(-1)} />
+      <span class="month">{monthLabel(month)}</span>
+      <IconButton icon="chevronRight" label={S.nextMonth} disabled={month >= thisMonth} onclick={() => step(1)} />
+    </div>
 
-  {#if q.data && !days.length}
-    <div class="empty"><EmptyState icon="history" text={S.monthEmpty(monthLabel(month))} /></div>
-  {:else}
-    <ol class="days" aria-busy={q.loading}>
-      {#each days as d (d.day)}
-        <li>
-          <button class="day" onclick={() => statsPlace.push({ kind: 'day', day: d.day })}>
-            <span class="date">{dayLabel(d.day)}</span>
-            <span class="wd">{weekday(d.day)}</span>
-            <span class="total">{formatWatch(d.secs)}</span>
-            <span class="chans">
-              {#each d.channels as c (c.key)}
-                <span class="ch"><ChannelName channel={c} size={16} /><span class="t">{formatWatch(c.secs)}</span></span>
-              {/each}
-              {#if d.more}<span class="ch more">{moreText(d.more)}</span>{/if}
-            </span>
-          </button>
-        </li>
-      {/each}
-    </ol>
-  {/if}
+    {#if q.data && !days.length}
+      <div class="st-empty"><EmptyState icon="history" text={S.monthEmpty(monthLabel(month))} /></div>
+    {:else}
+      <ol class="st-list" aria-busy={q.loading}>
+        {#each days as d (d.day)}
+          <li>
+            <button class="day" onclick={() => statsPlace.push({ kind: 'day', day: d.day })}>
+              <span class="date">{dayLabel(d.day)}</span>
+              <span class="wd">{weekday(d.day)}</span>
+              <span class="chans">
+                {#each d.channels as c (c.key)}
+                  <span class="ch"><ChannelName channel={c} size={16} /><span class="t">{formatWatch(c.secs)}</span></span>
+                {/each}
+                {#if d.more}<span class="ch more">{moreText(d.more)}</span>{/if}
+              </span>
+              <span class="total">{formatWatch(d.secs)}</span>
+            </button>
+          </li>
+        {/each}
+      </ol>
+    {/if}
+  </section>
 </div>
 
 <style>
-  .page {
-    max-width: 960px;
-  }
-  .stepper {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 10px;
-  }
+  /* V115-ST26 Layout from layout.css. A day: date, weekday, its channels (the slack), total on
+     the column's right edge. */
   .month {
     min-width: 5.5em;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
-  .empty {
-    display: flex;
-    padding: 40px 0;
-  }
-  .days {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
   .day {
     display: grid;
-    grid-template-columns: 84px 84px 64px minmax(0, 1fr);
+    grid-template-columns: var(--st-date) var(--st-date) minmax(0, 1fr) var(--st-num);
     align-items: start;
     gap: 12px;
     width: 100%;
-    min-height: 36px;
-    padding: 8px;
+    min-height: var(--st-row);
+    padding: 8px var(--st-row-pad);
     line-height: 20px;
     background: none;
     border: none;

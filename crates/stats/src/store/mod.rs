@@ -77,6 +77,23 @@ pub struct VodFact {
     pub length_s: f64,
 }
 
+/// V115-ST11 One emote of a sent message, as chat found it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SentEmote {
+    /// `twitch`, `seventv`, `bttv`, `ffz` or `cyextv`.
+    pub provider: String,
+    pub id: String,
+    pub name: String,
+    /// V115-ST24 Chat drew it moving (its `animated` look).
+    pub animated: bool,
+}
+
+impl SentEmote {
+    pub fn new(provider: &str, id: &str, name: &str, animated: bool) -> Self {
+        Self { provider: provider.into(), id: id.into(), name: name.into(), animated }
+    }
+}
+
 pub struct Store {
     pub(crate) paths: Paths,
     pub(crate) off: Box<Offset>,
@@ -612,14 +629,15 @@ impl Store {
     }
 
     /// V115-ST11 One message the app sent and Twitch confirmed: counted for the account and
-    /// channel on today's local date, with its emotes (`provider`, `id`, `name`). Never the text.
-    pub fn chat_sent(&mut self, account: &str, channel: &str, emotes: &[(String, String, String)]) -> Written {
+    /// channel on today's local date, with its emotes. Never the text. V115-ST25 also under
+    /// the local hour of the send (the offset in force now, so DST and +05:30 are right).
+    pub fn chat_sent(&mut self, account: &str, channel: &str, emotes: &[SentEmote]) -> Written {
         if account.is_empty() || channel.is_empty() {
             return Written::default();
         }
         self.index();
         self.prime();
-        let today = self.today();
+        let (today, hour) = clock::local_day_hour(self.now(), &*self.off);
         let day = clock::day_key(today);
         if self.index().meta.since.is_none() {
             self.index().meta.since = Some(day.clone());
@@ -628,10 +646,14 @@ impl Store {
         let month = self.chat.entry((account.to_owned(), clock::month_of(today))).or_default();
         let d = month.days.entry(day).or_default();
         *d.ch.entry(channel.to_owned()).or_default() += 1;
-        for (provider, id, name) in emotes {
-            let key = format!("{provider}:{id}");
+        *d.hr.entry(channel.to_owned()).or_default().entry(hour).or_default() += 1;
+        for e in emotes {
+            let key = format!("{}:{}", e.provider, e.id);
             *d.em.entry(key.clone()).or_default() += 1;
-            month.names.insert(key, name.clone());
+            if e.provider != "twitch" {
+                month.an.insert(key.clone(), e.animated);
+            }
+            month.names.insert(key, e.name.clone());
         }
         let t = self.totals.as_mut().expect("totals").chat.entry(account.to_owned()).or_default();
         t.all += 1;

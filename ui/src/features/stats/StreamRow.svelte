@@ -35,12 +35,12 @@
 <div class="stream">
   <div class="main">
     <div class="top">
-      <span class="who"><ChannelName channel={ch} size={20} strong /></span>
+      <span class="who"><ChannelName channel={ch} size={24} strong /></span>
       <span class="when">{formatDate(started)} {formatTime(started)}</span>
       <span class="cat cap-text clip">{categoryName(row.category)}</span>
       <span class="time">{formatWatch(row.secs)}</span>
     </div>
-    <!-- Under the name, past the picture (20 px and the 8 px gap). -->
+    <!-- Under the name, past the picture (the 24 px slot and the 8 px gap). -->
     <div class="below">
       <div class="title cap-text clip" use:tooltip={{ label: row.title ?? '', when: () => !!row.title }}>{row.title ?? ''}</div>
       <PartsBar lengthS={row.lengthS} parts={row.parts} resume={row.resume} />
@@ -62,7 +62,7 @@
     grid-template-columns: minmax(0, 1fr) 150px;
     align-items: center;
     gap: 12px;
-    padding: 8px;
+    padding: 8px var(--st-row-pad);
     border-bottom: 1px solid var(--border);
     font-size: 0.85rem;
   }
@@ -75,7 +75,7 @@
   /* Fixed columns: a long name or category cuts off and never moves the date or the time. */
   .top {
     display: grid;
-    grid-template-columns: minmax(0, 1.4fr) 128px minmax(0, 1fr) 64px;
+    grid-template-columns: minmax(0, 1.4fr) 128px minmax(0, 1fr) var(--st-num);
     align-items: center;
     gap: 12px;
     min-width: 0;
@@ -106,7 +106,7 @@
     flex-direction: column;
     gap: 6px;
     min-width: 0;
-    padding-left: 28px;
+    padding-left: calc(var(--st-pic) + 8px);
   }
   .title {
     min-height: 1em;
