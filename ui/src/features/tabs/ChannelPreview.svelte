@@ -6,6 +6,7 @@
   import type { ChannelInfo } from '../../ipc/bindings/ChannelInfo';
   import { followersText } from './channelFollowers';
   import { previewFacts } from './channelPreview';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     /** The channel to show; null keeps the empty box. */
@@ -48,7 +49,7 @@
   </div>
   <div class="facts">
     {#if channel && facts}
-      <span class="who">{channel.name}</span>
+      <span class="who">{whoName(channel.login, channel.name)}</span>
       {#if facts.live}
         <span class="title" title={facts.title}>{facts.title || 'No title'}</span>
         {#if facts.game}<span class="line">{facts.game}</span>{/if}

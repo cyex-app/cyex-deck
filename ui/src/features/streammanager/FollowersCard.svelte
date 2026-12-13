@@ -24,6 +24,7 @@
   import SmProblem from './SmProblem.svelte';
   import { useOwner } from './owner';
   import When from './When.svelte';
+  import { whoParts } from '../../lib/who.svelte';
 
   // V109-C04 The stream manager's channel, or the creator dashboard's pick.
   const owner = useOwner();
@@ -75,8 +76,8 @@
           <button class="pick" onclick={() => open(f)}>
             <Avatar src={f.avatar} name={f.display} size={28} />
             <span class="who">
-              <span class="name">{f.display}</span>
-              {#if f.display.toLowerCase() !== f.login}<span class="meta">{f.login}</span>{/if}
+              <span class="name">{whoParts(f.login, f.display).name}</span>
+              {#if whoParts(f.login, f.display).extra}<span class="meta">{whoParts(f.login, f.display).extra}</span>{/if}
             </span>
             {#if f.followedAt}<When at={f.followedAt} />{/if}
           </button>

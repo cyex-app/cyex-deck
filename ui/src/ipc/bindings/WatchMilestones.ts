@@ -8,6 +8,6 @@ export type WatchMilestones = {
  */
 reached: Array<WatchMilestone>, 
 /**
- * The 5 nearest.
+ * The next one of every series, most done first (the page shows the nearest few).
  */
 next: Array<WatchNext>, };

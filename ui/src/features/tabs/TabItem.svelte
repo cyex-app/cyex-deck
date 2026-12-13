@@ -19,6 +19,7 @@
   import { soundTip } from './tabSound';
   import { label, tabs, tiles } from './tabs.svelte';
   import { watchedIn } from './watched';
+  import { whoText } from '../../lib/who.svelte';
 
   interface Props {
     tab: Tab;
@@ -75,7 +76,7 @@
       const stream = tabs.live[tile.channel.id]?.stream;
       if (stream) {
         const kind = stream.rerun ? 'Rerun' : 'Live';
-        parts.push(`${tile.channel.name} · ${kind} · ${formatNumber(stream.viewers)} watching`);
+        parts.push(`${whoText(tile.channel.login, tile.channel.name)} · ${kind} · ${formatNumber(stream.viewers)} watching`);
         hint ||= stream.game ? `${stream.title} · ${stream.game}` : stream.title;
       }
     }

@@ -17,6 +17,7 @@
   import { type Nav, picked } from './open.svelte';
   import QuickOpen from './QuickOpen.svelte';
   import { keys, warm } from './quickKeys.svelte';
+  import { whoName, whoText } from '../../lib/who.svelte';
 
   interface Props {
     card: ChannelCard;
@@ -44,7 +45,7 @@
 <div class="card" class:picked={picked.has(card.id)} use:warm={() => (hot = true)}>
   <button
     class="pic"
-    aria-label="Open {card.name}"
+    aria-label="Open {whoText(card.login, card.name)}"
     onclick={click.onclick}
     onauxclick={click.onauxclick}
     onmousedown={click.onmousedown}
@@ -64,7 +65,7 @@
   <div class="info">
     <Avatar src={card.avatar} name={card.name} size={32} />
     <div class="text">
-      <span class="name" title={card.name}>{card.name}</span>
+      <span class="name" title={whoText(card.login, card.name)}>{whoName(card.login, card.name)}</span>
       <span class="title" title={stream.title}>{#if stream.title}<EmojiText text={stream.title} />{:else}Untitled{/if}</span>
       {#if showGame && stream.game}
         {#if oncategory}

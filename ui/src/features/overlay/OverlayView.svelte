@@ -22,6 +22,7 @@
   import { overlayShows } from './lines';
   import { tabs, tiles } from '../tabs/tabs.svelte';
   import { errorText } from '../../lib/errors';
+  import { whoName } from '../../lib/who.svelte';
 
   let { route }: { route: string; popout?: boolean } = $props();
 
@@ -47,7 +48,7 @@
   });
 
   $effect(() => {
-    if (tile) void windowsIpc.setTitle(`${tile.channel.name} overlay`);
+    if (tile) void windowsIpc.setTitle(`${whoName(tile.channel.login, tile.channel.name)} overlay`);
   });
 
   /** Bumped by Retry after the room failed to open. */
@@ -117,7 +118,7 @@
   style:--emote-scale={emoteScale}
 >
   <div class="bar" class:shown={clickThrough && barHover} data-tauri-drag-region>
-    <span class="title" data-tauri-drag-region>{tile?.channel.name ?? ''}</span>
+    <span class="title" data-tauri-drag-region>{tile ? whoName(tile.channel.login, tile.channel.name) : ''}</span>
     <IconButton
       icon="pointer"
       active={clickThrough}

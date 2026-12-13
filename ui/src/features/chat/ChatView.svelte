@@ -93,6 +93,7 @@
   import { tabs } from '../tabs/tabs.svelte';
   import { knownLastStream, loadLastStream } from '../channel/channelInfo.svelte';
   import { liveTip, offlineTip } from '../channel/channelTip';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     login: string;
@@ -540,7 +541,7 @@
   // keyed list below (the whole tab view with it).
   const partners = $derived((sharedWith ?? []).filter((p, i, all) => p.login !== login && all.findIndex((q) => q.id === p.id) === i));
   const shared = $derived(partners.length > 0 || (!sharedWith?.length && inSharedSession(room.messages, clock)));
-  const partnerNames = $derived(listNames(partners.map((p) => p.name)));
+  const partnerNames = $derived(listNames(partners.map((p) => whoName(p.login, p.name))));
   const hiddenHere = $derived(room.onlyHere ? hiddenCount(room.messages) : 0);
 
   function openChannelCard() {
@@ -564,7 +565,7 @@
     <button class="channel" onclick={openChannelCard} onpointerenter={() => {
         hoverAt = Date.now();
         loadLastStream(login);
-      }} use:tooltip={channelTip}>{name ?? login}</button>
+      }} use:tooltip={channelTip}>{whoName(login, name ?? login)}</button>
     <!-- V110-B3 Outside .modes (which clips): never cut; a dot when the chat is narrow. -->
     {#if recording}
       <span class="mode rec" role="img" aria-label="Recording this chat" use:tooltip={'Recording this chat'}><span class="rec-dot"></span><span class="rec-t">REC</span></span>

@@ -29,6 +29,7 @@
   import SmProblem from './SmProblem.svelte';
   import { useOwner } from './owner';
   import When from './When.svelte';
+  import { whoParts } from '../../lib/who.svelte';
 
   // V109-C04 Shared with the creator dashboard: your channel there is the picked account's.
   const owner = useOwner();
@@ -216,8 +217,8 @@
           <Avatar src={r.avatar} name={r.display} size={28} />
           <div class="main">
             <div class="top">
-              <span class="name">{r.display}</span>
-              {#if r.display.toLowerCase() !== r.login}<span class="login">{r.login}</span>{/if}
+              <span class="name">{whoParts(r.login, r.display).name}</span>
+              {#if whoParts(r.login, r.display).extra}<span class="login">{whoParts(r.login, r.display).extra}</span>{/if}
               {#if r.modified}<span class="at"><When at={r.modified} {now} /></span>{/if}
             </div>
             <div class="chips">

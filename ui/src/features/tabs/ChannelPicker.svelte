@@ -19,6 +19,7 @@
   import { FollowerCounts, followersText } from './channelFollowers';
   import { rowFollowers, showsPreview } from './channelPreview';
   import { enterMayTakeFirst, enterTarget, loginFromLink, manyNames, matchChannels } from './channelMatch';
+  import { whoParts } from '../../lib/who.svelte';
 
   interface Props {
     text: string;
@@ -198,7 +199,7 @@
       >
         <Avatar src={c.avatar} name={c.name} size={32} />
         <span class="who">
-          <span class="name">{c.name}{#if c.name.toLowerCase() !== c.login}<span class="login"> {c.login}</span>{/if}</span>
+          <span class="name">{whoParts(c.login, c.name).name}{#if whoParts(c.login, c.name).extra}<span class="login"> {whoParts(c.login, c.name).extra}</span>{/if}</span>
           <span class="sub">
             {#if c.stream}
               <span class="dot" class:rerun={c.stream.rerun}></span>

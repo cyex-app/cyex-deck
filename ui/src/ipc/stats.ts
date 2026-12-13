@@ -25,6 +25,7 @@ import type { WatchStreamSort } from './bindings/WatchStreamSort';
 export type { StatsKeep } from './bindings/StatsKeep';
 export type { StatsMilestones } from './bindings/StatsMilestones';
 export type { StatsSettings } from './bindings/StatsSettings';
+export type { WatchAbout } from './bindings/WatchAbout';
 export type { WatchAccountCount } from './bindings/WatchAccountCount';
 export type { WatchAccountRef } from './bindings/WatchAccountRef';
 export type { WatchCategoryPage } from './bindings/WatchCategoryPage';

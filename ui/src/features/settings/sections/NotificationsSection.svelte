@@ -24,6 +24,7 @@
   import { platform, sysWord } from '../../../lib/platform';
   import { settingsPlace } from '../place.svelte';
   import Select from '../../../components/Select.svelte';
+  import { whoName } from '../../../lib/who.svelte';
 
   const n = $derived(settings.v.notifications);
   /** V108-C39 */
@@ -233,7 +234,7 @@
       {#each shown as c (c.id)}
         <div class="channel">
           <Avatar src={c.avatar} name={c.name} size={24} />
-          <span class="name">{c.name}</span>
+          <span class="name">{whoName(c.login, c.name)}</span>
           {#if twitch}
             <Select label="On Twitch" width="120px" value={c.state} options={CHANNEL_STATES} onchange={(v) => void setTwitchChannel(c, v)} />
           {/if}

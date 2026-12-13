@@ -5,9 +5,12 @@
   import { formatNumber } from '../../lib/format';
   import { statsIpc } from '../../ipc/stats';
   import Cards from './Cards.svelte';
+  import ChannelName from './ChannelName.svelte';
   import DayStrip from './DayStrip.svelte';
+  import CategoryTile from './CategoryTile.svelte';
   import { dayLabel, formatWatch, weekday } from './format';
   import { categoryName } from './lists';
+  import { lookups } from './lookup.svelte';
   import { query } from './query.svelte';
   import { S } from './strings';
   import { statsPlace } from './view.svelte';
@@ -41,10 +44,11 @@
       <h3>{S.dayPieces}</h3>
       <ol class="groups">
         {#each d?.groups ?? [] as g, i (`${g.channel}|${g.category}|${i}`)}
+          {@const ch = { key: g.channel, login: g.login, name: g.name, avatar: g.avatar }}
           <li>
-            <button class="row" onclick={() => statsPlace.push({ kind: 'channel', key: g.channel, name: g.name })}>
-              <span class="cap-text name">{g.name}</span>
-              <span class="cat">{categoryName(g.category)}</span>
+            <button class="row" onclick={() => statsPlace.push({ kind: 'channel', key: g.channel, name: lookups.label(ch) })}>
+              <ChannelName channel={ch} size={20} />
+              <span class="cat"><CategoryTile name={g.category} size={15} /><span class="cut cap-text clip">{categoryName(g.category)}</span></span>
               <span class="t">{formatWatch(g.secs)}</span>
             </button>
           </li>
@@ -88,11 +92,11 @@
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px;
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 64px;
+    gap: 12px;
     align-items: center;
     width: 100%;
-    min-height: 32px;
+    min-height: 34px;
     padding: 4px 8px;
     background: none;
     border: none;
@@ -109,17 +113,22 @@
   .row:focus-visible {
     outline-offset: -2px;
   }
-  .name,
   .cat {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--muted);
+  }
+  .cut {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .cat {
-    color: var(--muted);
-  }
   .t {
     font-variant-numeric: tabular-nums;
     text-align: right;
+    white-space: nowrap;
   }
 </style>

@@ -16,6 +16,7 @@
   import Chat from './Chat.svelte';
   import DayPage from './DayPage.svelte';
   import FirstRun from './FirstRun.svelte';
+  import { lookups } from './lookup.svelte';
   import { dayLabel, RANGES, type RangeKey } from './format';
   import History from './History.svelte';
   import Milestones from './Milestones.svelte';
@@ -63,6 +64,30 @@
     void readStatus();
   });
 
+  // V115-ST17/ST20 Names and box art the rows ask for, through the app's own lookups. Set
+  // before the pages mount: their effects ask at once.
+  // svelte-ignore state_referenced_locally
+  lookups.use(nav.lookup);
+
+  let root = $state<HTMLElement>();
+
+  // V115-ST23 The mouse's back button steps back inside Stats first. Window capture runs before
+  // the window's own history (lib/navHistory), which then never sees it; with nothing to step
+  // back to, it passes on and leaves Stats as before. Not while a dialog or sheet is on top.
+  statsPlace.entered();
+  onMount(() => {
+    const up = (e: MouseEvent) => {
+      if (e.button !== 3 || !statsPlace.canBack) return;
+      const t = e.target instanceof Element ? e.target : null;
+      if (t?.closest('[role="dialog"], [aria-modal="true"]') && !root?.contains(t)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      back();
+    };
+    window.addEventListener('mouseup', up, true);
+    return () => window.removeEventListener('mouseup', up, true);
+  });
+
   onMount(() => {
     let stop: (() => void) | undefined;
     let gone = false;
@@ -86,24 +111,26 @@
     if (statsPlace.back()) scroller?.scrollTo({ top: 0 });
   }
 
+  /** Escape: off a channel, category or day page. Alt+Left: Back, across page switches too. */
   function onkeydown(e: KeyboardEvent) {
-    if (!statsPlace.stack.length || keyTaken(e) || e.isComposing) return;
-    const esc = e.key === 'Escape' && !e.altKey && !e.ctrlKey;
+    if (!statsPlace.canBack || keyTaken(e) || e.isComposing) return;
+    const esc = e.key === 'Escape' && !e.altKey && !e.ctrlKey && !!statsPlace.sub;
     const altLeft = e.key === 'ArrowLeft' && e.altKey && !e.ctrlKey && !e.shiftKey;
     if (!esc && !altLeft) return;
     const t = e.target as HTMLElement | null;
     if (esc && t?.closest('input, textarea, [contenteditable="true"]')) return;
     e.preventDefault();
-    back();
+    if (esc ? statsPlace.up() : statsPlace.back()) scroller?.scrollTo({ top: 0 });
   }
 </script>
 
 <svelte:window {onkeydown} />
 
-<div class="stats" bind:clientWidth={width}>
+<div class="stats" bind:clientWidth={width} bind:this={root}>
   <header>
-    {#if sub}
-      <IconButton icon="chevronLeft" label={S.back} hint="Escape or Alt+Left" onclick={back} />
+    {#if !first && !hidden}
+      <!-- V115-ST23 Always there (nothing moves); off while there's nothing to go back to. -->
+      <IconButton icon="chevronLeft" label={S.back} hint={sub ? 'Escape or Alt+Left' : 'Alt+Left'} disabled={!statsPlace.canBack} onclick={back} />
     {/if}
     <h1>{S.title}</h1>
     {#if status?.since}<span class="since">{S.keptSince(dayLabel(status.since))}</span>{/if}

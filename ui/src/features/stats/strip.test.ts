@@ -11,6 +11,7 @@ const piece = (s: number, e: number, category: string | null = 'Just Chatting'):
   endMs: e,
   kind: 'live',
   channel: '1',
+  login: 'xqc',
   name: 'xQc',
   category,
 });
@@ -22,6 +23,9 @@ test('pieces sit at their local hour', () => {
   const len = to - from;
   assert.ok(Math.abs(p.left - ((at(21, 4) - from) / len) * 100) < 1e-9);
   assert.equal(p.tip, 'xQc · Just Chatting · 21:04 to 22:40');
+  // V115-ST21 The page passes how a channel shows.
+  const [q] = stripPieces('2026-12-13', [piece(at(21, 4), at(22, 40))], () => 'xiaoyou (小有)');
+  assert.equal(q.tip, 'xiaoyou (小有) · Just Chatting · 21:04 to 22:40');
 });
 
 test('a piece over midnight is cut at the day edge', () => {

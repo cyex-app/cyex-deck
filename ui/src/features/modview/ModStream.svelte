@@ -7,6 +7,7 @@
   import { playerIpc } from '../../ipc/player';
   import LivePlayer from '../player/LivePlayer.svelte';
   import { tabs } from '../tabs/tabs.svelte';
+  import { whoText } from '../../lib/who.svelte';
 
   let { login, account, channelId }: { login: string; account: string; channelId: string } = $props();
 
@@ -45,7 +46,7 @@
 <div class="stream" data-fullscreen>
   {#if info && !info.stream}
     <!-- Known to be offline from a tab's live check: no stream to ask Twitch for. -->
-    <p class="off">{tile.channel.name} is offline.</p>
+    <p class="off">{whoText(tile.channel.login, tile.channel.name)} is offline.</p>
   {:else if elsewhere !== null}
     {#key `${login}/${account}`}
       <LivePlayer {tile} {info} held={elsewhere} />

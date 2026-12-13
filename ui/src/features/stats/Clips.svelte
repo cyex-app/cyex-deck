@@ -12,6 +12,7 @@
   import { playClip, type StatsNav } from './resume';
   import { S } from './strings';
   import { statsPlace } from './view.svelte';
+  import { channelLabel } from './who';
 
   interface Props {
     nav: StatsNav;
@@ -35,9 +36,9 @@
   <WindowedGrid items={rows} key={bySlug} estimate={37} memo="stats-clips">
     {#snippet item(c)}
       <button class="row" onclick={() => void playClip(nav, c.channelLogin, c.channelName, c.slug)}>
-        <span class="title">{c.title}</span>
-        <span class="who cap-text">{c.channelName}</span>
-        <span class="cat">{categoryName(c.category)}</span>
+        <span class="title cap-text clip">{c.title}</span>
+        <span class="who cap-text clip">{channelLabel({ key: '', login: c.channelLogin, name: c.channelName })}</span>
+        <span class="cat cap-text clip">{categoryName(c.category)}</span>
         <span class="num">{formatLength(c.lengthS)}</span>
         <span class="num dim">{plural(c.plays, 'time')}</span>
         <span class="num dim">{c.lastMs ? formatDate(new Date(c.lastMs)) : ''}</span>
@@ -53,7 +54,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 56px 72px 96px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 56px 72px 88px;
     align-items: center;
     gap: 12px;
     width: 100%;

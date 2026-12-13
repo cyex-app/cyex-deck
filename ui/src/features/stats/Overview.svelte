@@ -5,9 +5,11 @@
   import { statsIpc } from '../../ipc/stats';
   import Bars from './BarList.svelte';
   import Cards from './Cards.svelte';
+  import ChannelName from './ChannelName.svelte';
   import { dayLabel, formatWatch, RANGES, share, sinceTip, toRange, weekday } from './format';
   import Heatmap from './Heatmap.svelte';
   import { categoryName } from './lists';
+  import { lookups } from './lookup.svelte';
   import { query } from './query.svelte';
   import { S } from './strings';
   import type { BarRow, StatCard } from './types';
@@ -33,11 +35,12 @@
   });
 
   const channels = $derived(
-    (o?.channels ?? []).map((c): BarRow => ({ key: c.key, name: c.name, avatar: c.avatar, secs: c.secs, share: share(c.secs, o?.rangeSecs ?? 0) })),
+    (o?.channels ?? []).map((c): BarRow => ({ key: c.key, name: c.name, channel: c, secs: c.secs, share: share(c.secs, o?.rangeSecs ?? 0) })),
   );
   const categories = $derived(
-    (o?.categories ?? []).map((c): BarRow => ({ key: c.name ?? '', name: categoryName(c.name), tile: true, secs: c.secs })),
+    (o?.categories ?? []).map((c): BarRow => ({ key: c.name ?? '', name: categoryName(c.name), category: c.name, secs: c.secs })),
   );
+  const openChannel = (r: BarRow) => r.channel && statsPlace.push({ kind: 'channel', key: r.key, name: lookups.label(r.channel) });
   const empty = $derived(!!o && o.totals.all === 0);
 </script>
 
@@ -59,7 +62,7 @@
           <h2>{S.topChannels}</h2>
           <Button variant="link" onclick={() => statsPlace.go('channels')}>{S.allChannels}</Button>
         </header>
-        <Bars rows={channels} loading={o ? 0 : 5} onpick={(r) => statsPlace.push({ kind: 'channel', key: r.key, name: r.name })} />
+        <Bars rows={channels} loading={o ? 0 : 5} onpick={openChannel} />
       </section>
       <section>
         <header>
@@ -80,7 +83,7 @@
                 <span class="date">{dayLabel(d.day)}</span>
                 <span class="wd">{weekday(d.day)}</span>
                 <span class="total">{formatWatch(d.secs)}</span>
-                <span class="top cap-text">{d.channels[0]?.name ?? ''}</span>
+                <span class="top">{#if d.channels[0]}<ChannelName channel={d.channels[0]} size={18} />{/if}</span>
               </button>
             </li>
           {/each}
@@ -133,11 +136,11 @@
   }
   .day {
     display: grid;
-    grid-template-columns: 88px 92px 76px minmax(0, 1fr);
+    grid-template-columns: 84px 84px 64px minmax(0, 1fr);
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     width: 100%;
-    min-height: 32px;
+    min-height: 34px;
     padding: 4px 8px;
     background: none;
     border: none;
@@ -157,14 +160,16 @@
   .date,
   .total {
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .total {
+    text-align: right;
   }
   .wd,
   .top {
     color: var(--muted);
   }
   .top {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
   }
 </style>

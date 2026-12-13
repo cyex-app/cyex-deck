@@ -99,6 +99,55 @@ impl Names {
     pub fn name(&self, key: &str) -> String {
         self.channels.get(key).map(|n| n.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| self.login(key))
     }
+
+    /// V115-ST20 The login when known (an `@login` key knows it), else empty: never the id.
+    pub fn known_login(&self, key: &str) -> String {
+        self.channels
+            .get(key)
+            .map(|n| n.login.clone())
+            .filter(|l| !l.is_empty())
+            .or_else(|| crate::keys::login_of_key(key).map(str::to_owned))
+            .unwrap_or_default()
+    }
+
+    /// V115-ST20 The display name when known, else the login, else empty: never the id.
+    pub fn known_name(&self, key: &str) -> String {
+        self.channels.get(key).map(|n| n.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| self.known_login(key))
+    }
+
+    /// V115-ST21 How the channel shows (`show_name`), `None` when nothing is known.
+    pub fn shown(&self, key: &str) -> Option<String> {
+        Some(show_name(&self.known_login(key), &self.known_name(key))).filter(|s| !s.is_empty())
+    }
+
+    /// V115-ST20 A name the room or a report knows now: latest wins, the id keeps its data.
+    pub fn learn(&mut self, key: &str, login: &str, name: &str) -> bool {
+        if key.is_empty() || key.starts_with('@') || (login.is_empty() && name.is_empty()) {
+            return false;
+        }
+        let n = self.channels.entry(key.to_owned()).or_default();
+        let before = (n.login.clone(), n.name.clone());
+        if !login.is_empty() {
+            n.login = login.to_ascii_lowercase();
+        }
+        if !name.is_empty() {
+            name.clone_into(&mut n.name);
+        }
+        before != (n.login.clone(), n.name.clone())
+    }
+}
+
+/// V115-ST21 The login, with the display name in brackets when it is more than a casing
+/// change: `xiaoyou (小有)`, `xQc`. Same rule as the page's `showName`.
+pub fn show_name(login: &str, name: &str) -> String {
+    let (l, d) = (login.trim(), name.trim());
+    if l.is_empty() {
+        return d.to_owned();
+    }
+    if d.is_empty() || d.to_lowercase() == l.to_lowercase() {
+        return if d.is_empty() { l } else { d }.to_owned();
+    }
+    format!("{l} ({d})")
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -295,6 +344,29 @@ impl ChatMonth {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v115_st21_show_name() {
+        assert_eq!(show_name("forsen", "Forsen"), "Forsen");
+        assert_eq!(show_name("xiaoyou", "小有僅此一家絕無分號"), "xiaoyou (小有僅此一家絕無分號)");
+        assert_eq!(show_name("forsen", ""), "forsen");
+        assert_eq!(show_name("", "Forsen"), "Forsen");
+        assert_eq!(show_name("", ""), "");
+    }
+
+    #[test]
+    fn v115_st20_names_never_show_the_id_and_latest_wins() {
+        let mut n = Names::default();
+        assert_eq!((n.known_login("123"), n.known_name("123"), n.shown("123")), (String::new(), String::new(), None));
+        assert_eq!(n.known_login("@xqc"), "xqc");
+        assert!(n.learn("123", "Old", "Old"));
+        assert_eq!(n.shown("123").as_deref(), Some("Old"));
+        assert!(n.learn("123", "new", "小有"));
+        assert!(!n.learn("123", "new", ""));
+        assert_eq!(n.shown("123").as_deref(), Some("new (小有)"));
+        assert!(!n.learn("@x", "x", "X"));
+        assert!(!n.learn("1", "", ""));
+    }
 
     #[test]
     fn shapes_match_the_spec() {

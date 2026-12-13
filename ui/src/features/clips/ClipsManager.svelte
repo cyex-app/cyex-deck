@@ -37,6 +37,7 @@
   import PickBox from '../streammanager/PickBox.svelte';
   import SmProblem from '../streammanager/SmProblem.svelte';
   import { canRename, emptyLine, madeBy, ORDERS, TITLE_MAX, titleCheck, WHOSE } from './clips';
+  import { whoText } from '../../lib/who.svelte';
 
   interface Props {
     /** The signed-in account's user id; its channel is its own. */
@@ -90,7 +91,7 @@
     return Number.isNaN(t) ? '' : formatDate(new Date(t));
   };
   const views = (n: number) => `${formatNumber(n)} ${n === 1 ? 'view' : 'views'}`;
-  const who = (c: Clip) => (of === 'mine' ? c.channelName && `in ${c.channelName}` : c.clippedBy && `by ${c.clippedBy}`);
+  const who = (c: Clip) => (of === 'mine' ? c.channelName && `in ${whoText(c.channelLogin, c.channelName)}` : c.clippedBy && `by ${c.clippedBy}`);
 
   async function remove(slugs: string[]) {
     if (!slugs.length || busy) return;

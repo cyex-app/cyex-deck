@@ -7,6 +7,7 @@
   import type { Tile } from '../../ipc/bindings/Tile';
   import type { Page } from '../player/players.svelte';
   import StoryRing from '../player/StoryRing.svelte';
+  import { whoText } from '../../lib/who.svelte';
 
   interface Props {
     tile: Tile;
@@ -29,7 +30,7 @@
       size={72}
       onopen={onstories}
     />
-    <span>{tile.channel.name} is offline</span>
+    <span>{whoText(tile.channel.login, tile.channel.name)} is offline</span>
     <div class="go">
       <button aria-label="Videos" use:tooltip={'Videos'} onclick={() => onpage({ kind: 'videos' })}><Icon name="film" size={14} /><span class="t cap-text">Videos</span></button>
       <button aria-label="Clips" use:tooltip={'Clips'} onclick={() => onpage({ kind: 'clips' })}><Icon name="clapper" size={14} /><span class="t cap-text">Clips</span></button>

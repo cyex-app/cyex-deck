@@ -185,7 +185,10 @@ pub struct WatchCategoryRow {
 #[ts(export)]
 pub struct WatchChip {
     pub key: String,
+    /// Empty when unknown (never the id).
+    pub login: String,
     pub name: String,
+    pub avatar: Option<String>,
     #[ts(type = "number")]
     pub secs: u64,
 }
@@ -232,6 +235,7 @@ pub struct WatchPiece {
     pub kind: WatchKind,
     /// Channel key.
     pub channel: String,
+    pub login: String,
     pub name: String,
     pub category: Option<String>,
 }
@@ -241,7 +245,9 @@ pub struct WatchPiece {
 #[ts(export)]
 pub struct WatchGroup {
     pub channel: String,
+    pub login: String,
     pub name: String,
+    pub avatar: Option<String>,
     pub category: Option<String>,
     #[ts(type = "number")]
     pub secs: u64,
@@ -414,8 +420,10 @@ pub struct WatchDayCount {
 #[ts(export)]
 pub struct WatchChatChannel {
     pub key: String,
+    /// Empty when unknown (never the id).
     pub login: String,
     pub name: String,
+    pub avatar: Option<String>,
     pub messages: u32,
 }
 
@@ -465,6 +473,21 @@ pub struct WatchMilestone {
     #[ts(type = "number")]
     pub at_ms: i64,
     pub image: Option<String>,
+    /// V115-ST22 What it is about, for grouping on the page.
+    pub about: WatchAbout,
+}
+
+/// V115-ST22 What a milestone is about: its kind (`all`, `streak`, `chatAll`, `channel`,
+/// `chatChannel`, `category`), threshold in its own unit, and the channel or category.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WatchAbout {
+    pub kind: String,
+    #[ts(type = "number")]
+    pub step: u64,
+    pub channel: Option<WatchChannelRow>,
+    pub category: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -479,6 +502,7 @@ pub struct WatchNext {
     pub need: u64,
     /// `secs`, `days` or `messages`.
     pub unit: String,
+    pub about: WatchAbout,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -487,7 +511,7 @@ pub struct WatchNext {
 pub struct WatchMilestones {
     /// Newest first.
     pub reached: Vec<WatchMilestone>,
-    /// The 5 nearest.
+    /// The next one of every series, most done first (the page shows the nearest few).
     pub next: Vec<WatchNext>,
 }
 

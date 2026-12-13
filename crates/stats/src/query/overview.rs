@@ -25,8 +25,17 @@ fn day_row(day: Date, ms: i64, a: &Agg, names: &Names) -> WatchDayRow {
         a.channels.iter().filter_map(|(k, c)| c.days.get(&day).filter(|ms| **ms > 0).map(|ms| (k, *ms))).collect();
     chips.sort_by(|x, y| y.1.cmp(&x.1).then_with(|| x.0.cmp(y.0)));
     let more = u32::try_from(chips.len().saturating_sub(CHIPS)).unwrap_or(0);
-    let channels =
-        chips.into_iter().take(CHIPS).map(|(k, ms)| WatchChip { key: k.clone(), name: names.name(k), secs: secs(ms) }).collect();
+    let channels = chips
+        .into_iter()
+        .take(CHIPS)
+        .map(|(k, ms)| WatchChip {
+            key: k.clone(),
+            login: names.known_login(k),
+            name: names.known_name(k),
+            avatar: names.channels.get(k).and_then(|n| n.avatar.clone()),
+            secs: secs(ms),
+        })
+        .collect();
     WatchDayRow { day: clock::day_key(day), secs: secs(ms), channels, more }
 }
 
@@ -89,7 +98,9 @@ impl Store {
             .into_iter()
             .map(|((c, g), v)| WatchGroup {
                 channel: c.to_owned(),
-                name: names.name(c),
+                login: names.known_login(c),
+                name: names.known_name(c),
+                avatar: names.channels.get(c).and_then(|n| n.avatar.clone()),
                 category: g.map(str::to_owned),
                 secs: secs(range::length(&range::union(v, 0))),
             })
@@ -97,7 +108,15 @@ impl Store {
         groups.sort_by(|x, y| y.secs.cmp(&x.secs).then_with(|| x.name.cmp(&y.name)));
         let list = pieces
             .iter()
-            .map(|p| WatchPiece { start_ms: p.s, end_ms: p.e, kind: p.k, channel: p.c.clone(), name: names.name(&p.c), category: p.g.clone() })
+            .map(|p| WatchPiece {
+                start_ms: p.s,
+                end_ms: p.e,
+                kind: p.k,
+                channel: p.c.clone(),
+                login: names.known_login(&p.c),
+                name: names.known_name(&p.c),
+                category: p.g.clone(),
+            })
             .collect();
         Some(WatchDay { day: clock::day_key(d), secs: secs(a.overall), pieces: list, groups, messages })
     }

@@ -9,6 +9,7 @@
   import { statsIpc } from '../../ipc/stats';
   import Bars from './Bars.svelte';
   import Cards from './Cards.svelte';
+  import ChannelName from './ChannelName.svelte';
   import EmoteGrid from './EmoteGrid.svelte';
   import { dayLabel, plural, share, toRange } from './format';
   import { patchStats, statsPrefs } from './prefs.svelte';
@@ -71,7 +72,7 @@
           <ol class="list">
             {#each c.channels as ch (ch.key)}
               <li class="ch">
-                <span class="cap-text name">{ch.name}</span>
+                <ChannelName channel={ch} size={20} />
                 <span class="num">{formatNumber(ch.messages)}</span>
                 <span class="num dim">{share(ch.messages, c.messages)}</span>
               </li>
@@ -110,27 +111,25 @@
     padding: 40px 0;
   }
   .list {
-    max-width: 520px;
+    max-width: 560px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
   .ch {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 72px 52px;
-    gap: 10px;
-    padding: 6px 8px;
+    grid-template-columns: minmax(0, 1fr) 72px 44px;
+    align-items: center;
+    gap: 12px;
+    min-height: 34px;
+    padding: 4px 8px;
     border-bottom: 1px solid var(--border);
     font-size: 0.85rem;
-  }
-  .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .num {
     font-variant-numeric: tabular-nums;
     text-align: right;
+    white-space: nowrap;
   }
   .dim {
     color: var(--dim);

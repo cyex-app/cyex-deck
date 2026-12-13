@@ -1,6 +1,5 @@
 <!-- V115-ST8 One channel: totals, months, when, categories, streams with their parts, chat. -->
 <script lang="ts">
-  import Avatar from '../../components/Avatar.svelte';
   import Button from '../../components/Button.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -12,9 +11,11 @@
   import BarList from './BarList.svelte';
   import Bars from './Bars.svelte';
   import Cards from './Cards.svelte';
+  import ChannelName from './ChannelName.svelte';
   import { dayLabel, formatWatch, monthLabel, monthShort, RANGES, toRange } from './format';
   import Heatmap from './Heatmap.svelte';
   import { categoryName } from './lists';
+  import { lookups } from './lookup.svelte';
   import { exclude } from './prefs.svelte';
   import { query } from './query.svelte';
   import { openChannelTab, type StatsNav } from './resume';
@@ -38,7 +39,9 @@
     return statsIpc.channel(key, toRange(statsPlace.range));
   });
   const c = $derived(q.data);
-  const shownName = $derived(c?.row.name ?? name);
+  /** Rust's names once read; until then the name the link came with. */
+  const channel = $derived(c?.row ?? { key, login: '', name, avatar: null });
+  const shownName = $derived(lookups.label(channel) || name);
   const rangeLabel = $derived(RANGES.find((r) => r.value === statsPlace.range)?.label ?? '');
 
   const cards = $derived.by((): StatCard[] => [
@@ -60,7 +63,7 @@
     (c?.months ?? []).map((m): Column => ({ key: m.month, label: monthShort(m.month), value: m.secs, tip: `${monthLabel(m.month)} · ${formatWatch(m.secs)}` })),
   );
   const categories = $derived(
-    (c?.categories ?? []).map((g): BarRow => ({ key: g.name ?? '', name: categoryName(g.name), tile: true, secs: g.secs })),
+    (c?.categories ?? []).map((g): BarRow => ({ key: g.name ?? '', name: categoryName(g.name), category: g.name, secs: g.secs })),
   );
 
   function more(e: MouseEvent) {
@@ -70,7 +73,7 @@
         label: S.dontCount,
         icon: 'eyeOff',
         disabled: !on || key.startsWith('@'),
-        run: () => row && void exclude({ id: row.key, login: row.login, name: row.name }),
+        run: () => row && void exclude({ id: row.key, login: lookups.login(row), name: row.name || lookups.label(row) }),
       },
       { label: S.deleteChannel, icon: 'trash', danger: true, confirm: S.clickToDelete, run: () => void remove() },
     ]);
@@ -90,10 +93,9 @@
 
 <div class="page">
   <header>
-    <Avatar src={c?.row.avatar} name={shownName} size={40} />
-    <h2 class="cap-text">{shownName}</h2>
+    <h2><ChannelName {channel} size={40} strong /></h2>
     <span class="grow"></span>
-    <Button icon="tv" onclick={() => void openChannelTab(nav, { key, login: c?.row.login ?? '', name: shownName })}>{S.openChannel}</Button>
+    <Button icon="tv" onclick={() => void openChannelTab(nav, { key, login: lookups.login(channel), name: shownName })}>{S.openChannel}</Button>
     <IconButton icon="more" label={S.moreActions} haspopup="menu" onclick={more} />
   </header>
 
@@ -133,7 +135,7 @@
         <h3>Chat</h3>
         <ol class="list">
           {#each c.chat as a (a.account)}
-            <li class="acct"><span class="cap-text">{a.login}</span><span class="num">{formatNumber(a.messages)} messages</span></li>
+            <li class="acct"><span class="who cap-text clip">{a.login}</span><span class="num">{formatNumber(a.messages)} messages</span></li>
           {/each}
         </ol>
       </section>
@@ -154,12 +156,10 @@
     gap: 12px;
   }
   h2 {
-    margin: 0;
+    flex: 0 1 auto;
     min-width: 0;
-    overflow: hidden;
+    margin: 0;
     font-size: 1.05rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   h3 {
     margin: 0 0 8px;
@@ -187,7 +187,14 @@
     border-bottom: 1px solid var(--border);
     font-size: 0.85rem;
   }
+  .who {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .num {
+    flex: none;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }

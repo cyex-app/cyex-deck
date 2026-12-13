@@ -9,7 +9,7 @@ use cyex_eventsub::events::parse_whisper;
 use cyex_eventsub::session::{self, Out};
 use cyex_eventsub::subs;
 use cyex_settings::Partition;
-use cyex_settings::schema::Notifications;
+use cyex_settings::schema::{Chat, Notifications};
 use cyex_twitch::gql::whispers::{self as api, Live};
 use cyex_twitch::{helix, hermes};
 use tauri::{AppHandle, Manager};
@@ -156,7 +156,7 @@ pub(super) fn incoming(app: &AppHandle, thread_id: &str, m: api::Message, to: Op
         toasts::show(
             app,
             Pop {
-                title: name,
+                title: app.state::<Settings>().read::<Chat>(Partition::Chat).names.text(&login, &name),
                 text: preview(&line),
                 avatar,
                 action: None,

@@ -5,7 +5,7 @@ import type { Tab } from '../../ipc/bindings/Tab';
 import { settings } from '../../lib/settings.svelte';
 import { toast } from '../../lib/toast.svelte';
 import { applyOrder, type OrderIo, restoreOrder, snapshot, type SortMode, sortedIds, type SortTab } from './tabSort';
-import { label, tabs, tiles } from './tabs.svelte';
+import { sortLabel, tabs, tiles } from './tabs.svelte';
 
 /** How long "Tabs sorted" keeps its Undo. */
 const UNDO_MS = 10_000;
@@ -20,7 +20,7 @@ function viewersOf(tab: Tab): number | null {
   return best;
 }
 
-const rows = (): SortTab[] => tabs.list.map((t) => ({ id: t.id, name: label(t), group: t.group ?? null, pinned: !!t.pinned, viewers: viewersOf(t) }));
+const rows = (): SortTab[] => tabs.list.map((t) => ({ id: t.id, name: sortLabel(t), group: t.group ?? null, pinned: !!t.pinned, viewers: viewersOf(t) }));
 
 /** The saved bar, put in order in one edit (the group a tab is in stays). */
 const io: OrderIo = {

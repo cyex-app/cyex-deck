@@ -296,6 +296,27 @@ fn chat_counts_per_account_with_emotes_and_never_text() {
 }
 
 #[test]
+fn v115_st20_chat_channels_show_names_never_ids() {
+    let dir = TempDir::new("chatnames");
+    let (mut s, _) = store(&dir);
+    s.chat_sent("55", "1294600497", &[]);
+    s.chat_sent("55", "2", &[]);
+    s.chat_channel("2", "xiaoyou", "小有");
+    let logins = std::collections::HashMap::new();
+    let c = s.chat(Some("55"), &WatchRange::Today, &logins);
+    let unknown = c.channels.iter().find(|ch| ch.key == "1294600497").unwrap();
+    assert_eq!((unknown.login.as_str(), unknown.name.as_str()), ("", ""));
+    let known = c.channels.iter().find(|ch| ch.key == "2").unwrap();
+    assert_eq!((known.login.as_str(), known.name.as_str()), ("xiaoyou", "小有"));
+    // A rename: latest wins, the counts stay with the id.
+    s.chat_channel("2", "newname", "NewName");
+    s.flush().unwrap();
+    let c = s.chat(Some("55"), &WatchRange::Today, &logins);
+    let known = c.channels.iter().find(|ch| ch.key == "2").unwrap();
+    assert_eq!((known.login.as_str(), known.name.as_str(), known.messages), ("newname", "NewName", 1));
+}
+
+#[test]
 fn milestones_silent_first_then_once_per_crossing_and_gone_with_the_channel() {
     let dir = TempDir::new("milestones");
     let (mut s, clock) = store(&dir);

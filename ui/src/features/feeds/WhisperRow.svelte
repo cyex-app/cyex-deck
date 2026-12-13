@@ -6,6 +6,7 @@
   import type { WhisperEntry } from '../../ipc/bindings/WhisperEntry';
   import { streamer } from '../../lib/streamer.svelte';
   import { whispers } from '../whispers/whispers.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     entry: WhisperEntry;
@@ -21,7 +22,7 @@
 <div class="whisper">
   <Avatar src={entry.avatar} name={entry.name} size={20} />
   <div class="body">
-    <b>{entry.name}</b>
+    <b>{whoName(entry.login, entry.name)}</b>
     {#if hidden && !revealed}
       <span class="text hid">Hidden in streamer mode</span>
     {:else}

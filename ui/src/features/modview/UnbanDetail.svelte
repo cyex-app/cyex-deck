@@ -34,6 +34,7 @@
   import type { FollowAge } from '../../ipc/bindings/FollowAge';
   import type { SubStatus } from '../../ipc/bindings/SubStatus';
   import { radioKey } from '../../components/select';
+  import { whoParts } from '../../lib/who.svelte';
 
   interface Props {
     account: string;
@@ -57,7 +58,8 @@
   // One request for the component's life (the list keys it).
   // svelte-ignore state_referenced_locally
   const r = request;
-  const name = r.display || r.login;
+  const shown = $derived(whoParts(r.login, r.display));
+  const name = $derived(shown.name);
   const uid = $props.id();
 
   let profile = $state<Profile | null | undefined>(undefined);
@@ -194,7 +196,7 @@
     <div class="who">
       <span class="nameline">
         <b class="name"><bdi>{name}</bdi></b>
-        {#if r.display && r.display.toLowerCase() !== r.login}<span class="login">{r.login}</span>{/if}
+        {#if shown.extra}<span class="login">{shown.extra}</span>{/if}
       </span>
       <span class="created">
         <Icon name="cake" size={12} />

@@ -14,6 +14,7 @@
   import { toast } from '../../lib/toast.svelte';
   import ShowPicker from '../tabs/ShowPicker.svelte';
   import { tabs, tiles } from '../tabs/tabs.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   let { entry }: { entry: LiveEntry } = $props();
 
@@ -49,7 +50,7 @@
   <button class="row" bind:this={row} onclick={() => void notifyEvents.open({ kind: 'channel', login: entry.login })}>
     <Avatar src={entry.avatar} name={entry.name} size={20} />
     <span class="text">
-      <span class="line"><b class:off={!entry.live}>{entry.name}</b> {entry.live ? 'went live' : 'went offline'}</span>
+      <span class="line"><b class:off={!entry.live}>{whoName(entry.login, entry.name)}</b> {entry.live ? 'went live' : 'went offline'}</span>
       {#if second}<span class="line sub">{second}</span>{/if}
     </span>
   </button>

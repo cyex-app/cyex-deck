@@ -15,6 +15,7 @@
   import ConfirmButton from '../../components/ConfirmButton.svelte';
 
   import { KIND_LABELS as KINDS } from './kindLabels';
+  import { whoText } from '../../lib/who.svelte';
 
   let channels = $state.raw<StatsChannel[]>([]);
   let channel = $state<string | null>(null);
@@ -85,7 +86,7 @@
       label="Channel"
       width="240px"
       value={channel ?? ''}
-      options={[{ value: '', label: 'All channels' }, ...channels.map((c) => ({ value: c.id, label: c.name }))]}
+      options={[{ value: '', label: 'All channels' }, ...channels.map((c) => ({ value: c.id, label: whoText(c.login, c.name) }))]}
       onchange={(v) => (channel = v || null)}
     />
     {#if stats?.since}<span class="note">Since {formatDate(new Date(stats.since))}</span>{/if}

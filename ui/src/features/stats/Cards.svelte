@@ -1,4 +1,6 @@
-<!-- V115-ST6/ST8 A row of number cards: label, value, an optional tooltip and dim line. -->
+<!-- V115-ST6/ST8 A row of number cards: label, value, an optional tooltip and dim line. Equal
+     widths; labels are short and sentence case (the global `.label` caps and tracking made
+     them too wide), cut off sideways only. -->
 <script lang="ts">
   import { tooltip } from '../../components/tooltip.svelte';
   import type { StatCard } from './types';
@@ -15,7 +17,7 @@
 <div class="cards">
   {#each cards as c (c.label)}
     <div class="card" use:tooltip={{ label: c.tip ?? '', when: () => !!c.tip }}>
-      <span class="label">{c.label}</span>
+      <span class="what">{c.label}</span>
       <b class:wait={loading}>{loading ? '' : c.value}</b>
       {#if c.sub}<span class="sub">{c.sub}</span>{/if}
     </div>
@@ -25,7 +27,7 @@
 <style>
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
     gap: 10px;
   }
   .card {
@@ -38,17 +40,22 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
-  .label {
-    color: var(--dim);
-    font-size: 0.75rem;
-    white-space: nowrap;
+  .what,
+  .sub {
     overflow: hidden;
+    color: var(--dim);
+    font-size: 0.78rem;
+    line-height: 1.4;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
   b {
     min-height: 1.45em;
+    overflow: hidden;
     font-size: 1.05rem;
+    line-height: 1.45;
     font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   b.wait {
@@ -57,8 +64,6 @@
     border-radius: var(--radius);
   }
   .sub {
-    color: var(--dim);
-    font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
   }
 </style>

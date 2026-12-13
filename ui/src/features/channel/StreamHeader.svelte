@@ -17,6 +17,7 @@
   import StoryRing from '../player/StoryRing.svelte';
   import Uptime from './Uptime.svelte';
   import ViewerChart from './ViewerChart.svelte';
+  import { whoText } from '../../lib/who.svelte';
 
   interface Props {
     tile: Tile;
@@ -36,7 +37,7 @@
   // V115-05 It opens under the picture at the bar's start, not under the middle of the bar.
   let bar = $state<HTMLElement>();
   const nameTip = $derived({
-    ...(stream ? liveTip(stream, hoverAt || Date.now()) : offlineTip(tile.channel.name, knownLastStream(tile.channel.login), hoverAt || Date.now())),
+    ...(stream ? liveTip(stream, hoverAt || Date.now()) : offlineTip(whoText(tile.channel.login, tile.channel.name), knownLastStream(tile.channel.login), hoverAt || Date.now())),
     align: 'start' as const,
     anchor: () => bar?.firstElementChild as HTMLElement | null,
   });
@@ -69,7 +70,7 @@
   <div class="what">
     {#if stream}
       <span class="title" onpointerenter={() => (hoverAt = Date.now())} use:tooltip={nameTip}>
-        <span class="dot" class:rerun={stream.rerun}></span><span class="text">{stream.title || tile.channel.name}</span>
+        <span class="dot" class:rerun={stream.rerun}></span><span class="text">{stream.title || whoText(tile.channel.login, tile.channel.name)}</span>
       </span>
       <span class="meta">
         {#if stream.game}{stream.game}{' · '}{/if}<span class="wrap"><button
@@ -86,7 +87,7 @@
           hoverAt = Date.now();
           loadLastStream(tile.channel.login);
         }}
-        use:tooltip={nameTip}><span class="text">{tile.channel.name}</span></span>
+        use:tooltip={nameTip}><span class="text">{whoText(tile.channel.login, tile.channel.name)}</span></span>
       <span class="meta">Offline</span>
     {/if}
   </div>

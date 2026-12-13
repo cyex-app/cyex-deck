@@ -8,6 +8,7 @@
   import type { FeedItem } from '../../ipc/bindings/FeedItem';
   import type { SuspiciousItem } from '../../ipc/bindings/SuspiciousItem';
   import { splitNames } from '../chat/noticeNames';
+  import { whoName } from '../../lib/who.svelte';
 
   let { items, suspicious, login = '' }: { items: FeedItem[]; suspicious: SuspiciousItem[]; /** The channel. */ login?: string } = $props();
 
@@ -19,9 +20,9 @@
       key: `s-${i.userId}-${i.ts}`,
       ts: i.ts,
       // V114-08 Twitch's ban-evasion read, when it gave one.
-      text: `${i.display} (${i.status === 'restricted' ? 'restricted' : 'monitored'}): ${i.text}${i.note ? ` · ${i.note}` : ''}`,
+      text: `${whoName(i.login, i.display)} (${i.status === 'restricted' ? 'restricted' : 'monitored'}): ${i.text}${i.note ? ` · ${i.note}` : ''}`,
       kind: 'suspicious',
-      who: { name: i.display, login: i.login },
+      who: { name: whoName(i.login, i.display), login: i.login },
     }));
     return [...a, ...s].sort((x, y) => y.ts - x.ts).slice(0, 200);
   });

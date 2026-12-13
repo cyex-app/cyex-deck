@@ -34,6 +34,7 @@
   import StreamHeader from './StreamHeader.svelte';
   import VideosPage from './VideosPage.svelte';
   import { errorText } from '../../lib/errors';
+  import { whoName } from '../../lib/who.svelte';
 
   const STREAM: Page = { kind: 'stream' };
 
@@ -253,7 +254,7 @@
       <StoryViewer
         channelId={tile.channel.id}
         {account}
-        name={tile.channel.name}
+        name={whoName(tile.channel.login, tile.channel.name)}
         avatar={info?.avatar}
         onclose={() => (shared.stories = false)}
         muted={tabs.tileMuted(tile.id)}

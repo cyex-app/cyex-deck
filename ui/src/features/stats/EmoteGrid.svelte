@@ -1,4 +1,6 @@
-<!-- V115-ST11 Most used emotes: picture (the app's own URL builder, still frame), name, uses. -->
+<!-- V115-ST11 Most used emotes: picture (the app's own URL builder, still frame), name, uses.
+     V115-ST19 Compact tiles of one fixed width in a grid. Not `.emote`: that global class sizes
+     chat emotes and squeezed the whole tile to one emote's height (the name went missing). -->
 <script lang="ts">
   import { tooltip } from '../../components/tooltip.svelte';
   import type { Provider } from '../../ipc/bindings/Provider';
@@ -22,9 +24,9 @@
 
 <ul class="grid">
   {#each emotes as e (`${e.provider}:${e.id}`)}
-    <li class="emote" use:tooltip={{ label: emoteTip(e) }}>
-      <img src={src(e)} alt={e.name} loading="lazy" decoding={imgDecoding()} />
-      <span class="name">{e.name}</span>
+    <li class="tile" use:tooltip={{ label: emoteTip(e) }}>
+      <span class="pic"><img src={src(e)} alt="" loading="lazy" decoding={imgDecoding()} /></span>
+      <span class="name cap-text clip">{e.name || '?'}</span>
       <span class="uses">{formatNumber(e.uses)}</span>
     </li>
   {/each}
@@ -33,26 +35,32 @@
 <style>
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    grid-template-columns: repeat(auto-fill, 92px);
     gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .emote {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
+  .tile {
+    display: grid;
+    grid-template-rows: 40px auto auto;
+    justify-items: center;
+    gap: 6px;
     min-width: 0;
-    padding: 8px 6px;
+    padding: 10px 6px 8px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
+  .pic {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+  }
   img {
-    width: 32px;
-    height: 32px;
+    max-width: 40px;
+    max-height: 40px;
     object-fit: contain;
   }
   .name {
@@ -65,6 +73,7 @@
   .uses {
     color: var(--muted);
     font-size: 0.75rem;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
   }
 </style>

@@ -31,6 +31,7 @@
   import { toast } from '../../lib/toast.svelte';
   import { cancelShows, ownChannel, raidAbout, raidBar, raidFrac, raidLeft, tickLocked, tickShows, viewersText } from './raidBanner';
   import { raids } from './raids.svelte';
+  import { whoText } from '../../lib/who.svelte';
 
   interface Props {
     /** The chat's channel login, for the usercard. */
@@ -165,7 +166,7 @@
 
 {#if raid}
   <div class="wrap">
-    <div class="raid" in:bannerIn out:fade={{ duration: reduced() ? 0 : BASE, easing: (t) => 1 - Math.pow(1 - t, 3) }} role="status" aria-label="Raiding {raid.targetName}, {viewersText(raid.viewers, formatNumber)}">
+    <div class="raid" in:bannerIn out:fade={{ duration: reduced() ? 0 : BASE, easing: (t) => 1 - Math.pow(1 - t, 3) }} role="status" aria-label="Raiding {whoText(raid.targetLogin, raid.targetName)}, {viewersText(raid.viewers, formatNumber)}">
       <span class="av" aria-hidden="true"><Avatar src={raid.targetAvatar} name={raid.targetName} size={32} /></span>
       <div class="body">
         <span class="l1">
@@ -174,10 +175,10 @@
             class="name"
             role="link"
             tabindex="0"
-            aria-label="{raid.targetName}, open usercard"
-            use:tooltip={{ label: raid.targetName, hint: 'Opens their usercard.' }}
+            aria-label="{whoText(raid.targetLogin, raid.targetName)}, open usercard"
+            use:tooltip={{ label: whoText(raid.targetLogin, raid.targetName), hint: 'Opens their usercard.' }}
             onclick={() => usercard(raid.targetLogin)}
-            onkeydown={(e) => cardKey(e, raid.targetLogin)}>{raid.targetName}</span
+            onkeydown={(e) => cardKey(e, raid.targetLogin)}>{whoText(raid.targetLogin, raid.targetName)}</span
           >
                   </span>
         <span class="l2">

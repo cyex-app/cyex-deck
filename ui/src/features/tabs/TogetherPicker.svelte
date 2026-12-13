@@ -10,6 +10,7 @@
   import { addLabel, initialTicks, room } from './together.ts';
   import { together } from './together.svelte';
   import { tabs, tiles } from './tabs.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   const at = together.picker;
   const tab = $derived(at ? tabs.tab(at.tab) : undefined);
@@ -42,7 +43,7 @@
           <input type="checkbox" checked={ticked.has(p.id)} onchange={(e) => (touched = { ...touched, [p.id]: e.currentTarget.checked })} />
           <span class="box">{#if ticked.has(p.id)}<Icon name="check" size={12} />{/if}</span>
           <Avatar src={card?.avatar} name={p.name} size={22} />
-          <span class="name">{p.name}</span>
+          <span class="name">{whoName(p.login, p.name)}</span>
           {#if live === true}<span class="state live">Live</span>{:else if live === false}<span class="state">Offline</span>{/if}
         </label>
       {/each}

@@ -24,6 +24,7 @@ import WhispersView from '../features/whispers/WhispersView.svelte';
 import { windowsIpc } from '../ipc/windows';
 import { toast } from '../lib/toast.svelte';
 import { errorText } from '../lib/errors';
+import { whoName } from '../lib/who.svelte';
 
 export interface PanelKind {
   title: string;
@@ -76,7 +77,7 @@ export function titleFor(route: string): string {
   }
   if (kind === 'chat' && a) {
     const tile = tabs.list.flatMap(tiles).find((t) => t.id === a);
-    if (tile) return `${tile.channel.name} chat`;
+    if (tile) return `${whoName(tile.channel.login, tile.channel.name)} chat`;
   }
   // V102-14 The channel: the name is on the card already.
   if (kind === 'usercard' && a) return `#${a}`;
@@ -93,7 +94,7 @@ export function titleFor(route: string): string {
   if (kind === 'plugin' && a) return `${plugins.view?.list.find((p) => p.id === a)?.info?.name ?? a} console`;
   if (kind === 'overlay' && a) {
     const tile = tabs.list.flatMap(tiles).find((t) => t.id === a);
-    if (tile) return `${tile.channel.name} overlay`;
+    if (tile) return `${whoName(tile.channel.login, tile.channel.name)} overlay`;
   }
   return PANELS[kind]?.title ?? 'cyex deck';
 }

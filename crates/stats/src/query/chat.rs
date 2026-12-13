@@ -80,7 +80,13 @@ impl Store {
             .map(|(day, n)| WatchDayCount { day: day.clone(), messages: *n });
         let mut channels: Vec<WatchChatChannel> = per_channel
             .into_iter()
-            .map(|(k, n)| WatchChatChannel { login: names.login(&k), name: names.name(&k), key: k, messages: n })
+            .map(|(k, n)| WatchChatChannel {
+                login: names.known_login(&k),
+                name: names.known_name(&k),
+                avatar: names.channels.get(&k).and_then(|c| c.avatar.clone()),
+                key: k,
+                messages: n,
+            })
             .collect();
         channels.sort_by(|a, b| b.messages.cmp(&a.messages).then_with(|| a.name.cmp(&b.name)));
         let mut emotes: Vec<WatchEmote> = emotes

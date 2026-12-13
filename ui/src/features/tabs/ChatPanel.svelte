@@ -11,6 +11,7 @@
   import { useHotkeys } from '../../lib/hotkeys.svelte';
   import ChatView from '../chat/ChatView.svelte';
   import { tabs, tiles } from './tabs.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   let { route }: { route: string; popout?: boolean } = $props();
 
@@ -22,7 +23,7 @@
   });
 
   $effect(() => {
-    if (tile) void windowsIpc.setTitle(`${tile.channel.name} chat`);
+    if (tile) void windowsIpc.setTitle(`${whoName(tile.channel.login, tile.channel.name)} chat`);
   });
 
   useHotkeys({ 'tabs.close': () => void getCurrentWindow().close() });

@@ -18,6 +18,7 @@
   import { errorText } from '../../lib/errors';
   import Loading from '../../components/Loading.svelte';
   import NeedsSignIn from '../../components/NeedsSignIn.svelte';
+  import { whoName, whoText } from '../../lib/who.svelte';
 
   interface Props {
     onchannel: (c: SubChannel) => void;
@@ -115,7 +116,7 @@
           <button class="who" onclick={() => onchannel(s.channel)}>
             <Avatar src={s.channel.avatar} name={s.channel.name} size={32} />
             <span class="text">
-              <span class="name">{s.channel.name}</span>
+              <span class="name">{whoText(s.channel.login, s.channel.name)}</span>
               <span class="meta">
                 {tierLabel(s.tier)}{#if s.months} · {months(s.months)}{/if} · {standing(s)}
                 {#if s.platform && s.platform !== 'WEB'} · bought on {s.platform.toLowerCase()}{/if}
@@ -128,7 +129,7 @@
               label="Stop renewal"
               confirm="Click to stop"
               variant="ghost"
-              onconfirm={() => void stop(s.id, s.channel.name)}
+              onconfirm={() => void stop(s.id, whoName(s.channel.login, s.channel.name))}
             />
           {/if}
         </div>

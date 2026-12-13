@@ -17,6 +17,7 @@
   import { toast } from '../../lib/toast.svelte';
   import type { SendOverride } from '../chat/sendOverride';
   import { tabs } from '../tabs/tabs.svelte';
+  import { whoName } from '../../lib/who.svelte';
   import {
     AUTO_HIDE_MS,
     alertKey,
@@ -223,7 +224,7 @@
     {#if sharing}
       <div class="body">
         <b>Share your sub anniversary in chat!</b>
-        <span class="sub">{shareText(name || login, shown.months, formatNumber)}</span>
+        <span class="sub">{shareText(whoName(login, name || login), shown.months, formatNumber)}</span>
         {#if shown.streak}
           <Checkbox checked={withStreak} label={streakLabel(shown.streak, formatNumber)} onchange={(v) => (withStreak = v)} />
         {/if}

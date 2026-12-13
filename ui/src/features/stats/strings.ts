@@ -69,7 +69,7 @@ export const S = {
   noMessages: 'No messages sent yet.',
   account: 'Account',
   messagesInRange: 'Messages',
-  channelsChatted: 'Channels chatted in',
+  channelsChatted: 'Channels',
   busiestDay: 'Busiest day',
   perDay: 'Messages per day',
   perChannel: 'By channel',
@@ -79,6 +79,8 @@ export const S = {
   noMilestones: 'None yet. The first is 10 hours with one channel.',
   reached: 'Reached',
   nextUp: 'Next up',
+  showAll: (n: number) => `Show all ${n}`,
+  showFewer: 'Show fewer',
 
   // Settings › Stats
   turnedOff: 'Nothing new is counted. What’s kept stays until you delete it.',

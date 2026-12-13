@@ -27,6 +27,7 @@
   import { whispers } from './whispers.svelte';
   import { errorText } from '../../lib/errors';
   import Loading from '../../components/Loading.svelte';
+  import { whoName, whoParts } from '../../lib/who.svelte';
 
   interface Props {
     login: string;
@@ -194,7 +195,7 @@
     if (!thread) return;
     const { id, other } = thread;
     await withUndo(
-      `Blocked ${other.name}.`,
+      `Blocked ${whoName(other.login, other.name)}.`,
       async () => {
         await whispersIpc.block(other.login);
         await whispersIpc.edit(id, { archived: true });
@@ -267,8 +268,8 @@
   {#if thread}
     <header style={color}>
       <Avatar src={thread.other.avatar} name={thread.other.name} size={28} />
-      <span class="name">{thread.other.name}</span>
-      {#if thread.other.name.toLowerCase() !== thread.other.login}<span class="login">{thread.other.login}</span>{/if}
+      <span class="name">{whoParts(thread.other.login, thread.other.name).name}</span>
+      {#if whoParts(thread.other.login, thread.other.name).extra}<span class="login">{whoParts(thread.other.login, thread.other.name).extra}</span>{/if}
       {#if thread.muted}<span class="tag">Muted</span>{/if}
       <span class="grow"></span>
       <IconButton icon="more" label="Options" hint="Mute, archive or block." onclick={options} />

@@ -1,8 +1,10 @@
 <!-- V115-ST6/ST8/ST9 Channels or categories with their time as a bar: picture, name, bar, time,
-     share. A row opens its page when `onpick` is given. -->
+     share. A row opens its page when `onpick` is given. Fixed numeric columns: a long name cuts
+     off sideways and never moves the bars or the numbers. -->
 <script lang="ts">
-  import Avatar from '../../components/Avatar.svelte';
+  import { cutTip } from '../../lib/cutTip';
   import CategoryTile from './CategoryTile.svelte';
+  import ChannelName from './ChannelName.svelte';
   import { formatWatch } from './format';
   import { barWidth } from './lists';
   import type { BarRow } from './types';
@@ -17,9 +19,10 @@
   let { rows, onpick, loading = 0 }: Props = $props();
 
   const max = $derived(rows.reduce((m, r) => Math.max(m, r.secs), 0));
+  const shares = $derived(rows.some((r) => r.share !== undefined));
 </script>
 
-<ol class="bars">
+<ol class="bars" class:shares>
   {#if loading && !rows.length}
     {#each { length: loading } as _, i (i)}
       <li class="row skel" aria-hidden="true"><span class="pic"></span><span class="line"></span></li>
@@ -28,11 +31,17 @@
   {#each rows as r (r.key)}
     <li>
       <button class="row" disabled={!onpick} onclick={() => onpick?.(r)}>
-        {#if r.tile}<CategoryTile name={r.name} size={18} />{:else}<Avatar src={r.avatar} name={r.name} size={22} />{/if}
-        <span class="name cap-text">{r.name}</span>
+        {#if r.channel}
+          <ChannelName channel={r.channel} size={22} />
+        {:else}
+          <span class="cat">
+            <CategoryTile name={r.category ?? null} size={18} />
+            <span class="name cap-text clip" use:cutTip={r.name}>{r.name}</span>
+          </span>
+        {/if}
         <span class="track" aria-hidden="true"><span class="fill" style:width="{barWidth(r.secs, max)}%"></span></span>
         <span class="time">{formatWatch(r.secs)}</span>
-        {#if r.share !== undefined}<span class="share">{r.share}</span>{/if}
+        {#if shares}<span class="share">{r.share ?? ''}</span>{/if}
       </button>
     </li>
   {/each}
@@ -46,11 +55,11 @@
   }
   .row {
     display: grid;
-    grid-template-columns: auto minmax(80px, 1fr) minmax(60px, 1.4fr) 64px auto;
+    grid-template-columns: minmax(0, 1fr) minmax(48px, 1.1fr) 64px;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     width: 100%;
-    min-height: 32px;
+    min-height: 34px;
     padding: 4px 8px;
     background: none;
     border: none;
@@ -61,6 +70,9 @@
     font-size: 0.85rem;
     text-align: left;
   }
+  .shares .row {
+    grid-template-columns: minmax(0, 1fr) minmax(48px, 1.1fr) 64px 44px;
+  }
   .row:not(:disabled):hover {
     background: var(--row-hover);
   }
@@ -70,6 +82,12 @@
   }
   .row:focus-visible {
     outline-offset: -2px;
+  }
+  .cat {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
   }
   .name {
     min-width: 0;
@@ -97,7 +115,6 @@
     white-space: nowrap;
   }
   .share {
-    min-width: 3.4em;
     color: var(--dim);
   }
   .skel {
@@ -107,7 +124,7 @@
   .skel .pic {
     width: 22px;
     height: 22px;
-    border-radius: 50%;
+    border-radius: var(--radius);
     background: var(--neutral-chip);
   }
   .skel .line {

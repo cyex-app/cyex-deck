@@ -6,9 +6,12 @@
 use cyex_chat::Room;
 use cyex_chat::model::{Fragment, Provider};
 use cyex_chat::tokenize::{Emotes, Input, tokenize};
-use tauri::AppHandle;
+use cyex_settings::Partition;
+use cyex_settings::schema::Tabs;
+use tauri::{AppHandle, Manager};
 
 use crate::chat::Identity;
+use crate::settings::Settings;
 
 /// `(provider, id, name)`.
 pub type Emote = (String, String, String);
@@ -54,6 +57,12 @@ pub fn confirmed(app: &AppHandle, room: &mut Room, emotes: &dyn Emotes) -> Optio
     Some(Sent { channel_id, messages })
 }
 
+/// V115-ST20 The channel's display name as a tab knows it; empty when no tab shows it.
+fn display_name(app: &AppHandle, channel_id: &str) -> String {
+    let tabs: Tabs = app.state::<Settings>().read(Partition::Tabs);
+    tabs.tiles().find(|t| t.channel.id == channel_id).map(|t| t.channel.name.clone()).unwrap_or_default()
+}
+
 /// After the room lock: counts them for the account, unless the channel isn't counted.
 pub fn sent(app: &AppHandle, identity: &Identity, login: &str, sent: Sent) {
     let Identity::Account(account) = identity else { return };
@@ -63,11 +72,16 @@ pub fn sent(app: &AppHandle, identity: &Identity, login: &str, sent: Sent) {
     }
     let (app, account, login) = (app.clone(), account.clone(), login.to_owned());
     tauri::async_runtime::spawn_blocking(move || {
+        let name = display_name(&app, &sent.channel_id);
         // Checked again under the store's lock: turned off meanwhile, nothing is made or kept.
         let reached = super::counting(
             &app,
             |s| s.chat && !s.excludes(Some(&sent.channel_id), login.as_str()),
-            |store, _| sent.messages.iter().flat_map(|emotes| store.chat_sent(&account, &sent.channel_id, emotes).reached).collect::<Vec<_>>(),
+            |store, _| {
+                // Named first, so a milestone this send crosses reads the name.
+                store.chat_channel(&sent.channel_id, &login, &name);
+                sent.messages.iter().flat_map(|emotes| store.chat_sent(&account, &sent.channel_id, emotes).reached).collect::<Vec<_>>()
+            },
         );
         let Some(reached) = reached else { return };
         super::changed(&app);

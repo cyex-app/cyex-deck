@@ -160,11 +160,15 @@ pub(crate) fn counting<T>(
 /// V115-ST2 A window's page counts or holds pieces (`true`), or sent its last (`false`).
 pub(crate) fn window_counts(app: &AppHandle, label: &str, open: bool) {
     let Some(state) = app.try_state::<State>() else { return };
-    let mut set = lock(&state.counting);
     if open {
-        set.insert(label.to_owned());
+        // A window that was asked for its last send is going: it does not count again, or its
+        // close would be held a second time with nobody left to finish it.
+        if !lock(&state.closing).contains_key(label) {
+            lock(&state.counting).insert(label.to_owned());
+        }
         return;
     }
+    let mut set = lock(&state.counting);
     set.remove(label);
     drop(set);
     if let Some(n) = lock(&state.closing).get(label) {

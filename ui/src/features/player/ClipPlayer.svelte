@@ -26,6 +26,7 @@
   import { releaseMedia } from '../../lib/releaseMedia';
   import { formatDate } from '../../lib/format';
   import { trackPlayer } from '../stats/watch.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     slug: string;
@@ -216,7 +217,7 @@
     pause: () => video?.pause(),
     seekBy: (s: number) => video && (video.currentTime = Math.min(Math.max(0, video.currentTime + s), duration || Infinity)),
     media: () =>
-      clip && { title: clip.clip.title || 'Clip', artist: clip.clip.channelName, artwork: clip.clip.thumbnail },
+      clip && { title: clip.clip.title || 'Clip', artist: whoName(clip.clip.channelLogin, clip.clip.channelName), artwork: clip.clip.thumbnail },
   };
 
   /** V101-17 */

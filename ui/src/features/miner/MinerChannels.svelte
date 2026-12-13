@@ -41,6 +41,7 @@
   import MinerBadges from './MinerBadges.svelte';
   import { miner } from './miner.svelte';
   import MinerRow from './MinerRow.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   const SOURCES: { value: MineSource; label: string }[] = [
     { value: 'list', label: 'Your list' },
@@ -121,7 +122,7 @@
     if (!picked) return;
     const c = strip(picked);
     try {
-      if (!(await minerIpc.add(c))) toast.info(`${c.name} is on the list already.`);
+      if (!(await minerIpc.add(c))) toast.info(`${whoName(c.login, c.name)} is on the list already.`);
     } catch (e) {
       // Kept in the box to try again.
       return gate.fail(e);
@@ -304,7 +305,7 @@
       {#if sorted}
         {#each cutRows.shown as r (r.c.id)}{@render rowOf(r)}{/each}
       {:else if s.source === 'list'}
-        <DragList key="miner" items={dragRows} id={(c) => c.id} label={(c) => c.name} onmove={reorder} handle>
+        <DragList key="miner" items={dragRows} id={(c) => c.id} label={(c) => whoName(c.login, c.name)} onmove={reorder} handle>
           {#snippet row(c, i)}{@render rowOf({ c, extra: false, place: i + 1 })}{/snippet}
         </DragList>
       {:else}
@@ -367,7 +368,7 @@
 </div>
 
 {#if removing}
-  <ConfirmCallout anchor={removing.anchor} label={`Remove ${removing.c.name}?`} onconfirm={confirmRemove} ondismiss={closeBubble} />
+  <ConfirmCallout anchor={removing.anchor} label={`Remove ${whoName(removing.c.login, removing.c.name)}?`} onconfirm={confirmRemove} ondismiss={closeBubble} />
 {/if}
 
 <style>

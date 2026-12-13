@@ -8,7 +8,7 @@ use cyex_core::number::grouped;
 use time::Date;
 
 use crate::clock::{self, Offset};
-use crate::model::{WatchMilestone, WatchNext};
+use crate::model::{WatchAbout, WatchMilestone, WatchNext};
 use crate::side::Names;
 use crate::totals::Totals;
 
@@ -19,8 +19,6 @@ const STREAK_D: [u64; 4] = [7, 30, 100, 365];
 const CHAT_CHANNEL: [u64; 3] = [100, 1_000, 10_000];
 const CHAT_ALL: [u64; 3] = [1_000, 10_000, 100_000];
 const HOUR_S: u64 = 3_600;
-/// How many "Next up".
-pub const NEXT: usize = 5;
 
 /// One series' state: how far, and its thresholds in the same unit.
 struct Series<'a> {
@@ -71,7 +69,8 @@ pub fn check(t: &Totals, reached: &mut BTreeMap<String, i64>, now_ms: i64, today
     fresh
 }
 
-/// The nearest ones not reached yet, most done first.
+/// The next one of every series, most done first (V115-ST22: the page groups them and shows
+/// the nearest few of each group).
 pub fn next(t: &Totals, reached: &BTreeMap<String, i64>, today: Date, names: &Names) -> Vec<WatchNext> {
     let mut out: Vec<(f64, WatchNext)> = series(t, today)
         .into_iter()
@@ -86,11 +85,12 @@ pub fn next(t: &Totals, reached: &BTreeMap<String, i64>, today: Date, names: &Na
                 _ => "messages",
             };
             let title = title(&id, names)?;
-            Some((s.have as f64 / need as f64, WatchNext { id, title, have: s.have, need, unit: unit.into() }))
+            let about = about(&id, names)?;
+            Some((s.have as f64 / need as f64, WatchNext { id, title, have: s.have, need, unit: unit.into(), about }))
         })
         .collect();
     out.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-    out.into_iter().take(NEXT).map(|(_, n)| n).collect()
+    out.into_iter().map(|(_, n)| n).collect()
 }
 
 /// What an id is.
@@ -137,14 +137,32 @@ pub fn channel_of(id: &str) -> Option<&str> {
     }
 }
 
+/// V115-ST21 A channel as titles show it; never its id.
+fn shown(names: &Names, c: &str) -> String {
+    names.shown(c).unwrap_or_else(|| "a channel".into())
+}
+
 pub fn title(id: &str, names: &Names) -> Option<String> {
     Some(match parse(id)? {
         Kind::All(n) => format!("{} hours watched", grouped(n)),
-        Kind::Channel(c, n) => format!("{} hours with {}", grouped(n), names.name(c)),
+        Kind::Channel(c, n) => format!("{} hours with {}", grouped(n), shown(names, c)),
         Kind::Category(g, n) => format!("{} hours of {g}", grouped(n)),
         Kind::Streak(n) => format!("{} days in a row", grouped(n)),
-        Kind::ChatChannel(_, c, n) => format!("{} messages in {}'s chat", grouped(n), names.name(c)),
+        Kind::ChatChannel(_, c, n) => format!("{} messages in {}'s chat", grouped(n), shown(names, c)),
         Kind::ChatAll(_, n) => format!("{} messages sent", grouped(n)),
+    })
+}
+
+/// V115-ST22 Kind, threshold and channel or category, for the page's groups.
+pub fn about(id: &str, names: &Names) -> Option<WatchAbout> {
+    let channel = |c: &str| Some(crate::query::channel_ref(c, names));
+    Some(match parse(id)? {
+        Kind::All(n) => WatchAbout { kind: "all".into(), step: n, ..WatchAbout::default() },
+        Kind::Streak(n) => WatchAbout { kind: "streak".into(), step: n, ..WatchAbout::default() },
+        Kind::ChatAll(_, n) => WatchAbout { kind: "chatAll".into(), step: n, ..WatchAbout::default() },
+        Kind::Channel(c, n) => WatchAbout { kind: "channel".into(), step: n, channel: channel(c), category: None },
+        Kind::ChatChannel(_, c, n) => WatchAbout { kind: "chatChannel".into(), step: n, channel: channel(c), category: None },
+        Kind::Category(g, n) => WatchAbout { kind: "category".into(), step: n, channel: None, category: Some(g.to_owned()) },
     })
 }
 
@@ -163,7 +181,7 @@ pub fn describe(id: &str, at_ms: i64, names: &Names, since: Option<Date>, t: &To
         _ => since.map(|d| format!("Since {}", clock::ui_day(d))).unwrap_or_default(),
     };
     let image = channel_of(id).and_then(|c| names.channels.get(c)).and_then(|n| n.avatar.clone());
-    Some(WatchMilestone { id: id.to_owned(), title: title(id, names)?, text, at_ms, image })
+    Some(WatchMilestone { id: id.to_owned(), title: title(id, names)?, text, at_ms, image, about: about(id, names)? })
 }
 
 #[cfg(test)]
@@ -206,6 +224,13 @@ mod tests {
         assert_eq!(title("streak:7d", &n).unwrap(), "7 days in a row");
         assert_eq!(title("chat:55:channel:1:1000", &n).unwrap(), "1.000 messages in xQc's chat");
         assert_eq!(title("chat:55:all:10000", &n).unwrap(), "10.000 messages sent");
+        // V115-ST21 Never the id; the login with a different display name in brackets.
+        assert_eq!(title("chat:55:channel:999:100", &n).unwrap(), "100 messages in a channel's chat");
+        let mut renamed = names();
+        renamed.learn("1", "xiaoyou", "小有");
+        assert_eq!(title("channel:1:10h", &renamed).unwrap(), "10 hours with xiaoyou (小有)");
+        let a = about("category:Just Chatting:50h", &n).unwrap();
+        assert_eq!((a.kind.as_str(), a.step, a.category.as_deref()), ("category", 50, Some("Just Chatting")));
         let utc = |_| 0;
         let at = 1_797_148_800_000; // 2026-12-13
         let since = parse_day("2026-12-01");
@@ -226,7 +251,10 @@ mod tests {
         assert_eq!(next[0].id, "chat:55:channel:1:100");
         assert_eq!((next[0].have, next[0].need, next[0].unit.as_str()), (99, 100, "messages"));
         assert_eq!(next[1].need, 36_000);
-        assert!(next.len() <= NEXT);
+        assert_eq!(next[0].about.kind, "chatChannel");
+        assert_eq!(next[0].about.channel.as_ref().map(|c| c.name.as_str()), Some("xQc"));
+        // One per series: all, streak (none yet), channel, category, chat all, chat channel.
+        assert_eq!(next.len(), 5);
     }
 
     #[test]

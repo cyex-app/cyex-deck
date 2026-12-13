@@ -14,6 +14,7 @@
   import { audioFocus } from './audioFocus.svelte';
   import { theatre } from './theatre.svelte';
   import { bindingOf } from '../../lib/hotkeys.svelte';
+  import { whoName } from '../../lib/who.svelte';
 
   interface Props {
     tile: Tile;
@@ -31,7 +32,7 @@
 
 {#if !tile.feed}
   <AccountChip {tile} />
-  {#if tile.channel.id !== tile.account}<FollowButton channelId={tile.channel.id} name={tile.channel.name} account={tile.account} />{/if}
+  {#if tile.channel.id !== tile.account}<FollowButton channelId={tile.channel.id} name={whoName(tile.channel.login, tile.channel.name)} account={tile.account} />{/if}
 {/if}
 {#if !tile.feed && tile.show.player}
   <!-- V108-N14 -->

@@ -12,6 +12,7 @@
   import { formatNumber } from '../../lib/format';
   import { earnLines, formatGain, formatMinutes, formatStreak, subParts } from './channelSort';
   import MinerSwitches from './MinerSwitches.svelte';
+  import { whoName, whoText } from '../../lib/who.svelte';
 
   interface Props {
     channel: TabChannel;
@@ -57,14 +58,14 @@
         class="grip"
         type="button"
         data-drag-handle
-        aria-label={`Move ${channel.name}`}
+        aria-label={`Move ${whoText(channel.login, channel.name)}`}
         use:tooltip={{ label: 'Drag to reorder', hint: 'Or press Up and Down here.' }}
         onkeydown={gripKey}
       >
         <Icon name="grip" size={14} />
       </button>
     {:else if grip === 'off'}
-      <button class="grip off" type="button" aria-disabled="true" aria-label={`Move ${channel.name}`} use:tooltip={'Back to list order to reorder'}>
+      <button class="grip off" type="button" aria-disabled="true" aria-label={`Move ${whoText(channel.login, channel.name)}`} use:tooltip={'Back to list order to reorder'}>
         <Icon name="grip" size={14} />
       </button>
     {/if}
@@ -74,7 +75,7 @@
     <Avatar src={avatar} name={channel.name} size={28} />
     <div class="who">
       <span class="line">
-        <span class="name">{channel.name}</span>
+        <span class="name">{whoText(channel.login, channel.name)}</span>
         {#if helper}<span class="chip" use:tooltip={'Watched only to earn a badge. Not on your list.'}>For a badge</span>{/if}
         {#if info?.streak}<span class="chip" use:tooltip={'A watch streak is still to be had this stream.'}>Streak</span>{/if}
         {#if info?.drops}<span class="chip" use:tooltip={'Drops run here.'}>Drops</span>{/if}
@@ -120,7 +121,7 @@
       />
     {/if}
   </span>
-  <span class="c-btn">{#if !helper}<MinerSwitches id={channel.id} name={channel.name} />{/if}</span>
+  <span class="c-btn">{#if !helper}<MinerSwitches id={channel.id} name={whoName(channel.login, channel.name)} />{/if}</span>
   <span class="c-btn">
     {#if onskip && !helper}
       <IconButton
