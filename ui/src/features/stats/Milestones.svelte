@@ -44,7 +44,7 @@
   {#if a.channel}
     <ChannelName channel={a.channel} size={24} />
   {:else if a.kind === 'category'}
-    <span class="what"><span class="art"><CategoryTile name={a.category} size={18} /></span><span class="cut cap-text clip">{categoryName(a.category)}</span></span>
+    <span class="what"><span class="st-art"><CategoryTile name={a.category} size={18} /></span><span class="cut cap-text clip">{categoryName(a.category)}</span></span>
   {:else}
     <span class="what"><span class="icon" aria-hidden="true"><Icon name={ICONS[a.kind] ?? 'star'} size={14} /></span><span class="cut cap-text clip">{overallLabel(a)}</span></span>
   {/if}
@@ -68,18 +68,18 @@
   {/if}
 {/snippet}
 
-<div class="page">
+<div class="st-page st-col">
   {#if off}
-    <div class="empty"><EmptyState icon="star" text={S.milestonesOff} /></div>
+    <div class="st-empty"><EmptyState icon="star" text={S.milestonesOff} /></div>
   {:else}
     {#if m?.next.length}
       <section>
-        <h3>{S.nextUp}</h3>
+        <h3 class="st-h">{S.nextUp}</h3>
         {#each GROUPS as g (g.value)}
           {#if nextCount(g.value)}
             {@const id = `next-${g.value}`}
             <h4>{g.label}</h4>
-            <ol class="list">
+            <ol class="st-list">
               {#if g.value === 'channels'}
                 {#each all[id] ? nextChannels : nextChannels.slice(0, FIRST) as b (b.key)}
                   {#each b.items as n, i (n.id)}{@render meter(n, i === 0)}{/each}
@@ -95,7 +95,7 @@
     {/if}
 
     <section>
-      <h3>{S.reached}</h3>
+      <h3 class="st-h">{S.reached}</h3>
       {#if m && !m.reached.length}
         <EmptyState icon="star" align="start" text={S.noMilestones} />
       {:else}
@@ -104,7 +104,7 @@
             {@const id = `reached-${g.value}`}
             {@const rows = all[id] ? reached[g.value] : reached[g.value].slice(0, FIRST)}
             <h4>{g.label}</h4>
-            <ol class="list">
+            <ol class="st-list">
               {#each rows as r (r.id)}
                 <li class="row done" use:tooltip={{ label: title(r.about) }}>
                   {@render label(r.about)}
@@ -122,48 +122,29 @@
 </div>
 
 <style>
-  .page {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    max-width: 820px;
-  }
-  h3 {
-    margin: 0 0 4px;
-    color: var(--muted);
-    font-size: 0.85rem;
-  }
+  /* V115-ST26 Layout from layout.css: label takes the slack, bar and values on the column's edge. */
   h4 {
     margin: 14px 0 4px;
-    padding: 0 8px;
+    padding: 0 var(--st-row-pad);
     color: var(--dim);
     font-size: 0.78rem;
     font-weight: 600;
-  }
-  .empty {
-    display: flex;
-    padding: 40px 0;
-  }
-  .list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   /* One column set per section, the same in every group: label | bar | value. */
   .row {
     display: grid;
     align-items: center;
     gap: 16px;
-    min-height: 36px;
-    padding: 4px 8px;
+    min-height: var(--st-row);
+    padding: 4px var(--st-row-pad);
     border-bottom: 1px solid var(--border);
     font-size: 0.85rem;
   }
   .next {
-    grid-template-columns: minmax(0, 1fr) minmax(96px, 200px) 150px;
+    grid-template-columns: minmax(0, 1fr) minmax(96px, 240px) 150px;
   }
   .done {
-    grid-template-columns: minmax(0, 1fr) 150px 96px;
+    grid-template-columns: minmax(0, 1fr) 150px var(--st-date);
   }
   .what {
     display: flex;
@@ -171,14 +152,7 @@
     gap: 8px;
     min-width: 0;
   }
-  /* Box art is narrower than a picture: the same 24px slot keeps every label on one line. */
-  .art {
-    display: inline-flex;
-    flex: none;
-    justify-content: center;
-    width: 24px;
-  }
-
+  /* Box art is narrower than a picture: the shared slot (`.st-art`) keeps every label on one line. */
   .icon {
     flex: none;
     display: grid;

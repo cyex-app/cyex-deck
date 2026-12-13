@@ -40,27 +40,27 @@
   const channels = $derived((c?.channels ?? []).map((r): BarRow => ({ key: r.key, name: r.name, channel: r, secs: r.secs })));
 </script>
 
-<div class="page">
+<div class="st-page st-col">
   <header>
-    <CategoryTile {name} size={30} />
+    <span class="art"><CategoryTile {name} size={30} /></span>
     <h2 class="cap-text clip">{categoryName(name)}</h2>
   </header>
 
   {#if !q.loading && !c}
-    <div class="empty"><EmptyState icon="grid" text={S.noCategoriesInRange} /></div>
+    <div class="st-empty"><EmptyState icon="grid" text={S.noCategoriesInRange} /></div>
   {:else}
     <Cards {cards} loading={!c} />
     <section>
-      <h3>Months</h3>
+      <h3 class="st-h">Months</h3>
       <Bars columns={months} label="Watch time per month" allLabels />
     </section>
     <section>
-      <h3>{S.heatmap}</h3>
+      <h3 class="st-h">{S.heatmap}</h3>
       <Heatmap values={c?.heat ?? []} loading={!c} />
     </section>
     {#if channels.length}
       <section>
-        <h3>Channels</h3>
+        <h3 class="st-h">Channels</h3>
         <BarList rows={channels} onpick={(r) => r.channel && statsPlace.push({ kind: 'channel', key: r.key, name: lookups.label(r.channel) })} />
       </section>
     {/if}
@@ -68,16 +68,18 @@
 </div>
 
 <style>
-  .page {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    max-width: 1000px;
-  }
+  /* V115-ST26 Layout from layout.css. The title row is as tall as a channel page's (40 px art slot). */
   header {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
+    min-height: 40px;
+  }
+  .art {
+    display: inline-flex;
+    flex: none;
+    justify-content: center;
+    width: 40px;
   }
   h2 {
     min-width: 0;
@@ -86,14 +88,5 @@
     font-size: 1.05rem;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  h3 {
-    margin: 0 0 8px;
-    color: var(--muted);
-    font-size: 0.85rem;
-  }
-  .empty {
-    display: flex;
-    padding: 40px 0;
   }
 </style>

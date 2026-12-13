@@ -1,6 +1,7 @@
 <!-- V115-ST6/ST8 A row of number cards: label, value, an optional tooltip and dim line. Equal
      widths; labels are short and sentence case (the global `.label` caps and tracking made
-     them too wide), cut off sideways only. -->
+     them too wide), cut off sideways only. V115-ST26 They fill the column in equal parts: all in
+     one row up to six, else two rows; a narrow column wraps them at 136 px. -->
 <script lang="ts">
   import { tooltip } from '../../components/tooltip.svelte';
   import type { StatCard } from './types';
@@ -12,23 +13,35 @@
   }
 
   let { cards, loading = false }: Props = $props();
+
+  const cols = $derived(cards.length <= 6 ? Math.max(1, cards.length) : Math.ceil(cards.length / 2));
 </script>
 
-<div class="cards">
-  {#each cards as c (c.label)}
-    <div class="card" use:tooltip={{ label: c.tip ?? '', when: () => !!c.tip }}>
-      <span class="what">{c.label}</span>
-      <b class:wait={loading}>{loading ? '' : c.value}</b>
-      {#if c.sub}<span class="sub">{c.sub}</span>{/if}
-    </div>
-  {/each}
+<div class="wrap">
+  <div class="cards" style:--cols={cols}>
+    {#each cards as c (c.label)}
+      <div class="card" use:tooltip={{ label: c.tip ?? '', when: () => !!c.tip }}>
+        <span class="what">{c.label}</span>
+        <b class:wait={loading}>{loading ? '' : c.value}</b>
+        {#if c.sub}<span class="sub">{c.sub}</span>{/if}
+      </div>
+    {/each}
+  </div>
 </div>
 
 <style>
+  .wrap {
+    container-type: inline-size;
+  }
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
     gap: 10px;
+  }
+  @container (max-width: 640px) {
+    .cards {
+      grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+    }
   }
   .card {
     display: flex;

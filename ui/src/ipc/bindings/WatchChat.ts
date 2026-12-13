@@ -20,4 +20,16 @@ days: Array<WatchDayCount>, busiest: WatchDayCount | null,
 /**
  * Top 50.
  */
-emotes: Array<WatchEmote>, };
+emotes: Array<WatchEmote>, 
+/**
+ * V115-ST25 Messages per weekday and local hour in the range: 168, Monday 00:00 first.
+ */
+heat: Array<number>, 
+/**
+ * V115-ST25 Messages in the range counted before hours were kept (not in `heat`).
+ */
+unplaced: number, 
+/**
+ * V115-ST25 The first day in the range with hours (`yyyy-mm-dd`).
+ */
+hoursFrom: string | null, };

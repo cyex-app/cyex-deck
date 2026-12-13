@@ -1,4 +1,4 @@
-<!-- V115-ST6 When you watch: 7 rows (Monday first) × 24 local hours in five steps of the accent
+<!-- V115-ST6 When you watch (V115-ST25 and when you chat): 7 rows (Monday first) × 24 local hours in five steps of the accent
      (grey in the Mono themes). One tab stop; arrow keys move between cells and the tooltip
      follows focus. One tooltip for the grid (no listener per cell). -->
 <script lang="ts">
@@ -8,12 +8,15 @@
   import { S } from './strings';
 
   interface Props {
-    /** 168 seconds, Monday 00:00 first. */
+    /** 168 values (seconds unless `tip` says otherwise), Monday 00:00 first. */
     values: readonly number[];
     loading?: boolean;
+    /** V115-ST25 The grid's name and a cell's text: "When you chat", "… · 14 messages". */
+    label?: string;
+    tip?: (i: number, value: number) => string;
   }
 
-  let { values, loading = false }: Props = $props();
+  let { values, loading = false, label = S.heatmap, tip = cellTip }: Props = $props();
 
   const uid = $props.id();
   const steps = $derived(loading ? Array<number>(CELLS).fill(0) : heatSteps(values));
@@ -24,7 +27,7 @@
 
   function tipFor(i: number) {
     const el = cellEl(i);
-    if (el) showTip(el, { label: cellTip(i, values[i] ?? 0) });
+    if (el) showTip(el, { label: tip(i, values[i] ?? 0) });
   }
 
   function onfocus() {
@@ -44,7 +47,7 @@
     const cell = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
     if (!cell) return;
     const i = Number(cell.dataset.i);
-    showTip(cell, { label: cellTip(i, values[i] ?? 0) });
+    showTip(cell, { label: tip(i, values[i] ?? 0) });
   }
 
   const HOURS = [0, 6, 12, 18];
@@ -61,7 +64,7 @@
     class="grid"
     role="grid"
     tabindex="0"
-    aria-label={S.heatmap}
+    aria-label={label}
     aria-activedescendant={active >= 0 ? `${uid}-${active}` : undefined}
     bind:this={grid}
     {onfocus}
@@ -80,7 +83,7 @@
             class:on={i === active}
             data-i={i}
             role="gridcell"
-            aria-label={cellTip(i, values[i] ?? 0)}
+            aria-label={tip(i, values[i] ?? 0)}
           ></span>
         {/each}
       </div>
@@ -101,7 +104,6 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     gap: 6px 8px;
-    max-width: 760px;
   }
   .days {
     display: grid;
@@ -130,11 +132,13 @@
     grid-template-columns: repeat(24, minmax(0, 1fr));
     gap: 3px;
   }
+  /* V115-ST26 The grid fills the column: cells are square up to 28 px tall, then only widen,
+     so the legend ends on the column's right edge at any width. */
   .cell {
     display: block;
     aspect-ratio: 1;
     min-height: 10px;
-    max-height: 26px;
+    max-height: 28px;
     border-radius: 2px;
   }
   .grid .cell.on {

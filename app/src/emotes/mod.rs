@@ -211,6 +211,28 @@ impl Emotes {
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|p| p.into_inner())
     }
+
+    /// V115-ST24 Whether each `(provider, id)` moves, from the sets loaded now (global,
+    /// channel, personal); `None` for one none of them has. One pass over the sets.
+    pub fn moving(&self, wanted: &[(Provider, &str)]) -> Vec<Option<bool>> {
+        let mut out = vec![None; wanted.len()];
+        if wanted.is_empty() {
+            return out;
+        }
+        let by_id: HashMap<&str, usize> = wanted.iter().enumerate().map(|(i, (_, id))| (*id, i)).collect();
+        let g = self.lock();
+        let sets = g.globals.iter().chain(g.channels.values().flat_map(|c| c.sets.iter())).chain(g.personal_sets.values());
+        for set in sets.filter(|s| wanted.iter().any(|(p, _)| *p == s.provider)) {
+            for e in &set.emotes {
+                if let Some(&i) = by_id.get(&*e.id)
+                    && wanted[i].0 == e.provider
+                {
+                    out[i] = Some(e.animated);
+                }
+            }
+        }
+        out
+    }
 }
 
 /// V108-C31 A line in every room of the channel that a provider's emotes changed, unless the

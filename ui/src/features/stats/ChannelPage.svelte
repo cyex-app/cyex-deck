@@ -12,7 +12,7 @@
   import Bars from './Bars.svelte';
   import Cards from './Cards.svelte';
   import ChannelName from './ChannelName.svelte';
-  import { dayLabel, formatWatch, monthLabel, monthShort, RANGES, toRange } from './format';
+  import { dayLabel, formatWatch, monthLabel, monthShort, plural, RANGES, toRange } from './format';
   import Heatmap from './Heatmap.svelte';
   import { categoryName } from './lists';
   import { lookups } from './lookup.svelte';
@@ -91,7 +91,7 @@
   }
 </script>
 
-<div class="page">
+<div class="st-page st-col">
   <header>
     <h2><ChannelName {channel} size={40} strong /></h2>
     <span class="grow"></span>
@@ -100,43 +100,47 @@
   </header>
 
   {#if !q.loading && !c}
-    <div class="empty"><EmptyState icon="users" text={S.noChannelsInRange} /></div>
+    <div class="st-empty"><EmptyState icon="users" text={S.noChannelsInRange} /></div>
   {:else}
     <Cards {cards} loading={!c} />
 
     <section>
-      <h3>Months</h3>
+      <h3 class="st-h">Months</h3>
       <Bars columns={months} label="Watch time per month" allLabels />
     </section>
 
     <section>
-      <h3>{S.heatmap}</h3>
+      <h3 class="st-h">{S.heatmap}</h3>
       <Heatmap values={c?.heat ?? []} loading={!c} />
     </section>
 
-    {#if categories.length}
-      <section>
-        <h3>Categories</h3>
-        <BarList rows={categories} onpick={(r) => statsPlace.push({ kind: 'category', name: r.key || null })} />
-      </section>
+    <!-- V115-ST26 Categories and chat side by side (stacked in a narrow column); either alone spans it. -->
+    {#if categories.length || c?.chat.length}
+      <div class:st-two={!!(categories.length && c?.chat.length)}>
+        {#if categories.length}
+          <section>
+            <h3 class="st-h">Categories</h3>
+            <BarList rows={categories} onpick={(r) => statsPlace.push({ kind: 'category', name: r.key || null })} />
+          </section>
+        {/if}
+        {#if c?.chat.length}
+          <section>
+            <h3 class="st-h">Chat</h3>
+            <ol class="st-list">
+              {#each c.chat as a (a.account)}
+                <li class="acct"><span class="who cap-text clip">{a.login}</span><span class="num">{plural(a.messages, 'message')}</span></li>
+              {/each}
+            </ol>
+          </section>
+        {/if}
+      </div>
     {/if}
 
     {#if c?.streams.length}
       <section>
-        <h3>{S.streams}</h3>
-        <ol class="list">
+        <h3 class="st-h">{S.streams}</h3>
+        <ol class="st-list">
           {#each c.streams as s (s.key)}<li><StreamRow row={s} {nav} /></li>{/each}
-        </ol>
-      </section>
-    {/if}
-
-    {#if c?.chat.length}
-      <section>
-        <h3>Chat</h3>
-        <ol class="list">
-          {#each c.chat as a (a.account)}
-            <li class="acct"><span class="who cap-text clip">{a.login}</span><span class="num">{formatNumber(a.messages)} messages</span></li>
-          {/each}
         </ol>
       </section>
     {/if}
@@ -144,12 +148,7 @@
 </div>
 
 <style>
-  .page {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    max-width: 1000px;
-  }
+  /* V115-ST26 Layout from layout.css. */
   header {
     display: flex;
     align-items: center;
@@ -161,29 +160,16 @@
     margin: 0;
     font-size: 1.05rem;
   }
-  h3 {
-    margin: 0 0 8px;
-    color: var(--muted);
-    font-size: 0.85rem;
-  }
   .grow {
     flex: 1;
   }
-  .empty {
-    display: flex;
-    padding: 40px 0;
-  }
-  .list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
   .acct {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     gap: 12px;
-    max-width: 420px;
-    padding: 6px 8px;
+    min-height: var(--st-row);
+    padding: 4px var(--st-row-pad);
     border-bottom: 1px solid var(--border);
     font-size: 0.85rem;
   }

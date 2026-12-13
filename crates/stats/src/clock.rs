@@ -59,6 +59,17 @@ pub fn local_day(ms: i64, off: &Offset) -> Date {
     local(ms, off).date()
 }
 
+/// V115-ST25 The local day and hour (0..24) at a UTC ms, with the offset in force then.
+pub fn local_day_hour(ms: i64, off: &Offset) -> (Date, u8) {
+    let t = local(ms, off);
+    (t.date(), t.hour())
+}
+
+/// 0 = Monday.
+pub fn weekday(d: Date) -> u8 {
+    d.weekday().number_days_from_monday()
+}
+
 /// `yyyy/mm/dd` for texts.
 pub fn ui_day(d: Date) -> String {
     format!("{:04}/{:02}/{:02}", d.year(), u8::from(d.month()), d.day())
@@ -163,6 +174,26 @@ mod tests {
         let d = parse_day("2026-03-29").unwrap();
         let len = day_start(d.next_day().unwrap(), &cet) - day_start(d, &cet);
         assert_eq!(len, 23 * HOUR_MS);
+    }
+
+    #[test]
+    fn v115_st25_local_day_hour_over_midnight_and_dst() {
+        let plus1 = |_| 3600;
+        // 22:59 UTC = 23:59 local Sunday; 23:00 UTC = 00:00 Monday.
+        let (d, h) = local_day_hour(ms(2026, 12, 13, 22, 59), &plus1);
+        assert_eq!((day_key(d), h, weekday(d)), ("2026-12-13".into(), 23, 6));
+        let (d, h) = local_day_hour(ms(2026, 12, 13, 23, 0), &plus1);
+        assert_eq!((day_key(d), h, weekday(d)), ("2026-12-14".into(), 0, 0));
+        // DST 2026-03-29: 00:59 UTC is 01:59 CET, 01:00 UTC is 03:00 CEST (02:00 never happens).
+        let change = ms(2026, 3, 29, 1, 0);
+        let cet = move |t: i64| if t < change { 3600 } else { 7200 };
+        assert_eq!(local_day_hour(ms(2026, 3, 29, 0, 59), &cet).1, 1);
+        assert_eq!(local_day_hour(change, &cet).1, 3);
+        // +05:30: 18:29 UTC is 23:59, 18:30 is the next day's 00:00.
+        let india = |_| 5 * 3600 + 1800;
+        assert_eq!(local_day_hour(ms(2026, 12, 13, 18, 29), &india).1, 23);
+        let (d, h) = local_day_hour(ms(2026, 12, 13, 18, 30), &india);
+        assert_eq!((day_key(d), h), ("2026-12-14".into(), 0));
     }
 
     #[test]

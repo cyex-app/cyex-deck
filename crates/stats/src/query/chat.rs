@@ -49,10 +49,28 @@ impl Store {
         let mut per_channel: HashMap<String, u32> = HashMap::new();
         let mut emotes: HashMap<String, u32> = HashMap::new();
         let mut emote_names: HashMap<String, String> = HashMap::new();
+        let mut moving: HashMap<String, bool> = HashMap::new();
+        let mut heat = [0u32; 168];
+        let mut unplaced = 0u32;
+        let mut hours_from: Option<String> = None;
         let names = &self.index().names;
         for m in &months {
             for (day, d) in m.days.iter().filter(|(day, _)| Self::in_span(&span, day)) {
-                *per_day.entry(day.clone()).or_default() += d.messages();
+                let n = d.messages();
+                *per_day.entry(day.clone()).or_default() += n;
+                let placed = d.placed();
+                unplaced += n.saturating_sub(placed);
+                if placed > 0 {
+                    if hours_from.as_ref().is_none_or(|f| day < f) {
+                        hours_from = Some(day.clone());
+                    }
+                    if let Some(date) = clock::parse_day(day) {
+                        let row = usize::from(clock::weekday(date)) * 24;
+                        for (h, x) in d.hours().iter().enumerate() {
+                            heat[row + h] += x;
+                        }
+                    }
+                }
                 for (c, n) in &d.ch {
                     *per_channel.entry(names.resolve(c).to_owned()).or_default() += n;
                 }
@@ -61,6 +79,7 @@ impl Store {
                 }
             }
             emote_names.extend(m.names.iter().map(|(k, v)| (k.clone(), v.clone())));
+            moving.extend(m.an.iter().map(|(k, v)| (k.clone(), *v)));
         }
         if let (Some(from), Some(to)) = (span.from, span.to)
             && (to - from).whole_days() < FILL_DAYS
@@ -93,13 +112,14 @@ impl Store {
             .into_iter()
             .filter_map(|(k, uses)| {
                 let (provider, id) = k.split_once(':')?;
-                Some(WatchEmote { provider: provider.into(), id: id.into(), name: emote_names.get(&k).cloned().unwrap_or_default(), uses })
+                let animated = moving.get(&k).copied();
+                Some(WatchEmote { provider: provider.into(), id: id.into(), name: emote_names.get(&k).cloned().unwrap_or_default(), uses, animated })
             })
             .collect();
         emotes.sort_by(|a, b| b.uses.cmp(&a.uses).then_with(|| a.name.cmp(&b.name)));
         emotes.truncate(EMOTES);
         let days = per_day.into_iter().map(|(day, messages)| WatchDayCount { day, messages }).collect();
-        WatchChat { accounts, account: Some(account), messages, channels, days, busiest, emotes }
+        WatchChat { accounts, account: Some(account), messages, channels, days, busiest, emotes, heat: heat.to_vec(), unplaced, hours_from }
     }
 
     /// Messages in one channel per account, in a span.

@@ -75,23 +75,33 @@ impl Store {
             let mut days = Vec::new();
             let mut emotes: BTreeMap<String, u32> = BTreeMap::new();
             let mut emote_names: BTreeMap<String, String> = BTreeMap::new();
+            let mut moving: BTreeMap<String, bool> = BTreeMap::new();
             for m in p.chat_months(&a) {
                 let month = files::read_json::<ChatMonth>(&p, &p.chat(&a, &m), &day, &mut self.health);
                 for (d, x) in &month.days {
                     for (c, n) in &x.ch {
-                        days.push(json!({ "day": d, "channel": c, "messages": n }));
+                        // V115-ST25 Messages per local hour, when kept (since 0.1.15).
+                        match x.hr.get(c).filter(|h| !h.is_empty()) {
+                            Some(h) => days.push(json!({ "day": d, "channel": c, "messages": n, "hours": h })),
+                            None => days.push(json!({ "day": d, "channel": c, "messages": n })),
+                        }
                     }
                     for (e, n) in &x.em {
                         *emotes.entry(e.clone()).or_default() += n;
                     }
                 }
                 emote_names.extend(month.names);
+                moving.extend(month.an);
             }
             let emotes: Vec<Value> = emotes
                 .into_iter()
                 .filter_map(|(k, uses)| {
                     let (provider, id) = k.split_once(':')?;
-                    Some(json!({ "provider": provider, "id": id, "name": emote_names.get(&k), "uses": uses }))
+                    let mut e = json!({ "provider": provider, "id": id, "name": emote_names.get(&k), "uses": uses });
+                    if let Some(m) = moving.get(&k) {
+                        e["animated"] = json!(m);
+                    }
+                    Some(e)
                 })
                 .collect();
             let login = logins.get(&a).cloned().unwrap_or_default();

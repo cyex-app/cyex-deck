@@ -29,6 +29,7 @@ export const S = {
   allChannels: 'All channels',
   allCategories: 'All categories',
   heatmap: 'When you watch',
+  chatHeatmap: 'When you chat',
   less: 'Less',
   more: 'More',
   emptyRange: 'Nothing watched in this range.',

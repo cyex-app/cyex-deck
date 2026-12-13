@@ -148,6 +148,7 @@ impl Store {
         self.rewrite_chat(|_, month| {
             for d in month.days.values_mut() {
                 d.ch.retain(|c, _| !gone(c));
+                d.hr.retain(|c, _| !gone(c));
             }
             month.days.retain(|_, d| !d.ch.is_empty() || !d.em.is_empty());
         })?;

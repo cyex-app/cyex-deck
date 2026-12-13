@@ -1,0 +1,120 @@
+/* V115-ST26 One layout for every Stats page and sub page. One content column, left-aligned like
+   the Miner (the other full view with a header row), the same left and right edge for every
+   section and for the header's controls. Widths, gaps and row sizes live here only. */
+
+.stats {
+  /* The column. */
+  --st-max: 1160px;
+  --st-pad: 20px;
+  /* Between sections; between the two halves of a pair; heading to its content. */
+  --st-gap: 24px;
+  --st-pair-gap: 28px;
+  --st-head: 8px;
+  /* List rows: height, side padding, the picture slot (avatars 24, box art 18 wide in it). */
+  --st-row: 36px;
+  --st-row-pad: 8px;
+  --st-pic: 24px;
+  /* Fixed numeric columns, right-aligned at the column's right edge. */
+  --st-num: 72px;
+  --st-date: 96px;
+  --st-share: 44px;
+  /* A pair stacks below a 760 px column (the container query below; it can't read a variable). */
+}
+
+/* The column: header row, the off line and every page. */
+.stats .st-col {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--st-max);
+  min-width: 0;
+}
+
+.stats .st-page {
+  container: stats-page / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-gap);
+}
+
+.stats .st-page > * {
+  min-width: 0;
+}
+
+/* A section heading: the same style and distance to its content on every page. */
+.stats .st-h {
+  margin: 0 0 var(--st-head);
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* A heading with a link on the right ("All channels"): the link sits on the section's edge. */
+.stats .st-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: var(--st-head);
+}
+
+.stats .st-head .st-h {
+  margin: 0;
+}
+
+/* Two equal halves with one gap; stacked in a narrow column. */
+.stats .st-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--st-gap) var(--st-pair-gap);
+}
+
+.stats .st-two > * {
+  min-width: 0;
+}
+
+@container stats-page (max-width: 760px) {
+  .stats .st-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Search, sort and filters above a list. */
+.stats .st-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* On its own above sections (Chat's account): the page's gap spaces it. */
+.stats .st-page > .st-tools {
+  margin-bottom: 0;
+}
+
+.stats .st-empty {
+  display: flex;
+  padding: 40px 0;
+}
+
+/* A dim line under a chart ("No messages in this range."). */
+.stats .st-note {
+  margin: 6px 0 0;
+  color: var(--dim);
+  font-size: 0.82rem;
+}
+
+.stats .st-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The picture slot of a list row: a 24 px avatar fills it, box art sits in its middle. */
+.stats .st-art {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: var(--st-pic);
+}

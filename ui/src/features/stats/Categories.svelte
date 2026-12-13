@@ -24,53 +24,41 @@
   const byName = (r: WatchCategoryRow) => r.name ?? '';
 </script>
 
-<div class="page">
-  <div class="tools">
-    <SearchField bind:value={search} placeholder={S.searchCategories} width="240px" small />
-    <Select label="Sort" width="160px" value={sort} options={CATEGORY_SORTS} onchange={(v) => (sort = v as CategorySort)} />
-  </div>
+<div class="st-page st-col">
+  <section>
+    <div class="st-tools">
+      <SearchField bind:value={search} placeholder={S.searchCategories} width="240px" small />
+      <Select label="Sort" width="160px" value={sort} options={CATEGORY_SORTS} onchange={(v) => (sort = v as CategorySort)} />
+    </div>
 
-  {#if !q.data}
-    <Loading rows={8} />
-  {:else if !rows.length}
-    <div class="empty"><EmptyState icon="grid" text={search.trim() ? S.noCategoryMatch : S.noCategoriesInRange} /></div>
-  {:else}
-    <WindowedGrid items={rows} key={byName} estimate={41} memo="stats-categories">
-      {#snippet item(r)}
-        <button class="row" onclick={() => statsPlace.push({ kind: 'category', name: r.name })}>
-          <CategoryTile name={r.name} size={24} />
-          <span class="name">{categoryName(r.name)}</span>
-          <span class="num">{formatWatch(r.secs)}</span>
-          <span class="num dim">{plural(r.channels, 'channel')}</span>
-        </button>
-      {/snippet}
-    </WindowedGrid>
-  {/if}
+    {#if !q.data}
+      <Loading rows={8} />
+    {:else if !rows.length}
+      <div class="st-empty"><EmptyState icon="grid" text={search.trim() ? S.noCategoryMatch : S.noCategoriesInRange} /></div>
+    {:else}
+      <WindowedGrid items={rows} key={byName} estimate={37} memo="stats-categories">
+        {#snippet item(r)}
+          <button class="row" onclick={() => statsPlace.push({ kind: 'category', name: r.name })}>
+            <span class="cat"><span class="st-art"><CategoryTile name={r.name} size={18} /></span><span class="name cap-text clip">{categoryName(r.name)}</span></span>
+            <span class="num">{formatWatch(r.secs)}</span>
+            <span class="num dim">{plural(r.channels, 'channel')}</span>
+          </button>
+        {/snippet}
+      </WindowedGrid>
+    {/if}
+  </section>
 </div>
 
 <style>
-  .page {
-    max-width: 960px;
-  }
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-  .empty {
-    display: flex;
-    padding: 40px 0;
-  }
+  /* V115-ST26 Layout from layout.css: picture slot, name (the slack), numbers on the column's edge. */
   .row {
     display: grid;
-    grid-template-columns: 24px minmax(0, 1fr) 84px 100px;
+    grid-template-columns: minmax(0, 1fr) var(--st-num) var(--st-date);
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 40px;
-    padding: 0 8px;
+    min-height: var(--st-row);
+    padding: 0 var(--st-row-pad);
     background: none;
     border: none;
     border-bottom: 1px solid var(--border);
@@ -86,7 +74,14 @@
   .row:focus-visible {
     outline-offset: -2px;
   }
+  .cat {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
   .name {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

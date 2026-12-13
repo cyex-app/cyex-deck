@@ -6,7 +6,8 @@ use cyex_stats::{
     WatchCategoryPage, WatchCategoryRow, WatchChannelPage, WatchChannelRow, WatchChat, WatchDay, WatchDayRow, WatchDelete,
     WatchMilestones, WatchOverview, WatchRange, WatchReport, WatchStatus, WatchStreamList, WatchStreamSort, WatchClipRow,
 };
-use tauri::AppHandle;
+use cyex_chat::model::Provider;
+use tauri::{AppHandle, Manager};
 
 use super::CmdResult;
 use crate::stats;
@@ -80,7 +81,41 @@ pub async fn stats_clips(app: AppHandle, range: WatchRange) -> Vec<WatchClipRow>
 pub async fn stats_chat(app: AppHandle, account: Option<String>, range: WatchRange) -> WatchChat {
     let logins = stats::account_logins(&app);
     let current = stats::current_account(&app);
-    stats::query(&app, move |q| q.chat(account.or(current).as_deref(), &range, &logins)).await.unwrap_or_default()
+    let mut chat = stats::query(&app, move |q| q.chat(account.or(current).as_deref(), &range, &logins)).await.unwrap_or_default();
+    moving_from_loaded(&app, &mut chat);
+    chat
+}
+
+/// V115-ST24 Emotes counted before their motion was kept: the emote data loaded now says.
+/// Local only (sets already in memory); unknown ones stay `None` and show still.
+fn moving_from_loaded(app: &AppHandle, chat: &mut WatchChat) {
+    let wanted: Vec<(usize, Provider)> = chat
+        .emotes
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.animated.is_none())
+        .filter_map(|(i, e)| provider(&e.provider).map(|p| (i, p)))
+        .collect();
+    if wanted.is_empty() {
+        return;
+    }
+    let Some(emotes) = app.try_state::<crate::emotes::Emotes>() else { return };
+    let keys: Vec<(Provider, &str)> = wanted.iter().map(|(i, p)| (*p, chat.emotes[*i].id.as_str())).collect();
+    let found = emotes.moving(&keys);
+    for ((i, _), m) in wanted.into_iter().zip(found) {
+        chat.emotes[i].animated = m;
+    }
+}
+
+/// Twitch picks its own file: never looked up.
+fn provider(p: &str) -> Option<Provider> {
+    match p {
+        "seventv" => Some(Provider::Seventv),
+        "bttv" => Some(Provider::Bttv),
+        "ffz" => Some(Provider::Ffz),
+        "cyextv" => Some(Provider::Cyextv),
+        _ => None,
+    }
 }
 
 #[tauri::command]

@@ -4,4 +4,9 @@ export type WatchEmote = {
 /**
  * `twitch`, `seventv`, `bttv`, `ffz` or `cyextv`.
  */
-provider: string, id: string, name: string, uses: number, };
+provider: string, id: string, name: string, uses: number, 
+/**
+ * V115-ST24 Whether chat draws it moving: from the month files, else the emote data the
+ * app has loaded; `None` when neither knows (shown still). Twitch: `None`, its file picks.
+ */
+animated: boolean | null, };

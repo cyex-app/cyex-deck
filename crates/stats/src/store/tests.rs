@@ -278,13 +278,16 @@ fn clips_count_plays_and_time_under_the_login() {
 fn chat_counts_per_account_with_emotes_and_never_text() {
     let dir = TempDir::new("chat");
     let (mut s, _) = store(&dir);
-    let kekw = ("seventv".to_owned(), "01F".to_owned(), "KEKW".to_owned());
+    let kekw = SentEmote::new("seventv", "01F", "KEKW", true);
     s.chat_sent("55", "1", std::slice::from_ref(&kekw));
     s.chat_sent("55", "1", &[kekw.clone(), kekw.clone()]);
     s.chat_sent("66", "2", &[]);
     s.flush().unwrap();
     let file = fs::read_to_string(s.paths.chat("55", "2026-12")).unwrap();
-    assert_eq!(file, r#"{"v":1,"days":{"2026-12-13":{"ch":{"1":2},"em":{"seventv:01F":3}}},"names":{"seventv:01F":"KEKW"}}"#);
+    assert_eq!(
+        file,
+        r#"{"v":1,"days":{"2026-12-13":{"ch":{"1":2},"em":{"seventv:01F":3},"hr":{"1":{"9":2}}}},"names":{"seventv:01F":"KEKW"},"an":{"seventv:01F":true}}"#
+    );
     let logins = [("55".to_owned(), "me".to_owned())].into_iter().collect();
     let c = s.chat(Some("55"), &WatchRange::Today, &logins);
     assert_eq!((c.messages, c.accounts.len(), c.accounts[0].login.as_str()), (2, 2, "me"));
@@ -360,7 +363,7 @@ fn export_has_the_shape_and_no_avatars_or_text() {
     let dir = TempDir::new("export");
     let (mut s, _) = store(&dir);
     s.watch(&[live("1", T0, T0 + MIN), clip("xqc", "Slug", T0, T0 + 20_000, true)], &on()).unwrap();
-    s.chat_sent("55", "1", &[("seventv".into(), "01F".into(), "KEKW".into())]);
+    s.chat_sent("55", "1", &[SentEmote::new("seventv", "01F", "KEKW", true)]);
     let logins = [("55".to_owned(), "me".to_owned())].into_iter().collect();
     let v = s.export("0.1.14", &logins);
     assert_eq!(v["format"], "cyex-deck-stats");
@@ -373,6 +376,9 @@ fn export_has_the_shape_and_no_avatars_or_text() {
     assert_eq!(v["clips"][0]["plays"], 1);
     assert_eq!(v["chat"][0]["account"]["login"], "me");
     assert_eq!(v["chat"][0]["emotes"][0]["name"], "KEKW");
+    // V115-ST25, ST24 The hours and the motion go out too.
+    assert_eq!(v["chat"][0]["days"][0]["hours"], serde_json::json!({ "9": 1 }));
+    assert_eq!(v["chat"][0]["emotes"][0]["animated"], true);
     let text = v.to_string();
     assert!(!text.contains("avatar") && !text.contains("https://"));
 }
@@ -487,4 +493,113 @@ fn live_streams_without_a_start_count_but_make_no_stream() {
     }
     assert_eq!(s.streams(None, WatchStreamSort::Newest, 0, 10).total, 0);
     assert_eq!(s.channels(&WatchRange::All)[0].secs, 120);
+}
+
+fn chat_store_at(dir: &TempDir, off: impl Fn(i64) -> i32 + Send + Sync + 'static) -> (Store, std::sync::Arc<std::sync::atomic::AtomicI64>) {
+    let clock = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(T0));
+    let c = clock.clone();
+    (Store::new(dir.path().join("stats"), Box::new(off), Box::new(move || c.load(Ordering::Relaxed))), clock)
+}
+
+#[test]
+fn v115_st25_chat_hours_across_a_local_midnight() {
+    let dir = TempDir::new("chathours");
+    // +01:00. T0 = 2026-12-13 08:00 UTC, a Sunday.
+    let (mut s, clock) = chat_store_at(&dir, |_| 3600);
+    // 22:59 UTC = Sunday 23:59 local; 23:00 UTC = Monday 00:00 local.
+    clock.store(T0 + 14 * HOUR + 59 * MIN, Ordering::Relaxed);
+    s.chat_sent("55", "1", &[]);
+    s.chat_sent("55", "2", &[]);
+    clock.store(T0 + 15 * HOUR, Ordering::Relaxed);
+    s.chat_sent("55", "1", &[]);
+    let c = s.chat(Some("55"), &WatchRange::All, &HashMap::new());
+    assert_eq!(c.heat.len(), 168);
+    assert_eq!(c.heat[6 * 24 + 23], 2);
+    assert_eq!(c.heat[0], 1);
+    assert_eq!(c.heat.iter().sum::<u32>(), 3);
+    assert_eq!((c.unplaced, c.hours_from.as_deref()), (0, Some("2026-12-13")));
+    s.flush().unwrap();
+    let file = fs::read_to_string(s.paths.chat("55", "2026-12")).unwrap();
+    assert!(file.contains(r#""2026-12-13":{"ch":{"1":1,"2":1},"em":{},"hr":{"1":{"23":1},"2":{"23":1}}}"#), "{file}");
+    assert!(file.contains(r#""2026-12-14":{"ch":{"1":1},"em":{},"hr":{"1":{"0":1}}}"#), "{file}");
+}
+
+#[test]
+fn v115_st25_chat_hours_across_a_dst_change() {
+    let dir = TempDir::new("chatdst");
+    // Central Europe 2027-03-28: at 01:00 UTC clocks go from 02:00 to 03:00.
+    let change = 1_806_195_600_000; // 2027-03-28 01:00 UTC
+    let (mut s, clock) = chat_store_at(&dir, move |t| if t < change { 3600 } else { 7200 });
+    clock.store(change - MIN, Ordering::Relaxed);
+    s.chat_sent("55", "1", &[]);
+    clock.store(change, Ordering::Relaxed);
+    s.chat_sent("55", "1", &[]);
+    let c = s.chat(Some("55"), &WatchRange::All, &HashMap::new());
+    // Sunday 01:59 and Sunday 03:00; 02:00 never happened.
+    assert_eq!((c.heat[6 * 24 + 1], c.heat[6 * 24 + 2], c.heat[6 * 24 + 3]), (1, 0, 1));
+}
+
+#[test]
+fn v115_st25_old_files_without_hours_read_and_count_as_unplaced() {
+    let dir = TempDir::new("chatold");
+    let (mut s, _) = store(&dir);
+    let path = s.paths.chat("55", "2026-12");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, r#"{"v":1,"days":{"2026-12-12":{"ch":{"1":4},"em":{"seventv:01F":2}}},"names":{"seventv:01F":"KEKW"}}"#).unwrap();
+    s.chat_sent("55", "1", &[]);
+    let c = s.chat(Some("55"), &WatchRange::All, &HashMap::new());
+    assert_eq!(c.messages, 5);
+    assert_eq!(c.heat.iter().sum::<u32>(), 1);
+    assert_eq!((c.unplaced, c.hours_from.as_deref()), (4, Some("2026-12-13")));
+    // Old emotes: motion unknown (the app looks it up, else still).
+    assert_eq!(c.emotes[0].animated, None);
+    // Only yesterday in the range: nothing placed.
+    let d = s.chat(Some("55"), &WatchRange::Days { from: "2026-12-12".into(), to: "2026-12-12".into() }, &HashMap::new());
+    assert_eq!((d.unplaced, d.hours_from, d.heat.iter().sum::<u32>()), (4, None, 0));
+}
+
+#[test]
+fn v115_st24_emote_motion_is_kept_per_emote_not_for_twitch() {
+    let dir = TempDir::new("chatmotion");
+    let (mut s, _) = store(&dir);
+    s.chat_sent(
+        "55",
+        "1",
+        &[SentEmote::new("seventv", "A", "Moving", true), SentEmote::new("bttv", "B", "Still", false), SentEmote::new("twitch", "25", "Kappa", false)],
+    );
+    let c = s.chat(Some("55"), &WatchRange::Today, &HashMap::new());
+    let of = |id: &str| c.emotes.iter().find(|e| e.id == id).unwrap().animated;
+    assert_eq!((of("A"), of("B"), of("25")), (Some(true), Some(false), None));
+}
+
+#[test]
+fn v115_st25_a_channel_delete_takes_its_hours_exactly() {
+    let dir = TempDir::new("chatdelhours");
+    let (mut s, _) = store(&dir);
+    s.chat_sent("55", "1", &[]);
+    s.chat_sent("55", "2", &[]);
+    s.chat_sent("55", "2", &[]);
+    s.delete(&WatchDelete::Channel { key: "2".into() }).unwrap();
+    let c = s.chat(Some("55"), &WatchRange::Today, &HashMap::new());
+    assert_eq!((c.messages, c.heat.iter().sum::<u32>(), c.heat[6 * 24 + 9], c.unplaced), (1, 1, 1, 0));
+    // A range delete takes the day with its hours.
+    s.delete(&WatchDelete::Since { ms: T0 }).unwrap();
+    let c = s.chat(Some("55"), &WatchRange::Today, &HashMap::new());
+    assert_eq!((c.messages, c.heat.iter().sum::<u32>()), (0, 0));
+}
+
+#[test]
+fn v115_st25_range_sums_hours_over_months() {
+    let dir = TempDir::new("chatmonths");
+    let (mut s, clock) = store(&dir);
+    s.chat_sent("55", "1", &[]);
+    // A week later, 2026-12-20 (Sunday) 09:00, and 2027-01-03 (Sunday) 09:00.
+    clock.store(T0 + HOUR + 7 * 24 * HOUR, Ordering::Relaxed);
+    s.chat_sent("55", "1", &[]);
+    clock.store(T0 + HOUR + 21 * 24 * HOUR, Ordering::Relaxed);
+    s.chat_sent("55", "1", &[]);
+    let all = s.chat(Some("55"), &WatchRange::All, &HashMap::new());
+    assert_eq!(all.heat[6 * 24 + 9], 3);
+    let week = s.chat(Some("55"), &WatchRange::Days { from: "2026-12-14".into(), to: "2027-01-03".into() }, &HashMap::new());
+    assert_eq!((week.heat[6 * 24 + 9], week.hours_from.as_deref()), (2, Some("2026-12-20")));
 }
