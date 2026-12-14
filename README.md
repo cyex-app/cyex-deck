@@ -142,6 +142,33 @@ Lua 5.4 plugins add commands, change or hide chat lines, add Tab completions, po
 
 **Uninstall:** Windows Settings → Apps → Installed apps → cyex deck. Your data stays on the PC; see [Where your data lives](#where-your-data-lives).
 
+### Linux with Nix
+
+The flake wraps the released `.deb` (x86_64 only) and runs it on nixpkgs' WebKitGTK and GStreamer.
+
+```sh
+nix run github:cyex-app/cyex-deck            # try it
+nix profile install github:cyex-app/cyex-deck
+```
+
+On NixOS, add the flake as an input and use its overlay:
+
+```nix
+# flake.nix
+inputs.cyex-deck.url = "github:cyex-app/cyex-deck";
+
+# configuration.nix (cyex-deck is passed in through specialArgs)
+nixpkgs.overlays = [ cyex-deck.overlays.default ];
+nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "cyex-deck";
+environment.systemPackages = [ pkgs.cyex-deck ];
+```
+
+- The app has no open-source licence, so nixpkgs counts it as unfree. `nix run` and `nix profile install` from the flake work as they are; the overlay needs the `allowUnfreePredicate` line above.
+- Updates come through Nix: `nix profile upgrade cyex-deck`, or `nix flake update cyex-deck` and a rebuild on NixOS. The app still tells you when a version is out, but never downloads one.
+- Data lives where every Linux install keeps it: settings in `~/.config/cyex-deck`, the rest in `~/.local/share/cyex-deck`, the web cache in `~/.local/share/app.cyex.deck`. Removing the package leaves them.
+- Hardware video decoding uses your system's VA-API driver. On NixOS that's `hardware.graphics.enable = true` (plus your GPU's VA driver). With Nix on another distro the store can't see the host's GPU drivers: run it through [nixGL](https://github.com/nix-community/nixGL) (`nixGL cyex-deck`) if the window stays blank or video stutters.
+- Sign-ins are kept in the desktop's keyring (GNOME Keyring or KWallet). Without one you sign in again after each start.
+
 ## First start
 
 You can watch streams and read chat without an account. To sign in, open **Settings → Accounts**.
