@@ -63,7 +63,8 @@
   <span class="dot"></span>
   {#if group.name}<span class="name">{group.name}</span>{/if}
   {#if group.collapsed}<span class="count">{count}</span>{/if}
-  {#if unread === 'mention'}<MentionCount count={mentions} />{/if}
+  <!-- V116-03 Over the corner in a row of tabs: the chip keeps its width. -->
+  {#if unread === 'mention'}<MentionCount count={mentions} corner={!vertical} />{/if}
 </button>
 
 <style>
@@ -83,7 +84,11 @@
     color: var(--text);
   }
   .chip:not(.vertical) {
+    position: relative;
     align-self: center;
+    /* V116-03 The mention badge over the top right corner, in the gap above the chip. */
+    --corner-top: -6px;
+    --corner-right: -5px;
   }
   .chip.vertical {
     min-width: 0;

@@ -35,6 +35,8 @@ export const chatIpc = {
     return invoke<ChatOpened>('chat_open', { login, account, filters, follows, onEvent: channel });
   },
   close: (view: number) => invoke<void>('chat_close', { view }),
+  /** V116-01 The view's tab went out of sight (asleep, playing out of sight) or came back. */
+  away: (view: number, away: boolean) => invoke<void>('chat_away', { view, away }),
   /** V109-F81 Sends the JOIN again for a chat that isn't in; true when it went out. */
   rejoin: (view: number) => invoke<boolean>('chat_rejoin', { view }),
   /** V111-08 F5: the room a view shows leaves and joins again; it says "Chat reloaded." once in. */

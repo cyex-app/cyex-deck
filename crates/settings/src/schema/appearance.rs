@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use cyex_core::color::{DEFAULT_ACCENT, Theme, normalize_accent};
-use cyex_core::palette::KEYS;
+use cyex_core::palette::{KEYS, MARK_KEYS};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -218,7 +218,7 @@ impl CustomTheme {
         }
         self.colors = std::mem::take(&mut self.colors)
             .into_iter()
-            .filter(|(k, _)| KEYS.contains(&k.as_str()))
+            .filter(|(k, _)| KEYS.contains(&k.as_str()) || MARK_KEYS.contains(&k.as_str()))
             .filter_map(|(k, v)| normalize_accent(&v).map(|v| (k, v)))
             .collect();
         self.accent = normalize_accent(&self.accent).unwrap_or_else(|| DEFAULT_ACCENT.into());
@@ -597,7 +597,8 @@ mod tests {
             a.sanitize();
             assert_eq!(a.theme, base);
             let t = a.active_theme().unwrap();
-            for (k, v) in &t.colors {
+            // V116-05 Only the surfaces and text are grey; the two marks are colored on purpose.
+            for (k, v) in t.colors.iter().filter(|(k, _)| !MARK_KEYS.contains(&k.as_str())) {
                 let c = cyex_core::color::Rgb::parse(v).unwrap();
                 assert_eq!(c.chroma(), 0.0, "{id} {k}");
             }

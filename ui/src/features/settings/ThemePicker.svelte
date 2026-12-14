@@ -1,4 +1,4 @@
-<!-- V106-02 The theme row: cyex dark, cyex light and the built-ins as tiles; custom themes in their menu;
+<!-- V106-02 The theme row: the built-ins and cyex dark and light as tiles (V116-05 Mono dark, Mono light first); custom themes in their menu;
      V109-T01 add one from a link or code. -->
 <script lang="ts">
   import type { Appearance } from '../../ipc/bindings/Appearance';
@@ -11,7 +11,7 @@
   import { toast } from '../../lib/toast.svelte';
   import CustomThemesMenu from './CustomThemesMenu.svelte';
   import ThemeImport from './ThemeImport.svelte';
-  import { accentOf, evenColumns, newThemeFrom, PLAIN_PREVIEW, type ThemeChoice } from './themes';
+  import { accentOf, evenColumns, newThemeFrom, PLAIN_PREVIEW, tileOrder, type ThemeChoice } from './themes';
   import { radioKey } from '../../components/select';
 
   let { a, builtins, choice }: { a: Appearance; builtins: readonly CustomTheme[]; choice: ThemeChoice } = $props();
@@ -20,7 +20,8 @@
 
   /** V110-F35 Even columns: the tiles never leave one alone on the last row. */
   let width = $state(0);
-  const cols = $derived(evenColumns(BASES.length + builtins.length, Math.floor((width + 8) / 100)));
+  const tiles = $derived(tileOrder(builtins));
+  const cols = $derived(evenColumns(tiles.length, Math.floor((width + 8) / 100)));
 
   const preview = (t: CustomTheme) => {
     const b = PLAIN_PREVIEW[t.base];
@@ -75,25 +76,28 @@
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
 <div class="themes" role="radiogroup" aria-label="Theme" onkeydown={keys} bind:clientWidth={width} style:grid-template-columns={width ? `repeat(${cols}, 92px)` : undefined}>
-  {#each BASES as base (base)}
-    {@const b = PLAIN_PREVIEW[base]}
-    <button class="theme" role="radio" aria-checked={!a.themeId && a.theme === base}
-      tabindex={stop === base ? 0 : -1} onclick={() => pickPlain(base)}>
-      <!-- V106 a-8 cyex dark and cyex light show your accent too. -->
-      <span class="pic" style:background={b.bg}
-        ><i style:background={b.surface}></i><b style:background={b.text}></b><u style:background={fillOf(a.accent, base, !a.themeId && a.theme === base)}></u></span
-      >
-      <span class="label">{b.label}</span>
-    </button>
-  {/each}
-  {#each builtins as t (t.id)}
-    {@const p = preview(t)}
-    <button class="theme" role="radio" aria-checked={a.themeId === t.id} tabindex={stop === t.id ? 0 : -1} onclick={() => pickId(t.id)}>
-      <span class="pic" style:background={p.bg}
-        ><i style:background={p.surface}></i><b style:background={p.text}></b><u style:background={fillOf(accentOf(a, { kind: 'builtin', theme: t }), t.base, a.themeId === t.id)}></u></span
-      >
-      <span class="label">{t.name}</span>
-    </button>
+  {#each tiles as tile (tile.kind === 'plain' ? tile.base : tile.theme.id)}
+    {#if tile.kind === 'plain'}
+      {@const base = tile.base}
+      {@const b = PLAIN_PREVIEW[base]}
+      <button class="theme" role="radio" aria-checked={!a.themeId && a.theme === base}
+        tabindex={stop === base ? 0 : -1} onclick={() => pickPlain(base)}>
+        <!-- V106 a-8 cyex dark and cyex light show your accent too. -->
+        <span class="pic" style:background={b.bg}
+          ><i style:background={b.surface}></i><b style:background={b.text}></b><u style:background={fillOf(a.accent, base, !a.themeId && a.theme === base)}></u></span
+        >
+        <span class="label">{b.label}</span>
+      </button>
+    {:else}
+      {@const t = tile.theme}
+      {@const p = preview(t)}
+      <button class="theme" role="radio" aria-checked={a.themeId === t.id} tabindex={stop === t.id ? 0 : -1} onclick={() => pickId(t.id)}>
+        <span class="pic" style:background={p.bg}
+          ><i style:background={p.surface}></i><b style:background={p.text}></b><u style:background={fillOf(accentOf(a, { kind: 'builtin', theme: t }), t.base, a.themeId === t.id)}></u></span
+        >
+        <span class="label">{t.name}</span>
+      </button>
+    {/if}
   {/each}
 </div>
 <div class="tools">

@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc;
 
 use super::creds::{AccountCreds, AnonCreds, WriterCreds};
-use super::unread::{self, News};
+use super::unread;
 use super::writer::Writer;
 use super::{Chat, Identity, Inner, RoomKey, Session, account_of, mention, now_ms, queue};
 
@@ -573,15 +573,8 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
     // V111-17 ROOMSTATE comes after USERSTATE: a mod room that only now knows its channel id
     // starts its mod feed now (a feed needs the id; nothing else would ask again).
     let id_learned = !id_before && entry.room.state.channel_id.is_some() && role.is_some();
-    // U9 Only rooms no view shows collect news.
-    let news = if entry.views.is_empty() { unread::news(&events) } else { News::default() };
-    // V107-Mr Each new mention also counts, so the tab's number follows.
-    // V108-N11 A newer rule colour repaints a mark that is already lit.
-    let lit = news.level > entry.unread.level || news.mentions > 0 || news.color.is_some();
-    if lit {
-        entry.unread = entry.unread.add(news);
-    }
-    let news = entry.unread;
+    // U9 Only rooms no view shows on screen collect news (V116-01: a sleeping tab's view doesn't).
+    let lit = entry.note_news(&events);
     let own: Vec<_> = events
         .iter()
         .filter_map(|e| match e {
@@ -670,7 +663,7 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
     if let Some(sent) = sent {
         crate::stats::chat::sent(app, identity, channel, sent);
     }
-    if lit {
+    if let Some(news) = lit {
         unread::emit(app, &key, news);
     }
 }

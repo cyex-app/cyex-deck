@@ -131,6 +131,17 @@ export class ChatRoom {
     if (this.view) void chatIpc.close(this.view);
   }
 
+  /** V116-01 What Rust last heard about this view being out of sight; a view opens on screen. */
+  private away = false;
+
+  /** V116-01 The view's tab went out of sight (asleep, playing out of sight) or came back: Rust
+   *  lights the tab for lines nobody sees. Said once per change, after the view opened. */
+  setAway(away: boolean): void {
+    if (!this.view || this.closed || away === this.away) return;
+    this.away = away;
+    chatIpc.away(this.view, away).catch(() => {});
+  }
+
   find(id: string): ChatMessage | undefined {
     return this.ids.has(id) ? this.messages.find((m) => m.id === id) : undefined;
   }

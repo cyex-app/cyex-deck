@@ -5,7 +5,7 @@
 use cyex_miner::recent::Bet as RecentBet;
 use cyex_miner::stats::Stats;
 use cyex_settings::Partition;
-use cyex_settings::schema::{ChannelSwitches, MAX_MINER_CHANNELS, MAX_PICKED, Miner, TabChannel};
+use cyex_settings::schema::{ChannelSwitches, MAX_MINER_CHANNELS, MAX_MINER_SKIP, MAX_PICKED, Miner, TabChannel};
 use tauri::{AppHandle, Manager};
 
 use crate::miner::log::LogLine;
@@ -84,6 +84,26 @@ pub fn miner_add(app: AppHandle, channel: TabChannel) -> CmdResult<bool> {
             added
         })?;
     Ok(added)
+}
+
+/// V116-06 Skips a follow or takes it back, on the file as it is now (two quick clicks can't
+/// overwrite each other). A full skip list says so; nothing is cut off.
+#[tauri::command]
+pub fn miner_skip(app: AppHandle, channel: TabChannel, on: bool) -> CmdResult<()> {
+    let mut full = false;
+    app.state::<Settings>()
+        .update::<Miner>(&app, Partition::Miner, |s| {
+            let before = s.skip.len();
+            full = !s.skip_follow(channel, on);
+            s.skip.len() != before
+        })?;
+    if full {
+        return Err(format!(
+            "You can skip up to {} follows. Turn off Use my follows and add the channels you want to your list instead.",
+            cyex_core::number::grouped(MAX_MINER_SKIP as u64)
+        ));
+    }
+    Ok(())
 }
 
 /// V110-U68 Picks or unpicks one badge campaign to earn.

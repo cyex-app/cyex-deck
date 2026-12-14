@@ -112,6 +112,13 @@ export const WATCHING: Entry[] = [
     keywords: ['slots', 'rules', 'order', 'channel points'],
   },
   {
+    id: 'miner.source',
+    page: 'miner',
+    label: 'Use my follows',
+    description: 'Your follows count after your list, minus the ones you skip. Off: only your list.',
+    keywords: ['follows', 'following', 'followed', 'skip', 'list', 'channels', 'slots'],
+  },
+  {
     id: 'miner.badges.auto',
     page: 'miner',
     label: 'Earn badges on their own',

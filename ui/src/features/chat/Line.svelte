@@ -27,6 +27,7 @@
   import { isHot, isPicked } from './hover.svelte';
   import { HOVER_OWNER } from './hoverOwner';
   import { replyParentName, shownName } from './names';
+  import { replyPlace } from './replySpot';
   import { ownNameColor } from './ownColor';
   import { foldRecipients } from './recipients';
   import { splitEmote, splitNames } from './noticeNames';
@@ -266,6 +267,8 @@
         dir="auto"><Body fragments={m.body} {channel} giant={has('gigantified')} words={m.highlight?.words} /></span
       >{#if m.repeat}<span class="repeat" data-tip="Said {m.repeat} times in a row">×{m.repeat}</span>{/if}{#if gone}<span
           class="gone">{#if goneMod}{goneMod.head}<span class="who" role="link" tabindex="-1" data-user={goneMod.login}>{goneMod.name}</span>{goneMod.tail}{:else}{gone}{/if}</span
+        >{/if}{#if hot && canReply && !notice}<!-- V116-04 Right after the last character: an empty anchor, so nothing rewraps or grows (replySpot.ts). --><span
+          class="end-reply"><button aria-label="Reply" data-reply={m.id} data-tip="Reply" use:replyPlace><Icon name="reply" size={12} /></button></span
         >{/if}
     </div>
   {/if}
@@ -275,15 +278,11 @@
     </div>
   {/if}
   {#if firstLink?.t === 'link'}<LinkCard url={firstLink.url} />{/if}
-  {#if hot && ((canReply && sender && !notice) || canPin)}
-    <!-- V108-F51 One small square bar on the row's top right edge, over the line above like 7TV's. -->
+  {#if hot && canPin}
+    <!-- V108-F51 One small square bar on the row's top right edge, over the line above like 7TV's.
+         V116-04 Pin only: Reply follows the text. -->
     <div class="acts">
-      {#if canPin}
-        <button aria-label="Pin" data-pin={m.id} data-tip="Pin"><Icon name="pin" size={12} /></button>
-      {/if}
-      {#if canReply && sender && !notice}
-        <button aria-label="Reply" data-reply={m.id} data-tip="Reply"><Icon name="reply" size={12} /></button>
-      {/if}
+      <button aria-label="Pin" data-pin={m.id} data-tip="Pin"><Icon name="pin" size={12} /></button>
     </div>
   {/if}
 </div>
@@ -522,13 +521,13 @@
     }
   }
   .hl-mention {
-    --hl: var(--accent-line);
+    --hl: var(--hl-mention);
   }
   .hl-rule {
-    --hl: var(--red);
+    --hl: var(--hl-rule);
   }
   .hl-firstMessage {
-    --hl: var(--green);
+    --hl: var(--hl-first);
   }
   .hl-redeemed,
   .hl-sub,
@@ -707,7 +706,7 @@
   /* V107-R22b The message fades; its Unban button stays clear. */
   /* Global: badges are another component's elements. */
   .del-faded > :global(:not(.msg)),
-  .del-faded .msg > :global(:not(.mods, .gone)) {
+  .del-faded .msg > :global(:not(.mods, .gone, .end-reply)) {
     opacity: 0.4;
   }
   /* V108-F22 Light theme: dimmed and highlighted lines keep 4.5:1 text (S2b-03). */
@@ -723,7 +722,7 @@
     opacity: 0.8;
   }
   :global(:root[data-theme='light']) .del-faded > :global(:not(.msg)),
-  :global(:root[data-theme='light']) .del-faded .msg > :global(:not(.mods, .gone)) {
+  :global(:root[data-theme='light']) .del-faded .msg > :global(:not(.mods, .gone, .end-reply)) {
     opacity: 0.75;
   }
   :global(:root[data-theme='light']) .hl .ts,
@@ -781,12 +780,73 @@
     border-radius: 1px;
     color: var(--muted);
   }
-  .acts button + button {
-    border-left: 1px solid var(--border);
-  }
   .acts button:hover {
     background: var(--surface-hover);
     color: var(--text);
+  }
+  /* V116-04 Reply after the text. The anchor is an empty inline span: no width, no text, so the
+     row wraps and measures exactly as without it, and it can't land alone on a row of its own.
+     The button hangs from it out of flow, centred on the last row: a 24px hit area over a 20px
+     plate that reads over stripes and highlights. */
+  .end-reply {
+    position: relative;
+  }
+  .end-reply > button {
+    position: absolute;
+    left: 3px;
+    top: 50%;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    translate: 0 -50%;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .end-reply > button::before {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    z-index: -1;
+    background: var(--elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  }
+  .end-reply > button:hover {
+    color: var(--text);
+  }
+  .end-reply > button:hover::before {
+    background: var(--surface-hover);
+  }
+  .end-reply > button:active {
+    opacity: 0.6;
+    transition: none;
+  }
+  /* No room after the text (it ends at the right edge, or under the Pin bar): docked on the top
+     right like the old bar, left of Pin when there is one, borders shared. Static anchor, so the
+     line places it. */
+  .end-reply:global([data-dock]) {
+    position: static;
+  }
+  .end-reply:global([data-dock]) > button {
+    top: -9px;
+    right: 8px;
+    left: auto;
+    width: 24px;
+    height: 22px;
+    translate: none;
+  }
+  .end-reply:global([data-dock='bar']) > button {
+    right: 31px;
+  }
+  .end-reply:global([data-dock]) > button::before {
+    inset: 0;
+    border-radius: 2px;
   }
   /* V101-33 Mod mode's buttons, in front of the line. */
   .mods {

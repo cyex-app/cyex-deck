@@ -33,7 +33,6 @@ export const UNLISTED: Record<string, string> = {
   'general.chatterinoOffered': 'Set once the Chatterino import was offered or used (V111-60).',
   'miner.enabled': 'Started and stopped in the miner.',
   'miner.account': 'Picked in the miner.',
-  'miner.source': 'Picked in the miner.',
   'miner.channels': 'Picked in the miner.',
   'miner.skip': 'Picked in the miner.',
   'miner.starred': 'Starred in the miner.',

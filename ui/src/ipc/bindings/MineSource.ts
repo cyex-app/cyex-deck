@@ -3,4 +3,4 @@
 /**
  * W3
  */
-export type MineSource = "list" | "follows";
+export type MineSource = "list" | "follows" | "listAndFollows";

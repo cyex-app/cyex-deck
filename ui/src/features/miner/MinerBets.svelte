@@ -62,7 +62,6 @@
 
 <style>
   .bets {
-    max-width: 760px;
     font-size: 0.85rem;
   }
   .none {

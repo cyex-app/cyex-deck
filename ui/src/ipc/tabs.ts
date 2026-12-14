@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
 import type { ChannelInfo } from './bindings/ChannelInfo';
+import type { FeedNews } from './bindings/FeedNews';
 import type { RoomUnread } from './bindings/RoomUnread';
 import type { TabOp } from './bindings/TabOp';
 import type { TabsApplied } from './bindings/TabsApplied';
@@ -27,7 +28,8 @@ export const tabsIpc = {
   onUnread: (handler: (rooms: RoomUnread[]) => void) =>
     listen<RoomUnread[]>('chat:unread', (e) => handler(e.payload)),
   /** V107-H15 A line landed in a feed (its lower-case name). */
-  onFeedNews: (handler: (feed: string) => void) => listen<string>('feed:news', (e) => handler(e.payload)),
+  /** V116-02 Lines in and out of a feed's list, for the counts. */
+  onFeedNews: (handler: (news: FeedNews) => void) => listen<FeedNews>('feed:news', (e) => handler(e.payload)),
   live: () => invoke<ChannelInfo[]>('tabs_live'),
   onLive: (handler: (channels: ChannelInfo[]) => void) =>
     listen<ChannelInfo[]>('tabs:live', (e) => handler(e.payload)),

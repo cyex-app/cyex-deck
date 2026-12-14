@@ -32,6 +32,8 @@ export const minerIpc = {
   add: (channel: TabChannel) => invoke<boolean>('miner_add', { channel }),
   /** V114-47 Stars or unstars a channel (the `starred` rule); rejects with a text when 500 are starred. */
   star: (channel: TabChannel, on: boolean) => invoke<void>('miner_star', { channel, on }),
+  /** V116-06 Skips a follow or takes it back; rejects with a text when the skip list is full. */
+  skip: (channel: TabChannel, on: boolean) => invoke<void>('miner_skip', { channel, on }),
   /** V114-53 One channel's own switches, by channel id; a value left out follows the global setting. */
   switches: (channel: string, switches: MinerChannelSwitches) => invoke<void>('miner_switches', { channel, switches }),
   /** V114-49 Looks for live channels that can earn one badge now; the logins added. Rejects with a text to show. */

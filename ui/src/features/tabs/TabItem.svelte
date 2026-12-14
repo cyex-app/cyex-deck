@@ -185,7 +185,8 @@
     <span class="name">{name}</span>
     {#if tab.pinned}<span class="sr-only">, pinned</span>{/if}
     {#if watched}<span class="sr-only">, live in {watched}</span>{/if}
-    {#if unread === 'mention'}<MentionCount count={mentions} />{/if}
+    <!-- V116-03 Over the corner in a row of tabs, so the tab keeps its width; inline in a side bar. -->
+    {#if unread === 'mention'}<MentionCount count={mentions} corner={!vertical} />{/if}
     <!-- V106 a-5, s3-7 The badge is only a picture; screen readers hear it here. -->
     {#if sound !== 'silent' && tabs.muted.has(tab.id)}<span class="sr-only">, muted</span>{/if}
     {#if popped}<span class="popped"><Icon name="popout" size={12} /></span>{/if}
@@ -245,6 +246,10 @@
   .vertical .pill {
     flex: 1;
   }
+  /* V116-03 The mention badge sits in the row gap above the pill. */
+  .pill {
+    --corner-top: calc(-1 * var(--row-g, 0px));
+  }
   /* V106-26 Only the name gives way; dot, speaker, icons and the close button keep their size. */
   .pill > :not(.name) {
     flex: none;
@@ -285,7 +290,7 @@
     margin-bottom: -3px;
   }
   .mention .name {
-    text-decoration-color: var(--accent-text);
+    text-decoration-color: var(--hl-mention);
   }
   /* V108-N11 The latest highlight rule's colour marks the tab (the bar, or the mention underline). */
   .ruled .name {

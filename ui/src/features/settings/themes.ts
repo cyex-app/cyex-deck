@@ -64,6 +64,23 @@ export const PLAIN_PREVIEW: Record<Theme, { label: string; bg: string; surface: 
   light: { label: 'cyex light', bg: '#f3f3f4', surface: '#ffffff', text: '#1b1c20' },
 };
 
+/** V116-05 The Mono pair leads the theme row: Mono dark, Mono light, then cyex dark and light. */
+export const MONO_IDS = ['monodark', 'monolight'] as const;
+
+export type Tile = { kind: 'plain'; base: Theme } | { kind: 'builtin'; theme: CustomTheme };
+
+/** The tiles of the theme row, in order: the Mono pair, cyex dark, cyex light, the other built-ins. */
+export function tileOrder(builtins: readonly CustomTheme[]): Tile[] {
+  const mono = MONO_IDS.flatMap((id) => builtins.filter((t) => t.id === id));
+  const rest = builtins.filter((t) => !(MONO_IDS as readonly string[]).includes(t.id));
+  return [
+    ...mono.map((theme): Tile => ({ kind: 'builtin', theme })),
+    { kind: 'plain', base: 'dark' },
+    { kind: 'plain', base: 'light' },
+    ...rest.map((theme): Tile => ({ kind: 'builtin', theme })),
+  ];
+}
+
 export const DEFAULT_ACCENT = '#145aff';
 
 /** V106-02 What `appearance` shows now; mirrors `Appearance::active_theme` in Rust (custom ids win). */

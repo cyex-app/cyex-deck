@@ -6,7 +6,7 @@ use crate::color::{Rgb, Theme, accent_tokens, contrast, normalize_accent, readab
 use crate::fuzz::{Rng, byte_prefixes};
 use crate::markdown::{Block, Span, inline, parse};
 use crate::number::grouped;
-use crate::palette::{KEYS, palette};
+use crate::palette::{KEYS, MARK_KEYS, palette};
 use crate::version;
 
 const SEEDS: &[&str] = &[
@@ -211,7 +211,13 @@ fn palettes_with_odd_color_maps_never_panic() {
     for _ in 0..1500 {
         let mut m = BTreeMap::new();
         for _ in 0..r.below(14) {
-            let key = if r.chance(70) { (*r.pick(&KEYS)).to_owned() } else { r.text(5) };
+            let key = if r.chance(60) {
+                (*r.pick(&KEYS)).to_owned()
+            } else if r.chance(50) {
+                (*r.pick(&MARK_KEYS)).to_owned()
+            } else {
+                r.text(5)
+            };
             let v = if r.chance(50) { format!("#{:06x}", r.next() as u32 & 0xFFFFFF) } else { r.text(8) };
             m.insert(key, v);
         }

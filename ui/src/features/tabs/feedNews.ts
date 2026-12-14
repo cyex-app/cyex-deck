@@ -1,10 +1,14 @@
 // V107-H15 News in feed tabs (the Mentions tab) nobody is looking at: lines counted per feed
-// until its tab is shown.
+// until its tab is shown. V116-02 Counted by line, so a line that leaves the list (Mentions took
+// it from Global mentions, a Clear, the cap) leaves the count too: a count never shows a line the
+// list doesn't have.
 
+import type { FeedNews } from '../../ipc/bindings/FeedNews';
 import type { Tab } from '../../ipc/bindings/Tab';
 import { isMentionsFeed } from '../chat/mentionsTab.ts';
 
-export type FeedCounts = Record<string, number>;
+/** Unseen line keys (`channel/id`) per feed. */
+export type FeedCounts = Record<string, readonly string[]>;
 
 /** The key Rust files a feed under. */
 export const feedKey = (name: string) => name.trim().toLowerCase();
@@ -14,10 +18,27 @@ export function feedsOf(tab: Tab): string[] {
   return tab.columns.flatMap((c) => c.tiles.flatMap((t) => (t.feed ? [feedKey(t.feed)] : [])));
 }
 
-/** `counts` with one more line in `feed`, unless a tab shows it (then they're unchanged). */
-export function bumped(counts: FeedCounts, feed: string, shown: Iterable<Tab>): FeedCounts {
-  for (const tab of shown) if (feedsOf(tab).includes(feed)) return counts;
-  return { ...counts, [feed]: (counts[feed] ?? 0) + 1 };
+/** V116-02 The one rule behind every feed count (feed tabs and the Global mentions badge): the
+ *  lines that left go, the new ones count unless their feed is on screen. `prev` when unchanged. */
+export function unseen(prev: readonly string[], news: Pick<FeedNews, 'added' | 'removed'>, shown: boolean): readonly string[] {
+  const gone = news.removed.length ? new Set(news.removed) : null;
+  const kept = gone ? prev.filter((k) => !gone.has(k)) : prev;
+  const added = shown ? [] : news.added.filter((k) => !kept.includes(k));
+  if (!added.length && kept.length === prev.length) return prev;
+  return added.length ? [...kept, ...added] : kept;
+}
+
+/** `counts` after a feed's news; new lines count unless a tab shows the feed. */
+export function bumped(counts: FeedCounts, news: FeedNews, shown: Iterable<Tab>): FeedCounts {
+  let on = false;
+  for (const tab of shown) if (feedsOf(tab).includes(news.feed)) on = true;
+  const prev = counts[news.feed] ?? [];
+  const next = unseen(prev, news, on);
+  if (next === prev) return counts;
+  const out = { ...counts };
+  if (next.length) out[news.feed] = next;
+  else delete out[news.feed];
+  return out;
 }
 
 /** `counts` without the feeds this tab shows. */
@@ -32,6 +53,6 @@ export function cleared(counts: FeedCounts, tab: Tab): FeedCounts {
 /** Unseen lines in the Mentions feed shown by `tab`. Other feeds stay quiet. */
 export function mentionNews(counts: FeedCounts, tab: Tab): number {
   let n = 0;
-  for (const f of new Set(feedsOf(tab))) if (isMentionsFeed(f)) n += counts[f] ?? 0;
+  for (const f of new Set(feedsOf(tab))) if (isMentionsFeed(f)) n += counts[f]?.length ?? 0;
   return n;
 }

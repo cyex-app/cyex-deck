@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { MinedChannel } from '../../ipc/bindings/MinedChannel.ts';
-import { cut, earnLines, formatGain, formatMinutes, formatStreak, nextSort, parseSort, sortRows, subParts } from './channelSort.ts';
+import { cut, earnLines, formatGain, formatMinutes, formatStreak, nextSort, parseSort, parseView, sortRows, subParts } from './channelSort.ts';
 
 const num = (r: { v: number | null }) => r.v;
 const rows = [{ v: 5 }, { v: null }, { v: 9 }, { v: 1 }, { v: null }];
@@ -83,4 +83,17 @@ test('stored sort', () => {
   assert.equal(parseSort('{"key":"nope","dir":"asc"}'), null);
   assert.equal(parseSort('garbage'), null);
   assert.equal(parseSort(null), null);
+});
+
+test('V116-07 the tab read back is list or follows, else the fallback', () => {
+  assert.equal(parseView('follows', 'list'), 'follows');
+  assert.equal(parseView('list', 'follows'), 'list');
+  assert.equal(parseView(null, 'follows'), 'follows');
+  assert.equal(parseView('bogus', 'list'), 'list');
+});
+
+test('V116-06 600 skipped follows show 20 at first, all on request', () => {
+  const skipped = Array.from({ length: 600 }, (_, i) => i);
+  assert.deepEqual([cut(skipped, false).shown.length, cut(skipped, false).hidden], [20, 580]);
+  assert.equal(cut(skipped, true).shown.length, 600);
 });

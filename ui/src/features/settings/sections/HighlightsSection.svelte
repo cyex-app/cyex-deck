@@ -51,9 +51,9 @@
   /** Q2 Fixed rows. Your name and replies always go to the Mentions tab (Q4, O1), so no
    * option for it; off turns them off everywhere (O2). Colors match the chat's (Line.svelte). */
   const BUILT_IN: { key: keyof Highlights; label: string; color: string; mention?: true }[] = [
-    { key: 'me', label: 'Your name', color: 'var(--accent-line)', mention: true },
-    { key: 'replies', label: 'Replies to you', color: 'var(--accent-line)', mention: true },
-    { key: 'firstMessage', label: 'First messages', color: 'var(--green)' },
+    { key: 'me', label: 'Your name', color: 'var(--hl-mention)', mention: true },
+    { key: 'replies', label: 'Replies to you', color: 'var(--hl-mention)', mention: true },
+    { key: 'firstMessage', label: 'First messages', color: 'var(--hl-first)' },
     { key: 'redeemed', label: 'Highlighted with points', color: 'var(--twitch)' },
     { key: 'subs', label: 'Subs and gifts', color: 'var(--twitch)' },
     { key: 'announcements', label: 'Announcements', color: 'var(--twitch)' },

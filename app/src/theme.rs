@@ -264,6 +264,37 @@ mod tests {
         assert_eq!(look.wallpaper.unwrap().url, "http://cyexpic.localhost/abc.webp");
     }
 
+    /// V116-05 A built-in is read from code on every start, so an install that picked Mono dark
+    /// long ago gets its mention and highlight colors; a copy saved as the user's own keeps what
+    /// it has (nothing for an older copy, the same colors for a new one), and a plain theme sets none.
+    #[test]
+    fn v116_05_mono_marks_reach_existing_installs_and_copies_keep_theirs() {
+        let mut a: Appearance = serde_json::from_str(r##"{"themeId":"monodark","accents":{"monodark":"#ff0000"}}"##).unwrap();
+        a.sanitize();
+        let p = look_of(&a).palette.unwrap();
+        assert_eq!(p.tokens["hl-mention"], "#f28b82");
+        assert_eq!(p.tokens["hl-rule"], "#b8a9ff");
+        assert_eq!(a.active_accent(), "#ff0000", "their accent pick stays");
+
+        let old: CustomTheme = serde_json::from_str(r##"{"id":"mine","name":"Mine","base":"dark","colors":{"bg":"#101010"}}"##).unwrap();
+        let mut copy = CustomTheme { colors: builtin_themes_colors("monolight"), ..fresh(old.clone()) };
+        copy.base = Theme::Light;
+        let mut b = Appearance { theme_id: old.id.clone(), themes: vec![old], ..Appearance::default() };
+        b.sanitize();
+        assert!(!look_of(&b).palette.unwrap().tokens.contains_key("hl-mention"), "an older copy has none");
+        let id = copy.id.clone();
+        let mut c = Appearance { theme_id: id, themes: vec![copy], ..Appearance::default() };
+        c.sanitize();
+        assert_eq!(look_of(&c).palette.unwrap().tokens["hl-mention"], "#b3261e");
+
+        let plain = look_of(&Appearance { theme_id: String::new(), ..Appearance::default() });
+        assert!(plain.palette.is_none());
+    }
+
+    fn builtin_themes_colors(id: &str) -> BTreeMap<String, String> {
+        cyex_settings::schema::builtin_theme(id).unwrap().colors.clone()
+    }
+
     #[test]
     fn builtin_brings_its_palette() {
         let mut a: Appearance = serde_json::from_str(r#"{"themeId":"ember"}"#).unwrap();

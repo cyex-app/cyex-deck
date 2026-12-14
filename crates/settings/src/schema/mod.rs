@@ -34,7 +34,7 @@ pub use accounts::{Account, Accounts, SevenTvConsent, TokenMeta, TokenSource};
 pub use appearance::{
     Appearance, CustomTheme, MAX_THEMES, TabBarSide, TabDensity, TabRows, TabUnread, Wallpaper, WallpaperArea, WallpaperFit,
 };
-pub use builtin_themes::{builtin_theme, builtin_themes, is_builtin_id};
+pub use builtin_themes::{builtin_theme, builtin_themes, is_builtin_id, mono_counterpart};
 pub use browse::{Browse, HiddenCategory, HomeLayout, LiveSort, OfflineSort};
 pub use chat::{
     BadgeToggles, Chat, DeletedStyle, EmoteText, GifMode, GiftSubs, LinkThumbs, ModButtons, NameStyle, Overlay, PaintToggles, SuggestStyle,
@@ -57,7 +57,7 @@ pub use highlights::{LiveWhen, RoleWhen, When};
 pub use hotkeys::Hotkeys;
 // V110-U67
 pub use menus::{CustomAction, MenuLayout, MenuLayouts, MenuNode};
-pub use miner::{Badges, BetFilter, Bets, ChannelSwitches, ChatPresence, DelayMode, FilterBy, FilterCmp, MAX_CHANNELS as MAX_MINER_CHANNELS, MAX_PICKED, MineSource, Miner, Rule, Strategy, Switches};
+pub use miner::{Badges, BetFilter, Bets, ChannelSwitches, ChatPresence, DelayMode, FilterBy, FilterCmp, MAX_CHANNELS as MAX_MINER_CHANNELS, MAX_PICKED, MAX_SKIP as MAX_MINER_SKIP, MineSource, Miner, Rule, Strategy, Switches};
 pub use modview::Modview;
 pub use usercard::UsercardShow;
 // V110-M20

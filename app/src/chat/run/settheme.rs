@@ -1,10 +1,11 @@
 //! V114-41 `/settheme <dark|light|system|name>`: switches the app's theme from chat. A name is
 //! a built-in or a theme of your own (case-insensitive). `system` takes the OS's dark or light
-//! once (the app has no live "follow the system" mode).
+//! once (the app has no live "follow the system" mode). V116-05 While a Mono theme is in use,
+//! `dark`, `light` and `system` stay in that pair (Mono dark and Mono light).
 
 use cyex_core::color::Theme;
 use cyex_settings::Partition;
-use cyex_settings::schema::{Appearance, builtin_themes};
+use cyex_settings::schema::{Appearance, builtin_themes, mono_counterpart};
 use tauri::{AppHandle, Manager};
 
 use crate::settings::Settings;
@@ -17,12 +18,23 @@ pub enum Pick {
     Id(String, Theme),
 }
 
-/// Every name the command takes: plain ones, built-ins, then your own.
+/// Every name the command takes, in the picker's order: Mono dark, Mono light, cyex dark,
+/// cyex light, system, the other built-ins, then your own.
 pub fn names(a: &Appearance) -> Vec<String> {
-    let mut out: Vec<String> = ["cyex dark", "cyex light", "system"].map(String::from).into();
-    out.extend(builtin_themes().iter().map(|t| t.name.clone()));
+    let (mono, rest): (Vec<_>, Vec<_>) = builtin_themes()
+        .iter()
+        .partition(|t| mono_counterpart(&t.id, false).is_some());
+    let mut out: Vec<String> = mono.iter().map(|t| t.name.clone()).collect();
+    out.extend(["cyex dark", "cyex light", "system"].map(String::from));
+    out.extend(rest.iter().map(|t| t.name.clone()));
     out.extend(a.themes.iter().map(|t| t.name.clone()));
     out
+}
+
+/// `dark` or `light` in the pair that's in use: a Mono theme asks for the other Mono theme.
+fn stay_in_pair(a: &Appearance, light: bool) -> Option<Pick> {
+    let id = mono_counterpart(&a.theme_id, light)?;
+    Some(Pick::Id(id.to_owned(), if light { Theme::Light } else { Theme::Dark }))
 }
 
 /// `os_dark` is what the OS asks for now, when known.
@@ -36,16 +48,21 @@ pub fn resolve(a: &Appearance, arg: &str, os_dark: Option<bool>) -> Result<Pick,
     if let Some(t) = a.themes.iter().find(|t| same(&t.name)) {
         return Ok(Pick::Id(t.id.clone(), t.base));
     }
-    if same("dark") || same("cyex dark") {
+    if same("dark") {
+        return Ok(stay_in_pair(a, false).unwrap_or(Pick::Plain(Theme::Dark)));
+    }
+    if same("light") {
+        return Ok(stay_in_pair(a, true).unwrap_or(Pick::Plain(Theme::Light)));
+    }
+    if same("cyex dark") {
         return Ok(Pick::Plain(Theme::Dark));
     }
-    if same("light") || same("cyex light") {
+    if same("cyex light") {
         return Ok(Pick::Plain(Theme::Light));
     }
     if same("system") {
         return match os_dark {
-            Some(false) => Ok(Pick::Plain(Theme::Light)),
-            Some(true) => Ok(Pick::Plain(Theme::Dark)),
+            Some(dark) => Ok(stay_in_pair(a, !dark).unwrap_or(Pick::Plain(if dark { Theme::Dark } else { Theme::Light }))),
             None => Err("Couldn’t read the system theme.".into()),
         };
     }
@@ -102,9 +119,13 @@ mod tests {
         CustomTheme { id: id.into(), name: name.into(), base, ..serde_json::from_str("{}").unwrap() }
     }
 
+    fn plain() -> Appearance {
+        Appearance { theme_id: String::new(), ..Appearance::default() }
+    }
+
     #[test]
     fn plain_and_system() {
-        let a = Appearance::default();
+        let a = plain();
         assert_eq!(resolve(&a, " Dark ", None), Ok(Pick::Plain(Theme::Dark)));
         assert_eq!(resolve(&a, "LIGHT", None), Ok(Pick::Plain(Theme::Light)));
         assert_eq!(resolve(&a, "cyex dark", None), Ok(Pick::Plain(Theme::Dark)));
@@ -112,6 +133,33 @@ mod tests {
         assert_eq!(resolve(&a, "system", Some(true)), Ok(Pick::Plain(Theme::Dark)));
         assert!(resolve(&a, "system", None).is_err());
         assert!(resolve(&a, "", None).is_err());
+    }
+
+    /// V116-05 From a Mono theme, dark, light and system stay in the Mono pair; the cyex names
+    /// always mean the cyex themes.
+    #[test]
+    fn dark_and_light_pair_up() {
+        let mono = |id: &str| Appearance { theme_id: id.into(), ..Appearance::default() };
+        let (md, ml) = (Pick::Id("monodark".into(), Theme::Dark), Pick::Id("monolight".into(), Theme::Light));
+        assert_eq!(resolve(&mono("monodark"), "light", None), Ok(ml));
+        assert_eq!(resolve(&mono("monolight"), "dark", None), Ok(md));
+        assert_eq!(resolve(&mono("monodark"), "system", Some(false)), Ok(Pick::Id("monolight".into(), Theme::Light)));
+        assert_eq!(resolve(&mono("monolight"), "system", Some(true)), Ok(Pick::Id("monodark".into(), Theme::Dark)));
+        assert_eq!(resolve(&mono("monodark"), "cyex light", None), Ok(Pick::Plain(Theme::Light)));
+        assert_eq!(resolve(&mono("midnight"), "light", None), Ok(Pick::Plain(Theme::Light)));
+        assert_eq!(resolve(&plain(), "dark", None), Ok(Pick::Plain(Theme::Dark)));
+    }
+
+    #[test]
+    fn names_follow_the_pickers_order() {
+        let mut a = plain();
+        a.themes.push(mine("abc", "My Theme", Theme::Light));
+        let n = names(&a);
+        assert_eq!(
+            n[..6],
+            ["Mono dark", "Mono light", "cyex dark", "cyex light", "system", "Midnight"].map(String::from)
+        );
+        assert_eq!(n.last().unwrap(), "My Theme");
     }
 
     #[test]

@@ -67,6 +67,7 @@
   import { hiddenCount, inSharedSession, listNames } from './sharedChat';
   import type { SharedParticipant } from '../../ipc/bindings/SharedParticipant';
   import { ChatRoom } from './room.svelte';
+  import { chatAsleep } from './chatKept';
   import { closeSearch, openSearch, searchAway } from './searchWindows.svelte';
   import ViewerList from './ViewerList.svelte';
   import { votes } from './votes.svelte';
@@ -171,6 +172,13 @@
     closeSearch(room.view);
     room.close();
     releaseCatalog();
+  });
+
+  // V116-01 A tab kept asleep (V114-M52) or playing out of sight keeps this view open; Rust hears
+  // that nobody sees it, so its tab still lights up on new lines and mentions.
+  const asleep = chatAsleep();
+  $effect(() => {
+    if (room.view) room.setAway(asleep());
   });
 
   /** V113-25 The sizes its emotes draw at, for their file pick. */

@@ -45,6 +45,12 @@ pub fn chat_close(app: AppHandle, view: u32) {
     chat::close(&app, view);
 }
 
+/// V116-01 The view's tab went out of sight (asleep or playing out of sight) or came back.
+#[tauri::command]
+pub fn chat_away(app: AppHandle, view: u32, away: bool) {
+    chat::set_away(&app, view, away);
+}
+
 /// V109-F81 The Reconnect on a chat that isn't in (no answer, refused, or banned and maybe
 /// not anymore): sends its JOIN again.
 #[tauri::command]

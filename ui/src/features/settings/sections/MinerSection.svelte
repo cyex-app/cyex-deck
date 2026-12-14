@@ -16,7 +16,8 @@
   import type { Miner } from '../../../ipc/bindings/Miner';
   import type { MinerRule } from '../../../ipc/bindings/MinerRule';
   import { betExample } from '../../miner/betExample';
-  import { LOCK_HINT, lockedOn, ruleRows } from '../../miner/watchRules';
+  import { STRATEGIES } from '../../miner/betOptions';
+  import { LOCK_HINT, lockedOn, ruleRows, sourceFor, usesFollows } from '../../miner/watchRules';
   import type { Strategy } from '../../../ipc/bindings/Strategy';
   import { settings } from '../../../lib/settings.svelte';
   import Select from '../../../components/Select.svelte';
@@ -50,15 +51,6 @@
     { value: 'never', label: 'Never' },
     { value: 'live', label: 'While live' },
     { value: 'always', label: 'Always' },
-  ];
-  const STRATEGIES: { value: Strategy; label: string }[] = [
-    { value: 'smart', label: 'Most voters, unless it’s close' },
-    { value: 'mostVoted', label: 'Most voters' },
-    { value: 'highOdds', label: 'Best payout' },
-    { value: 'mostPoints', label: 'Most points' },
-    { value: 'smartMoney', label: 'Where the biggest bet is' },
-    { value: 'outcome', label: 'Always the same side' },
-    { value: 'underdog', label: 'Underdog' },
   ];
   const DELAYS: { value: DelayMode; label: string }[] = [
     { value: 'beforeEnd', label: 'Seconds before it closes' },
@@ -104,6 +96,10 @@
 {/each}
 <Row setting="miner.fillSlots" label="Fill empty slots" hint="Free slots go to the next live channels in your list">
   <Toggle label="Fill empty slots" checked={m.fillSlots} onchange={(fillSlots) => save({ fillSlots })} />
+</Row>
+<!-- V116-07 Off: only your list is mined. On: your list, then your follows minus skipped ones. -->
+<Row setting="miner.source" label="Use my follows" hint="Your follows count after your list, minus the ones you skip. Off: only your list.">
+  <Toggle label="Use my follows" checked={usesFollows(m.source)} onchange={(f) => save({ source: sourceFor(f) })} />
 </Row>
 
 <SectionHead title="Badges">Watch-time badges that Twitch hands out in campaigns. The Miner view shows each one.</SectionHead>

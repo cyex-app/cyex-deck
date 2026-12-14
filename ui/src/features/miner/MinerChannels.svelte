@@ -1,6 +1,7 @@
 <!-- The miner's channels (1.31, 1.33, 1.44, W3, V114-47, V114-50): a table of your list (drag to
      reorder, in the order the miner takes them) or your follows (skip the ones you don't want),
-     with stars, points, session gain, time watched and streaks, and drops still being earned. -->
+     with stars, points, session gain, time watched and streaks, and drops still being earned.
+     V116-07 The two tabs only show; whether follows are mined is Use my follows (Watch priority). -->
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import { uniqueKeys } from '../../lib/keys';
@@ -14,7 +15,6 @@
   import { hideTip, tooltip } from '../../components/tooltip.svelte';
   import type { ChannelInfo } from '../../ipc/bindings/ChannelInfo';
   import type { MinedChannel } from '../../ipc/bindings/MinedChannel';
-  import type { MineSource } from '../../ipc/bindings/MineSource';
   import type { TabChannel } from '../../ipc/bindings/TabChannel';
   import { minerIpc } from '../../ipc/miner';
   import { errorText } from '../../lib/errors';
@@ -27,14 +27,18 @@
   import {
     ALL_KEY,
     LOCK_KEY,
+    VIEW_KEY,
     cut,
     nextSort,
     readFlag,
     readSort,
+    readView,
     sortRows,
     sortValue,
     writeFlag,
     writeSort,
+    writeView,
+    type MinerTab,
     type SortKey,
     type SortState,
   } from './channelSort';
@@ -42,8 +46,9 @@
   import { miner } from './miner.svelte';
   import MinerRow from './MinerRow.svelte';
   import { whoName } from '../../lib/who.svelte';
+  import { listIgnored, usesFollows } from './watchRules';
 
-  const SOURCES: { value: MineSource; label: string }[] = [
+  const TABS: { value: MinerTab; label: string }[] = [
     { value: 'list', label: 'Your list' },
     { value: 'follows', label: 'Your follows' },
   ];
@@ -72,11 +77,26 @@
   });
   const starIds = $derived(new Set(s.starred.map((c) => c.id)));
   const skipIds = $derived(new Set(s.skip.map((c) => c.id)));
+  const listIds = $derived(new Set(s.channels.map((c) => c.id)));
+  const mineFollows = $derived(usesFollows(s.source));
+  // V116-07 What the tabs show; the source is a setting of its own. First visit: the follows
+  // tab for those who mine only their follows.
+  let tab = $state<MinerTab>(readView(VIEW_KEY, untrack(() => (s.source === 'follows' ? 'follows' : 'list'))));
+  function pickTab(t: MinerTab) {
+    tab = t;
+    writeView(VIEW_KEY, t);
+  }
+  // The follows the miner has (rows with a place, so not starred extras), minus skipped ones and,
+  // with your list first, the ones on it.
   const follows = $derived(
-    ((miner.status?.channels ?? []) as Helper[])
-      .filter((c) => !c.helperFor && !skipIds.has(c.id))
-      .map((c): TabChannel => ({ id: c.id, login: c.login, name: c.name })),
+    !mineFollows
+      ? []
+      : ((miner.status?.channels ?? []) as Helper[])
+          .filter((c) => !c.helperFor && c.place != null && !skipIds.has(c.id) && !(s.source === 'listAndFollows' && listIds.has(c.id)))
+          .map((c): TabChannel => ({ id: c.id, login: c.login, name: c.name })),
   );
+  let allSkipped = $state(false);
+  const skipRows = $derived(cut(s.skip, allSkipped));
 
   // V114-50 View-only state, remembered between visits.
   let sort = $state<SortState | null>(readSort());
@@ -90,12 +110,13 @@
     /** From 1; null for an extra. */
     place: number | null;
   }
-  const base = $derived(s.source === 'list' ? s.channels : follows);
+  const base = $derived(tab === 'list' ? s.channels : follows);
   const baseIds = $derived(new Set(base.map((c) => c.id)));
+  // V116-07 Starred channels outside the list lead the list tab; the follows tab shows follows only.
   const extras = $derived(
-    s.starred.filter((c) => !baseIds.has(c.id) && !skipIds.has(c.id)).map((c): Row => ({ c, extra: true, place: null })),
+    tab !== 'list' ? [] : s.starred.filter((c) => !baseIds.has(c.id) && !skipIds.has(c.id)).map((c): Row => ({ c, extra: true, place: null })),
   );
-  const own = $derived(base.map((c, i): Row => ({ c, extra: false, place: s.source === 'list' ? i + 1 : (info.get(c.id)?.place ?? null) })));
+  const own = $derived(base.map((c, i): Row => ({ c, extra: false, place: tab === 'list' ? i + 1 : (info.get(c.id)?.place ?? null) })));
   const value = (r: Row, k: SortKey) => sortValue(info.get(r.c.id), k);
   // Sorted, the extras take their place among the rest; otherwise they stay on top.
   const sorted = $derived(sort ? sortRows([...extras, ...own], value, sort) : null);
@@ -103,9 +124,9 @@
   const topRows = $derived(sorted ? [] : extras);
   const total = $derived(sorted ? sorted.length : own.length);
   /** The list rows drawn (unsorted list mode), in the list's own order. */
-  const dragRows = $derived(!sorted && s.source === 'list' ? cutRows.shown.map((r) => r.c) : []);
+  const dragRows = $derived(!sorted && tab === 'list' ? cutRows.shown.map((r) => r.c) : []);
   const gripOf = (r: Row): 'on' | 'off' | 'none' =>
-    s.source !== 'list' || r.extra ? 'none' : sorted ? 'off' : locked ? 'none' : 'on';
+    tab !== 'list' || r.extra ? 'none' : sorted ? 'off' : locked ? 'none' : 'on';
   const starsLive = $derived(s.starred.filter((c) => info.get(c.id)?.live).length);
 
   let text = $state('');
@@ -149,8 +170,13 @@
     });
   }
 
-  function skip(c: TabChannel, on: boolean) {
-    void settings.patch('miner', { skip: on ? [...s.skip, strip(c)] : s.skip.filter((x) => x.id !== c.id) });
+  /** V116-06 In Rust, on the file as it is: a full list says so instead of dropping the skip. */
+  async function skip(c: TabChannel, on: boolean) {
+    try {
+      await minerIpc.skip(strip(c), on);
+    } catch (e) {
+      toast.error(errorText(e));
+    }
   }
 
   /** V105-14 The shown part of the list dragged into a new order; the rest stays after it. */
@@ -265,8 +291,8 @@
     grip={gripOf(r)}
     onstar={(on) => void setStar(r.c, on)}
     onnudge={(dir) => void move(r.c, dir)}
-    onremove={s.source === 'list' && !r.extra ? (b) => askRemove(r.c, b) : undefined}
-    onskip={s.source === 'follows' ? (on) => skip(r.c, on) : undefined}
+    onremove={tab === 'list' && !r.extra ? (b) => askRemove(r.c, b) : undefined}
+    onskip={tab === 'follows' && !r.extra ? (on) => void skip(r.c, on) : undefined}
   />
 {/snippet}
 
@@ -274,20 +300,17 @@
   <MinerBadges />
 
   <div class="top">
-    <Segmented
-      label="What to mine"
-      options={SOURCES}
-      value={s.source}
-      onchange={(source) => void settings.patch('miner', { source })}
-    />
-    <span class="note">Twitch counts two channels at a time. Your watch rules pick them, then the list from the top.</span>
+    <Segmented label="Show" options={TABS} value={tab} onchange={pickTab} />
   </div>
   {#if starsLive > 2}
     <p class="hint">More than 2 starred channels are live. The first two in the list get the slots.</p>
   {/if}
 
-  {#if s.source === 'list'}
+  {#if tab === 'list'}
     <h2>Your list <span class="count">{s.channels.length}</span></h2>
+    {#if listIgnored(s.source, s.channels.length)}
+      <p class="hint">Only your follows are mined now, not this list. Watch priority can mine both.</p>
+    {/if}
     <div class="add">
       <!-- V108-F12 (S3-01) Esc closes the suggestions. -->
       <div class="picker" role="presentation" onkeydown={(e) => { if (e.key === 'Escape' && text) { e.stopPropagation(); text = ''; } }}><ChannelPicker bind:text bind:picked onsubmit={() => void add()} /></div>
@@ -300,11 +323,11 @@
   {#if total || extras.length}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="tbl table" bind:this={box} tabindex="-1" role="table" aria-label="Channels">
-      {@render header(s.source === 'list')}
+      {@render header(tab === 'list')}
       {#each topRows as r (r.c.id)}{@render rowOf(r)}{/each}
       {#if sorted}
         {#each cutRows.shown as r (r.c.id)}{@render rowOf(r)}{/each}
-      {:else if s.source === 'list'}
+      {:else if tab === 'list'}
         <DragList key="miner" items={dragRows} id={(c) => c.id} label={(c) => whoName(c.login, c.name)} onmove={reorder} handle>
           {#snippet row(c, i)}{@render rowOf({ c, extra: false, place: i + 1 })}{/snippet}
         </DragList>
@@ -324,26 +347,38 @@
         >
       </div>
     {/if}
-  {:else if s.source === 'list'}
+  {:else if tab === 'list'}
     <div class="none"><EmptyState icon="users" text="Add channels here, or with “Add to the miner” when adding a tab." /></div>
+  {:else if !mineFollows}
+    <!-- V116-07 Follows aren't mined: say so and offer the switch. Skipped ones stay below. -->
+    <div class="none">
+      <EmptyState icon="heart" text="Your follows aren’t mined. Only your list is.">
+        <Button small onclick={() => void settings.patch('miner', { source: 'listAndFollows' })}>Use my follows</Button>
+      </EmptyState>
+    </div>
   {:else}
     <div class="none"><EmptyState icon="heart" text={miner.status?.running ? 'Loading your follows…' : 'Your follows show once the miner runs.'} /></div>
   {/if}
 
-  {#if s.source === 'follows' && s.skip.length}
-    <h2>Skipped <span class="count">{s.skip.length}</span></h2>
+  {#if tab === 'follows' && s.skip.length}
+    <h2>Skipped <span class="count">{formatNumber(s.skip.length)}</span></h2>
     <div class="tbl">
-      {#each s.skip as c (c.id)}
+      {#each skipRows.shown as c (c.id)}
         <MinerRow
           channel={c}
           info={info.get(c.id)}
           idle={idle && !info.has(c.id)}
           starred={false}
           skipped
-          onskip={(on) => skip(c, on)}
+          onskip={(on) => void skip(c, on)}
         />
       {/each}
     </div>
+    {#if skipRows.hidden || (allSkipped && s.skip.length > 20)}
+      <div class="more">
+        <Button small variant="ghost" onclick={() => (allSkipped = !allSkipped)}>{allSkipped ? 'Show fewer' : `Show all ${formatNumber(s.skip.length)} skipped`}</Button>
+      </div>
+    {/if}
   {/if}
 
   {#if helpers.length}
@@ -377,7 +412,6 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    max-width: 1000px;
   }
   /* V114-50 One set of columns for the header and every row; narrow, Watched and Streak go
      first, then Session. */
@@ -469,10 +503,6 @@
   .none {
     display: flex;
     padding: 20px 0;
-  }
-  .note {
-    color: var(--dim);
-    font-size: 0.82rem;
   }
   h2 {
     display: flex;

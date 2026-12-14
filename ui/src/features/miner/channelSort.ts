@@ -145,3 +145,27 @@ export function writeSort(s: SortState | null): void {
     // Not kept this time.
   }
 }
+
+/** V116-07 The channel area's tab: your list or your follows. View only; mining follows is a setting. */
+export type MinerTab = 'list' | 'follows';
+export const VIEW_KEY = 'cyex.minerTab';
+
+export function parseView(raw: string | null, fallback: MinerTab): MinerTab {
+  return raw === 'list' || raw === 'follows' ? raw : fallback;
+}
+
+export function readView(key: string, fallback: MinerTab): MinerTab {
+  try {
+    return parseView(localStorage.getItem(key), fallback);
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeView(key: string, tab: MinerTab): void {
+  try {
+    localStorage.setItem(key, tab);
+  } catch {
+    // Not kept this time.
+  }
+}

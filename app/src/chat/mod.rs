@@ -151,6 +151,9 @@ struct Sink {
     /// V115-P8 Batches kept back while the open's older lines go out (after the lock), so none
     /// reaches the view before them. `None`: sent as they come.
     held: Option<Vec<RoomEvent>>,
+    /// V116-01 Its tab is out of sight (asleep, V114-M52, or playing out of sight, V102-15): the
+    /// view stays drawn and fed, but nobody sees it, so the room still collects news (U9).
+    away: bool,
 }
 
 struct Entry {
@@ -225,6 +228,37 @@ impl Entry {
             reload: false,
             forced_at: 0,
         }
+    }
+}
+
+impl Entry {
+    /// V116-01 Some view shows the room on screen. A view whose tab sleeps doesn't (U9).
+    fn on_screen(&self) -> bool {
+        self.views.iter().any(|s| !s.away)
+    }
+
+    /// U9 What `events` add to the room's news while nobody sees it. `Some(news so far)` when the
+    /// tab's mark changes (lit more, one more mention, a newer rule colour), for `unread::emit`.
+    fn note_news(&mut self, events: &[RoomEvent]) -> Option<News> {
+        if self.on_screen() {
+            return None;
+        }
+        let news = unread::news(events);
+        // V107-Mr Each new mention also counts, so the tab's number follows.
+        // V108-N11 A newer rule colour repaints a mark that is already lit.
+        let lit = news.level > self.unread.level || news.mentions > 0 || news.color.is_some();
+        lit.then(|| {
+            self.unread = self.unread.add(news);
+            self.unread
+        })
+    }
+
+    /// V116-01 A view went out of sight or came back. True when the room had news that the view
+    /// coming back has now shown (the tab's mark goes).
+    fn set_away(&mut self, view: u32, away: bool) -> bool {
+        let Some(sink) = self.views.iter_mut().find(|s| s.id == view) else { return false };
+        sink.away = away;
+        !away && std::mem::take(&mut self.unread).level != Unread::Seen
     }
 }
 
@@ -405,6 +439,7 @@ pub fn open(
         view,
         filters,
         held: early.is_some().then(Vec::new),
+        away: false,
     });
     // V107-R16 Polls and predictions follow the first view (`votes`).
     chat.channels.view_opened(app, &login, account_of(&identity));
@@ -598,6 +633,20 @@ fn release(chat: &Chat, key: &RoomKey, view: u32) {
         && !held.is_empty()
     {
         let _ = sink.view.send(held);
+    }
+}
+
+/// V116-01 The page says a view's tab went out of sight (asleep or playing out of sight) or came
+/// back. Out of sight, its room lights the tab again; back, the news counts as seen.
+pub fn set_away(app: &AppHandle, view: u32, away: bool) {
+    let chat = app.state::<Chat>();
+    let mut inner = chat.lock();
+    let Some((key, _)) = inner.views.get(&view).cloned() else { return };
+    let Some(entry) = inner.rooms.get_mut(&key) else { return };
+    let seen = entry.set_away(view, away);
+    drop(inner);
+    if seen {
+        unread::emit(app, &key, News::default());
     }
 }
 
@@ -1190,6 +1239,45 @@ mod open_tests {
             r.handle_line(&Line::parse(&raw).unwrap(), i as i64, &NoEmotes);
         }
         r.snapshot().messages
+    }
+
+    fn sink(id: u32, away: bool) -> Sink {
+        Sink { id, view: Channel::new(|_| Ok(())), filters: Vec::new(), held: None, away }
+    }
+
+    fn said(entry: &mut Entry, i: usize) -> Vec<RoomEvent> {
+        let raw = format!("@id=n{i};user-id=7 :a!a@a PRIVMSG #chan :hi");
+        entry.room.handle_line(&Line::parse(&raw).unwrap(), i as i64, &NoEmotes)
+    }
+
+    /// V116-01 A tab kept asleep (V114-M52) or playing out of sight keeps its chat view open; that
+    /// view used to count as "shown", so the last tabs left never lit up on new lines or mentions.
+    #[test]
+    fn v116_01_a_sleeping_tabs_view_does_not_count_as_seen() {
+        let mut e = Entry::hidden(Room::new("chan", None), 0);
+        let ev = said(&mut e, 0);
+        assert_eq!(e.note_news(&ev).map(|n| n.level), Some(Unread::Message), "no view: lit");
+        e.unread = News::default();
+
+        e.views.push(sink(1, false));
+        let ev = said(&mut e, 1);
+        assert_eq!(e.note_news(&ev), None, "on screen: seen");
+
+        assert!(!e.set_away(1, true), "nothing unseen yet");
+        let ev = said(&mut e, 2);
+        assert_eq!(e.note_news(&ev).map(|n| n.level), Some(Unread::Message), "asleep: lit");
+        let ev = said(&mut e, 3);
+        assert_eq!(e.note_news(&ev), None, "already lit: no new mark");
+
+        // A second view of the room on screen (another tab, a pop-out) sees it.
+        e.views.push(sink(2, false));
+        assert_eq!(e.unread.level, Unread::Message, "still lit until a view shows it");
+        let ev = said(&mut e, 4);
+        assert_eq!(e.note_news(&ev), None);
+
+        assert!(e.set_away(1, false), "back on screen: the mark goes");
+        assert_eq!(e.unread, News::default());
+        assert!(!e.set_away(9, false), "an unknown view changes nothing");
     }
 
     #[test]
