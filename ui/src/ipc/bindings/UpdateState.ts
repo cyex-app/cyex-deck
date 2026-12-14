@@ -8,4 +8,8 @@ export type UpdateState = { update: Update | null, later: boolean,
 /**
  * Unix seconds of the last check that got an answer (V112-22).
  */
-checked: number | null, };
+checked: number | null, 
+/**
+ * L156 A package manager (Nix) owns the install: a found version is only told, never offered.
+ */
+managed: boolean, };

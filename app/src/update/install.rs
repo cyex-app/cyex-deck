@@ -42,6 +42,10 @@ pub fn temp_dir() -> PathBuf {
 pub async fn run(app: AppHandle, on: Channel<UpdateProgress>) -> Result<(), String> {
     let updater = app.state::<Updater>();
     let _busy = Busy::take(&updater.busy).ok_or("Wait for the download to finish.")?;
+    // L156 Nix owns the files: nothing is downloaded or replaced.
+    if assets::system_managed() {
+        return Err("Update it through Nix.".into());
+    }
     let update = super::available(&app).ok_or(DOWNLOAD_FAILED)?;
     // The installer must be this release's own, and the release newer than the running app.
     if !update

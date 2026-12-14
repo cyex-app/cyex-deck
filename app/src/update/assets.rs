@@ -46,6 +46,33 @@ pub fn running_appimage() -> Option<PathBuf> {
     }
 }
 
+/// L156 Set by the Nix package's wrapper: the store owns the files, so the app never replaces itself.
+pub const NO_SELF_UPDATE: &str = "CYEX_NO_SELF_UPDATE";
+
+/// L156 Whether a package manager owns this install (Nix), so updates come through it: checks
+/// still say a version is out, but nothing is downloaded or offered. Linux only: `env` (the
+/// value of `NO_SELF_UPDATE`) set to anything but empty or `0`, or else `exe` under
+/// `/nix/store/` (a store path run without the wrapper).
+pub fn managed(os: &str, env: Option<&str>, exe: Option<&Path>) -> bool {
+    if os != "linux" {
+        return false;
+    }
+    match env.map(str::trim) {
+        Some("" | "0") | None => exe.is_some_and(|p| p.starts_with("/nix/store/")),
+        Some(_) => true,
+    }
+}
+
+/// L156 `managed` for this run (read once).
+pub fn system_managed() -> bool {
+    static MANAGED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *MANAGED.get_or_init(|| {
+        let env = std::env::var(NO_SELF_UPDATE).ok();
+        let exe = std::env::current_exe().ok();
+        managed(std::env::consts::OS, env.as_deref(), exe.as_deref())
+    })
+}
+
 /// The partial file next to the AppImage: the rename over it stays on one file system.
 pub fn partial_path(appimage: &Path) -> PathBuf {
     appimage.with_file_name(".cyex-deck-update.part")
@@ -159,6 +186,25 @@ mod tests {
     fn linux_deb_gets_the_release_page_only() {
         let u = adapt(BODY.as_bytes(), update(), "linux", false);
         assert!(!u.can_install);
+    }
+
+    #[test]
+    fn nix_owns_the_install() {
+        let store = Path::new("/nix/store/abc-cyex-deck-0.1.15/bin/.cyex-deck-wrapped");
+        let home = Path::new("/usr/bin/cyex-deck");
+        // The wrapper's variable wins; "0" or empty fall back to the path.
+        assert!(managed("linux", Some("1"), Some(home)));
+        assert!(managed("linux", Some("nix"), None));
+        assert!(!managed("linux", Some("0"), Some(home)));
+        assert!(!managed("linux", Some(" "), Some(home)));
+        assert!(managed("linux", Some("0"), Some(store)));
+        // No variable: only a store path counts.
+        assert!(managed("linux", None, Some(store)));
+        assert!(!managed("linux", None, Some(home)));
+        assert!(!managed("linux", None, Some(Path::new("/nix/storefront/cyex-deck"))));
+        assert!(!managed("linux", None, None));
+        // Never on Windows.
+        assert!(!managed("windows", Some("1"), Some(store)));
     }
 
     #[test]

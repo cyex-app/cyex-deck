@@ -108,6 +108,8 @@ pub struct UpdateState {
     /// Unix seconds of the last check that got an answer (V112-22).
     #[ts(type = "number | null")]
     pub checked: Option<i64>,
+    /// L156 A package manager (Nix) owns the install: a found version is only told, never offered.
+    pub managed: bool,
 }
 
 pub fn state(app: &AppHandle) -> UpdateState {
@@ -117,6 +119,7 @@ pub fn state(app: &AppHandle) -> UpdateState {
         update: st.available.clone(),
         later: updater.later.load(Ordering::Relaxed),
         checked: st.checked,
+        managed: assets::system_managed(),
     }
 }
 
@@ -199,8 +202,10 @@ pub async fn check(app: &AppHandle, manual: bool) -> CheckResult {
     let skip = if manual { None } else { version::parse(&u.skip) };
     match github::pick(&body, &version::current(), u.prereleases, skip.as_ref()) {
         Ok(Some(update)) => {
-            // L30 The picker knows the Windows installer; Linux swaps in the AppImage.
-            let update = assets::adapt(&body, update, std::env::consts::OS, assets::running_appimage().is_some());
+            // L30 The picker knows the Windows installer; Linux swaps in the AppImage. L156 Never
+            // installable when Nix owns the files.
+            let appimage = assets::running_appimage().is_some() && !assets::system_managed();
+            let update = assets::adapt(&body, update, std::env::consts::OS, appimage);
             set_available(app, Some(update.clone()));
             CheckResult::Available { update }
         }
