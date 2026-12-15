@@ -310,16 +310,18 @@ fn outcome(set: &MentionSet, text: &str, scratch: &mut String) -> Option<(String
     (!out.routes.is_empty() || out.pings()).then_some((color, out))
 }
 
-/// A matched line as a message, marked as a mention in `color`. None: not a chat message,
-/// your own (`own` sender id), or from someone never highlighted (`never` login).
+/// A matched line as a message, marked as a mention in `color`, with its channel's id
+/// (`room-id`) when the line has one. None: not a chat message, your own (`own` sender id),
+/// or from someone never highlighted (`never` login).
 fn mention_of(
     raw: &str,
     color: String,
     colors: &mut Colors,
     own: impl Fn(&str) -> bool,
     never: impl Fn(&str) -> bool,
-) -> Option<ChatMessage> {
+) -> Option<(ChatMessage, Option<String>)> {
     let line = Line::parse(raw)?;
+    let room = line.tag_nonempty("room-id").map(str::to_owned);
     let mut ctx = Ctx::new(None, colors, super::now_ms());
     let Some(Incoming::Message(mut m)) = build::build(&line, &mut ctx) else {
         return None;
@@ -338,7 +340,20 @@ fn mention_of(
         color: (!color.is_empty()).then_some(color),
         words: None,
     }));
-    Some(m)
+    Some((m, room))
+}
+
+/// V116-11 Takes `dest` (where global mentions go) out of `routes` when the line's channel is
+/// open in the app: a tab's chat or a chat window has it, so it isn't news from elsewhere.
+/// `open` is asked only when `dest` is there. True when it was taken out.
+fn keep_home(routes: &mut Vec<String>, dest: Option<&str>, open: impl FnOnce() -> bool) -> bool {
+    let Some(dest) = dest.map(str::trim) else { return false };
+    let is_dest = |r: &String| r.trim().eq_ignore_ascii_case(dest);
+    if !routes.iter().any(is_dest) || !open() {
+        return false;
+    }
+    routes.retain(|r| !is_dest(r));
+    true
 }
 
 /// What a reader keeps between lines: one for the firehose, one for chat lines.
@@ -398,7 +413,7 @@ impl Reader {
         let accounts = crate::auth::accounts(&self.app);
         let rules = super::rules::current(&self.app);
         let own = |id: &str| accounts.get(id).is_some();
-        let Some(m) = mention_of(raw, color, &mut self.colors, own, |login| rules.never(login)) else {
+        let Some((m, room)) = mention_of(raw, color, &mut self.colors, own, |login| rules.never(login)) else {
             return;
         };
         // V111-12 The first copy of a message counts: the firehose's, an open chat's or a role read's.
@@ -408,6 +423,9 @@ impl Reader {
         let m = Arc::new(m);
         // V107-H16 V108-GM The global tab (or its feed) when the row asks for it, plus any feed of its own.
         out.routes = place(std::mem::take(&mut out.routes), self.dest.as_deref());
+        // V116-11 A channel open in the app keeps its mentions: its tab and chat have them, the
+        // Global mentions list doesn't. The row's own feeds and alerts stay.
+        keep_home(&mut out.routes, self.dest.as_deref(), || super::tabbed::open(&self.app, room.as_deref(), channel));
         // V114-44 Already in Mentions from an open chat: not in the global tab too, no second alert.
         let dest = self.dest.as_deref();
         let wants = dest.is_some_and(|d| out.routes.iter().any(|r| r.trim().eq_ignore_ascii_case(d.trim())));
@@ -504,7 +522,7 @@ mod tests {
         let set = MentionSet::new(&[row("seryxx", true, "")]);
         let peek = mentions::peek(raw)?;
         let (color, _) = outcome(&set, peek.text, &mut String::new())?;
-        mention_of(raw, color, &mut Colors::default(), |id| id == own, |login| login == never)
+        mention_of(raw, color, &mut Colors::default(), |id| id == own, |login| login == never).map(|(m, _)| m)
     }
 
     // V111-12 A chat line matches like a firehose line; your own and never-highlight senders don't.
@@ -516,6 +534,38 @@ mod tests {
         assert!(matched(LINE, "2", "").is_none(), "own message");
         assert!(matched(LINE, "9", "ann").is_none(), "never highlight");
         assert!(matched(&LINE.replace("seryxx", "someone"), "9", "").is_none());
+    }
+
+    // V116-11 The owner's case: a global row (a word, not your name) matched in a tabbed
+    // channel. Its Global mentions copy is left out, its own feed stays; untabbed, it lands.
+    #[test]
+    fn v116_11_a_tabbed_channel_keeps_its_global_mentions() {
+        let rows = [row("cyex", true, ""), row("satorino", true, "Deck")];
+        let text = "I just have 7tv satorino and cyex";
+        let routes = |open: bool| {
+            let mut r = place(routes(&rows, text).unwrap(), Some(TAB_FEED));
+            let left = keep_home(&mut r, Some(TAB_FEED), || open);
+            (r, left)
+        };
+        assert_eq!(routes(true), (vec!["Deck".to_owned()], true), "tabbed");
+        assert_eq!(routes(false), (vec![TAB_FEED.to_owned(), "Deck".to_owned()], false), "not tabbed");
+        // Only asked when it matters: no destination, or the row goes to its own feed only.
+        let mut r = vec!["Deck".to_owned()];
+        assert!(!keep_home(&mut r, None, || unreachable!()));
+        assert!(!keep_home(&mut r, Some(TAB_FEED), || unreachable!()));
+        assert_eq!(r, ["Deck"]);
+    }
+
+    // V116-11 The channel's id comes along for the tabbed check (a renamed channel keeps it).
+    #[test]
+    fn v116_11_a_match_knows_its_channel_id() {
+        let set = MentionSet::new(&[row("seryxx", true, "")]);
+        let (color, _) = outcome(&set, mentions::peek(LINE).unwrap().text, &mut String::new()).unwrap();
+        let (_, room) = mention_of(LINE, color.clone(), &mut Colors::default(), |_| false, |_| false).unwrap();
+        assert_eq!(room.as_deref(), Some("1"));
+        let bare = LINE.replace("room-id=1;", "");
+        let (_, room) = mention_of(&bare, color, &mut Colors::default(), |_| false, |_| false).unwrap();
+        assert_eq!(room, None);
     }
 
     // V111-12 The open chat's copy comes first; the firehose's copy of the same id is dropped.

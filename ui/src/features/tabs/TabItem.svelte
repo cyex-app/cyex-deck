@@ -233,7 +233,7 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--pill-gap, 6px);
     min-width: 0;
     height: var(--tab-h);
     padding: 0 var(--tab-pad);
@@ -306,7 +306,7 @@
     content: '';
     position: absolute;
     top: 50%;
-    left: -1.5px;
+    left: calc(-0.5 * var(--tab-gap, 2px) - 0.5px);
     width: 1px;
     height: calc(var(--tab-h) * 0.5);
     translate: 0 -50%;
@@ -336,20 +336,17 @@
   .grouped .pill::after {
     content: '';
     position: absolute;
-    left: 6px;
-    right: 6px;
+    left: min(6px, var(--tab-pad));
+    right: min(6px, var(--tab-pad));
     bottom: 1px;
     height: 2px;
     border-radius: 1px;
     background: var(--group);
   }
+  /* Side lists keep the same underline: no coloured bar down the left edge. */
   .vertical.grouped .pill::after {
-    left: 1px;
-    right: auto;
-    top: 6px;
-    bottom: 6px;
-    width: 2px;
-    height: auto;
+    bottom: 0;
+    height: 1px;
   }
   /* V114-34 A star for a live channel in a watched category; yellow reads on both themes. */
   .star {
@@ -445,9 +442,9 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 18px;
-    height: 18px;
-    margin-right: -4px;
+    width: var(--x-size, 18px);
+    height: var(--x-size, 18px);
+    margin-right: var(--x-pull, -4px);
     padding: 0;
     background: none;
     border: 0;

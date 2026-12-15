@@ -487,6 +487,18 @@ mod tests {
         assert_eq!(n.added[0], "c/x1");
     }
 
+    // V116-11 One message from two sources (an open chat, the firehose) is one line and one count.
+    #[test]
+    fn v116_11_one_message_from_two_sources_is_one_line() {
+        let mut feed = Feed::default();
+        let mut firehose = line_id("m1");
+        firehose.global = true;
+        feed.add(line_id("m1"));
+        feed.add(firehose);
+        assert_eq!(feed.lines.len(), 1);
+        assert_eq!(feed.take_news("f").unwrap().added, ["c/m1"]);
+    }
+
     #[test]
     fn v107_r1_views_of_closed_windows_leave() {
         let mut feed = Feed::default();

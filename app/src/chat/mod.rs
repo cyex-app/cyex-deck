@@ -52,6 +52,7 @@ pub mod shared;
 pub mod known;
 mod session;
 pub mod shown;
+mod tabbed;
 pub mod translate;
 pub mod typed;
 pub mod usercard;

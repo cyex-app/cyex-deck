@@ -71,11 +71,11 @@
   .chip {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--pill-gap, 6px);
     flex: none;
     max-width: 160px;
     height: calc(var(--tab-h) - 6px);
-    padding: 0 8px;
+    padding: 0 var(--chip-pad, 8px);
     background: none;
     border: 1px solid var(--group);
     border-radius: var(--radius);
