@@ -278,6 +278,8 @@ pub fn on_page_load(webview: &Webview, payload: &PageLoadPayload<'_>) {
             }
             // V1051-01 The page's origin is known now (at setup it may not be yet).
             if label == MAIN {
+                // L158 The start log notes the first one.
+                crate::sys::diag::first_load_done();
                 crate::sound::reset_permit(app);
             }
         }

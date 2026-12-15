@@ -94,6 +94,14 @@ fn main() {
     sys::render::tune_renderer();
     // L143 And the open-files limit.
     sys::limits::raise_open_files();
+    // L158 Linux: `--diagnose` prints what playback and start-up depend on, then quits (after
+    // the switches above, so it shows them); otherwise one start-log line, and a failed start
+    // says why. Windows: nothing.
+    if sys::diag::asked() {
+        sys::diag::run();
+        return;
+    }
+    sys::diag::log_start();
     // V111-25 A mocks build never runs on the real settings: without a test data folder it
     // stops before it reads or writes anything (an agent's test run once started without one).
     #[cfg(feature = "mocks")]
@@ -117,6 +125,8 @@ fn main() {
     let builder = if multi {
         builder
     } else {
+        // L158 The plugin ends this start without a word when one runs already (Linux).
+        sys::diag::already_running();
         builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             windows::show_main(app);
         }))
@@ -188,8 +198,19 @@ fn main() {
         .on_window_event(windows::on_window_event)
         .on_page_load(windows::on_page_load)
         .invoke_handler(commands::handler())
-        .build(tauri::generate_context!())
-        .expect("cyex deck failed to start");
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(e) => {
+            // L158 Linux: stderr, the start log and a box; Windows as before.
+            sys::diag::start_failed(&e.to_string());
+            if cfg!(windows) {
+                panic!("cyex deck failed to start: {e}");
+            }
+            std::process::exit(1);
+        }
+    };
+    sys::diag::watch_first_load();
 
     app.run(|app, event| {
         // V115-ST2 Windows send what they counted before the app quits.

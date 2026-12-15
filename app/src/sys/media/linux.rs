@@ -42,13 +42,80 @@ fn gstreamer_version() -> Option<(u32, u32)> {
     Some((major, minor))
 }
 
+/// L157 For `--diagnose`: GStreamer's full version and, for each name, its rank (`None` when the
+/// element isn't there), with this process's `GST_PLUGIN_FEATURE_RANK` applied. Starts
+/// GStreamer in this process (a registry scan), so only the diagnose run calls it. `None`
+/// when GStreamer doesn't load or start.
+pub fn element_ranks(names: &[&str]) -> Option<(String, Vec<Option<u32>>)> {
+    type Init = unsafe extern "C" fn(*mut i32, *mut *mut *mut libc::c_char, *mut *mut libc::c_void) -> i32;
+    type VersionString = unsafe extern "C" fn() -> *mut libc::c_char;
+    type Find = unsafe extern "C" fn(*const libc::c_char) -> *mut libc::c_void;
+    type Rank = unsafe extern "C" fn(*mut libc::c_void) -> u32;
+    type Unref = unsafe extern "C" fn(*mut libc::c_void);
+    // SAFETY: a valid C string; null on failure, checked before use.
+    let handle = unsafe { libc::dlopen(c"libgstreamer-1.0.so.0".as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) };
+    if handle.is_null() {
+        return None;
+    }
+    let sym = |name: &std::ffi::CStr| {
+        // SAFETY: the handle is open; null when missing, checked by the caller.
+        let p = unsafe { libc::dlsym(handle, name.as_ptr()) };
+        (!p.is_null()).then_some(p)
+    };
+    let (init, vs, find, rank, unref) = (
+        sym(c"gst_init_check")?,
+        sym(c"gst_version_string")?,
+        sym(c"gst_element_factory_find")?,
+        sym(c"gst_plugin_feature_get_rank")?,
+        sym(c"gst_object_unref")?,
+    );
+    // SAFETY: each symbol has the C signature of its type since GStreamer 1.0 (gboolean is i32,
+    // guint u32); the handle stays open for the rest of the run.
+    let (init, vs, find, rank, unref) = unsafe {
+        (
+            std::mem::transmute::<*mut libc::c_void, Init>(init),
+            std::mem::transmute::<*mut libc::c_void, VersionString>(vs),
+            std::mem::transmute::<*mut libc::c_void, Find>(find),
+            std::mem::transmute::<*mut libc::c_void, Rank>(rank),
+            std::mem::transmute::<*mut libc::c_void, Unref>(unref),
+        )
+    };
+    // SAFETY: argc/argv may be null; the error out pointer may be null too.
+    if unsafe { init(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) } == 0 {
+        return None;
+    }
+    // SAFETY: returns a newly allocated C string (leaked: one call per diagnose run).
+    let version = unsafe {
+        let p = vs();
+        if p.is_null() { String::new() } else { std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned() }
+    };
+    let ranks = names
+        .iter()
+        .map(|n| {
+            let c = std::ffi::CString::new(*n).ok()?;
+            // SAFETY: a valid C string; returns a new reference or null.
+            let f = unsafe { find(c.as_ptr()) };
+            if f.is_null() {
+                return None;
+            }
+            // SAFETY: `f` is a GstElementFactory (a GstPluginFeature); released after the read.
+            let r = unsafe { rank(f) };
+            // SAFETY: as above, our own reference.
+            unsafe { unref(f) };
+            Some(r)
+        })
+        .collect();
+    Some((version, ranks))
+}
+
 /// L81 Sets `GST_PLUGIN_FEATURE_RANK` for the web processes (see `feature_ranks`). Called
 /// first in `main`, while the app has one thread.
 pub fn tune_decoders() {
     let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
     let distro = std::env::var("WSL_DISTRO_NAME").ok();
     let current = std::env::var("GST_PLUGIN_FEATURE_RANK").ok();
-    if let Some(v) = super::feature_ranks(current.as_deref(), super::is_wsl(&release, distro.as_deref())) {
+    let hw = super::hw_decode_asked(std::env::var(super::HW_DECODE_VAR).ok().as_deref());
+    if let Some(v) = super::feature_ranks(current.as_deref(), super::is_wsl(&release, distro.as_deref()), hw) {
         // SAFETY: called at the top of main, before any other thread exists.
         unsafe { std::env::set_var("GST_PLUGIN_FEATURE_RANK", v) };
     }

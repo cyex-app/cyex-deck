@@ -6,6 +6,8 @@
 mod imp;
 
 pub use imp::{low_latency_works, tune_decoders};
+#[cfg(not(windows))]
+pub use imp::element_ranks;
 
 /// L153 The oldest media stack Twitch's low latency is used on: GStreamer 1.24 with WebKitGTK
 /// 2.52 (Ubuntu 24.04's, played clean). Low latency appends the segment still being made in
@@ -52,18 +54,77 @@ pub fn is_wsl(kernel_release: &str, distro_name: Option<&str>) -> bool {
     kernel_release.to_ascii_lowercase().contains("microsoft") || distro_name.is_some_and(|d| !d.is_empty())
 }
 
-/// The `GST_PLUGIN_FEATURE_RANK` to set, or `None` to leave it. The user's own value comes
-/// last, so their entries win over ours.
+/// L157 GPU video decoders a real Linux may have. GStreamer 1.24 ranks the `va` decoders
+/// `PRIMARY + 1` (257, gst-plugins-bad `sys/va/plugin.c`), above `avdec_h264` (256), and so does
+/// `nvcodec` once NVIDIA's driver is there: the .deb on Ubuntu 24.04 / Mint 22 (which depends on
+/// plugins-bad) decoded every stream on the GPU, a path nobody tested, while the AppImage (L139)
+/// and every test run decoded in software. 0.1.14 report (Mint 22.3, .deb): "a lot of stream
+/// stalling". These go under `avdec_h264`, not out (`MARGINAL`): with no software decoder they
+/// still play. `CYEX_HW_DECODE=1` keeps GStreamer's own ranks.
 #[cfg(any(not(windows), test))]
-pub fn feature_ranks(current: Option<&str>, wsl: bool) -> Option<String> {
-    if !wsl {
+pub const GPU_DECODERS: &[&str] = &[
+    "vah264dec",
+    "vah265dec",
+    "vaav1dec",
+    "vavp9dec",
+    "vaapih264dec",
+    "vaapih265dec",
+    "vaapiav1dec",
+    "vaapivp9dec",
+    "nvh264dec",
+    "nvh265dec",
+    "nvav1dec",
+    "nvvp9dec",
+    "nvh264sldec",
+    "nvh265sldec",
+    "vulkanh264dec",
+    "vulkanh265dec",
+    "msdkh264dec",
+    "msdkh265dec",
+    "qsvh264dec",
+    "qsvh265dec",
+    "v4l2slh264dec",
+    "v4l2h264dec",
+];
+
+/// L157 The switch that keeps GPU decoding (GStreamer's own ranks) on real Linux.
+#[cfg(any(not(windows), test))]
+pub const HW_DECODE_VAR: &str = "CYEX_HW_DECODE";
+
+/// L157 Whether the user asked for GPU decoding: `CYEX_HW_DECODE` set to anything but empty,
+/// `0`, `off` or `no`.
+#[cfg(any(not(windows), test))]
+pub fn hw_decode_asked(value: Option<&str>) -> bool {
+    value.is_some_and(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "" | "0" | "off" | "no" | "false"))
+}
+
+/// The `GST_PLUGIN_FEATURE_RANK` to set, or `None` to leave it. The user's own value comes
+/// last, so their entries win over ours. WSL: its GPU decoders out (L81). Real Linux (L157):
+/// GPU decoders under the software one unless `hw` (the user asked for them).
+#[cfg(any(not(windows), test))]
+pub fn feature_ranks(current: Option<&str>, wsl: bool, hw: bool) -> Option<String> {
+    let ours = if wsl {
+        WSL_NO_DECODERS.iter().map(|d| format!("{d}:NONE")).collect::<Vec<_>>().join(",")
+    } else if !hw {
+        GPU_DECODERS.iter().map(|d| format!("{d}:MARGINAL")).collect::<Vec<_>>().join(",")
+    } else {
         return None;
-    }
-    let ours = WSL_NO_DECODERS.iter().map(|d| format!("{d}:NONE")).collect::<Vec<_>>().join(",");
+    };
     match current {
         Some(c) if !c.trim().is_empty() => Some(format!("{ours},{c}")),
         _ => Some(ours),
     }
+}
+
+/// L157 The decoder GStreamer's autoplugging takes among `found` (name, rank): the highest rank,
+/// then the name in order (`gst_plugin_feature_rank_compare_func`). Rank 0 is never autoplugged.
+#[cfg(any(not(windows), test))]
+pub fn autoplugged<'a>(found: &[(&'a str, u32)]) -> Option<&'a str> {
+    found
+        .iter()
+        .filter(|(_, rank)| *rank > 0)
+        .min_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)))
+        .map(|(name, _)| *name)
 }
 
 /// L125 The plugin registry an AppImage run uses, or `None` to leave GStreamer's own. An
@@ -88,7 +149,7 @@ pub fn registry_file(
 
 #[cfg(test)]
 mod tests {
-    use super::{feature_ranks, is_wsl, low_latency_stack, registry_file};
+    use super::{autoplugged, feature_ranks, hw_decode_asked, is_wsl, low_latency_stack, registry_file};
 
     #[test]
     fn l153_low_latency_needs_gstreamer_1_24_and_webkitgtk_2_52() {
@@ -130,18 +191,55 @@ mod tests {
     }
 
     #[test]
-    fn real_linux_keeps_gstreamer_ranks() {
-        assert_eq!(feature_ranks(None, false), None);
-        assert_eq!(feature_ranks(Some("avdec_h264:MAX"), false), None);
+    fn l157_real_linux_keeps_gstreamer_ranks_only_when_asked() {
+        assert_eq!(feature_ranks(None, false, true), None);
+        assert_eq!(feature_ranks(Some("avdec_h264:MAX"), false, true), None);
+    }
+
+    #[test]
+    fn l157_real_linux_puts_gpu_decoders_under_software() {
+        let ours = feature_ranks(None, false, false).unwrap();
+        assert!(ours.starts_with("vah264dec:MARGINAL,"));
+        for d in ["vaapih264dec", "nvh264dec", "vulkanh264dec", "v4l2h264dec"] {
+            assert!(ours.contains(&format!("{d}:MARGINAL")), "{d}");
+        }
+        assert!(!ours.contains("avdec"));
+        // The user's own entries come last and win.
+        let mixed = feature_ranks(Some("vah264dec:MAX"), false, false).unwrap();
+        assert!(mixed.starts_with(&ours) && mixed.ends_with(",vah264dec:MAX"));
+    }
+
+    #[test]
+    fn l157_hw_decode_switch() {
+        for on in ["1", "yes", "on", "auto", " 1 "] {
+            assert!(hw_decode_asked(Some(on)), "{on}");
+        }
+        for off in ["", "0", "off", "NO", "false"] {
+            assert!(!hw_decode_asked(Some(off)), "{off}");
+        }
+        assert!(!hw_decode_asked(None));
+    }
+
+    #[test]
+    fn l157_autoplugging_takes_rank_then_name() {
+        // GStreamer 1.24 on Mint 22 with a VA driver: the GPU decoder wins.
+        assert_eq!(autoplugged(&[("avdec_h264", 256), ("vah264dec", 257), ("openh264dec", 64)]), Some("vah264dec"));
+        // After L157's ranks.
+        assert_eq!(autoplugged(&[("avdec_h264", 256), ("vah264dec", 64), ("openh264dec", 64)]), Some("avdec_h264"));
+        // A tie goes to the name first in order; rank 0 never.
+        assert_eq!(autoplugged(&[("vah264dec", 64), ("openh264dec", 64)]), Some("openh264dec"));
+        assert_eq!(autoplugged(&[("nvh264dec", 0)]), None);
+        assert_eq!(autoplugged(&[]), None);
     }
 
     #[test]
     fn wsl_ranks_out_gpu_decoders_and_the_user_wins() {
-        let ours = feature_ranks(None, true).unwrap();
+        let ours = feature_ranks(None, true, false).unwrap();
         assert!(ours.starts_with("nvh264dec:NONE,"));
         assert!(ours.contains("vulkanh264dec:NONE"));
-        assert_eq!(feature_ranks(Some("  "), true).as_deref(), Some(ours.as_str()));
-        let mixed = feature_ranks(Some("nvh264dec:MAX"), true).unwrap();
+        assert_eq!(feature_ranks(None, true, true).as_deref(), Some(ours.as_str()));
+        assert_eq!(feature_ranks(Some("  "), true, false).as_deref(), Some(ours.as_str()));
+        let mixed = feature_ranks(Some("nvh264dec:MAX"), true, false).unwrap();
         assert!(mixed.ends_with(",nvh264dec:MAX"));
         assert!(mixed.starts_with(&ours));
     }
