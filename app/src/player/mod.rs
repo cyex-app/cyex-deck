@@ -6,6 +6,7 @@ pub mod blank;
 pub mod clip_save;
 pub mod clips;
 mod device;
+pub mod log;
 #[cfg(feature = "mocks")]
 pub mod mock;
 pub mod positions;

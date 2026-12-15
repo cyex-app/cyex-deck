@@ -58,6 +58,12 @@ pub fn player_close(app: AppHandle, id: String) {
     player::close(&app, &id);
 }
 
+/// L159 A line for logs/player.log (stall steps).
+#[tauri::command]
+pub fn player_log(line: String) {
+    player::log::write(&line);
+}
+
 /// V103-07 Whether another player plays this channel now, so a new one can start paused.
 #[tauri::command]
 pub fn player_playing(app: AppHandle, login: String) -> bool {

@@ -587,8 +587,14 @@
               ? 'Not available in your country.'
               : failure === 'codecs'
                 ? CODECS_TEXT
-                : 'The stream didn’t load.'}
+                : failure === 'stalled'
+                  ? 'The video stopped.'
+                  : 'The stream didn’t load.'}
         </span>
+        {#if failure === 'stalled' && engine?.stallReason}
+          <!-- L159 Why, in a few words; the details are in logs/player.log. -->
+          <span class="why">{engine.stallReason}</span>
+        {/if}
         {#if failure !== 'offline' && failure !== 'codecs'}
           <button class="retry" onclick={() => ((tries = 0), engine && void start(engine, engine.choice, login, account))}>
             <Icon name="refresh" size={14} />Try again
@@ -771,6 +777,10 @@
   .adleft {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
+  }
+  .why {
+    max-width: 46ch;
+    font-size: 0.8rem;
   }
   .center.held {
     font-size: 0.85rem;

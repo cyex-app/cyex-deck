@@ -14,9 +14,13 @@ class SoundGate {
   private listening = false;
   private readonly backs = new Set<(lost: boolean) => void>();
 
-  /** Players must not call into the sound system now. */
+  /** Players must not call into the sound system now. L160 Only while it's stalled (connected,
+   *  no answer): that's what WebKit waits on. With none at all ("gone": no socket, refused)
+   *  GStreamer's sink fails at once and the video plays without sound (WSL, 0.1.14: played 3 min
+   *  with the server unreachable); holding then kept every player waiting for good on a system
+   *  without a PulseAudio-compatible server. L149's reload once it's back stays. */
   get blocked(): boolean {
-    return this.s.state !== 'ok';
+    return this.s.state === 'stalled';
   }
 
   /** A player came; the returned call says it's gone. Linux only: elsewhere nothing waits. */

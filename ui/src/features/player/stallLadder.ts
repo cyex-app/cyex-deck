@@ -1,0 +1,63 @@
+// L159 What a stalled live player tries next (d-4 found the stall, stall.ts). Before, every try
+// reopened the stream, every 10 s for as long as it stuck: a player that couldn't decode what
+// Twitch sent (0.1.14 report, Linux Mint .deb: "Stream stalled. Trying again…" over and over)
+// never said why or stopped. Now: a jump to live first (it flushes the pipeline, cheap), then
+// reopens; once GIVE_UP_TRIES tries are spent while the playlist went on well past the stuck
+// picture (the stream plays, this player can't), it stops and says so, with Try again. A stream
+// that stopped on Twitch's side (its playlist stands still) keeps being retried quietly.
+
+export type Rung = 'seek' | 'reopen' | 'giveup';
+
+/** Tries (the jump plus reopens) before it may give up: about 40 s with STALL_MS between. */
+export const GIVE_UP_TRIES = 4;
+/** How far (ms) the playlist's newest content must be past the picture that stuck: the stream
+ *  goes on without this player. Live latency alone keeps it a few seconds ahead. */
+export const GREW_MS = 15_000;
+
+/** The next step after `tries` tries. `ahead`: the playlist's newest content minus the newest
+ *  shown when it stalled (ms), null when unknown (then it never gives up). */
+export function rung(tries: number, ahead: number | null): Rung {
+  if (tries === 0) return 'seek';
+  if (tries >= GIVE_UP_TRIES && ahead !== null && ahead > GREW_MS) return 'giveup';
+  return 'reopen';
+}
+
+export interface StallFacts {
+  step: Rung | 'cleared';
+  tries: number;
+  readyState: number;
+  networkState: number;
+  pos: number;
+  /** Seconds buffered past the play head. */
+  ahead: number;
+  /** ms the playlist is past the stuck picture, null unknown. */
+  grew: number | null;
+  /** The element's error, if any: code and WebKit's/GStreamer's message. */
+  error: { code: number; message: string } | null;
+  /** The last hls.js error (details: message), '' when none. */
+  hls: string;
+  level: string;
+  dropped: { dropped: number; total: number } | null;
+  lowLatency: boolean;
+}
+
+const MEDIA_ERRORS = ['', 'aborted', 'network', 'decode', 'not supported'];
+
+/** One log line (logs/player.log) for a stall step. */
+export function stallLine(f: StallFacts): string {
+  const err = f.error ? ` error=${MEDIA_ERRORS[f.error.code] ?? f.error.code}${f.error.message ? `:${f.error.message}` : ''}` : '';
+  const grew = f.grew === null ? '?' : `${Math.round(f.grew / 1000)}s`;
+  const dropped = f.dropped ? ` dropped=${f.dropped.dropped}/${f.dropped.total}` : '';
+  return (
+    `stall ${f.step} try=${f.tries} ready=${f.readyState} net=${f.networkState} pos=${f.pos.toFixed(1)} buffered=${f.ahead.toFixed(1)}s ` +
+    `playlist+${grew} level=${f.level || '?'} ll=${f.lowLatency ? 'on' : 'off'}${dropped}${err}${f.hls ? ` hls=${f.hls}` : ''}`
+  ).slice(0, 600);
+}
+
+/** The reason under "The video stopped." (short, plain). `ahead`: seconds buffered past the play head. */
+export function stallReason(error: { code: number; message: string } | null, readyState: number, ahead: number): string {
+  if (error?.code === 3 || error?.code === 4) return error.message ? `The decoder failed: ${error.message.slice(0, 120)}` : 'The decoder failed.';
+  if (ahead < 0.5 && readyState < 2) return 'No video arrived, though the stream went on.';
+  if (readyState < 2) return 'No picture came from the video decoder.';
+  return 'The picture stopped while the stream went on.';
+}

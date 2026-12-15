@@ -428,6 +428,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         player::player_vod,
         rewind::player_rewind,
         player::player_close,
+        player::player_log,
         #[cfg(feature = "mocks")]
         crate::cards::dev_card,
         #[cfg(feature = "mocks")]

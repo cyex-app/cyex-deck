@@ -48,6 +48,8 @@ import { exposeLive, ll7Old, streamFmp4 } from './fmp4Stream';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
 import { hlsAnchor } from './hlsAnchor';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
+import { rung, stallLine, stallReason, type Rung } from './stallLadder';
+import { playerIpc } from '../../ipc/player';
 import { type Owed, owePlay, oweToggle } from './soundGate';
 import { soundGate } from './soundGate.svelte';
 import { handOff, park } from '../../lib/park';
@@ -62,7 +64,8 @@ function loadHls(): Promise<typeof HlsType> {
 
 /** Why playback stopped, from the proxy's answer. */
 /** L19 `codecs`: this system's video stack can't play it (Linux without GStreamer plugins). */
-export type Failure = 'offline' | 'gone' | 'geo' | 'subs' | 'network' | 'media' | 'codecs';
+/** L159 `stalled`: the picture stuck through every try while the stream went on (stallLadder.ts). */
+export type Failure = 'offline' | 'gone' | 'geo' | 'subs' | 'network' | 'media' | 'codecs' | 'stalled';
 
 export interface Level {
   index: number;
@@ -109,6 +112,8 @@ export class Engine {
   stalled = $state(false);
   /** V110-F62 The picture has been frozen for BUFFER_NOTE_MS, not yet stalled: a quiet note. */
   buffering = $state(false);
+  /** L159 Why it gave up on a stall (failure `stalled`), for the note under it. */
+  stallReason = $state('');
   /** d-4 Set by LivePlayer: an ad break waits on purpose, that's no stall. */
   adBreak = false;
   /** Live players: reopens the stream, live when `at` is null, else the VOD from there. */
@@ -145,6 +150,10 @@ export class Engine {
    *  hadn't moved by its first check (a tab opened while others load) read as stalled at once. */
   private stall = stallStart(performance.now());
   private stallTimer: ReturnType<typeof setInterval> | undefined;
+  /** L159 Tries since the stall began (stallLadder.ts). */
+  private stallTries = 0;
+  /** L159 The last hls.js error, for the stall log. */
+  private lastErr = '';
   private lastUpdate = 0;
   /** qd-2 Discontinuity (cc) of the fragment playing, null before one plays. */
   private playCc: number | null = null;
@@ -283,7 +292,10 @@ export class Engine {
     this.startAt = startAt;
     this.holding = hold;
     // d-4 A new source gets its full 10 s to start moving; a reopen after a stall keeps counting.
-    if (!this.stalled) this.stall = stallStart(performance.now(), this.video.currentTime);
+    if (!this.stalled) {
+      this.stall = stallStart(performance.now(), this.video.currentTime);
+      this.stallTries = 0;
+    }
     await this.load();
   }
 
@@ -665,6 +677,7 @@ export class Engine {
     });
     hls.on(Hls.Events.ERROR, (_, d) => {
       if (!d.fatal) this.erred = true;
+      this.lastErr = `${d.details}${d.error?.message ? `: ${d.error.message}` : ''}`.slice(0, 160);
       this.onError(Hls, d);
     });
     // v1.07 hls.js steps down a quality on a load error and stays there: once a segment
@@ -1081,10 +1094,53 @@ export class Engine {
     this.stall = r.s;
     this.steadyPull(active && performance.now() - r.s.at >= STILL_MS);
     this.buffering = active && !this.stalled && r.action === 'none' && !r.s.stalled && performance.now() - r.s.at >= BUFFER_NOTE_MS;
-    if (r.action === 'clear') this.stalled = false;
+    if (r.action === 'clear') {
+      this.stalled = false;
+      if (this.stallTries > 0 && active) this.logStall('cleared');
+      this.stallTries = 0;
+    }
     if (r.action !== 'retry') return;
     this.stalled = true;
-    this.onreopen?.(null);
+    // L159 A jump to live first, then reopens; gives up once the stream plainly goes on without it.
+    const step = rung(this.stallTries, this.edgeDate !== null && r.s.frontier !== null ? this.edgeDate - r.s.frontier : null);
+    this.logStall(step);
+    this.stallTries++;
+    if (step === 'giveup') return this.giveUp();
+    if (step === 'seek' && this.hls) void this.toLive(true);
+    else this.onreopen?.(null);
+  }
+
+  /** L159 The stall's step and the player's state, to logs/player.log through Rust. */
+  private logStall(step: Rung | 'cleared'): void {
+    const v = this.video;
+    const hls = this.hls;
+    const lv = hls && this.level >= 0 ? hls.levels[this.level] : undefined;
+    const q = typeof v.getVideoPlaybackQuality === 'function' ? v.getVideoPlaybackQuality() : null;
+    const line = stallLine({
+      step,
+      tries: this.stallTries,
+      readyState: v.readyState,
+      networkState: v.networkState,
+      pos: v.currentTime,
+      ahead: Math.max(0, (rangeEnd(v.buffered, v.currentTime) ?? v.currentTime) - v.currentTime),
+      grew: this.edgeDate !== null && this.stall.frontier !== null ? this.edgeDate - this.stall.frontier : null,
+      error: v.error ? { code: v.error.code, message: v.error.message } : null,
+      hls: this.lastErr,
+      level: lv ? `${lv.height}p ${lv.videoCodec ?? ''}`.trim() : '',
+      dropped: q ? { dropped: q.droppedVideoFrames, total: q.totalVideoFrames } : null,
+      lowLatency: this.lowLatency,
+    });
+    void playerIpc.log(line).catch(() => {});
+  }
+
+  /** L159 Every try spent while the stream went on: stop, say why, Try again restarts. */
+  private giveUp(): void {
+    const v = this.video;
+    const ahead = Math.max(0, (rangeEnd(v.buffered, v.currentTime) ?? v.currentTime) - v.currentTime);
+    this.stallReason = stallReason(v.error ? { code: v.error.code, message: v.error.message } : null, v.readyState, ahead);
+    this.stalled = false;
+    this.stallTries = 0;
+    this.fail('stalled');
   }
 
   /** L147 On Linux hls.js doesn't pull the play head to the edge while it stands still and
