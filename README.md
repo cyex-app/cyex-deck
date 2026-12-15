@@ -166,7 +166,7 @@ environment.systemPackages = [ pkgs.cyex-deck ];
 - The app has no open-source licence, so nixpkgs counts it as unfree. `nix run` and `nix profile install` from the flake work as they are; the overlay needs the `allowUnfreePredicate` line above.
 - Updates come through Nix: `nix profile upgrade cyex-deck`, or `nix flake update cyex-deck` and a rebuild on NixOS. The app still tells you when a version is out, but never downloads one.
 - Data lives where every Linux install keeps it: settings in `~/.config/cyex-deck`, the rest in `~/.local/share/cyex-deck`, the web cache in `~/.local/share/app.cyex.deck`. Removing the package leaves them.
-- Hardware video decoding uses your system's VA-API driver. On NixOS that's `hardware.graphics.enable = true` (plus your GPU's VA driver). With Nix on another distro the store can't see the host's GPU drivers: run it through [nixGL](https://github.com/nix-community/nixGL) (`nixGL cyex-deck`) if the window stays blank or video stutters.
+- Video decodes in software; with `CYEX_HW_DECODE=1` it uses your system's VA-API driver. On NixOS that's `hardware.graphics.enable = true` (plus your GPU's VA driver). With Nix on another distro the store can't see the host's GPU drivers: run it through [nixGL](https://github.com/nix-community/nixGL) (`nixGL cyex-deck`) if the window stays blank or video stutters.
 - Sign-ins are kept in the desktop's keyring (GNOME Keyring or KWallet). Without one you sign in again after each start.
 
 ## First start
@@ -250,6 +250,18 @@ To start fresh, close the app and delete these folders. **Settings → Backup an
 | The window stays blank | Install or update the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). |
 | Things broke after adding a plugin | Start with `--safe-mode`, then check the plugin's console (Settings → Plugins → `>_`). |
 | A feature is greyed out | Click its flag to sign in the way it needs. |
+
+### Linux
+
+Run `cyex-deck --diagnose` (AppImage: `./cyex-deck_<version>_amd64.AppImage --diagnose`) and send its output with `~/.local/share/cyex-deck/logs/start.log` and `player.log` when you report a problem. It lists versions, your session and GPU, which video decoder GStreamer picks, and what's missing.
+
+| Problem | What to do |
+|---|---|
+| The AppImage does nothing | Make it executable (file properties → *Allow executing as program*, or `chmod +x`). If cyex deck from the .deb is already running (check the tray), quit it first: only one copy runs at a time. |
+| "Cannot mount AppImage, please check your FUSE setup" | Install `fuse3` (it gives `fusermount3`), or start it with `APPIMAGE_EXTRACT_AND_RUN=1`. The AppImage doesn't need `libfuse2`. |
+| The AppImage says "GLIBC_2.39 not found" | It needs Ubuntu 24.04, Mint 22, Debian 13, Fedora 40 or newer. On older systems use the .deb or .rpm. |
+| "Stream stalled" over and over, or "The video stopped." | Install `gstreamer1.0-libav` and `gstreamer1.0-plugins-bad` (`--diagnose` says what's missing). cyex deck decodes video in software; `CYEX_HW_DECODE=1 cyex-deck` uses your GPU's decoder instead (try it only if software is too slow). |
+| Blank or flickering window (NVIDIA) | `WEBKIT_DISABLE_DMABUF_RENDERER=1 cyex-deck`. Still blank: also `WEBKIT_DISABLE_COMPOSITING_MODE=1`. |
 
 Found a bug? [Open an issue](https://github.com/cyex-app/cyex-deck/issues). Say what you did, what happened and what you expected, and add a screenshot if it helps.
 
