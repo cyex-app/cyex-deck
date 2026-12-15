@@ -5,7 +5,7 @@
 // (Settings › Menus); this file says what each row does.
 
 import type { MenuEntry } from '../../components/menu.svelte';
-import type { LayoutPart, ShowRow, Switch } from '../../components/menus/defs/parts';
+import type { Act, LayoutPart, ShowRow, Switch } from '../../components/menus/defs/parts';
 import { TAB_DEF, type TabCtx } from '../../components/menus/defs/tab';
 import { BAR_DEF, type BarCtx, closeTabs, GROUP_DEF, type GroupCtx } from '../../components/menus/defs/tabbar';
 import { TILE_DEF, type TileCtx } from '../../components/menus/defs/tile';
@@ -19,6 +19,7 @@ import { settings } from '../../lib/settings.svelte';
 import { mineFirstEntry } from '../miner/first';
 import { modviewPlace } from '../modview/where.svelte';
 import { statsPlace } from '../stats/view.svelte';
+import { withNever, withoutNever } from '../discord/discordText';
 import { tileState } from '../player/players.svelte';
 import { openAdd, openEdit, openGroupDialog } from './dialog.svelte';
 import { COLOR_ORDER, GROUP_COLORS } from './groupColors';
@@ -68,6 +69,7 @@ export function tabCtx(tab: Tab, targets: Tab[]): TabCtx {
     look: one && !feed ? lookEntry(tab) : null,
     mineFirst: one && !feed ? mineFirstEntry(list.map((t) => t.channel)) : null,
     stats: one && !feed && first && settings.v.stats?.enabled ? { run: () => statsPlace.openChannel(first.channel.id, first.channel.name) } : null,
+    discord: one && !feed && list.length === 1 ? discordAct(first.channel) : null,
     group: groupEntry(one ? 'Group' : `Group ${targets.length} tabs`, targets),
     pin: pinAct(targets),
     colour: colourEntry(targets),
@@ -341,4 +343,15 @@ export function groupMenu(group: TabGroup): MenuEntry[] {
     close: { run: () => tabs.close(members) },
   };
   return menuEntries(GROUP_DEF, ctx);
+}
+
+/** V116-10 Never share on Discord: on or off the list, while Discord activity is on. */
+function discordAct(c: { id: string; login: string }): (Act & { never: boolean }) | null {
+  const d = settings.v.general.discord;
+  if (!d.share) return null;
+  const never = d.never.some((x) => x.id === c.id);
+  return {
+    never,
+    run: () => void settings.patch('general', { discord: { ...d, never: never ? withoutNever(d.never, c.id) : withNever(d.never, c) } }),
+  };
 }

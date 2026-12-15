@@ -13,6 +13,7 @@ mod cosmetics;
 mod cyex;
 mod cyextv;
 mod dashboard;
+mod discord_activity;
 mod emotes;
 pub mod feeds;
 pub mod highlights;
@@ -537,6 +538,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         modes::streamer_state,
         modes::streamer_toggle,
         modes::streamer_bar_close,
+        discord_activity::discord_activity_on_air,
+        discord_activity::discord_activity_state,
+        discord_activity::discord_activity_pause,
         modes::overlay_click_through,
         modes::overlay_set_click_through,
         modes::hotkeys_failed,

@@ -87,6 +87,7 @@
   import { useRaidPop } from '../features/tabs/raidPop.svelte';
   import StreamerBar from './StreamerBar.svelte';
   import { useRootEffects } from './root.svelte';
+  import { useDiscordActivity } from '../features/discord/discordActivity.svelte';
   import { useNavHistory } from '../lib/navHistory.svelte';
   import { statsPlace } from '../features/stats/view.svelte';
   import { statsLookups } from './statsLookups';
@@ -362,6 +363,8 @@
   if (takeAppReloaded()) toast.info('App reloaded.', { key: 'app.reloaded' });
 
   useRootEffects();
+  // V116-10 Only the main window says what plays; a popped-out tab never counts.
+  if (currentWindow.isMain) useDiscordActivity(() => shownTab);
   useHotkeys({
     'tab.reload': () => reloadTabs('tab'),
     'tabs.reloadAll': () => reloadTabs('all'),

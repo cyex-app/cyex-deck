@@ -20,6 +20,7 @@ mod cyex;
 mod cyextv;
 mod dashboard;
 mod discord;
+mod discord_activity;
 mod emotes;
 mod feeds;
 mod hermes;

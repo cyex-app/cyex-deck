@@ -49,6 +49,30 @@ export const APP: Entry[] = [
     description: 'Closing the window keeps cyex deck running in the tray. Quit from the tray menu.',
     keywords: ['close', 'exit', 'quit', 'x', 'system tray', 'background'],
   },
+  // V116-10
+  {
+    id: 'general.discord.share',
+    page: 'general',
+    label: 'Share on Discord',
+    description: 'Your Discord profile says you watch Twitch, or which channel. Off by default.',
+    keywords: ['discord', 'rich presence', 'activity', 'status', 'privacy', 'watching', 'profile'],
+  },
+  {
+    id: 'general.discord.detail',
+    page: 'general',
+    label: 'What Discord shows',
+    description: 'Just “Watching Twitch”, or the channel’s name and picture.',
+    keywords: ['discord', 'rich presence', 'channel', 'privacy'],
+    anchor: 'general.discord.share',
+  },
+  {
+    id: 'general.discord.never',
+    page: 'general',
+    label: 'Never share on Discord',
+    description: 'Channels Discord never names. Watching one shows “Watching Twitch”.',
+    keywords: ['discord', 'hide', 'private', 'exclude', 'privacy'],
+    anchor: 'general.discord.share',
+  },
   {
     id: 'browse.hiddenCategories',
     page: 'general',

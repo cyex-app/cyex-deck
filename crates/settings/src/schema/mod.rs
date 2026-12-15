@@ -8,6 +8,7 @@ mod builtin_themes;
 mod chat;
 mod combos;
 mod commands;
+mod discord_activity;
 mod emotes;
 mod general;
 mod highlights;
@@ -44,6 +45,7 @@ pub use combos::{
     Combo, ComboDone, ComboError, ComboItem, ComboOp, Combos, MAX_COMBOS, MAX_NAME, NameError, WORDS, clean_name,
 };
 pub use commands::{Access, Automation, CommandRow, Commands, SavedTimer, TriggerMatch};
+pub use discord_activity::{DiscordActivity, DiscordDetail, NeverShare};
 pub use emotes::{BadgeSets, EmoteKey, EmoteSource, EmoteUse, Emotes};
 pub use general::{ChatPosition, FONTS, General, font_or_default, StreamerMode, StreamerWhen};
 pub(crate) use highlights::{MAX_FILTERS, MAX_GLOBAL, MAX_NEVER, MAX_RULES, MAX_WORDS};
