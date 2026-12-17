@@ -17,7 +17,7 @@ export const t = {
   align:'Alignment', start:'Start', center:'Centre', end:'End', resetAll:'Restore caption defaults',
   anchor:['Top left','Top centre','Top right','Middle left','Centre','Middle right','Bottom left','Bottom centre','Bottom right'],
   defaultHint:'Applies to streams that use your defaults', demo:'Sample captions',
-  look:'Appearance', off:'Off', starting:'Starting…', noModel:'No model installed', noAudio:'Audio unavailable',
+  look:'Appearance', off:'Off', starting:'Starting…', noModel:'No model installed', noAudio:'No audio', noAudioNotice:'No audio to caption',
   unsupportedLanguage:'Language unavailable', failed:'Captions unavailable', listening:'Listening',
   search:'Find a language', recent:'Recently used', languages:'Languages', detected:'Detected',
   horizontal:'Horizontal', vertical:'Vertical', sample:'Preview background', settingsHint:'Text, position, language and contrast',
@@ -36,4 +36,9 @@ export function status(s: CaptionStatus) {
   if (s.state !== 'listening') return t[s.state];
   const from = s.spoken ? language(s.spoken) : t.listening;
   return t[s.source] + ' · ' + from + (s.shown && s.shown !== s.spoken ? ' → ' + language(s.shown) : '');
+}
+/** Pass 4: what the picture says when CC is on but can't caption. Only a stream without sound
+ *  gets a line there (it would otherwise look like captions that never come). */
+export function notice(s: CaptionStatus) {
+  return s.state === 'unavailable' && s.reason === 'noAudio' ? t.noAudioNotice : '';
 }

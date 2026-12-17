@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { notice } from './captionText.ts';
 import { NO_AUDIO_S, SilenceWatch } from './silence.ts';
 
 const pcm = (amp: number) => Int16Array.from({ length: 2_400 }, (_, i) => (i % 2 ? amp : -amp));
@@ -47,4 +48,14 @@ test('N1 digital silence or no frames while playing -> noAudio; quiet audio neve
     p.tick(s, true);
   }
   assert.deepEqual(paused, []);
+});
+
+// N1b (pass 4): "no audio" is said on the picture, nothing else is.
+test('N1b only noAudio puts a line on the picture', () => {
+  assert.equal(notice({ state: 'unavailable', reason: 'noAudio' }), 'No audio to caption');
+  for (const reason of ['noModel', 'unsupportedLanguage', 'failed'] as const) {
+    assert.equal(notice({ state: 'unavailable', reason }), '');
+  }
+  assert.equal(notice({ state: 'starting' }), '');
+  assert.equal(notice({ state: 'off' }), '');
 });

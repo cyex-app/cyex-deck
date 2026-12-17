@@ -47,6 +47,7 @@
   import { globalLook, saveDefaults, saveTile } from '../captions/preferences';
   import CcButton from '../captions/CcButton.svelte';
   import CaptionOverlay from '../captions/CaptionOverlay.svelte';
+  import { notice } from '../captions/captionText';
   import GearButton from './GearButton.svelte';
   import Shell from './Shell.svelte';
   import Stats from './Stats.svelte';
@@ -96,6 +97,8 @@
   // captions-ui
   // captions pass 2: the real feed taps this player's video.
   const cc = captions(() => tile, globalLook, () => video, feed(() => video?.currentTime ?? 0, () => video), saveTile, saveDefaults);
+  // captions pass 4: a stream without sound says so on the picture instead of staying blank.
+  const ccNotice = $derived(notice(cc.status));
   const captionSettings = () => void notifyEvents.open({ kind: 'settings', page: 'general' });
   let shell = $state<Shell>();
   let engine = $state<Engine>();
@@ -577,8 +580,8 @@
       data-live-stream
     ></video>
     <!-- captions-ui -->
-    {#if video && !pip && !failure && ((cc.enabled && cc.text) || cc.adjusting)}
-      <CaptionOverlay {video} {mini} look={cc.look} text={cc.text} adjusting={cc.adjusting}
+    {#if video && !pip && !failure && ((cc.enabled && (cc.text || ccNotice)) || cc.adjusting)}
+      <CaptionOverlay {video} {mini} look={cc.look} text={cc.text || ccNotice} adjusting={cc.adjusting}
         onchange={(v) => cc.change(v)} close={() => cc.adjusting = false} />
     {/if}
     {#if pip}<PipNotice name={whoName(tile.channel.login, tile.channel.name)} avatar={info?.avatar} />{/if}

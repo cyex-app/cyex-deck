@@ -108,11 +108,13 @@ fn main() {
         let g = Generation(1);
         send(&ToWorker::Open { session: id, generation: g, pack: pack.clone(), lang: lang.clone() }, &mut stdin);
         // Wait for the open (the first one loads the model) so no frame waits behind the load.
+        let opened = Instant::now();
         while let Ok(m) = rx.recv_timeout(Duration::from_secs(60)) {
             if matches!(m, FromWorker::Opened { session, .. } if session == id) {
                 break;
             }
         }
+        let open_s = opened.elapsed().as_secs_f32();
         let t0 = Instant::now();
         let (mut finals, mut partials, mut chars, mut first) = (0, 0, 0, None);
         let mut drain = |deadline: Duration| {
@@ -140,7 +142,7 @@ fn main() {
         drain(Duration::from_millis(1_500));
         send(&ToWorker::Close { session: id }, &mut stdin);
         println!(
-            "{{\"file\":{:?},\"secs\":{:.1},\"finals\":{finals},\"partials\":{partials},\"chars\":{chars},\"firstFinal\":{},\"wall\":{:.1}}}",
+            "{{\"file\":{:?},\"secs\":{:.1},\"finals\":{finals},\"partials\":{partials},\"chars\":{chars},\"firstFinal\":{},\"wall\":{:.1},\"open\":{open_s:.2}}}",
             f.file_name().unwrap_or_default(),
             v.len() as f32 / 16_000.0,
             first.map_or("null".into(), |t: f64| format!("{t:.2}")),
