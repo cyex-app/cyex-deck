@@ -6,6 +6,17 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
+use serde::Deserialize;
+
+/// A send of a held Ctrl+Enter, as the chat box names it.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Held {
+    pub id: u32,
+    /// The keydown's own line: it starts the hold and always goes out.
+    #[serde(default)]
+    pub first: bool,
+}
+
 /// The last hold of each chat view: its id (the box picks one per hold), whether it is still
 /// on, and the room's refusal count when it began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,7 +32,16 @@ fn holds() -> MutexGuard<'static, HashMap<u32, Hold>> {
     HOLDS.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// A send of hold `id` in `view`; the first one starts it, with the room's refusal count now.
+/// The keydown's line of hold `id` in `view` is on its way: the hold starts, counting refusals
+/// from `refusals`. A hold already known (its end overtook this line) stays as it is.
+pub fn begin(view: u32, id: u32, refusals: u32) {
+    let mut m = holds();
+    if m.get(&view).is_none_or(|h| h.id != id) {
+        m.insert(view, Hold { id, on: true, refusals });
+    }
+}
+
+/// A repeat of hold `id` in `view`; without a `begin` the first one starts it, with the room's refusal count now.
 /// The count when the hold began, or `None` when it already ended (its end overtook this send),
 /// so nothing goes out.
 pub fn join(view: u32, id: u32, refusals: u32) -> Option<u32> {
@@ -92,6 +112,21 @@ mod tests {
         end(v, 3);
         assert_eq!(join(v, 3, 0), None);
         forget(v);
+    }
+
+    /// The keydown's line sets the count, so Twitch refusing that very line stops the repeats.
+    #[test]
+    fn the_count_starts_at_the_keydown() {
+        let v = V + 3;
+        begin(v, 9, 2);
+        assert_eq!(join(v, 9, 3), Some(2));
+        assert!(!on(v, 9, 3));
+        // An end that overtook the keydown's line isn't undone by it.
+        end(v + 1, 4);
+        begin(v + 1, 4, 0);
+        assert_eq!(join(v + 1, 4, 0), None);
+        forget(v);
+        forget(v + 1);
     }
 
     #[test]
