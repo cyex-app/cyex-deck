@@ -564,7 +564,16 @@ fn bench(args: &Args, repo: &Path, assets: &Path) -> ExitCode {
                         "{lang}: {n} streams {arr} batch {max_batch} repeat {}",
                         r + 1
                     ));
-                    let load = machine_load();
+                    let mut load = machine_load();
+                    // `--wait-load N`: wait (up to 30 min) until total machine load is under N %.
+                    if let Some(limit) = args.flags.get("wait-load").and_then(|v| v.parse::<f64>().ok()) {
+                        let t0 = std::time::Instant::now();
+                        while load.is_some_and(|l| l >= limit) && t0.elapsed().as_secs() < 1_800 {
+                            log(&format!("  machine load {load:?} % >= {limit} %: waiting"));
+                            std::thread::sleep(std::time::Duration::from_secs(30));
+                            load = machine_load();
+                        }
+                    }
                     log(&format!("  machine load before: {load:?} %"));
                     let r = if isolate {
                         run_isolated(&args.flags, lang, n, arr)
@@ -693,8 +702,8 @@ fn engine_opts(flags: &HashMap<String, String>) -> run::Opts {
 /// Flags handed to the isolated worker: everything that shapes the engine, nothing about
 /// reporting or which runs to do.
 fn worker_args(flags: &HashMap<String, String>, lang: &str, n: usize, arrival: &str) -> Vec<String> {
-    const SKIP: [&str; 9] = [
-        "streams", "arrival", "repeat", "output", "compare", "isolate", "language", "no-quality", "suite",
+    const SKIP: [&str; 10] = [
+        "streams", "arrival", "repeat", "output", "compare", "isolate", "language", "no-quality", "suite", "wait-load",
     ];
     let mut keys: Vec<&String> = flags.keys().filter(|k| !SKIP.contains(&k.as_str())).collect();
     keys.sort();
