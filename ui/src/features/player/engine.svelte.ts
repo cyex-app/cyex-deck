@@ -53,7 +53,7 @@ import { playerIpc } from '../../ipc/player';
 import { type Owed, owePlay, oweToggle } from './soundGate';
 import { soundGate } from './soundGate.svelte';
 import { handOff, park } from '../../lib/park';
-import { playRefusal, StallWatch, type WatchCounts } from './stallWatch';
+import { playRefusal, shownOf, StallWatch, type WatchCounts } from './stallWatch';
 import { isTorn, tornDue, tornStart } from './torn';
 
 let hlsModule: Promise<typeof HlsType> | null = null;
@@ -901,8 +901,8 @@ export class Engine {
   private shownFrames(): number | null {
     const v = this.video;
     if (this.out || this.audioNow || v.paused || typeof v.getVideoPlaybackQuality !== 'function') return null;
-    const q = v.getVideoPlaybackQuality();
-    return q.totalVideoFrames - q.droppedVideoFrames;
+    // L164 Not on Linux: WebKitGTK's count isn't cumulative.
+    return shownOf(platform.os === 'linux' ? null : v.getVideoPlaybackQuality(), platform.os);
   }
 
   private onError(Hls: typeof HlsType, d: ErrorData): void {

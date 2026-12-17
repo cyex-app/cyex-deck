@@ -110,3 +110,12 @@ export function playRefusal(e: unknown): { name: string; quiet: boolean } {
   const n = typeof name === 'string' && name ? name : 'Error';
   return { name: n, quiet: n === 'AbortError' };
 }
+
+/** L164 Frames shown so far (decoded minus dropped), or null where the count isn't one. WebKitGTK's
+ *  `totalVideoFrames` isn't cumulative (21 after 898 s of play, WSL 24.04, 2026/12/17), so a count
+ *  that falls back and climbs again would read as frames shown while the clock stands: on Linux the
+ *  stall check goes by the media clock only. */
+export function shownOf(q: { totalVideoFrames: number; droppedVideoFrames: number } | null, os: string): number | null {
+  if (!q || os === 'linux') return null;
+  return q.totalVideoFrames - q.droppedVideoFrames;
+}
