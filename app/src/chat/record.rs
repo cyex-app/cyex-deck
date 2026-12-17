@@ -326,7 +326,8 @@ fn emote_asset(provider: Provider, id: &str, animated: bool) -> (String, String)
             "twitch",
             format!("https://static-cdn.jtvnw.net/emoticons/v2/{e}/default/dark/2.0"),
         ),
-        Provider::Seventv => ("seventv", format!("https://cdn.7tv.app/emote/{e}/2x.webp")),
+        // V116-16 7TV's own URL; the picked host is applied when it's fetched (save_asset).
+        Provider::Seventv => ("seventv", cyex_emotes::seventv::cdn::emote(&e, "2x.webp")),
         Provider::Bttv => ("bttv", format!("https://cdn.betterttv.net/emote/{e}/2x.webp")),
         // V112-01 The id is `<emote>.<picture folder>` (cyex_emotes::cyextv::api::deck_id).
         Provider::Cyextv => (
@@ -344,6 +345,16 @@ fn emote_asset(provider: Provider, id: &str, animated: bool) -> (String, String)
     (format!("emote:{name}:{id}"), url)
 }
 
+/// V116-16 The 7TV picture host from settings.
+fn seventv_cdn(app: &AppHandle) -> cyex_emotes::seventv::cdn::Cdn {
+    use crate::settings::Settings;
+    use cyex_settings::{Partition, schema::{Chat, SevenTvCdn}};
+    match app.state::<Settings>().read::<Chat>(Partition::Chat).seventv_cdn {
+        SevenTvCdn::SevenTv => cyex_emotes::seventv::cdn::Cdn::SevenTv,
+        SevenTvCdn::Lilb => cyex_emotes::seventv::cdn::Cdn::Lilb,
+    }
+}
+
 async fn save_asset(app: &AppHandle, id: &str, key: &str, dir: &std::path::Path, url: &str) {
     // V110-F85 A busy chat has many new emotes at once: four downloads at a time.
     let Ok(_slot) = DOWNLOADS.acquire().await else { return };
@@ -353,7 +364,15 @@ async fn save_asset(app: &AppHandle, id: &str, key: &str, dir: &std::path::Path,
         return;
     }
     let http = app.state::<crate::auth::Auth>().http.clone();
-    let Ok(bytes) = http.get_bytes(url, MAX_ASSET).await else {
+    // V116-16 A 7TV picture from the host picked in settings, then 7TV's own once if that fails.
+    let mut bytes = None;
+    for u in cyex_emotes::seventv::cdn::tries(seventv_cdn(app), url) {
+        if let Ok(b) = http.get_bytes(&u, MAX_ASSET).await {
+            bytes = Some(b);
+            break;
+        }
+    }
+    let Some(bytes) = bytes else {
         return;
     };
     let ext = sniff(&bytes);
@@ -500,6 +519,16 @@ mod tests {
             "https://cdn.frankerfacez.com/emote/1/animated/2"
         );
         assert_eq!(sniff(b"GIF89a"), "gif");
+    }
+
+    /// V116-16 T8 A 7TV picture is saved under a host-free key from 7TV's own URL; the host is
+    /// picked only when it is fetched.
+    #[test]
+    fn v116_16_seventv_assets_keep_7tvs_url_and_key() {
+        let (key, url) = emote_asset(Provider::Seventv, "01FG70GMPR00021TQRJX35KWP1", true);
+        assert_eq!(key, "emote:seventv:01FG70GMPR00021TQRJX35KWP1");
+        assert_eq!(url, cyex_emotes::seventv::cdn::emote("01FG70GMPR00021TQRJX35KWP1", "2x.webp"));
+        assert!(url.starts_with(cyex_emotes::seventv::cdn::ORIGIN));
     }
 
     /// V110-N1 (A1-3) A failing writer is reported and its bytes aren't counted.

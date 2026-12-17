@@ -13,7 +13,8 @@ import { emotesIpc } from '../../ipc/emotes';
 import { applyAnswer, applyPushed } from './lookMap';
 import { CappedMap } from '../../lib/capped';
 import { paintClassOf } from './paintGate';
-import { loadAll, loadPicture, paintUrls } from './paintPics';
+import { loadAll, loadPicture, paintOn, paintUrls } from './paintPics';
+import { loadVia } from '../../lib/sevenTvCdn';
 
 const BATCH_MS = 60;
 /** V114 Paints known but not drawn, and paint names, kept at most. 7TV has a few hundred paints, so
@@ -156,12 +157,19 @@ class LooksStore {
       this.pending.delete(p.id);
       // 1.37 Picture paints wait for their pictures (paintPics.ts); a failed CSS picture never recovers.
       const urls = paintUrls(p);
-      if (urls.length)
-        void loadAll(urls, loadPicture, sleep).then(() => {
-          this.addRules(p);
+      if (urls.length) {
+        // V116-16 From the picked host; a picture the mirror misses comes from 7TV's (sevenTvCdn.ts).
+        const used = new Map<string, string>();
+        const load = async (u: string) => {
+          const got = await loadVia(u, loadPicture);
+          if (got) used.set(u, got);
+          return !!got;
+        };
+        void loadAll(urls, load, sleep).then(() => {
+          this.addRules(paintOn(p, used));
           this.readyTick++;
         });
-      else this.addRules(p);
+      } else this.addRules(p);
       any = true;
     }
     return any;

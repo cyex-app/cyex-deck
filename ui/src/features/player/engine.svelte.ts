@@ -46,6 +46,7 @@ import { exposeLive, ll7Old, streamFmp4 } from './fmp4Stream';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
 import { hlsAnchor } from './hlsAnchor';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
+import { playRefusal, StallWatch, type WatchCounts } from './stallWatch';
 import { isTorn, tornDue, tornStart } from './torn';
 
 let hlsModule: Promise<typeof HlsType> | null = null;
@@ -139,6 +140,20 @@ export class Engine {
    *  hadn't moved by its first check (a tab opened while others load) read as stalled at once. */
   private stall = stallStart(performance.now());
   private stallTimer: ReturnType<typeof setInterval> | undefined;
+  /** V116-17 What the clock and the picture did between checks, from the media events. */
+  private readonly watch = new StallWatch();
+  /** V116-17 (c, e) This load (or media recovery) has media in: the stall clock may run. */
+  private loaded = false;
+  /** V116-17 Frames shown (decoded minus dropped) at the last check, null when not counted. */
+  private framesAt: number | null = null;
+  /** V116-17 Out of sight (sight()): no frame counting. */
+  private out = false;
+  /** V116-17 (d) Diagnostics, read over CDP as `video.cyexStall`; never shown. */
+  private readonly diag: { counts: WatchCounts; refusals: Record<string, number>; lastRefusal: { name: string; at: number } | null } = {
+    counts: this.watch.counts,
+    refusals: {},
+    lastRefusal: null,
+  };
   private lastUpdate = 0;
   /** qd-2 Discontinuity (cc) of the fragment playing, null before one plays. */
   private playCc: number | null = null;
@@ -200,6 +215,7 @@ export class Engine {
       playing: () => {
         this.playing = true;
         this.waiting = false;
+        this.loaded = true;
         this.st = landed(this.st);
       },
       pause: () => this.onPause(),
@@ -211,8 +227,16 @@ export class Engine {
         this.checkGone();
       },
       canplay: () => this.onCanplay(),
-      timeupdate: () => this.tick(),
-      seeked: () => this.tick(),
+      timeupdate: () => {
+        this.watch.time(video.currentTime, performance.now(), video.seeking, video.playbackRate);
+        this.tick();
+      },
+      // V116-17 Seeks (ours, hls.js's nudges and hole skips) are no play.
+      seeking: () => this.watch.seeking(),
+      seeked: () => {
+        this.watch.seeked(video.currentTime, performance.now());
+        this.tick();
+      },
       // Q21 a The rewind VOD ran out after the stream ended.
       ended: () => this.dvr && this.fail('offline'),
       enterpictureinpicture: () => this.sight(),
@@ -220,6 +244,7 @@ export class Engine {
     };
     for (const [name, f] of Object.entries(set)) on(name, f);
     if (live) this.stallTimer = setInterval(() => this.checkStall(), 1000);
+    (video as unknown as { cyexStall?: unknown }).cyexStall = this.diag;
     const unShown = onShown((h) => {
       this.pageHidden = h;
       this.sight();
@@ -293,7 +318,7 @@ export class Engine {
     // Played again mid-jump after a pause: the jump plays when it lands.
     if (r.step === 'wait') return;
     if (r.step === 'direct') {
-      void this.video.play().catch(() => {});
+      void this.playNow();
       return;
     }
     clearTimeout(this.stopTimer);
@@ -301,13 +326,13 @@ export class Engine {
     const pos = r.pos;
     if (plan === 'stay') {
       this.hls?.resumeBuffering();
-      void this.video.play().catch(() => {});
+      void this.playNow();
     } else if (plan === 'sync') {
       await this.toLive(true);
     } else if (plan === 'reload') {
       if (this.hls) {
         this.hls.startLoad(pos);
-        void this.video.play().catch(() => {});
+        void this.playNow();
       } else this.onreopen?.(pos);
     } else {
       this.onreopen?.(null);
@@ -343,7 +368,7 @@ export class Engine {
     if (play) this.armEdge();
     if (!needsLiveSeek(t, v.currentTime)) {
       hls.resumeBuffering();
-      if (play) void v.play().catch(() => {});
+      if (play) void this.playNow(v);
       return;
     }
     // qd-2 Seek first, then buffer: resumed at the old spot, hls.js first fetched the segments
@@ -352,7 +377,7 @@ export class Engine {
       this.moveIn(t - v.currentTime);
       v.currentTime = t;
       hls.resumeBuffering();
-      if (play) void v.play().catch(() => {});
+      if (play) void this.playNow(v);
       return;
     }
     // qd-2 Live is past a discontinuity the buffer isn't in (an ad switch, a restart): hls.js
@@ -379,7 +404,7 @@ export class Engine {
     else if (!landed && play) void this.load();
     else if (play) {
       this.armEdge();
-      await v.play().catch(() => {});
+      await this.playNow(v);
     }
   }
 
@@ -512,6 +537,7 @@ export class Engine {
     this.waiting = true;
     this.recovered = [];
     this.erred = false;
+    this.loaded = false;
     this.playCc = null;
     this.planned.clear();
     this.tornAt = null;
@@ -573,7 +599,7 @@ export class Engine {
         this.waiting = false;
         return this.markPaused(this.liveSrc ? undefined : this.startAt);
       }
-      void this.video.play().catch(() => {});
+      void this.playNow();
     });
     hls.on(Hls.Events.LEVEL_SWITCHED, (_, d) => {
       if (!this.replay) this.level = d.level;
@@ -589,7 +615,12 @@ export class Engine {
     });
     hls.on(Hls.Events.ERROR, (_, d) => {
       if (!d.fatal) this.erred = true;
+      this.watchError(Hls, d);
       this.onError(Hls, d);
+    });
+    // V116-17 (c) Media is in: from now the stall clock runs (start-up was the loader's).
+    hls.on(Hls.Events.FRAG_BUFFERED, () => {
+      if (this.hls === hls) this.loaded = true;
     });
     // v1.07 hls.js steps down a quality on a load error and stays there: once a segment
     // loads again, the picked quality comes back (it stayed at 160p after a blip).
@@ -694,6 +725,7 @@ export class Engine {
     const out = outOfSight(this.hidden, this.pageHidden, document.pictureInPictureElement === this.video);
     // V108-P10 Out of sight it keeps more spare: late timers and the quality drop ran it dry.
     this.steer.away = out;
+    this.out = out;
     if (out) this.away.hide();
     else if (this.away.show()) {
       if (this.audioAway) {
@@ -737,8 +769,38 @@ export class Engine {
     const next = recoverMedia(this.recovered, Date.now());
     if (!next) return false;
     this.recovered = next;
+    // V116-17 (e) The recovery reattaches and reloads: it owns the player until media is in
+    // again, then the stall clock runs (no reopen on top of it).
+    this.loaded = false;
     this.hls?.recoverMediaError();
     return true;
+  }
+
+  /** V116-17 hls.js moved the play head itself (nudge, hole skip) or reported a stall. */
+  private watchError(Hls: typeof HlsType, d: ErrorData): void {
+    const E = Hls.ErrorDetails;
+    if (d.details === E.BUFFER_NUDGE_ON_STALL || d.details === E.BUFFER_SEEK_OVER_HOLE) this.watch.nudged(this.video.currentTime, performance.now());
+    else if (d.details === E.BUFFER_STALLED_ERROR) this.watch.counts.stalls++;
+  }
+
+  /** V116-17 (d) `play()` whose refusal is kept by name (`diag`), not swallowed. AbortError (a
+   *  new source or seek replaced it) is expected and stays quiet. */
+  private playNow(v: HTMLVideoElement = this.video): Promise<void> {
+    return v.play().catch((e: unknown) => {
+      const r = playRefusal(e);
+      this.diag.refusals[r.name] = (this.diag.refusals[r.name] ?? 0) + 1;
+      if (!r.quiet) this.diag.lastRefusal = { name: r.name, at: Date.now() };
+    });
+  }
+
+  /** V116-17 Frames shown so far (decoded minus dropped), read once per check while this player
+   *  shows and plays live video; null otherwise. Not requestVideoFrameCallback: it ran the page's
+   *  frame loop at video rate (main thread task time +1.5 % of a core per tile, measured). */
+  private shownFrames(): number | null {
+    const v = this.video;
+    if (this.out || this.audioNow || v.paused || typeof v.getVideoPlaybackQuality !== 'function') return null;
+    const q = v.getVideoPlaybackQuality();
+    return q.totalVideoFrames - q.droppedVideoFrames;
   }
 
   private onError(Hls: typeof HlsType, d: ErrorData): void {
@@ -974,12 +1036,34 @@ export class Engine {
     const active = !!this.session && this.liveSrc && !isPaused(this.st) && !this.st.pendingPause && !this.holding && !this.failure && !this.adBreak;
     const ready = !v.paused && !v.seeking && v.readyState >= 3;
     const date = this.hls?.playingDate?.getTime() ?? null;
-    const r = stallStep(this.stall, { now: performance.now(), pos: v.currentTime, active, ready, date, edge: this.edgeDate });
+    const now = performance.now();
+    // V116-17 (a, b) Play is what the clock did since the last check (events, not this sample),
+    // seeks left out; readyState is only context. Frames count when counted at both ends.
+    this.watch.time(v.currentTime, now, v.seeking, v.playbackRate);
+    const shown = this.shownFrames();
+    const counted = shown !== null && this.framesAt !== null;
+    // A new source starts its count at 0.
+    this.watch.frames = counted ? Math.max(0, shown - this.framesAt!) : 0;
+    const took = this.watch.take(counted);
+    this.framesAt = shown;
+    const r = stallStep(this.stall, {
+      now,
+      pos: v.currentTime,
+      active,
+      ready,
+      date,
+      edge: this.edgeDate,
+      clock: took.clock,
+      frames: took.frames,
+      loading: !this.loaded,
+    });
     this.stall = r.s;
-    this.buffering = active && !this.stalled && r.action === 'none' && !r.s.stalled && performance.now() - r.s.at >= BUFFER_NOTE_MS;
+    this.buffering = active && !this.stalled && r.action === 'none' && !r.s.stalled && now - r.s.at >= BUFFER_NOTE_MS;
     if (r.action === 'clear') this.stalled = false;
     if (r.action !== 'retry') return;
     this.stalled = true;
+    // V116-17 (c) The reopen is a start: it gets the loader's time before the next try.
+    this.loaded = false;
     this.onreopen?.(null);
   }
 

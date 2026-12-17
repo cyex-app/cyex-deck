@@ -41,4 +41,6 @@ test('V111-44 1x height from the CDN scale', () => {
   assert.equal(height1x('ffz', 'https://cdn.frankerfacez.com/emote/123/animated/2', 36), 18);
   assert.equal(height1x('seventv', 'blob:saved-copy', 64), null);
   assert.equal(height1x('seventv', 'https://cdn.7tv.app/emote/01ABC/1x.webp', 0), null);
+  // V116-16 T8 The same from a mirror: the size rule keys on 7TV's path, not the host.
+  assert.equal(height1x('seventv', 'https://cdn.lilb.dev/emote/01ABC/2x.webp', 14), 7);
 });

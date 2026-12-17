@@ -14,6 +14,13 @@ export function paintUrls(p: PaintStyle): string[] {
   return [...urls];
 }
 
+/** V116-16 The paint with each picture at the URL that loaded (`used`: 7TV's URL → loaded one). */
+export function paintOn(p: PaintStyle, used: Map<string, string>): PaintStyle {
+  if (!used.size) return p;
+  const swap = (css: string) => css.replace(/url\("([^"]+)"\)/g, (all, u: string) => (used.has(u) ? `url("${used.get(u)}")` : all));
+  return { ...p, css: swap(p.css), still: p.still == null ? p.still : swap(p.still) };
+}
+
 /** Loads every picture, trying a failed one again after each wait. True if all loaded. */
 export async function loadAll(
   urls: string[],

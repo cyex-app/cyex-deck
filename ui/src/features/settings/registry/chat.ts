@@ -495,6 +495,14 @@ export const CHAT: Entry[] = [
     description: 'A thin dark edge, so pale paints stay readable.',
     keywords: ['paint', 'light mode', 'readable', 'contrast'],
   },
+  // V116-16 Where 7TV pictures load from.
+  {
+    id: 'chat.seventvCdn',
+    page: 'emotes',
+    label: '7TV pictures from',
+    description: 'Emotes, badges, paints and profile pictures. The host you pick sees which ones you load.',
+    keywords: ['cdn', 'mirror', 'host', 'lilb', 'images', 'blocked', 'slow', 'seventv', '7tv'],
+  },
   {
     id: 'chat.sharePresence',
     page: 'emotes',

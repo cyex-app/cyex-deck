@@ -42,6 +42,8 @@ export const emotesIpc = {
   /** C23 */
   /** V108-C16 Their 7TV user id, or null without a 7TV account. */
   seventvUser: (twitchId: string) => invoke<string | null>('emotes_seventv_user', { twitchId }),
+  /** V116-16 Test builds: the local stand-in for the 7TV picture mirror, else null. */
+  cdnMock: () => invoke<string | null>('emotes_cdn_mock'),
   avatar: (login: string) => invoke<Avatar | null>('emotes_avatar', { login }),
   /** V113-21 cyex.tv's picture by Twitch user id. */
   cyextvAvatar: (userId: string) => invoke<Avatar | null>('emotes_cyextv_avatar', { userId }),

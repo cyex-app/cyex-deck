@@ -337,6 +337,18 @@ fn one_wrong_value_keeps_the_rest_of_the_file() {
 }
 
 #[test]
+fn v116_16_a_seventv_cdn_of_the_wrong_type_falls_back_alone() {
+    // T5 A number where a host name belongs: only that field goes back to 7TV's own.
+    let tmp = TempDir::new("store-seventv-cdn");
+    fs::write(tmp.path().join("chat.json"), r#"{"seventvCdn": 5, "sharePresence": false, "presenceOnOnce": true}"#).unwrap();
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (store, _) = open(tmp.path(), &clock);
+    let chat = store.read::<Chat>(Partition::Chat);
+    assert_eq!(chat.seventv_cdn, crate::schema::SevenTvCdn::SevenTv);
+    assert!(!chat.share_presence);
+}
+
+#[test]
 fn import_is_all_or_nothing() {
     let tmp = TempDir::new("store-import");
     let clock = Arc::new(FakeClock::at(day(9)));

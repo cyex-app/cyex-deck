@@ -39,7 +39,7 @@ pub use builtin_themes::{builtin_theme, builtin_themes, is_builtin_id, mono_coun
 pub use browse::{Browse, HiddenCategory, HomeLayout, LiveSort, OfflineSort};
 pub use chat::{
     BadgeToggles, Chat, DeletedStyle, EmoteText, GifMode, GiftSubs, LinkThumbs, ModButtons, NameStyle, Overlay, PaintToggles, SuggestStyle,
-    LinkResolver, PauseKey, Timestamps, UnlistedEmotes, UserNote,
+    LinkResolver, PauseKey, SevenTvCdn, Timestamps, UnlistedEmotes, UserNote,
 };
 pub use combos::{
     Combo, ComboDone, ComboError, ComboItem, ComboOp, Combos, MAX_COMBOS, MAX_NAME, NameError, WORDS, clean_name,

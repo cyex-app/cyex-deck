@@ -1,4 +1,4 @@
-<!-- Emotes, badges and paints (2.3, 2.4, C11, E2, E3, E4, D21, V110-E13). Stored in the chat
+<!-- Emotes, badges and paints (2.3, 2.4, C11, E2, E3, E4, D21, V110-E13, V116-16). Stored in the chat
      partition, except the extra badge sets (V108-N06), which are in emotes. One group per
      provider holds its switches. -->
 <script lang="ts">
@@ -15,6 +15,7 @@
   import { cyextvOn } from '../../../lib/cyextv';
   import { GROUPS } from '../emoteGroups';
   import ProviderGroup from './ProviderGroup.svelte';
+  import SevenTvCdnRow from './SevenTvCdnRow.svelte';
   import { PROVIDER_NAMES } from '../../emotes/emotes';
   import { hidden } from '../../emotes/hidden.svelte';
 
@@ -134,6 +135,7 @@
   <ProviderGroup group={g}>
     {#snippet extra()}
       {#if g.key === 'seventv'}
+        <SevenTvCdnRow />
         <Row setting="chat.paints.outlineLight" label="Outline paints in light themes" hint="A thin dark edge, so pale paints stay readable.">
           <Toggle
             label="Outline paints in light themes"

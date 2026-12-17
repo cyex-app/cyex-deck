@@ -6,6 +6,7 @@
 
 import { cyextvOn } from '../../lib/cyextv';
 import { settings } from '../../lib/settings.svelte';
+import { fallbackFor, noteLoaded } from '../../lib/sevenTvCdn';
 import { AVATAR_TIMEOUT_MS, FailedSet, next, type Phase } from './avatarFallback';
 import { avatars } from './avatars.svelte';
 
@@ -34,8 +35,18 @@ function probe(key: () => string, src: () => string | null) {
     };
     const img = new Image();
     img.referrerPolicy = 'no-referrer';
-    img.onload = () => step('load');
-    img.onerror = () => step('error');
+    // V116-16 A mirror miss tries 7TV's copy once before it counts as failed.
+    let retried = false;
+    img.onload = () => {
+      noteLoaded(img.src, retried);
+      step('load');
+    };
+    img.onerror = () => {
+      const back = retried ? null : fallbackFor(img.src);
+      if (!back) return step('error');
+      retried = true;
+      img.src = back;
+    };
     img.src = u;
     const t = setTimeout(() => step('timeout'), AVATAR_TIMEOUT_MS);
     return () => {

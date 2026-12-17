@@ -7,6 +7,7 @@ import type { Avatar } from '../../ipc/bindings/Avatar';
 import { emotesIpc } from '../../ipc/emotes';
 import { focus } from '../../lib/focus.svelte';
 import { CappedSet } from '../../lib/capped';
+import { cdnUrl } from '../../lib/sevenTvCdn';
 
 /** V114 Pictures kept, and people asked about (most have none); one dropped is asked again. */
 const MAX_PICTURES = 500;
@@ -56,7 +57,8 @@ class Avatars {
         .catch(() => {});
     }
     const a = this.map.get(key);
-    return a ? (focus.still ? a.still : a.url) : null;
+    // V116-16 From the host picked for 7TV pictures.
+    return a ? cdnUrl(focus.still ? a.still : a.url) : null;
   }
 }
 
