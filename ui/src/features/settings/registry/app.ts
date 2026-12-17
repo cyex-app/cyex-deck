@@ -10,9 +10,10 @@ export const APP: Entry[] = [
   // captions-ui
   {
     id: 'general.captions', page: 'general', label: t.title, description: t.settingsHint,
-    keywords: ['CC', 'subtitles', 'translation', 'opacity', 'font', 'outline', 'size', 'high contrast'],
+    keywords: ['CC', 'subtitles', 'translation', 'opacity', 'font', 'outline', 'size', 'high contrast',
+      'quality', 'accuracy', 'model'],
     keys: ['source','spoken','show','place.x','place.y','width','maxLines','align','font','size',
-      'weight','color','outline','back','backOpacity','contrast'].map(k => 'general.captions.' + k),
+      'weight','color','outline','back','backOpacity','contrast','model'].map(k => 'general.captions.' + k),
   },
   {
     id: 'general.chatFontFamily',

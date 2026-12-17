@@ -12,11 +12,14 @@ mod frame;
 mod registry;
 mod worker;
 
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, mpsc};
 
+use cyex_captions::packs::{self, Pack, Spoken, Tier};
 use cyex_captions::{CaptionEvent, CueKind};
 use cyex_settings::Partition;
-use cyex_settings::schema::Tabs;
+use cyex_settings::schema::{CaptionModel, General, Tabs};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
@@ -24,8 +27,8 @@ use tauri::{AppHandle, Manager};
 use crate::settings::Settings;
 use registry::{Refused, Registry};
 
-/// The one language of the prototype.
-const SPOKEN: &str = "en";
+/// Set by the first `caption_open`: until then settings changes skip captions entirely.
+static USED: AtomicBool = AtomicBool::new(false);
 
 pub enum Msg {
     Wake,
@@ -65,8 +68,8 @@ pub enum Status {
 }
 
 impl Status {
-    fn listening() -> Self {
-        Self::Listening { source: "onDevice", spoken: SPOKEN, shown: SPOKEN }
+    fn listening(spoken: &'static str) -> Self {
+        Self::Listening { source: "onDevice", spoken, shown: spoken }
     }
 }
 
@@ -106,15 +109,27 @@ fn send_status(id: u32, status: &Status) {
     deliver(id, sink, CaptionMsg::Status { status: status.clone() });
 }
 
-fn send_event(e: &CaptionEvent) {
+/// An event from the worker: sent to its window now, or held while its tile is hidden.
+fn send_event(e: CaptionEvent) {
     let id = e.session.0 as u32;
-    let (sink, tile, cue) = {
+    let held = {
         let mut s = lock();
         match s.reg.get_mut(id) {
             // An older generation than the audio already sent is stale (spec 21).
-            Some(en) if e.generation.0 >= en.generation => (Some(en.sink.clone()), en.tile.clone(), en.cue(e.cue)),
-            _ => return,
+            Some(en) if e.generation.0 >= en.generation => en.offer(e),
+            _ => None,
         }
+    };
+    if let Some(e) = held {
+        deliver_event(id, &e);
+    }
+}
+
+fn deliver_event(id: u32, e: &CaptionEvent) {
+    let (sink, tile, cue, spoken) = {
+        let mut s = lock();
+        let Some(en) = s.reg.get_mut(id) else { return };
+        (en.sink.clone(), en.tile.clone(), en.cue(e.cue), en.spoken)
     };
     let event = UiEvent {
         tile,
@@ -128,46 +143,96 @@ fn send_event(e: &CaptionEvent) {
         start: e.start,
         end: e.end,
         text: e.text.clone(),
-        spoken: SPOKEN,
-        shown: SPOKEN,
+        spoken,
+        shown: spoken,
         source: "onDevice",
     };
-    deliver(id, sink, CaptionMsg::Event { event });
+    deliver(id, Some(sink), CaptionMsg::Event { event });
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Available {
     on_device: bool,
+    /// Languages with an installed pack (pass 4: en, es, fr).
     languages: Vec<&'static str>,
+    /// The high-accuracy pack is installed (the setting is offered only then).
+    accurate: bool,
 }
 
-/// Whether this build can make captions: the worker exe and every pinned file are there.
-/// Looks for files only (no hashing, no loading).
+/// Which packs are installed under `root` (files only, no hashing).
+fn installed(root: &Path) -> impl Fn(&Pack) -> bool + '_ {
+    move |p| packs::present(root, p)
+}
+
+/// Whether this build can make captions, and in which languages: the worker exe and, per
+/// language, every pinned file of a pack. Looks for files only (no hashing, no loading).
 pub fn available() -> Available {
-    let ok = worker::exe().is_some_and(|p| p.is_file())
-        && worker::assets().is_some_and(|d| cyex_captions::assets::present(&d, cyex_captions::assets::EN));
-    Available { on_device: ok, languages: if ok { vec![SPOKEN] } else { Vec::new() } }
+    let root = worker::exe().is_some_and(|p| p.is_file()).then(worker::assets).flatten();
+    let Some(root) = root else {
+        return Available { on_device: false, languages: Vec::new(), accurate: false };
+    };
+    let languages = packs::languages(installed(&root));
+    let accurate = packs::has_tier(Tier::Accurate, installed(&root));
+    Available { on_device: !languages.is_empty(), languages, accurate }
+}
+
+fn tier(app: &AppHandle) -> Tier {
+    match app.state::<Settings>().read::<General>(Partition::General).captions.model {
+        CaptionModel::Accurate => Tier::Accurate,
+        CaptionModel::Standard => Tier::Light,
+    }
+}
+
+/// The developer override (`CYEX_CAPTIONS_PACK`): unlisted packs such as Kroko, tests only.
+fn dev_pack() -> Option<String> {
+    std::env::var(packs::DEV_OVERRIDE).ok().filter(|v| !v.is_empty())
+}
+
+fn pack_for(spoken: &str, tier: Tier) -> Option<&'static Pack> {
+    let root = worker::assets()?;
+    packs::resolve(spoken, tier, dev_pack().as_deref(), installed(&root))
 }
 
 const MAX_TILE_ID: usize = 64;
 
-/// CC on for `tile` in `window`. Returns the session id (0: none, the reason is on the channel).
-pub fn open(app: &AppHandle, window: &str, tile: &str, sink: Sink) -> Result<u32, String> {
+/// CC on for `tile` in `window`, captioned in `choice` (`auto` or a language tag). Returns the
+/// session id (0: none, the reason is on the channel).
+pub fn open(app: &AppHandle, window: &str, tile: &str, choice: &str, sink: Sink) -> Result<u32, String> {
     if tile.is_empty() || tile.len() > MAX_TILE_ID {
         return Err("Bad tile.".into());
     }
-    let tabs = app.state::<Settings>().read::<Tabs>(Partition::Tabs);
-    if !tabs.tiles().any(|t| t.id == tile) {
-        return Err("No such tile.".into());
+    if choice.is_empty() || choice.len() > 8 || !choice.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-') {
+        return Err("Bad language.".into());
     }
-    if !available().on_device {
+    let tabs = app.state::<Settings>().read::<Tabs>(Partition::Tabs);
+    let Some(channel) = tabs.tiles().find(|t| t.id == tile).map(|t| t.channel.id.clone()) else {
+        return Err("No such tile.".into());
+    };
+    let avail = available();
+    if !avail.on_device {
         let _ = sink.send(CaptionMsg::Status { status: Status::Unavailable { reason: "noModel" } });
         return Ok(0);
     }
+    // Spec 13: explicit choice, else the broadcast language from the tab live check, else en.
+    let hint = crate::tabs::live::language(app, &channel);
+    let route = match packs::spoken(choice, hint.as_deref(), &avail.languages) {
+        Spoken::Lang(l) => pack_for(l, tier(app)).map(|p| (l, p.id)),
+        Spoken::Unsupported => None,
+    };
+    let Some((spoken, pack)) = route else {
+        let _ = sink.send(CaptionMsg::Status { status: Status::Unavailable { reason: "unsupportedLanguage" } });
+        return Ok(0);
+    };
+    USED.store(true, Ordering::Relaxed);
     let _ = sink.send(CaptionMsg::Status { status: Status::Starting });
     let mut s = lock();
     let (id, _replaced) = s.reg.open(tile, window, sink);
+    if let Some(e) = s.reg.get_mut(id) {
+        e.spoken = spoken;
+        e.pack = pack;
+        e.hint = hint;
+    }
     let tx = match &s.manager {
         Some(tx) => tx.clone(),
         None => {
@@ -187,6 +252,55 @@ pub fn open(app: &AppHandle, window: &str, tile: &str, sink: Sink) -> Result<u32
     drop(s);
     let _ = tx.try_send(Msg::Wake);
     Ok(id)
+}
+
+/// Settings changed: a new quality tier moves every session to its pack (the worker swaps
+/// them; the old pack goes once unused). Nothing at all while captions were never used.
+pub fn on_settings(app: &AppHandle) {
+    if !USED.load(Ordering::Relaxed) {
+        return;
+    }
+    let tier = tier(app);
+    let moved: Vec<u32> = {
+        let mut s = lock();
+        let mut moved = Vec::new();
+        for id in s.reg.ids() {
+            let Some(e) = s.reg.get_mut(id) else { continue };
+            if e.failed || e.spoken.is_empty() {
+                continue;
+            }
+            if let Some(p) = pack_for(e.spoken, tier)
+                && p.id != e.pack
+            {
+                e.pack = p.id;
+                moved.push(id);
+            }
+        }
+        if !moved.is_empty()
+            && let Some(tx) = &s.manager
+        {
+            let _ = tx.try_send(Msg::Wake);
+        }
+        moved
+    };
+    for id in moved {
+        send_status(id, &Status::Starting);
+    }
+}
+
+/// The tile went out of sight (held tab, 0 px, minimised window) or came back. Hidden:
+/// events are held, newest only; shown: the newest is sent at once (spec 21).
+pub fn visible(window: &str, session: u32, shown: bool) {
+    let held = {
+        let mut s = lock();
+        match s.reg.get_mut(session) {
+            Some(e) if e.window == window => e.set_hidden(!shown),
+            _ => None,
+        }
+    };
+    if let Some(e) = held {
+        deliver_event(session, &e);
+    }
 }
 
 /// CC off (or the player went away).
@@ -228,12 +342,27 @@ pub fn audio(window: &str, body: &[u8]) -> Result<(), String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Debug {
-    sessions: Vec<(u32, String, String, u32)>,
+    sessions: Vec<DebugSession>,
     manager: bool,
     worker_pid: Option<u32>,
     restarts: u32,
     given_up: bool,
     counters: registry::Counters,
+}
+
+#[cfg(feature = "mocks")]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugSession {
+    id: u32,
+    tile: String,
+    window: String,
+    generation: u32,
+    spoken: &'static str,
+    pack: &'static str,
+    hint: Option<String>,
+    hidden: bool,
+    failed: bool,
 }
 
 #[cfg(feature = "mocks")]
@@ -243,7 +372,19 @@ pub fn debug() -> Debug {
         .reg
         .ids()
         .into_iter()
-        .filter_map(|id| s.reg.get(id).map(|e| (id, e.tile.clone(), e.window.clone(), e.generation)))
+        .filter_map(|id| {
+            s.reg.get(id).map(|e| DebugSession {
+                id,
+                tile: e.tile.clone(),
+                window: e.window.clone(),
+                generation: e.generation,
+                spoken: e.spoken,
+                pack: e.pack,
+                hint: e.hint.clone(),
+                hidden: e.hidden,
+                failed: e.failed,
+            })
+        })
         .collect();
     Debug {
         sessions,

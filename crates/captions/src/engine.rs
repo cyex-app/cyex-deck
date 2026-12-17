@@ -77,6 +77,8 @@ pub enum EngineError {
 
 struct Session<S> {
     generation: Generation,
+    /// Spoken language pinned on this session's streams (multilingual models), if any.
+    lang: Option<String>,
     stream: S,
     queue: BoundedQueue,
     gate: Option<SpeechGate>,
@@ -154,7 +156,7 @@ impl<B: RecognitionBackend> Engine<B> {
         Ok(self.backend.as_ref().expect("just loaded"))
     }
 
-    fn new_session(&mut self, generation: Generation) -> Result<Session<B::Stream>, EngineError> {
+    fn new_session(&mut self, generation: Generation, lang: Option<String>) -> Result<Session<B::Stream>, EngineError> {
         let (cap, pipeline, commit, agc) = (
             self.cfg.queue_cap,
             self.cfg.pipeline,
@@ -162,13 +164,14 @@ impl<B: RecognitionBackend> Engine<B> {
             self.cfg.agc,
         );
         let b = self.ensure_backend()?;
-        let stream = b.new_stream()?;
+        let stream = b.new_stream_for(lang.as_deref())?;
         let gate = match pipeline {
             Pipeline::Raw => None,
             Pipeline::Gated(g) => Some(SpeechGate::new(g, b.speech_detector()?)),
         };
         Ok(Session {
             generation,
+            lang,
             stream,
             queue: BoundedQueue::new(cap),
             gate,
@@ -186,10 +189,16 @@ impl<B: RecognitionBackend> Engine<B> {
     /// A tile became eligible (CC on and audio playing or visible). Loads the model on
     /// the first one.
     pub fn add_session(&mut self, id: SessionId, generation: Generation) -> Result<(), EngineError> {
+        self.add_session_in(id, generation, None)
+    }
+
+    /// As `add_session`, with the spoken language pinned on every stream of the session
+    /// (models that take it per stream; others ignore it).
+    pub fn add_session_in(&mut self, id: SessionId, generation: Generation, lang: Option<&str>) -> Result<(), EngineError> {
         if self.sessions.contains_key(&id) {
             return Err(EngineError::Duplicate);
         }
-        let s = self.new_session(generation)?;
+        let s = self.new_session(generation, lang.map(str::to_owned))?;
         self.sessions.insert(id, s);
         self.idle_since = None;
         Ok(())
@@ -224,8 +233,10 @@ impl<B: RecognitionBackend> Engine<B> {
             return Err(EngineError::Stale);
         }
         if generation > current {
-            // New playback timeline for this tile only: nothing of the old one survives.
-            let fresh = self.new_session(generation)?;
+            // New playback timeline for this tile only: nothing of the old one survives
+            // (but its language: that is the tile's choice, not the timeline's).
+            let lang = self.sessions.get(&id).and_then(|s| s.lang.clone());
+            let fresh = self.new_session(generation, lang)?;
             if let Some(old) = self.sessions.insert(id, fresh) {
                 self.stats.dropped_samples += old.queue.dropped_samples;
             }
@@ -388,7 +399,7 @@ impl<B: RecognitionBackend> Engine<B> {
             if closes {
                 if s.ending {
                     // After input_finished a stream takes no more audio: replace it.
-                    match b.new_stream() {
+                    match b.new_stream_for(s.lang.as_deref()) {
                         Ok(fresh) => s.stream = fresh,
                         Err(_) => b.reset(&mut s.stream),
                     }

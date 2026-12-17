@@ -13,7 +13,7 @@ use crate::{Http, Result};
 const BATCH: usize = 100;
 
 const FIELDS: &str = "fragment C on User { id login displayName profileImageURL(width: 70) offlineImageURL \
-    stream { type title viewersCount createdAt game { displayName } freeformTags { name } } }";
+    stream { type title viewersCount createdAt game { displayName } freeformTags { name } } broadcastSettings { language } }";
 
 /// A channel and whether it's live right now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
@@ -53,6 +53,14 @@ struct RawUser {
     #[serde(rename = "offlineImageURL")]
     offline_image_url: Option<String>,
     stream: Option<RawStream>,
+    // captions: the broadcast language, read with the rest (spec 13: no extra request).
+    #[serde(default)]
+    broadcast_settings: Option<RawBroadcast>,
+}
+
+#[derive(Deserialize)]
+struct RawBroadcast {
+    language: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -109,17 +117,29 @@ struct Users {
 
 /// Channels by user id, in chunks. Unknown or banned ones are left out.
 pub async fn channels_by_ids(http: &Http, ids: &[String]) -> Result<Vec<ChannelInfo>> {
+    Ok(channels_with_languages(http, ids).await?.0)
+}
+
+/// As `channels_by_ids`, plus each channel's broadcast language as Twitch has it (`EN`, `ES`,
+/// `OTHER`...): (user id, language). Captions use it as the spoken-language hint.
+pub async fn channels_with_languages(http: &Http, ids: &[String]) -> Result<(Vec<ChannelInfo>, Vec<(String, String)>)> {
     let q = format!("query($ids: [ID!]) {{ users(ids: $ids) {{ ...C }} }} {FIELDS}");
     let mut out = Vec::with_capacity(ids.len());
+    let mut langs = Vec::new();
     for chunk in ids.chunks(BATCH) {
         let vars = json!({ "ids": chunk });
         let data: Users = match query(http, Auth::PUBLIC, &q, vars.clone()).await {
             Err(e) if e.api_message() == Some("server error") => query(http, Auth::PUBLIC, &q, vars).await?,
             other => other?,
         };
-        out.extend(data.users.into_iter().flatten().map(ChannelInfo::from));
+        for u in data.users.into_iter().flatten() {
+            if let Some(l) = u.broadcast_settings.as_ref().and_then(|b| b.language.clone()).filter(|l| !l.is_empty()) {
+                langs.push((u.id.clone(), l));
+            }
+            out.push(ChannelInfo::from(u));
+        }
     }
-    Ok(out)
+    Ok((out, langs))
 }
 
 #[derive(Deserialize)]

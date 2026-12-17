@@ -3,6 +3,8 @@
   import { options } from './menuModel';
   import { t } from './captionText';
   import ColorField from '../settings/ColorField.svelte';
+  import { accurateInstalled } from './onDevice.svelte';
+  import { qualities, quality, setQuality } from './preferences';
 
   let { cc }: {cc:CaptionsUI} = $props();
   const look=$derived(cc.look);
@@ -16,6 +18,15 @@
       <button aria-pressed={look.source===source} onclick={()=>cc.change({source})}>{t[source]}</button>
     {/each}
   </div>
+{/if}
+{#if cc.caps.onDevice && accurateInstalled()}
+  <div class="label">{t.quality}</div>
+  <div class="buttons">
+    {#each qualities as q}
+      <button aria-pressed={quality()===q} onclick={()=>setQuality(q)}>{t[q]}</button>
+    {/each}
+  </div>
+  {#if quality()==='accurate'}<p class="hint">{t.accurateHint}</p>{/if}
 {/if}
 {#each (['width','backOpacity'] as const) as key}
   {@const disabled=key==='backOpacity' && look.contrast==='solid'}
@@ -49,6 +60,7 @@
 <button onclick={()=>cc.restore()}>{t.restore}</button>
 
 <style>
+  .hint {margin:2px 5px 4px;color:var(--muted);font-size:var(--text-sub);line-height:1.35;}
   .range {display:grid;grid-template-columns:1fr auto;gap:6px;padding:4px 6px;}
   output {font-variant-numeric:tabular-nums;}
   input {grid-column:1/-1;width:100%;accent-color:var(--accent-text);}

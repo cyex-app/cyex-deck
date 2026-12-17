@@ -10,7 +10,7 @@
 
 import workletUrl from './tap.worklet.ts?worker&url';
 import type { TapFrame, TapOptions } from './tap.worklet';
-import { OUT_RATE } from './resample.ts';
+import { frameStart, isCatchUp, type Place } from './seek.ts';
 
 /** 150 ms frames at 16 kHz. */
 const FRAME = 2_400;
@@ -61,8 +61,14 @@ export function tap(
   let node: AudioWorkletNode | undefined;
   let source: MediaStreamAudioSourceNode | undefined;
   let stream: MediaStream | undefined;
+  /** Where the play head was at the last frame (pass 4: catch-up seeks keep the generation). */
+  let place: Place | null = null;
   const bump = () => void generation++;
-  video.addEventListener('seeking', bump);
+  const seeking = () => {
+    if (!isCatchUp(place, video.currentTime, performance.now() / 1000)) bump();
+    place = null;
+  };
+  video.addEventListener('seeking', seeking);
   video.addEventListener('emptied', bump);
 
   /** Video tracks of the capture cost a copy of every picture: never keep one. */
@@ -92,8 +98,11 @@ export function tap(
         const f = e.data;
         const pcm = new Int16Array(f.pcm);
         if (!stopped && !video.paused) {
-          // The frame ended `c.currentTime - f.end` ago on the context's clock.
-          const start = video.currentTime - Math.max(0, c.currentTime - f.end) - pcm.length / OUT_RATE;
+          // The frame ended `c.currentTime - f.end` ago on the context's clock; the sound runs
+          // at the playback rate (low-latency steering, VOD speed).
+          const rate = video.playbackRate || 1;
+          const start = frameStart(video.currentTime, c.currentTime, f.end, pcm.length, rate);
+          place = { time: video.currentTime, at: performance.now() / 1000, rate };
           frame(pcm, start, generation);
         }
         if (!stopped) port.postMessage(f.pcm, [f.pcm]);
@@ -115,7 +124,7 @@ export function tap(
     stop() {
       if (stopped) return;
       stopped = true;
-      video.removeEventListener('seeking', bump);
+      video.removeEventListener('seeking', seeking);
       video.removeEventListener('emptied', bump);
       stream?.removeEventListener('addtrack', tracks);
       stream?.removeEventListener('removetrack', tracks);

@@ -11,6 +11,8 @@ use crate::backend::SpeechDetector;
 struct Log {
     loads: u32,
     batches: Vec<usize>,
+    /// Language of every stream made (RT4).
+    langs: Vec<Option<String>>,
 }
 
 struct Mock(Rc<RefCell<Log>>);
@@ -20,6 +22,7 @@ struct MStream {
     pending: Vec<f32>,
     finished: bool,
     words: Vec<String>,
+    lang: Option<String>,
 }
 
 struct Peak;
@@ -36,7 +39,14 @@ impl RecognitionBackend for Mock {
         16_000
     }
     fn new_stream(&self) -> Result<MStream, BackendError> {
-        Ok(MStream::default())
+        self.new_stream_for(None)
+    }
+    fn new_stream_for(&self, lang: Option<&str>) -> Result<MStream, BackendError> {
+        self.0.borrow_mut().langs.push(lang.map(str::to_owned));
+        Ok(MStream {
+            lang: lang.map(str::to_owned),
+            ..MStream::default()
+        })
     }
     fn accept(&self, s: &mut MStream, x: &[f32]) {
         s.pending.extend_from_slice(x);
@@ -65,7 +75,11 @@ impl RecognitionBackend for Mock {
         false
     }
     fn reset(&self, s: &mut MStream) {
-        *s = MStream::default();
+        // Like the online backend: the stream's own options survive a reset.
+        *s = MStream {
+            lang: s.lang.take(),
+            ..MStream::default()
+        };
     }
     fn speech_detector(&self) -> Result<Box<dyn SpeechDetector>, BackendError> {
         Ok(Box::new(Peak))
@@ -262,4 +276,32 @@ fn finish_resets_gate_and_level() {
         before,
         "non-speech after finish was decoded"
     );
+}
+
+/// RT4 (pass 4): the session's language reaches every stream it gets: the first one, the fresh
+/// one after an utterance ends (gate), after a reset, and after a generation bump.
+#[test]
+fn rt4_language_reaches_every_stream() {
+    let (mut e, log) = engine(Pipeline::Gated(GateConfig {
+        silence_max_abs: 2.0,
+        preroll_samples: 0,
+        hangover_samples: 1_600,
+    }));
+    e.add_session_in(S1, G0, Some("es")).unwrap();
+    e.add_session(S2, G0).unwrap();
+    let mut t = 0.0;
+    // Speech, then a long pause: the gate ends the utterance and a fresh stream is made.
+    for v in [0.3, 0.3, 0.3, 0.01, 0.01, 0.01, 0.01] {
+        e.push(S1, G0, t, &tone(v)).unwrap();
+        t += 0.1;
+        e.step(Instant::now());
+    }
+    // New timeline for S1.
+    e.push(S1, Generation(1), t, &tone(0.3)).unwrap();
+    e.step(Instant::now());
+    let langs = log.borrow().langs.clone();
+    let es = langs.iter().filter(|l| l.as_deref() == Some("es")).count();
+    let none = langs.iter().filter(|l| l.is_none()).count();
+    assert!(es >= 3, "first, after the end, after the bump: {langs:?}");
+    assert_eq!(none, 1, "S2 has no language: {langs:?}");
 }

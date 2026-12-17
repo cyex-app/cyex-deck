@@ -13,10 +13,18 @@ pub fn caption_available() -> Available {
     captions::available()
 }
 
-/// CC on for a tile in this window. Status and events arrive on `on_event`.
+/// CC on for a tile in this window, captioned in `spoken` (`auto` or a language tag). Status
+/// and events arrive on `on_event`.
 #[tauri::command]
-pub fn caption_open(app: AppHandle, window: WebviewWindow, tile: String, on_event: Channel<CaptionMsg>) -> CmdResult<u32> {
-    captions::open(&app, window.label(), &tile, on_event)
+pub fn caption_open(app: AppHandle, window: WebviewWindow, tile: String, spoken: String, on_event: Channel<CaptionMsg>) -> CmdResult<u32> {
+    captions::open(&app, window.label(), &tile, &spoken, on_event)
+}
+
+/// The tile went out of sight or came back: hidden tiles get no events, only the newest when
+/// shown again (spec 21).
+#[tauri::command]
+pub fn caption_visible(window: WebviewWindow, session: u32, visible: bool) {
+    captions::visible(window.label(), session, visible);
 }
 
 /// CC off, or the player went away.

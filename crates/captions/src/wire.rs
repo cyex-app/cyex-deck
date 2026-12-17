@@ -14,6 +14,9 @@ pub const MAX_FRAME: usize = 64 * 1024;
 pub const MAX_SAMPLES: usize = 16_000;
 /// Longest caption text sent back, in bytes (cut at a char boundary).
 pub const MAX_TEXT: usize = 4 * 1024;
+/// Longest pack id and language tag in an `Open`, in bytes.
+pub const MAX_PACK: usize = 64;
+pub const MAX_LANG: usize = 8;
 
 const K_OPEN: u8 = 1;
 const K_AUDIO: u8 = 2;
@@ -29,11 +32,15 @@ pub enum OpenError {
     NoModel,
     /// Anything else (the engine refused).
     Failed,
+    /// The pack would be one more than the worker loads at once (`packs::MAX_LOADED`).
+    TooMany,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ToWorker {
-    Open { session: SessionId, generation: Generation },
+    /// `pack`: a `packs::PACKS` id; `lang`: the spoken language pinned on the session's
+    /// streams (empty = none).
+    Open { session: SessionId, generation: Generation, pack: String, lang: String },
     Audio { session: SessionId, generation: Generation, media_time: f64, samples: Vec<i16> },
     Close { session: SessionId },
 }
@@ -65,6 +72,11 @@ fn put_u64(b: &mut Vec<u8>, v: u64) {
 fn put_f64(b: &mut Vec<u8>, v: f64) {
     b.extend_from_slice(&v.to_le_bytes());
 }
+/// One byte of length, then the bytes (short ids only).
+fn put_str(b: &mut Vec<u8>, s: &str) {
+    b.push(s.len() as u8);
+    b.extend_from_slice(s.as_bytes());
+}
 
 /// Cuts `s` to at most `max` bytes at a char boundary.
 pub fn clip(s: &str, max: usize) -> &str {
@@ -84,10 +96,16 @@ impl ToWorker {
         let start = out.len();
         put_u32(out, 0);
         match self {
-            Self::Open { session, generation } => {
+            Self::Open { session, generation, pack, lang } => {
+                if pack.len() > MAX_PACK || lang.len() > MAX_LANG {
+                    out.truncate(start);
+                    return Err(WireError::TooLarge);
+                }
                 out.push(K_OPEN);
                 put_u64(out, session.0);
                 put_u32(out, generation.0);
+                put_str(out, pack);
+                put_str(out, lang);
             }
             Self::Audio { session, generation, media_time, samples } => {
                 if samples.len() > MAX_SAMPLES {
@@ -115,7 +133,12 @@ impl ToWorker {
     pub fn decode(b: &[u8]) -> Result<Self, WireError> {
         let mut r = Cursor(b);
         let m = match r.u8()? {
-            K_OPEN => Self::Open { session: SessionId(r.u64()?), generation: Generation(r.u32()?) },
+            K_OPEN => Self::Open {
+                session: SessionId(r.u64()?),
+                generation: Generation(r.u32()?),
+                pack: r.str(MAX_PACK)?,
+                lang: r.str(MAX_LANG)?,
+            },
             K_AUDIO => {
                 let session = SessionId(r.u64()?);
                 let generation = Generation(r.u32()?);
@@ -149,6 +172,7 @@ impl FromWorker {
                     Ok(()) => 0,
                     Err(OpenError::NoModel) => 1,
                     Err(OpenError::Failed) => 2,
+                    Err(OpenError::TooMany) => 3,
                 });
             }
             Self::Event(e) => {
@@ -181,6 +205,7 @@ impl FromWorker {
                     0 => Ok(()),
                     1 => Err(OpenError::NoModel),
                     2 => Err(OpenError::Failed),
+                    3 => Err(OpenError::TooMany),
                     _ => return Err(WireError::Malformed),
                 };
                 Self::Opened { session, result }
@@ -269,6 +294,17 @@ impl<'a> Cursor<'a> {
     fn f64(&mut self) -> Result<f64, WireError> {
         Ok(f64::from_le_bytes(self.take(8)?.try_into().map_err(|_| WireError::Malformed)?))
     }
+    fn str(&mut self, max: usize) -> Result<String, WireError> {
+        let n = usize::from(self.u8()?);
+        if n > max {
+            return Err(WireError::Malformed);
+        }
+        let b = self.take(n)?;
+        if !b.iter().all(|c| c.is_ascii_graphic()) {
+            return Err(WireError::Malformed);
+        }
+        Ok(String::from_utf8_lossy(b).into_owned())
+    }
     fn end(&self) -> Result<(), WireError> {
         if self.0.is_empty() { Ok(()) } else { Err(WireError::Malformed) }
     }
@@ -294,7 +330,8 @@ mod tests {
     #[test]
     fn round_trip_to_worker() {
         let msgs = [
-            ToWorker::Open { session: SessionId(7), generation: Generation(2) },
+            ToWorker::Open { session: SessionId(7), generation: Generation(2), pack: "nemotron-3.5-560".into(), lang: "es".into() },
+            ToWorker::Open { session: SessionId(8), generation: Generation(0), pack: "en-fastconformer-480".into(), lang: String::new() },
             ToWorker::Audio { session: SessionId(7), generation: Generation(2), media_time: 12.5, samples: vec![0, -1, i16::MAX, i16::MIN] },
             ToWorker::Close { session: SessionId(u64::MAX) },
         ];
@@ -311,6 +348,7 @@ mod tests {
             FromWorker::Opened { session: SessionId(1), result: Ok(()) },
             FromWorker::Opened { session: SessionId(1), result: Err(OpenError::NoModel) },
             FromWorker::Opened { session: SessionId(1), result: Err(OpenError::Failed) },
+            FromWorker::Opened { session: SessionId(1), result: Err(OpenError::TooMany) },
             FromWorker::Event(CaptionEvent {
                 session: SessionId(3),
                 generation: Generation(4),
@@ -326,6 +364,28 @@ mod tests {
             let f = frame_of(|v| m.encode(v).unwrap());
             assert_eq!(FromWorker::decode(&body(&f)).unwrap(), m);
         }
+    }
+
+    // RT5 over-long or odd pack ids and languages, and unknown open errors, are refused.
+    #[test]
+    fn rt5_open_fields_are_checked() {
+        let mut v = Vec::new();
+        let long = ToWorker::Open { session: SessionId(1), generation: Generation(1), pack: "p".repeat(MAX_PACK + 1), lang: "en".into() };
+        assert!(long.encode(&mut v).is_err() && v.is_empty());
+        let long = ToWorker::Open { session: SessionId(1), generation: Generation(1), pack: "p".into(), lang: "x".repeat(MAX_LANG + 1) };
+        assert!(long.encode(&mut v).is_err() && v.is_empty());
+        let ok = ToWorker::Open { session: SessionId(1), generation: Generation(1), pack: "p".into(), lang: "en".into() };
+        let mut b = body(&frame_of(|v| ok.encode(v).unwrap()));
+        // The language length byte claims more than MAX_LANG.
+        let at = 1 + 8 + 4 + 2;
+        b[at] = (MAX_LANG + 1) as u8;
+        assert!(ToWorker::decode(&b).is_err());
+        b[at] = 2;
+        b[at + 1] = b' ';
+        assert!(ToWorker::decode(&b).is_err(), "not a tag");
+        let mut o = body(&frame_of(|v| FromWorker::Opened { session: SessionId(1), result: Ok(()) }.encode(v).unwrap()));
+        *o.last_mut().unwrap() = 9;
+        assert!(FromWorker::decode(&o).is_err());
     }
 
     #[test]

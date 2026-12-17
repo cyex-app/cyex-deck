@@ -6,6 +6,8 @@
 
 use std::collections::BTreeMap;
 
+use cyex_captions::CaptionEvent;
+
 use super::frame::Header;
 
 pub struct Entry<S> {
@@ -20,6 +22,14 @@ pub struct Entry<S> {
     /// this the window would take its cues for old ones and drop them.
     cue_base: u64,
     next_cue: u64,
+    /// Pass 4: the spoken language and the model pack the session runs on ("" until routed).
+    pub spoken: &'static str,
+    pub pack: &'static str,
+    /// Pass 4 (spec 21): the tile isn't on screen. Events are held, newest only, not sent.
+    pub hidden: bool,
+    held: Option<CaptionEvent>,
+    /// The broadcast language hint seen at open (diagnostics).
+    pub hint: Option<String>,
     pub sink: S,
 }
 
@@ -34,6 +44,23 @@ impl<S> Entry<S> {
     /// The worker was restarted: its cues start over.
     pub fn restarted(&mut self) {
         self.cue_base = self.next_cue;
+    }
+
+    /// An event for this tile: returned to send now, or held (replacing anything held) while
+    /// the tile is hidden, so a hidden tile never floods its window and nothing old replays.
+    pub fn offer(&mut self, e: CaptionEvent) -> Option<CaptionEvent> {
+        if self.hidden {
+            self.held = Some(e);
+            None
+        } else {
+            Some(e)
+        }
+    }
+
+    /// Shown or hidden; when shown again, the newest held event (to send now).
+    pub fn set_hidden(&mut self, hidden: bool) -> Option<CaptionEvent> {
+        self.hidden = hidden;
+        if hidden { None } else { self.held.take() }
     }
 }
 
@@ -87,6 +114,11 @@ impl<S> Registry<S> {
                 failed: false,
                 cue_base: 0,
                 next_cue: 0,
+                spoken: "",
+                pack: "",
+                hidden: false,
+                held: None,
+                hint: None,
                 sink,
             },
         );
@@ -140,9 +172,13 @@ impl<S> Registry<S> {
         self.sessions.get_mut(&id)
     }
 
-    /// Sessions the worker should run: (id, generation).
-    pub fn wanted(&self) -> Vec<(u32, u32)> {
-        self.sessions.iter().filter(|(_, e)| !e.failed).map(|(i, e)| (*i, e.generation)).collect()
+    /// Sessions the worker should run: (id, generation, pack, language).
+    pub fn wanted(&self) -> Vec<(u32, u32, &'static str, &'static str)> {
+        self.sessions
+            .iter()
+            .filter(|(_, e)| !e.failed)
+            .map(|(i, e)| (*i, e.generation, e.pack, e.spoken))
+            .collect()
     }
 
     pub fn ids(&self) -> Vec<u32> {
@@ -223,7 +259,7 @@ mod tests {
         // A new generation restarts the sequence.
         assert!(r.accept("main", &h(id, 3, 0)).is_ok());
         assert_eq!(r.counters, Counters { frames: 4, stale: 1, refused: 2, gaps: 1, dropped: 0 });
-        assert_eq!(r.wanted(), vec![(id, 3)]);
+        assert_eq!(r.wanted(), vec![(id, 3, "", "")]);
     }
 
     // W2 after a worker restart the cues keep going up, so the window doesn't drop them.
@@ -247,6 +283,41 @@ mod tests {
         let a = r.open("t1", "main", ()).0;
         let b = r.open("t2", "main", ()).0;
         r.get_mut(a).unwrap().failed = true;
-        assert_eq!(r.wanted(), vec![(b, 0)]);
+        let e = r.get_mut(b).unwrap();
+        e.pack = "nemotron-3.5-560";
+        e.spoken = "fr";
+        assert_eq!(r.wanted(), vec![(b, 0, "nemotron-3.5-560", "fr")]);
+    }
+
+    fn ev(cue: u64, revision: u32) -> CaptionEvent {
+        CaptionEvent {
+            session: cyex_captions::SessionId(1),
+            generation: cyex_captions::Generation(1),
+            cue,
+            revision,
+            kind: cyex_captions::CueKind::Partial,
+            start: 0.0,
+            end: 1.0,
+            text: format!("{cue}.{revision}"),
+        }
+    }
+
+    // H1 a hidden tile gets nothing; shown again, exactly the newest event; nothing older replays.
+    #[test]
+    fn h1_hidden_tiles_hold_the_newest_only() {
+        let mut r = Registry::<()>::default();
+        let id = r.open("t1", "main", ()).0;
+        let e = r.get_mut(id).unwrap();
+        assert!(e.offer(ev(0, 0)).is_some(), "shown: sent at once");
+        assert!(e.set_hidden(true).is_none());
+        let sent: Vec<_> = (1..40).filter_map(|i| e.offer(ev(i / 3, (i % 3) as u32))).collect();
+        assert!(sent.is_empty(), "hidden: nothing delivered");
+        let back = e.set_hidden(false).expect("newest held");
+        assert_eq!((back.cue, back.revision), (13, 0));
+        assert!(e.set_hidden(false).is_none(), "nothing older replays");
+        assert!(e.offer(ev(14, 0)).is_some());
+        // Hidden and shown with nothing new: nothing to send.
+        e.set_hidden(true);
+        assert!(e.set_hidden(false).is_none());
     }
 }

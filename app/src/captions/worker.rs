@@ -50,8 +50,8 @@ pub fn backoff(n: usize) -> Duration {
 struct Running {
     child: Child,
     stdin: BufWriter<ChildStdin>,
-    /// Sessions the worker has open, with the generation it was opened at.
-    open: BTreeMap<u32, u32>,
+    /// Sessions the worker has open: the generation and pack it was opened with.
+    open: BTreeMap<u32, (u32, &'static str)>,
     broken: bool,
 }
 
@@ -133,10 +133,13 @@ fn read(stdout: ChildStdout, wake: &SyncSender<Msg>, epoch: u32) {
             FromWorker::Ready => {}
             FromWorker::Opened { session, result } => {
                 let id = session.0 as u32;
+                let spoken = lock().reg.get(id).map_or("", |e| e.spoken);
                 let status = match result {
-                    Ok(()) => Status::listening(),
+                    Ok(()) => Status::listening(spoken),
                     Err(OpenError::NoModel) => Status::Unavailable { reason: "noModel" },
                     Err(OpenError::Failed) => Status::Unavailable { reason: "failed" },
+                    // More languages at once than the worker loads: this one can't run now.
+                    Err(OpenError::TooMany) => Status::Unavailable { reason: "unsupportedLanguage" },
                 };
                 if result.is_err()
                     && let Some(e) = lock().reg.get_mut(id)
@@ -145,7 +148,7 @@ fn read(stdout: ChildStdout, wake: &SyncSender<Msg>, epoch: u32) {
                 }
                 send_status(id, &status);
             }
-            FromWorker::Event(e) => send_event(&e),
+            FromWorker::Event(e) => send_event(e),
         }
     }
     // Ended or garbage: the manager checks the process right away.
@@ -252,10 +255,18 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
 
         let Some(r) = run.as_mut() else { continue };
         // Keep the worker's sessions in step with the registry.
-        for (id, generation) in &wanted {
-            if !r.open.contains_key(id) {
-                r.write(&ToWorker::Open { session: SessionId(u64::from(*id)), generation: Generation(*generation) }, &mut buf);
-                r.open.insert(*id, *generation);
+        // A session the worker doesn't have, or one moved to another pack (tier change): the
+        // worker opens it there (and drops the old pack once nothing uses it).
+        for (id, generation, pack, lang) in &wanted {
+            if r.open.get(id).is_none_or(|o| o.1 != *pack) {
+                let open = ToWorker::Open {
+                    session: SessionId(u64::from(*id)),
+                    generation: Generation(*generation),
+                    pack: (*pack).to_owned(),
+                    lang: (*lang).to_owned(),
+                };
+                r.write(&open, &mut buf);
+                r.open.insert(*id, (*generation, pack));
             }
         }
         let gone: Vec<u32> = r.open.keys().filter(|id| !wanted.iter().any(|w| w.0 == **id)).copied().collect();

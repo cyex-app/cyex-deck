@@ -12,6 +12,8 @@
   import FontPicker from '../FontPicker.svelte';
   import SectionHead from '../SectionHead.svelte';
   import CaptionsPreview from './CaptionsPreview.svelte';
+  import { accurateInstalled } from '../../captions/onDevice.svelte';
+  import { qualities, quality, setQuality, type Quality } from '../../captions/preferences';
 
   let { look: saved, caps, onchange: commit }: { look:Look; caps:CaptionCapabilities; onchange:(v:Partial<Look>)=>void }=$props();
   const offered=$derived(options(caps));
@@ -41,6 +43,12 @@
 {:else}
   <Row label={t.source}>
     <Select label={t.source} options={choices(offered.sources)} value={look.source} onchange={v=>onchange({source:v as Look['source']})}/>
+  </Row>
+{/if}
+{#if !offered.disabled && accurateInstalled()}
+  <Row label={t.quality} hint={quality()==='accurate' ? t.accurateHint : undefined} setting="general.captions">
+    <Select label={t.quality} options={qualities.map(value=>({value,label:t[value]}))} value={quality()}
+      onchange={v=>setQuality(v as Quality)}/>
   </Row>
 {/if}
 {#if offered.language}

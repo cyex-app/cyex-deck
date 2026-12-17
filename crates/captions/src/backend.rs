@@ -22,6 +22,12 @@ pub trait RecognitionBackend {
     /// Sample rate the backend expects (16 kHz for every model here).
     fn sample_rate(&self) -> u32;
     fn new_stream(&self) -> Result<Self::Stream, BackendError>;
+    /// A stream for one session. `lang` pins the spoken language on models that take it per
+    /// stream (one multilingual model, many sessions); the rest ignore it.
+    fn new_stream_for(&self, lang: Option<&str>) -> Result<Self::Stream, BackendError> {
+        let _ = lang;
+        self.new_stream()
+    }
     /// Queues audio (mono f32, -1..1) for the stream; cheap (feature extraction only).
     fn accept(&self, stream: &mut Self::Stream, samples: &[f32]);
     /// No more audio for this utterance: the backend may flush its look-ahead.

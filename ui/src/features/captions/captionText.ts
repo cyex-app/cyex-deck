@@ -22,6 +22,8 @@ export const t = {
   search:'Find a language', recent:'Recently used', languages:'Languages', detected:'Detected',
   horizontal:'Horizontal', vertical:'Vertical', sample:'Preview background', settingsHint:'Text, position, language and contrast',
   weightNames:['Regular','Semibold','Bold'],
+  quality:'Caption quality', standard:'Standard', accurate:'High accuracy',
+  accurateHint:'More accurate, uses about 900 MB while captions are on. Best for one or two streams.',
 };
 let names: Intl.DisplayNames | undefined;
 export function language(tag: string) {

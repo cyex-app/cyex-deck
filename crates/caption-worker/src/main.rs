@@ -9,16 +9,21 @@
 
 #![windows_subsystem = "windows"]
 
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::time::{Duration, Instant};
 
-use cyex_captions::assets;
+use cyex_captions::any::{self, AnyBackend};
 use cyex_captions::backend::BackendError;
-use cyex_captions::sherpa::{ModelConfig, Runtime, SherpaBackend, VadConfig};
+use cyex_captions::engine::Loader;
+use cyex_captions::packs::{self, Pack};
+use cyex_captions::router::{Factory, RouteError, Router};
 use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker};
-use cyex_captions::{Engine, EngineConfig, EngineError};
+use cyex_captions::EngineError;
 
 /// Messages read ahead of the engine. A full queue stops the reader, so the pipe fills and
 /// the app's own bounded writer starts dropping audio: memory stays bounded on both sides.
@@ -39,7 +44,7 @@ fn main() {
     let mut frames = Vec::with_capacity(4096);
     send(&mut out, &mut frames, &[FromWorker::Ready]);
 
-    let mut engine = Engine::new(engine_config(), loader(root));
+    let mut engine = Router::new(factory(root));
     let mut replies = Vec::new();
     loop {
         let wait = if engine.session_count() > 0 { Duration::from_millis(20) } else { Duration::from_secs(1) };
@@ -73,42 +78,34 @@ fn assets_arg() -> Option<PathBuf> {
     None
 }
 
-fn engine_config() -> EngineConfig {
-    EngineConfig {
-        // Batching off for the prototype: batched decoding changed text in pass 1 (Q09).
-        max_batch: 1,
-        ..EngineConfig::default()
-    }
-}
-
-/// Loads runtime, model and VAD on the first session, after checking every file against its
-/// pinned hash (once per process).
-fn loader(root: PathBuf) -> Box<dyn FnMut() -> Result<SherpaBackend, BackendError>> {
-    let mut verified = false;
-    Box::new(move || {
-        if !verified {
-            assets::verify(&root, assets::EN).map_err(BackendError::Model)?;
-            verified = true;
-        }
-        let rt = Runtime::load(&root.join(assets::RUNTIME_DIR))?;
-        let m = ModelConfig::from_dir(&root.join(assets::EN_MODEL_DIR), false)?;
-        let vad = VadConfig {
-            model: root.join(assets::VAD),
-            threshold: 0.35,
-            min_silence: 0.25,
-            min_speech: 0.1,
-        };
-        SherpaBackend::new(rt, &m, Some(vad))
+/// Engine set-up per pack (`any::config`: gated or raw, batch 1), loaded on its first session
+/// after checking its files against their pinned hashes (once per pack and process).
+fn factory(root: PathBuf) -> Factory<AnyBackend> {
+    let verified: Rc<RefCell<HashSet<&'static str>>> = Rc::default();
+    Box::new(move |pack: &'static Pack| {
+        let (root, verified) = (root.clone(), verified.clone());
+        let loader: Loader<AnyBackend> = Box::new(move || -> Result<AnyBackend, BackendError> {
+            if !verified.borrow().contains(pack.id) {
+                packs::verify(&root, pack).map_err(BackendError::Model)?;
+                verified.borrow_mut().insert(pack.id);
+            }
+            any::load(&root, pack)
+        });
+        (any::config(pack), loader)
     })
 }
 
-fn handle(engine: &mut Engine<SherpaBackend>, m: ToWorker, replies: &mut Vec<FromWorker>) {
+fn handle(engine: &mut Router<AnyBackend>, m: ToWorker, replies: &mut Vec<FromWorker>) {
     match m {
-        ToWorker::Open { session, generation } => {
-            let result = match engine.add_session(session, generation) {
-                Ok(()) | Err(EngineError::Duplicate) => Ok(()),
-                Err(EngineError::Backend(_)) => Err(OpenError::NoModel),
-                Err(_) => Err(OpenError::Failed),
+        ToWorker::Open { session, generation, pack, lang } => {
+            let result = match packs::by_id(&pack) {
+                None => Err(OpenError::NoModel),
+                Some(p) => match engine.open(session, generation, p, Some(lang.as_str()).filter(|l| !l.is_empty())) {
+                    Ok(()) => Ok(()),
+                    Err(RouteError::TooMany) => Err(OpenError::TooMany),
+                    Err(RouteError::Engine(EngineError::Backend(_))) => Err(OpenError::NoModel),
+                    Err(RouteError::Engine(_)) => Err(OpenError::Failed),
+                },
             };
             replies.push(FromWorker::Opened { session, result });
         }
@@ -116,7 +113,7 @@ fn handle(engine: &mut Engine<SherpaBackend>, m: ToWorker, replies: &mut Vec<Fro
             // Unknown or stale: the session was closed or moved on; nothing to do.
             let _ = engine.push_i16(session, generation, media_time, &samples);
         }
-        ToWorker::Close { session } => engine.remove_session(session),
+        ToWorker::Close { session } => engine.close(session),
     }
 }
 

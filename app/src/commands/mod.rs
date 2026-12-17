@@ -545,6 +545,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         captions::caption_available,
         captions::caption_open,
         captions::caption_close,
+        captions::caption_visible,
         captions::caption_audio,
         #[cfg(feature = "mocks")]
         captions::caption_debug,

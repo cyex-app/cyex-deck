@@ -105,6 +105,8 @@ unsafe impl Send for OnlineBackend {}
 pub struct OnlineStream {
     api: Arc<ffi::Api>,
     s: *const ffi::Stream,
+    /// Applied when made and after every reset (the C side forgets them on reset).
+    options: Vec<(CString, CString)>,
 }
 
 // SAFETY: as `SherpaStream`.
@@ -231,11 +233,23 @@ impl OnlineBackend {
         })
     }
 
-    fn apply_options(&self, s: *const ffi::Stream) {
-        for (k, v) in &self.options {
+    fn apply_options(&self, st: &OnlineStream) {
+        for (k, v) in &st.options {
             // SAFETY: valid stream; the C side copies key and value.
-            unsafe { (self.set_option)(s, k.as_ptr(), v.as_ptr()) }
+            unsafe { (self.set_option)(st.s, k.as_ptr(), v.as_ptr()) }
         }
+    }
+
+    /// The backend's options with `language` set to `lang` (added when the backend had none).
+    fn options_for(&self, lang: Option<&str>) -> Vec<(CString, CString)> {
+        let mut v = self.options.clone();
+        if let Some(l) = lang.and_then(|l| CString::new(l).ok()) {
+            match v.iter_mut().find(|(k, _)| k.as_bytes() == b"language") {
+                Some(e) => e.1 = l,
+                None => v.push((CString::new("language").unwrap_or_default(), l)),
+            }
+        }
+        v
     }
 }
 
@@ -254,16 +268,22 @@ impl RecognitionBackend for OnlineBackend {
     }
 
     fn new_stream(&self) -> Result<OnlineStream, BackendError> {
+        self.new_stream_for(None)
+    }
+
+    fn new_stream_for(&self, lang: Option<&str>) -> Result<OnlineStream, BackendError> {
         // SAFETY: valid recognizer.
         let s = unsafe { (self.api.create_stream)(self.rec) };
         if s.is_null() {
             return Err(BackendError::Stream);
         }
-        self.apply_options(s);
-        Ok(OnlineStream {
+        let st = OnlineStream {
             api: self.api.clone(),
             s,
-        })
+            options: self.options_for(lang),
+        };
+        self.apply_options(&st);
+        Ok(st)
     }
 
     fn accept(&self, st: &mut OnlineStream, samples: &[f32]) {
@@ -317,7 +337,7 @@ impl RecognitionBackend for OnlineBackend {
     fn reset(&self, st: &mut OnlineStream) {
         // SAFETY: valid recognizer and stream.
         unsafe { (self.api.reset)(self.rec, st.s) }
-        self.apply_options(st.s);
+        self.apply_options(st);
     }
 
     fn speech_detector(&self) -> Result<Box<dyn SpeechDetector>, BackendError> {

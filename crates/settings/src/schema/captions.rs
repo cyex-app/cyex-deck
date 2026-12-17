@@ -57,6 +57,18 @@ pub enum CaptionContrast {
     Adaptive,
 }
 
+/// Captions pass 4: which model set captions use (global only, never per tile).
+/// Standard = the light pack per language; accurate = one large model for every language.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CaptionModel {
+    Accurate,
+    #[default]
+    #[serde(other)]
+    Standard,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[serde(default, rename_all = "camelCase")]
 #[ts(export)]
@@ -90,6 +102,8 @@ pub struct Captions {
     pub back: String,
     pub back_opacity: f64,
     pub contrast: CaptionContrast,
+    // captions pass 4
+    pub model: CaptionModel,
 }
 
 impl Default for Captions {
@@ -110,6 +124,7 @@ impl Default for Captions {
             back: "#000000".into(),
             back_opacity: 0.82,
             contrast: CaptionContrast::Adaptive,
+            model: CaptionModel::Standard,
         }
     }
 }
@@ -236,5 +251,21 @@ mod tests {
         let mut patch: CaptionLook = from_value(json!({"size":9,"spoken":"FR"})).unwrap();
         patch.sanitize();
         assert_eq!(to_value(patch).unwrap(), json!({"size":3.0,"spoken":"fr"}));
+    }
+
+    // S1 (captions pass 4) the model setting: standard by default, accurate round trips,
+    // anything else reads back as standard.
+    #[test]
+    fn s1_model_setting() {
+        assert_eq!(Captions::default().model, CaptionModel::Standard);
+        let g: General = from_value(json!({"captions":{"model":"accurate"}})).unwrap();
+        assert_eq!(g.captions.model, CaptionModel::Accurate);
+        assert_eq!(serde_json::to_value(&g.captions).unwrap()["model"], json!("accurate"));
+        for v in [json!("huge"), json!(3), json!(null)] {
+            let g: General = from_value(json!({"captions":{"model":v}})).unwrap_or_default();
+            assert_eq!(g.captions.model, CaptionModel::Standard, "{v}");
+        }
+        let g: General = from_value(json!({"captions":{"size":2.0}})).unwrap();
+        assert_eq!(g.captions.model, CaptionModel::Standard, "missing = standard");
     }
 }
