@@ -1,0 +1,120 @@
+import type { CaptionEvent, CaptionFeed, CaptionRequest, CaptionStatus } from './contract.ts';
+import { defaults, draft, resolveLook, type Look } from './look.ts';
+import { options } from './menuModel.ts';
+
+export function session(feed: CaptionFeed, tile: string, now: () => number,
+    show: (value: string) => void, status: (s: CaptionStatus) => void) {
+  let current: CaptionEvent | undefined, unsubscribe: (() => void) | undefined;
+  let newest: CaptionEvent | undefined;
+  let key = '', token = 0;
+  function tick() {
+    const t = now(), c = current;
+    show(c && t >= c.start && t <= c.end + (c.kind === 'final' ? 1.5 : 0) ? c.text : '');
+  }
+  function sync(request: CaptionRequest | null) {
+    const next = request ? JSON.stringify([request.source, request.spoken, request.show]) : '';
+    if (key === next) return;
+    key = next;
+    const mine = ++token;
+    unsubscribe?.();
+    unsubscribe = undefined;
+    current = newest = undefined;
+    show('');
+    status(request ? {state:'starting'} : {state:'off'});
+    if (!request) return;
+    unsubscribe = feed.open(tile, request, {
+      status(s) {
+        if (mine !== token) return;
+        if (s.state !== 'listening') { current = undefined; show(''); }
+        status(s);
+      },
+      event(e) {
+        if (mine !== token || e.tile !== tile) return;
+        const c = newest;
+        if (c && (e.generation < c.generation || (e.generation === c.generation &&
+          (e.cue < c.cue || (e.cue === c.cue && e.revision <= c.revision))))) return;
+        current = newest = e;
+        tick();
+      },
+    });
+  }
+  return { sync, tick };
+}
+
+type TilePrefs = { id: string; captions?: boolean; captionLook?: Partial<Look> | null };
+type Local = { enabled:boolean; look:Partial<Look> | null };
+export function captions(tile: () => TilePrefs, global: () => Look, media: () => HTMLVideoElement | undefined,
+    source: CaptionFeed, save: (tile:string, enabled:boolean, look: Partial<Look> | null) => Promise<unknown>,
+    patch: (look: Partial<Look>) => void) {
+  let editing = $state(false), menu = $state(false);
+  let text = $state(''), status = $state<CaptionStatus>({ state:'off' });
+  let pending = $state.raw<Local>(), preview = $state.raw<Partial<Look>>();
+  const id = $derived(tile().id);
+  const caps = $derived(source.capabilities(id));
+  const available = $derived(!options(caps).disabled);
+  const local = $derived(pending ?? {enabled:!!tile().captions,look:tile().captionLook ?? null});
+  const enabled = $derived(available && local.enabled);
+  const look = $derived(resolveLook(global() ?? defaults,preview ?? local.look));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let serial = Promise.resolve();
+  function write(value: Local) {
+    const target = id;
+    pending = value;
+    const send = () => save(target,value.enabled,value.look).then(()=>{});
+    serial = serial.then(send,send).finally(()=>{ if (pending === value) pending = undefined; });
+  }
+  const run = draft<Partial<Look>>(value => {
+    preview = undefined;
+    write({enabled:local.enabled,look:Object.keys(value).length ? value : null});
+  });
+  function finish() { clearTimeout(timer); run.finish(); }
+  function change(changes: Partial<Look>, repeat: boolean | 'drag' = false) {
+    const next = { ...(preview ?? local.look), ...changes };
+    preview = next;
+    run.set(next);
+    clearTimeout(timer);
+    if (repeat === 'drag') return;
+    if (repeat) timer = setTimeout(finish,300);
+    else finish();
+  }
+  function inherit(...keys: (keyof Look)[]) {
+    const next = { ...(preview ?? local.look) };
+    for (const key of keys) delete next[key];
+    run.set(next);
+    finish();
+  }
+  $effect(() => {
+    const target = id, v = media();
+    if (!v) return;
+    const player = session(source,target,()=>v.currentTime,s=>text=s,s=>status=s);
+    $effect(() => {
+      const {source,spoken,show} = look;
+      player.sync(enabled ? {source,spoken,show} : null);
+    });
+    $effect(() => {
+      if (!enabled) return;
+      v.addEventListener('timeupdate',player.tick);
+      return () => v.removeEventListener('timeupdate',player.tick);
+    });
+    return () => {
+      player.sync(null);
+      clearTimeout(timer); run.cancel(); preview=undefined;
+      pending=undefined; editing=false; menu=false;
+    };
+  });
+  return {
+    get text(){return text;}, get status(){return status;}, get caps(){return caps;},
+    get enabled(){return enabled;}, get look(){return look;},
+    get adjusting(){return editing;}, set adjusting(v:boolean){editing=v;},
+    get open(){return menu;}, set open(v:boolean){menu=v; if(!v)finish();},
+    toggle(){ if (available) { finish(); editing=false; write({...local,enabled:!enabled}); } },
+    change, inherit, finish,
+    restore(){ const {source,spoken,show} = preview ?? local.look ?? {};
+      run.set({...(source && {source}),...(spoken && {spoken}),...(show && {show})});finish(); },
+    makeDefault(){
+      const {source:_,spoken:__,show:___,...appearance}=look;
+      patch(appearance);
+    },
+  };
+}
+export type CaptionsUI = ReturnType<typeof captions>;

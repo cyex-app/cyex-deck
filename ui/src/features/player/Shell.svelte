@@ -80,7 +80,8 @@
   /** Whether the event landed on this player's own controls (V101-27). */
   const on = (e: Event, selector: string) => !root || hitInside(e.target as HTMLElement, root, selector);
 
-  const PICTURE_SKIP = '.bar, .top, button, input, a';
+  // captions-ui
+  const PICTURE_SKIP = '.bar, .top, button, input, a, [data-caption]';
 
   /** d-7 A press on the picture (not the controls) plays or pauses at once. The second press
    *  of a double click doesn't: the double click puts the play state back and goes fullscreen. */
@@ -98,13 +99,16 @@
   }
 
   function onwheel(e: WheelEvent) {
-    if (!onvolume || on(e, '.menu')) return;
+    // captions-ui
+    if (!onvolume || on(e, '.menu, [data-caption]')) return;
     e.preventDefault();
     onvolume(e.deltaY < 0 ? 1 : -1);
     wake();
   }
 
   function oncontextmenu(e: MouseEvent) {
+    // captions-ui
+    if (on(e, '[data-caption]')) { e.preventDefault(); return; }
     if (!menu || on(e, 'input')) return;
     e.preventDefault();
     e.stopPropagation();

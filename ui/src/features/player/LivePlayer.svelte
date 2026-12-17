@@ -40,6 +40,13 @@
   import { playerReloads } from '../tabs/reload';
   import { playerFullscreen } from './players.svelte';
   import { type Choice, qualityOptions } from './quality';
+  // captions-ui
+  import { notifyEvents } from '../../ipc/notify';
+  import { captions } from '../captions/captions.svelte';
+  import { feed } from '../captions/feed';
+  import { globalLook, saveDefaults, saveTile } from '../captions/preferences';
+  import CcButton from '../captions/CcButton.svelte';
+  import CaptionOverlay from '../captions/CaptionOverlay.svelte';
   import GearButton from './GearButton.svelte';
   import Shell from './Shell.svelte';
   import Stats from './Stats.svelte';
@@ -86,6 +93,9 @@
   let { tile, info, hushed = false, mini = false, onexpand, onclose, onpopchat, onclip, clipOff = null, clipFix = null, held = false, listing = false }: Props = $props();
 
   let video = $state<HTMLVideoElement>();
+  // captions-ui
+  const cc = captions(() => tile, globalLook, () => video, feed(() => video?.currentTime ?? 0), saveTile, saveDefaults);
+  const captionSettings = () => void notifyEvents.open({ kind: 'settings', page: 'general' });
   let shell = $state<Shell>();
   let engine = $state<Engine>();
   let session: PlayerSession | null = null;
@@ -444,6 +454,8 @@
     const e = engine;
     return playerEntries({
       kind: 'live',
+      // captions-ui
+      captions: cc.caps.native || cc.caps.onDevice ? () => cc.open = true : undefined,
       playing: Boolean(e?.playing),
       muted: sound.muted,
       fullscreen: Boolean(document.fullscreenElement),
@@ -483,7 +495,8 @@
 
   function ondown(e: PointerEvent) {
     dropped = false;
-    if (!mini || !box || e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    // captions-ui
+    if (!mini || !box || e.button !== 0 || (e.target as HTMLElement).closest('button, [data-caption]')) return;
     drag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, moved: false };
   }
 
@@ -555,12 +568,18 @@
   {onclickcapture}
 >
   <!-- V108-F42 A press on a tile that is hushed only moves the sound here (TileView pick): the tile that has it pauses. -->
-  <Shell bind:this={shell} {controls} {menu} press={!mini && !hushed && !(tile && tabs.soundElsewhere(tile.id))} pinned={!engine?.playing} onvolume={(s) => sound.step(s)}>
+  <!-- captions-ui -->
+  <Shell bind:this={shell} {controls} {menu} press={!mini && !hushed && !(tile && tabs.soundElsewhere(tile.id))} pinned={!engine?.playing || cc.open || cc.adjusting} onvolume={(s) => sound.step(s)}>
     <video
       bind:this={video}
       playsinline
       data-live-stream
     ></video>
+    <!-- captions-ui -->
+    {#if video && !pip && !failure && ((cc.enabled && cc.text) || cc.adjusting)}
+      <CaptionOverlay {video} {mini} look={cc.look} text={cc.text} adjusting={cc.adjusting}
+        onchange={(v) => cc.change(v)} close={() => cc.adjusting = false} />
+    {/if}
     {#if pip}<PipNotice name={whoName(tile.channel.login, tile.channel.name)} avatar={info?.avatar} />{/if}
     {#if engine?.choice === 'audio'}
       <div class="center">
@@ -620,6 +639,8 @@
         </div>
       {/if}
       <div class="mini-bar">
+        <!-- captions-ui -->
+        <CcButton {cc} settings={captionSettings} />
         <button class="ctl" aria-label="Back to the stream" use:tooltip={'Back to the stream'} onclick={onexpand}>
           <Icon name="expand" size={14} />
         </button>
@@ -684,7 +705,9 @@
       <Icon name="popout" size={16} />
     </button>
   {/if}
-  {#if engine}<GearButton {menu} />{/if}
+  <!-- captions-ui -->
+  <CcButton {cc} settings={captionSettings} />
+  {#if engine}<span class="sec-gear"><GearButton {menu} /></span>{/if}
   <button class="ctl" aria-label={playerFullscreen.on ? 'Exit fullscreen' : 'Fullscreen'} use:tooltip={key('player.fullscreen', playerFullscreen.on ? 'Exit fullscreen' : 'Fullscreen')} onclick={controls.toggleFullscreen}>
     <Icon name="expand" size={16} />
   </button>
@@ -817,12 +840,18 @@
     flex: 1;
   }
   /* V110-F90 The row gives up buttons by the bar's width so nothing leaves a 240 px tile: clip first, then pop out chat. Play, Live, volume and fullscreen stay. */
-  @container bar (max-width: 299px) {
+  /* captions-ui */
+  .sec-gear { display: contents; }
+  @container bar (max-width: 255px) {
+    .sec-gear { display: none; }
+  }
+  @container bar (max-width: 347px) {
     .ctl.sec-clip {
       display: none;
     }
   }
-  @container bar (max-width: 269px) {
+  /* captions-ui */
+  @container bar (max-width: 317px) {
     .ctl.sec-pop {
       display: none;
     }

@@ -1,0 +1,37 @@
+import type { CaptionStatus } from './contract.ts';
+
+export const t = {
+  title:'Captions', cc:'CC', open:'Caption controls', disabled:'No captions in this build',
+  show:'Show', original:'Original', en:'English', spoken:'Spoken language', source:'Source',
+  auto:'Automatic', stream:'Stream', native:'Stream', onDevice:'On-device',
+  contrast:'Contrast', custom:'Custom', adaptive:'Adaptive', solid:'Solid',
+  size:'Text size', smaller:'Smaller text', larger:'Larger text', inherit:'Use default text size',
+  position:'Position', positions:['Top','Middle','Bottom'], adjust:'Move and resize',
+  reset:'Reset position', more:'More controls', settings:'All caption settings', back:'Back',
+  width:'Width', opacity:'Background opacity', lines:'Maximum lines', color:'Text colour',
+  background:'Background colour', outline:'Outline', none:'None', thin:'Thin', thick:'Thick',
+  save:'Use current appearance as default', restore:'Restore inherited appearance',
+  preview:'Meet me on the other side of the bridge', handle:'Drag to resize',
+  help:'Drag to move, arrows to nudge, + or − to resize, Enter to apply, Escape to cancel',
+  done:'Done', cancel:'Cancel', scenes:['Bright','Dark','Mixed','Busy'], font:'Font', weight:'Weight',
+  align:'Alignment', start:'Start', center:'Centre', end:'End', resetAll:'Restore caption defaults',
+  anchor:['Top left','Top centre','Top right','Middle left','Centre','Middle right','Bottom left','Bottom centre','Bottom right'],
+  defaultHint:'Applies to streams that use your defaults', demo:'Sample captions',
+  look:'Appearance', off:'Off', starting:'Starting…', noModel:'No model installed', noAudio:'Audio unavailable',
+  unsupportedLanguage:'Language unavailable', failed:'Captions unavailable', listening:'Listening',
+  search:'Find a language', recent:'Recently used', languages:'Languages', detected:'Detected',
+  horizontal:'Horizontal', vertical:'Vertical', sample:'Preview background', settingsHint:'Text, position, language and contrast',
+  weightNames:['Regular','Semibold','Bold'],
+};
+let names: Intl.DisplayNames | undefined;
+export function language(tag: string) {
+  if (tag === 'auto') return t.auto;
+  names ??= new Intl.DisplayNames(['en'], { type:'language' });
+  try { return names.of(tag) ?? tag; } catch { return tag; }
+}
+export function status(s: CaptionStatus) {
+  if (s.state === 'unavailable') return t[s.reason];
+  if (s.state !== 'listening') return t[s.state];
+  const from = s.spoken ? language(s.spoken) : t.listening;
+  return t[s.source] + ' · ' + from + (s.shown && s.shown !== s.spoken ? ' → ' + language(s.shown) : '');
+}

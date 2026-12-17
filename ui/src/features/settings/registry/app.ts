@@ -1,10 +1,19 @@
 // V103-13 Settings in the App group: General, Appearance, Windows, Hotkeys, Menus, Plugins,
 // Backup and sharing.
 
+// captions-ui
+import { t } from '../../captions/captionText.ts';
 import type { Entry } from './entry';
 
 export const APP: Entry[] = [
   // General
+  // captions-ui
+  {
+    id: 'general.captions', page: 'general', label: t.title, description: t.settingsHint,
+    keywords: ['CC', 'subtitles', 'translation', 'opacity', 'font', 'outline', 'size', 'high contrast'],
+    keys: ['source','spoken','show','place.x','place.y','width','maxLines','align','font','size',
+      'weight','color','outline','back','backOpacity','contrast'].map(k => 'general.captions.' + k),
+  },
   {
     id: 'general.chatFontFamily',
     page: 'general',
