@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '../../components/Icon.svelte';
   import Popover from '../../components/Popover.svelte';
+  import { tooltip } from '../../components/tooltip.svelte';
   import type { CaptionsUI } from './captions.svelte';
   import CaptionMenu from './CaptionMenu.svelte';
   import { t } from './captionText';
@@ -33,9 +34,9 @@
 
 <div class="split" data-caption bind:this={anchor}>
   <button aria-label={disabled?t.disabled:t.title} aria-pressed={cc.enabled} aria-disabled={disabled}
-    title={disabled?t.disabled:t.title} onclick={cc.toggle} oncontextmenu={open}>{t.cc}</button>
+    use:tooltip={disabled?t.disabled:t.title} onclick={cc.toggle} oncontextmenu={open}>{t.cc}</button>
   <button aria-label={disabled?t.disabled:t.open} aria-haspopup="dialog" aria-expanded={cc.open} aria-disabled={disabled}
-    title={disabled?t.disabled:t.open} bind:this={trigger} oncontextmenu={open}
+    use:tooltip={disabled?t.disabled:t.open} bind:this={trigger} oncontextmenu={open}
     onclick={()=>{if(!disabled)cc.open=!cc.open;}}>
     <Icon name="chevronDown" size={14}/>
   </button>

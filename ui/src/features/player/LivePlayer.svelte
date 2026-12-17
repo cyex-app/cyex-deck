@@ -640,7 +640,7 @@
       {/if}
       <div class="mini-bar">
         <!-- captions-ui -->
-        <CcButton {cc} settings={captionSettings} />
+        {#if cc.caps.native || cc.caps.onDevice}<CcButton {cc} settings={captionSettings} />{/if}
         <button class="ctl" aria-label="Back to the stream" use:tooltip={'Back to the stream'} onclick={onexpand}>
           <Icon name="expand" size={14} />
         </button>
@@ -705,8 +705,8 @@
       <Icon name="popout" size={16} />
     </button>
   {/if}
-  <!-- captions-ui -->
-  <CcButton {cc} settings={captionSettings} />
+  <!-- captions-ui CC shows once this build has a caption source. -->
+  {#if cc.caps.native || cc.caps.onDevice}<span class="sec-cc"><CcButton {cc} settings={captionSettings} /></span>{/if}
   {#if engine}<span class="sec-gear"><GearButton {menu} /></span>{/if}
   <button class="ctl" aria-label={playerFullscreen.on ? 'Exit fullscreen' : 'Fullscreen'} use:tooltip={key('player.fullscreen', playerFullscreen.on ? 'Exit fullscreen' : 'Fullscreen')} onclick={controls.toggleFullscreen}>
     <Icon name="expand" size={16} />
@@ -840,21 +840,27 @@
     flex: 1;
   }
   /* V110-F90 The row gives up buttons by the bar's width so nothing leaves a 240 px tile: clip first, then pop out chat. Play, Live, volume and fullscreen stay. */
-  /* captions-ui */
-  .sec-gear { display: contents; }
-  @container bar (max-width: 255px) {
-    .sec-gear { display: none; }
-  }
-  @container bar (max-width: 347px) {
+  @container bar (max-width: 299px) {
     .ctl.sec-clip {
       display: none;
     }
   }
-  /* captions-ui */
-  @container bar (max-width: 317px) {
+  @container bar (max-width: 269px) {
     .ctl.sec-pop {
       display: none;
     }
+  }
+  /* captions-ui With CC in the row (46 px) the same order starts earlier, then the gear goes
+     (right-click keeps its rows). A build without captions keeps the widths above. */
+  .sec-gear, .sec-cc { display: contents; }
+  @container bar (max-width: 347px) {
+    .ctl.sec-clip:has(~ .sec-cc) { display: none; }
+  }
+  @container bar (max-width: 317px) {
+    .ctl.sec-pop:has(~ .sec-cc) { display: none; }
+  }
+  @container bar (max-width: 255px) {
+    .sec-cc ~ .sec-gear { display: none; }
   }
   .mini-play {
     position: absolute;

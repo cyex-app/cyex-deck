@@ -9,6 +9,7 @@
   import { brightness, colors } from './contrast';
   import { sample, eligible, region } from './sampler';
   import { t } from './captionText';
+  import { tooltip } from '../../components/tooltip.svelte';
   import type { Look } from './look';
   import CaptionHandles from './CaptionHandles.svelte';
 
@@ -169,7 +170,7 @@
 <div class="bounds" bind:this={host}>
   {#if visible && lines.length}
     <button type="button" class="cue" data-caption bind:this={button}
-      class:editing={adjusting || !!draft} title={t.help}
+      class:editing={adjusting || !!draft} use:tooltip={t.help}
       style:left={box.left+'px'} style:top={box.top+'px'} style:width={box.width+'px'} style:height={box.height+'px'}
       style:font-family={'"'+family+'", sans-serif'} style:font-size={box.font+'px'} style:font-weight={current.weight}
       style:line-height={box.lineHeight+'px'} style:text-align={current.align} style:color={palette.color}
