@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use cyex_captions::adapters::offline::{OfflineBackend, OfflineModel};
-use cyex_captions::adapters::online::KaldiBackend;
+use cyex_captions::adapters::online::{OnlineBackend, OnlineKind};
 use cyex_captions::adapters::segment::SegConfig;
 use cyex_captions::adapters::shaper::{ShapeConfig, Shaped};
 use cyex_captions::sherpa::{ModelConfig, Runtime, SherpaBackend, VadConfig};
@@ -80,6 +80,10 @@ pub struct Backend {
     /// `--speech-only`: segment path keeps text only from segments tagged Speech.
     pub speech_only: bool,
     pub min_chars: usize,
+    /// Generic online backend: per-stream options (`language=es`).
+    pub stream_options: Vec<(String, String)>,
+    /// Offline backend: explicit model type (`nemo_transducer`), empty = auto.
+    pub model_type: String,
 }
 
 pub type BenchEngine = Engine<Shaped<AnyBackend>>;
@@ -151,6 +155,7 @@ pub fn make_engine(b: &Backend, o: Opts) -> Result<BenchEngine, String> {
             m.itn = b.itn;
             m.speech_events_only = b.speech_only;
             m.min_chars = b.min_chars;
+            m.model_type = b.model_type.clone();
             let seg = b.seg;
             Box::new(move || {
                 let s = OfflineBackend::new(&rt_dir, &m, Some(vad.clone()), seg)?;
@@ -158,11 +163,12 @@ pub fn make_engine(b: &Backend, o: Opts) -> Result<BenchEngine, String> {
             })
         }
         Kind::Kaldi => {
-            let dir = b.model_dir.clone();
+            let kind = OnlineKind::from_dir(&b.model_dir, b.int8).map_err(|e| e.to_string())?;
             let threads = b.threads;
             let rules = b.rules.unwrap_or((2.4, 0.8, 20.0));
+            let options = b.stream_options.clone();
             Box::new(move || {
-                let s = KaldiBackend::new(&rt_dir, &dir, threads, rules, Some(vad.clone()))?;
+                let s = OnlineBackend::new(&rt_dir, &kind, threads, rules, &options, Some(vad.clone()))?;
                 Ok(Shaped::new(AnyBackend { inner: Inner::Kaldi(s), always_speech }, shape))
             })
         }

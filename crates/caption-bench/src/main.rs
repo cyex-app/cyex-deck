@@ -105,6 +105,8 @@ struct Pass2 {
     vad_none: bool,
     speech_only: bool,
     min_chars: usize,
+    stream_options: Vec<(String, String)>,
+    model_type: String,
 }
 
 fn pass2(flags: &HashMap<String, String>) -> Result<Pass2, String> {
@@ -138,6 +140,10 @@ fn pass2(flags: &HashMap<String, String>) -> Result<Pass2, String> {
         vad_none: flags.get("vad").map(String::as_str) == Some("none"),
         speech_only: flags.contains_key("speech-only"),
         min_chars: num("min-chars", 0.0)?.max(0.0) as usize,
+        stream_options: cyex_captions::adapters::online::parse_stream_options(
+            &flags.get("stream-option").map(|s| list(s)).unwrap_or_default(),
+        )?,
+        model_type: flags.get("model-type").cloned().unwrap_or_default(),
     })
 }
 
@@ -162,6 +168,12 @@ fn pass2_note(p: &Pass2) -> String {
             p.seg.max_len / 16_000,
             p.itn
         ));
+        if !p.stream_options.is_empty() {
+            v.push(format!("stream options {:?}", p.stream_options));
+        }
+        if !p.model_type.is_empty() {
+            v.push(format!("model type {}", p.model_type));
+        }
         if p.min_chars > 0 {
             v.push(format!("segment texts under {} letters/digits dropped", p.min_chars));
         }
@@ -196,6 +208,8 @@ fn make_backend(
         vad_off: p.vad_none,
         speech_only: p.speech_only,
         min_chars: p.min_chars,
+        stream_options: p.stream_options,
+        model_type: p.model_type,
     })
 }
 
@@ -218,6 +232,49 @@ fn model_folder_files(dir: &Path) -> Vec<PathBuf> {
     }
     out.sort();
     out
+}
+
+/// True when the file contains `needle` (read in 8 MiB blocks with overlap).
+fn file_contains(p: &Path, needle: &[u8]) -> bool {
+    use std::io::Read;
+    let Ok(mut f) = std::fs::File::open(p) else {
+        return false;
+    };
+    let mut buf = vec![0u8; 8 << 20];
+    let mut carry: Vec<u8> = Vec::new();
+    loop {
+        let n = match f.read(&mut buf) {
+            Ok(0) | Err(_) => return false,
+            Ok(n) => n,
+        };
+        carry.extend_from_slice(&buf[..n]);
+        if carry.windows(needle.len()).any(|w| w == needle) {
+            return true;
+        }
+        let keep = carry.len().saturating_sub(needle.len());
+        carry.drain(..keep);
+    }
+}
+
+/// Quantisation of a model: `int8` when a model file is named `*.int8.*` or was written by the
+/// ONNX Runtime quantiser (metadata `onnxruntime.quant`), else `fp32`. Pass 3: the Kroko files
+/// are int8 inside despite plain names, which the name-only rule of passes 1-2 missed.
+fn quant_label(files: &[PathBuf]) -> &'static str {
+    let onnx: Vec<&PathBuf> = files
+        .iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "onnx"))
+        .collect();
+    let int8 = onnx.iter().any(|p| {
+        p.file_name().is_some_and(|n| n.to_string_lossy().contains(".int8."))
+            || file_contains(p, b"onnxruntime.quant")
+    });
+    if int8 {
+        "int8"
+    } else if onnx.is_empty() {
+        "n/a (Kaldi)"
+    } else {
+        "fp32"
+    }
 }
 
 /// Total machine CPU load in percent (5 samples, 1 s apart), for the run log.
@@ -461,14 +518,7 @@ fn bench(args: &Args, repo: &Path, assets: &Path) -> ExitCode {
             json!({ "file": p.strip_prefix(assets).unwrap_or(p).to_string_lossy().replace('\\', "/"), "sha256": h, "bytes": n })
         })
         .collect();
-    let quant = if used_files
-        .iter()
-        .any(|p| p.to_string_lossy().contains(".int8.") || p.to_string_lossy().contains("int8"))
-    {
-        "int8"
-    } else {
-        "fp32"
-    };
+    let quant = quant_label(&used_files);
     let cer_langs: Vec<String> = thresholds["cer_languages"]
         .as_array()
         .into_iter()
@@ -858,6 +908,29 @@ mod tests {
         };
         let back = report::multi_from_json(&report::multi_json(&m)).unwrap();
         assert_eq!(format!("{m:?}"), format!("{back:?}"));
+    }
+
+    /// Q1: int8 is read from the quantiser metadata, not only from the file name.
+    #[test]
+    fn q1_quant_label_from_metadata() {
+        let d = std::env::temp_dir().join(format!("cyex-q1-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let plain = d.join("encoder.onnx");
+        std::fs::write(&plain, vec![7u8; 9 << 20]).unwrap();
+        assert_eq!(quant_label(std::slice::from_ref(&plain)), "fp32");
+        let mut q = vec![7u8; (8 << 20) - 5];
+        q.extend_from_slice(b"onnx.infer onnxruntime.quant");
+        std::fs::write(&plain, &q).unwrap();
+        assert_eq!(
+            quant_label(std::slice::from_ref(&plain)),
+            "int8",
+            "marker across the 8 MiB block edge"
+        );
+        let named = d.join("encoder.int8.onnx");
+        std::fs::write(&named, b"x").unwrap();
+        assert_eq!(quant_label(&[named]), "int8");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// B3: the worker gets the engine flags, never the reporting ones.

@@ -2,7 +2,7 @@
 //! streaming backend, non-streaming models on VAD segments, Vosk/Kaldi streaming.
 
 use cyex_captions::adapters::offline::{OfflineBackend, OfflineStream};
-use cyex_captions::adapters::online::{KaldiBackend, KaldiStream};
+use cyex_captions::adapters::online::{OnlineBackend, OnlineStream};
 use cyex_captions::sherpa::{SherpaBackend, SherpaStream};
 use cyex_captions::{BackendError, RecognitionBackend, SpeechDetector};
 
@@ -12,7 +12,7 @@ pub enum Kind {
     Sherpa,
     /// Non-streaming model on the gate's segments.
     Offline,
-    /// Vosk/Kaldi model folder, streaming.
+    /// Generic online backend: Vosk/Kaldi folder, or a transducer that needs per-stream options.
     Kaldi,
 }
 
@@ -21,7 +21,7 @@ impl Kind {
         match s {
             "sherpa" => Some(Kind::Sherpa),
             "sherpa-offline" | "offline" => Some(Kind::Offline),
-            "sherpa-kaldi" | "kaldi" => Some(Kind::Kaldi),
+            "sherpa-kaldi" | "kaldi" | "sherpa-online" | "online" => Some(Kind::Kaldi),
             _ => None,
         }
     }
@@ -38,7 +38,7 @@ impl Kind {
 pub enum Inner {
     Sherpa(SherpaBackend),
     Offline(OfflineBackend),
-    Kaldi(KaldiBackend),
+    Kaldi(OnlineBackend),
 }
 
 /// A candidate backend. `always_speech` replaces the VAD with a detector that always says
@@ -61,7 +61,7 @@ impl SpeechDetector for AlwaysSpeech {
 pub enum AnyStream {
     Sherpa(SherpaStream),
     Offline(OfflineStream),
-    Kaldi(KaldiStream),
+    Kaldi(OnlineStream),
 }
 
 impl AnyBackend {
@@ -152,7 +152,7 @@ impl RecognitionBackend for AnyBackend {
                 b.decode(&mut v);
             }
             Inner::Kaldi(b) => {
-                let mut v: Vec<&mut KaldiStream> = streams
+                let mut v: Vec<&mut OnlineStream> = streams
                     .iter_mut()
                     .filter_map(|s| match &mut **s {
                         AnyStream::Kaldi(x) => Some(x),

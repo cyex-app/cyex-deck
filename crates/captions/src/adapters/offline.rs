@@ -257,6 +257,8 @@ pub struct OfflineModel {
     /// Text with fewer letters/digits than this is dropped (one-syllable fillers that
     /// non-streaming models produce on noise); 0 = off.
     pub min_chars: usize,
+    /// Explicit sherpa-onnx model type (e.g. `nemo_transducer`); empty = detect from metadata.
+    pub model_type: String,
 }
 
 impl OfflineModel {
@@ -302,6 +304,7 @@ impl OfflineModel {
             itn: true,
             speech_events_only: false,
             min_chars: 0,
+            model_type: String::new(),
         })
     }
 
@@ -382,6 +385,7 @@ impl OfflineBackend {
         let tokens = cstr(&m.tokens)?;
         let lang = CString::new(m.language.as_str()).unwrap_or_default();
         let provider = CString::new("cpu").unwrap_or_default();
+        let model_type = CString::new(m.model_type.as_str()).unwrap_or_default();
         let method = CString::new("greedy_search").unwrap_or_default();
         let task = CString::new("transcribe").unwrap_or_default();
         let p = |s: &CString| if s.as_bytes().is_empty() { ptr::null() } else { s.as_ptr() };
@@ -395,6 +399,7 @@ impl OfflineBackend {
         cfg.model.tokens = tokens.as_ptr();
         cfg.model.num_threads = m.threads.max(1);
         cfg.model.provider = provider.as_ptr();
+        cfg.model.model_type = p(&model_type);
         cfg.decoding_method = method.as_ptr();
         cfg.max_active_paths = 4;
         match &m.kind {
