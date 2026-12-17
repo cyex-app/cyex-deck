@@ -29,7 +29,7 @@
   .samples {display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 12px;}
   button {color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:5px 9px;}
   button:hover {background:var(--surface-hover);}
-  button[aria-pressed=true] {color:var(--accent-text);background:var(--accent-dim);}
+  button[aria-pressed=true] {color:var(--text);background:var(--accent-dim);box-shadow:inset 0 -2px var(--accent-text);}
   button:last-child {margin-left:auto;}
   @media(forced-colors:active){button[aria-pressed=true]{outline:2px solid Highlight;}}
 </style>

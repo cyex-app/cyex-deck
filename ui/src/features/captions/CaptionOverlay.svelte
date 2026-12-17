@@ -6,7 +6,7 @@
   import { wrap } from './wrap';
   import { gesture } from './drag';
   import { step } from './keys';
-  import { brightness, colors } from './contrast';
+  import { adapt, brightness, colors } from './contrast';
   import { sample, eligible, region } from './sampler';
   import { t } from './captionText';
   import { tooltip } from '../../components/tooltip.svelte';
@@ -34,7 +34,7 @@
   let start: Look | undefined, captured: number | undefined;
   const current = $derived(draft ?? look);
   const box = $derived(layout(safe,picture.height,current));
-  const palette = $derived(colors(current,light === undefined ? alpha : .9 + .1 * light));
+  const palette = $derived(colors(current,light === undefined ? alpha : adapt(0,light)));
   const family = $derived(current.font === 'app' ? 'IBM Plex Sans' : current.font);
   const cue = $derived(text || (adjusting ? t.preview : ''));
   let context: CanvasRenderingContext2D | null;
@@ -43,7 +43,7 @@
     void fontRevision;
     context ??= document.createElement('canvas').getContext('2d');
     if (context) context.font = current.weight + ' ' + box.font + 'px "' + family + '", sans-serif';
-    return wrap(cue,box.width-16,box.lines,s=>context?.measureText(s).width ?? s.length*box.font);
+    return wrap(cue,Math.floor(box.width)-18-border*2,box.lines,s=>context?.measureText(s).width ?? s.length*box.font);
   });
   const border = $derived(current.outline === 'none' ? 0 : current.outline === 'thin' ? 1 : 2);
 
@@ -125,6 +125,8 @@
     for(const event of events) v?.addEventListener(event,schedule);
     document.addEventListener('visibilitychange',schedule);
     document.fonts.addEventListener('loadingdone',schedule);
+    document.fonts.addEventListener('loadingerror',schedule);
+    void document.fonts.ready.then(schedule);
     window.addEventListener('resize',schedule);
     if (v) document.addEventListener('fullscreenchange',schedule);
     let density: MediaQueryList;
@@ -143,6 +145,7 @@
       for(const event of events) v?.removeEventListener(event,schedule);
       document.removeEventListener('visibilitychange',schedule);
       document.fonts.removeEventListener('loadingdone',schedule);
+      document.fonts.removeEventListener('loadingerror',schedule);
       window.removeEventListener('resize',schedule);
       document.removeEventListener('fullscreenchange',schedule);
     };
@@ -194,7 +197,7 @@
   .bounds {position:absolute;inset:0;overflow:hidden;pointer-events:none;}
   .cue {position:absolute;box-sizing:border-box;overflow:hidden;border:none;padding:4px 8px;
     border-radius:var(--radius);pointer-events:auto;touch-action:none;cursor:move;user-select:none;}
-  .cue > span:not(.handles) {display:block;white-space:pre;-webkit-text-stroke:var(--stroke) var(--scrim-strong);paint-order:stroke fill;}
+  .cue > span:not(.handles) {display:block;white-space:pre;overflow:hidden;text-overflow:ellipsis;letter-spacing:normal;word-spacing:normal;-webkit-text-stroke:var(--stroke) var(--scrim-strong);paint-order:stroke fill;}
   .handles {visibility:hidden;}
   .cue:hover .handles,.cue:focus-visible .handles,.editing .handles {visibility:visible;}
   .actions {position:absolute;top:4px;left:50%;transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto;}
