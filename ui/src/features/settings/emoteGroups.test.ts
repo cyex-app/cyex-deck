@@ -46,6 +46,7 @@ test('V110-E13 a closed group sums up its switches', () => {
 test('V110-E13 the search finds the group of a setting', () => {
   assert.equal(groupOf('chat.badges.ffz')?.key, 'ffz');
   assert.equal(groupOf('chat.paints.outlineLight')?.key, 'seventv');
+  assert.equal(groupOf('chat.seventvCdn')?.key, 'seventv', 'V116-16 search opens the 7TV group');
   assert.equal(groupOf('emotes.badgeSets.homies')?.key, 'other');
   assert.equal(groupOf('chat.emoteSize'), undefined);
 });

@@ -69,6 +69,21 @@ pub async fn emotes_cyextv_avatar(app: AppHandle, user_id: String) -> Option<cye
     emotes::cyextv_avatar(&app, &user_id).await
 }
 
+/// V116-16 Test builds only: `CYEX_7TV_CDN_MOCK=http://127.0.0.1:<port>` on a test data
+/// folder stands in for the mirror host, so a dead mirror can be tried. `None` otherwise.
+#[tauri::command]
+pub fn emotes_cdn_mock(app: AppHandle) -> Option<String> {
+    #[cfg(feature = "mocks")]
+    {
+        crate::mock_url::gated(&app, &["CYEX_7TV_CDN_MOCK"], "7TV picture").ok().flatten().map(|b| format!("{b}/"))
+    }
+    #[cfg(not(feature = "mocks"))]
+    {
+        let _ = app;
+        None
+    }
+}
+
 /// V108-C16 A Twitch user's 7TV user id, for the usercard's 7TV profile button.
 #[tauri::command]
 pub async fn emotes_seventv_user(app: AppHandle, twitch_id: String) -> Option<String> {

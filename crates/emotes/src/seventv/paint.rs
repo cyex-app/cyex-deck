@@ -246,7 +246,7 @@ fn is_word(s: &str) -> bool {
 
 /// Only 7TV's CDN, and nothing that could close the CSS string.
 pub(crate) fn safe_url(u: &str) -> bool {
-    u.starts_with("https://cdn.7tv.app/") && !u.contains(['"', '\\', '(', ')', ';', '<', '>', '\n'])
+    super::cdn::safe_css_url(u)
 }
 
 #[cfg(test)]
