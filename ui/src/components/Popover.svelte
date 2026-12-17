@@ -17,6 +17,8 @@
 
   interface Props {
     open: boolean;
+    // captions-ui Opt in only for anchors inside clipped player stacking contexts.
+    portalAnchor?: HTMLElement;
     align?: 'start' | 'end';
     side?: 'below' | 'above';
     role?: 'menu' | 'dialog';
@@ -29,7 +31,19 @@
     children: Snippet;
   }
 
-  let { open = $bindable(), align = 'end', side = 'below', role = 'dialog', flush = false, label, focus = true, children }: Props = $props();
+  let { open = $bindable(), portalAnchor, align = 'end', side = 'below', role = 'dialog', flush = false, label, focus = true, children }: Props = $props();
+
+  // captions-ui Keep shared placement, focus and dismissal tied to the original control.
+  function portal(node: HTMLElement) {
+    if (!portalAnchor) return;
+    const move = () => (document.fullscreenElement ?? document.body).appendChild(node);
+    move();
+    document.addEventListener('fullscreenchange',move);
+    return { destroy() {
+      document.removeEventListener('fullscreenchange',move);
+      node.remove();
+    }};
+  }
 
   let box = $state<HTMLElement>();
   /** V108-F55 Opened from the keyboard (or by the app): there at once, no scale-in. */
@@ -49,7 +63,7 @@
   $effect(() => {
     if (!open || !box) return;
     const node = box;
-    const wrapper = node.parentElement;
+    const wrapper = portalAnchor ?? node.parentElement; // captions-ui
     // V8 Opened by mouse, a panel takes focus itself (no ring on its first tab); a text field
     // still gets it, and the keyboard goes to the first stop.
     const byKey = document.activeElement?.matches(':focus-visible') ?? false;
@@ -65,7 +79,7 @@
     // The shared menu, opened from inside, counts as inside.
     const onDown = (e: MouseEvent) => {
       const t = e.target as Element;
-      if (!wrapper?.contains(t) && !t.closest?.('[data-shared-menu]')) open = false;
+      if (!node.contains(t) && !wrapper?.contains(t) && !t.closest?.('[data-shared-menu]')) open = false;
     };
     // c-2 Leaving the window keeps a typed name (a `data-draft` field, e.g. the picker's rename bar).
     const onBlur = () => {
@@ -119,7 +133,8 @@
     class:flush
     class:float-in={!keyed}
     bind:this={box}
-    use:floating={{ anchor: box?.parentElement, side, align }}
+    use:portal
+    use:floating={{ anchor: portalAnchor ?? box?.parentElement, side, align }}
     {role}
     aria-label={label}
     tabindex="-1"

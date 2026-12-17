@@ -18,7 +18,7 @@
   </div>
 {/if}
 {#each (['width','backOpacity'] as const) as key}
-  {@const disabled=key==='backOpacity' && look.contrast!=='custom'}
+  {@const disabled=key==='backOpacity' && look.contrast==='solid'}
   <label class="range">
     <span>{key==='width'?t.width:t.opacity}</span>
     <output>{Math.round(look[key]*100)}%</output>
@@ -36,7 +36,7 @@
 </div>
 {#each (['color','back'] as const) as key}
   {@const label=key==='color'?t.color:t.background}
-  <div class="line">{label}<ColorField {label} value={look[key]} onchange={v=>cc.change({[key]:v,contrast:'custom'})}/></div>
+  <div class="line">{label}<ColorField {label} value={look[key]} onchange={v=>cc.change({[key]:v,contrast:look.contrast==='solid'?'custom':look.contrast})}/></div>
 {/each}
 <div class="label">{t.outline}</div>
 <div class="buttons">

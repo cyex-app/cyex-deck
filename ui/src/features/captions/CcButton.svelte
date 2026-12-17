@@ -1,4 +1,9 @@
+<script module lang="ts">
+  let dismiss: (()=>void) | undefined;
+</script>
+
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Icon from '../../components/Icon.svelte';
   import Popover from '../../components/Popover.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
@@ -8,7 +13,7 @@
   import { options } from './menuModel';
 
   let {cc, settings}: {cc:CaptionsUI;settings:()=>void}=$props();
-  let anchor: HTMLDivElement, trigger: HTMLButtonElement;
+  let anchor=$state<HTMLDivElement>(), trigger: HTMLButtonElement;
   let recent=$state<string[]>([]);
   const disabled=$derived(options(cc.caps).disabled);
 
@@ -19,16 +24,22 @@
   }
   $effect(()=>{
     if (!cc.open) return;
+    untrack(()=>dismiss?.());
+    const close=()=>{cc.open=false;};
+    dismiss=close;
     // Consume the dismissing press before Shell maps it to playback.
     function outside(e:MouseEvent) {
       const target=e.target as HTMLElement;
-      if(e.button !== 0 || anchor.contains(target) || !target.closest('.shell') || target.closest('button, input, a, [data-caption]')) return;
+      if(e.button !== 0 || anchor?.contains(target) || !target.closest('.shell') || target.closest('button, input, a, [data-caption]')) return;
       cc.open=false;
       e.preventDefault();
       e.stopPropagation();
     }
     window.addEventListener('pointerdown',outside,true);
-    return ()=>window.removeEventListener('pointerdown',outside,true);
+    return ()=>{
+      if (dismiss===close) dismiss=undefined;
+      window.removeEventListener('pointerdown',outside,true);
+    };
   });
 </script>
 
@@ -40,7 +51,7 @@
     onclick={()=>{if(!disabled)cc.open=!cc.open;}}>
     <Icon name="chevronDown" size={14}/>
   </button>
-  <Popover bind:open={cc.open} label={t.title} side="above">
+  <Popover portalAnchor={anchor} bind:open={cc.open} label={t.title} side="above">
     <CaptionMenu {cc} {settings} bind:recent/>
   </Popover>
 </div>

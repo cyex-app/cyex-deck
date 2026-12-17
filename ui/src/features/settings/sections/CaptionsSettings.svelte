@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import Row from '../../../components/Row.svelte';
   import Select from '../../../components/Select.svelte';
   import NumberField from '../../../components/NumberField.svelte';
@@ -12,8 +13,24 @@
   import SectionHead from '../SectionHead.svelte';
   import CaptionsPreview from './CaptionsPreview.svelte';
 
-  let { look, caps, onchange }: { look:Look; caps:CaptionCapabilities; onchange:(v:Partial<Look>)=>void }=$props();
+  let { look: saved, caps, onchange: commit }: { look:Look; caps:CaptionCapabilities; onchange:(v:Partial<Look>)=>void }=$props();
   const offered=$derived(options(caps));
+  let pending=$state.raw<Partial<Look>>();
+  const look=$derived(pending ? {...saved,...pending} : saved);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function flush() {
+    clearTimeout(timer);
+    const changes=pending;
+    pending=undefined;
+    if(changes) commit(changes);
+  }
+  function onchange(change:Partial<Look>, repeat=false) {
+    clearTimeout(timer);
+    pending={...pending,...change};
+    if(repeat) timer=setTimeout(flush,300);
+    else flush();
+  }
+  onDestroy(flush);
   const choices=(values:(keyof typeof t)[])=>values.map(value=>({value,label:String(t[value])}));
 </script>
 
@@ -53,7 +70,7 @@
   <Row {label}>
     <NumberField {label} steppers value={Math.round(look[key]*(lines?1:100))}
       min={lines?1:key==='size'?50:20} max={lines?3:key==='size'?300:100}
-      unit={lines?'':'%'} onchange={v=>onchange({[key]:lines?v:v/100})}/>
+      unit={lines?'':'%'} onchange={v=>onchange({[key]:lines?v:v/100},true)}/>
   </Row>
 {/each}
 <Row label={t.align}>
@@ -72,14 +89,14 @@
 <Row label={t.contrast}>
   <Select label={t.contrast} options={choices(['custom','adaptive','solid'])} value={look.contrast} onchange={v=>onchange({contrast:v as Look['contrast']})}/>
 </Row>
-{#if look.contrast==='custom'}
+{#if look.contrast!=='solid'}
   {#each (['color','back'] as const) as key}
     {@const label=key==='color'?t.color:t.background}
     <Row {label}><ColorField {label} value={look[key]} onchange={v=>onchange({[key]:v})}/></Row>
   {/each}
   <Row label={t.opacity}>
     <NumberField label={t.opacity} steppers value={Math.round(look.backOpacity*100)} min={0} max={100} unit="%"
-      onchange={v=>onchange({backOpacity:v/100})}/>
+      onchange={v=>onchange({backOpacity:v/100},true)}/>
   </Row>
 {/if}
 <button class="reset" onclick={()=>onchange(defaults)}>{t.resetAll}</button>
@@ -88,7 +105,7 @@
   .anchors {display:grid;grid-template-columns:repeat(3,28px);gap:3px;}
   button {background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--radius);height:20px;}
   button:hover {background:var(--surface-hover);}
-  button[aria-pressed=true] {background:var(--accent-dim);color:var(--accent-text);border-color:currentColor;}
+  button[aria-pressed=true] {background:var(--accent-dim);color:var(--text);border-color:var(--accent-border);}
   button[aria-pressed=true]::after {content:'';display:block;background:currentColor;width:8px;height:4px;margin:auto;}
   .reset {padding:4px 8px;height:auto;margin:8px 0;}
   p {color:var(--muted);}

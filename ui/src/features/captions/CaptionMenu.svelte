@@ -26,7 +26,7 @@
   }
 </script>
 
-<div class="quick" bind:this={body}>
+<div class="quick" data-caption bind:this={body}>
   {#if view==='root'}
     <div class="line">
       <strong>{t.title}</strong>
@@ -72,7 +72,7 @@
     border-radius:var(--radius);padding:5px 7px;min-height:28px;transition:background var(--fast);}
   .quick :global(.buttons button) {flex:1;text-align:center;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);}
   .quick :global(button:hover) {background:var(--surface-hover);}
-  .quick :global(button[aria-pressed=true]),.quick :global(button[aria-checked=true]) {color:var(--accent-text);background:var(--accent-dim);}
+  .quick :global(button[aria-pressed=true]),.quick :global(button[aria-checked=true]) {color:var(--text);background:var(--accent-dim);box-shadow:inset 0 -2px var(--accent-text);}
   .quick :global(:focus-visible) {outline:2px solid var(--focus-ring);outline-offset:-2px;}
   .quick :global(hr) {border:0;border-top:1px solid var(--border);margin:2px 0;}
   .quick button[role=switch] {display:flex;align-items:center;width:36px;border:1px solid var(--border-strong);}
