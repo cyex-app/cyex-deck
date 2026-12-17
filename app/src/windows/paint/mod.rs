@@ -76,6 +76,8 @@ pub struct Paint {
     disk_logged: AtomicBool,
     /// L146 The last hang restart: pages loading soon after start their players held.
     last_restart: Mutex<Option<Instant>>,
+    /// L163 The hang restart before `last_restart`.
+    prev_restart: Mutex<Option<Instant>>,
     /// L148 The sound system doesn't answer (stalled or gone).
     sound_stalled: AtomicBool,
     #[cfg(feature = "mocks")]
@@ -109,6 +111,7 @@ impl Default for Paint {
             on_disk: AtomicBool::default(),
             disk_logged: AtomicBool::default(),
             last_restart: Mutex::default(),
+            prev_restart: Mutex::default(),
             sound_stalled: AtomicBool::default(),
             #[cfg(feature = "mocks")]
             test: Mutex::default(),
@@ -352,7 +355,8 @@ fn may_restart_now(state: &Paint, at: Instant) -> bool {
 
 /// A hang restart ran at `at`: the process gets its load grace, pages loading now start held.
 fn restarted(state: &Paint, at: Instant) {
-    *lock(&state.last_restart) = Some(at);
+    let before = lock(&state.last_restart).replace(at);
+    *lock(&state.prev_restart) = before;
     *lock(&state.process_answer) = Some(at + LOAD_GRACE);
     state.process_logged.store(false, Ordering::Relaxed);
 }
@@ -417,7 +421,10 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
 
 /// L146 Whether a page loading now starts its players held (a hang restart ran just before).
 pub fn held_after_hang(app: &AppHandle) -> bool {
-    app.try_state::<Paint>().is_some_and(|s| held_after(*lock(&s.last_restart), Instant::now()))
+    app.try_state::<Paint>().is_some_and(|s| {
+        let (last, prev) = (*lock(&s.last_restart), *lock(&s.prev_restart));
+        held_after(last, prev, s.sound_stalled.load(Ordering::Relaxed), Instant::now())
+    })
 }
 
 /// L148 The sound system answers again (`false`) or stopped answering (`true`).

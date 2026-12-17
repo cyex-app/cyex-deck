@@ -124,10 +124,19 @@ pub fn disk_wait(on_disk: bool, quiet: Duration) -> bool {
 /// L146 Pages that load this soon after a hang restart start their players held.
 pub const HOLD_AFTER: Duration = Duration::from_secs(30);
 
+/// L163 A second hang restart this soon after the one before is a repeat.
+pub const REPEAT_RESTART: Duration = Duration::from_secs(10 * 60);
+
 /// L146 Whether a page loading `now` starts its players held: a hang restart ran under
-/// `HOLD_AFTER` ago (the reloaded page and the windows L138 reloads with it).
-pub fn held_after(restart: Option<Instant>, now: Instant) -> bool {
-    restart.is_some_and(|r| now.saturating_duration_since(r) < HOLD_AFTER)
+/// `HOLD_AFTER` ago (the reloaded page and the windows L138 reloads with it). L163 Only when
+/// holding helps: the sound system doesn't answer (L146's loop), or the restart is a repeat
+/// (`prev` under `REPEAT_RESTART` before it). A first restart for another reason (a slow first
+/// start on a busy disk) plays on, as the user had asked.
+pub fn held_after(restart: Option<Instant>, prev: Option<Instant>, sound_stalled: bool, now: Instant) -> bool {
+    let Some(r) = restart else { return false };
+    let soon = now.saturating_duration_since(r) < HOLD_AFTER;
+    let repeat = prev.is_some_and(|p| r.saturating_duration_since(p) < REPEAT_RESTART);
+    soon && (sound_stalled || repeat)
 }
 
 /// L148 While the sound system doesn't answer, a hung page restarts at most this often (it
@@ -358,9 +367,19 @@ mod tests {
     #[test]
     fn l146_pages_soon_after_a_restart_start_held() {
         let t0 = Instant::now();
-        assert!(!held_after(None, t0));
-        assert!(held_after(Some(t0), t0 + secs(5)));
-        assert!(!held_after(Some(t0), t0 + HOLD_AFTER));
+        assert!(!held_after(None, None, true, t0));
+        assert!(held_after(Some(t0), None, true, t0 + secs(5)));
+        assert!(!held_after(Some(t0), None, true, t0 + HOLD_AFTER));
+    }
+
+    #[test]
+    fn l163_a_first_restart_with_the_sound_system_fine_plays_on() {
+        let t0 = Instant::now();
+        let r = t0 + secs(700);
+        assert!(!held_after(Some(r), None, false, r + secs(5)), "first restart");
+        assert!(!held_after(Some(r), Some(t0), false, r + secs(5)), "the one before is old");
+        assert!(held_after(Some(r), Some(r - secs(60)), false, r + secs(5)), "a repeat holds");
+        assert!(!held_after(Some(r), Some(r - secs(60)), false, r + HOLD_AFTER), "not after HOLD_AFTER");
     }
 
     #[test]
