@@ -7,6 +7,7 @@
 
 pub mod adapters;
 pub mod agc;
+pub mod assets;
 pub mod backend;
 pub mod engine;
 pub mod gate;
@@ -15,6 +16,7 @@ pub mod scheduler;
 pub mod session;
 pub mod sherpa;
 pub mod stabiliser;
+pub mod wire;
 
 pub use backend::{BackendError, RecognitionBackend, SpeechDetector};
 pub use engine::{Engine, EngineConfig, EngineError, Pipeline, Stats};

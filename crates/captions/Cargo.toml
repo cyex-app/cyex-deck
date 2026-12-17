@@ -11,6 +11,8 @@ thiserror.workspace = true
 # Loads the sherpa-onnx C API at run time, only when a caption session needs it
 # (nothing is linked or loaded while captions are off). Already in Cargo.lock.
 libloading = "0.7"
+# Pinned-asset check before the first load (`assets.rs`). Already in the workspace.
+sha2.workspace = true
 
 # Workspace lints, except that `unsafe` is denied instead of forbidden so the one FFI
 # module (`src/sherpa/ffi.rs`) can allow it, like app/src/sys.

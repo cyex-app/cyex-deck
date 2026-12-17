@@ -1,0 +1,17 @@
+[package]
+name = "cyex-caption-worker"
+description = "Recognition worker process: hosts the caption engine and sherpa-onnx out of the app's process"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "cyex-caption-worker"
+path = "src/main.rs"
+
+[dependencies]
+cyex-captions = { path = "../captions" }
+sha2.workspace = true
+
+[lints]
+workspace = true

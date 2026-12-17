@@ -773,10 +773,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cyex-caption-worker"
+version = "0.1.14"
+dependencies = [
+ "cyex-captions",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "cyex-captions"
 version = "0.1.14"
 dependencies = [
  "libloading",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
 ]
 
@@ -810,6 +819,7 @@ name = "cyex-deck"
 version = "0.1.14"
 dependencies = [
  "cyex-auth",
+ "cyex-captions",
  "cyex-chat",
  "cyex-core",
  "cyex-emotes",
