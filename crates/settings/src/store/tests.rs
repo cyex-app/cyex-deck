@@ -1514,3 +1514,36 @@ fn v115_l3_a_refused_write_keeps_the_copy() {
     store.patch(Partition::General, &json!({"chatFontSize": 13})).unwrap();
     assert_eq!(store.read::<General>(Partition::General).chat_font_size, 13);
 }
+
+// captions-ui U7
+#[test]
+fn caption_settings_travel_with_sparse_tile_overrides() {
+    let a_dir = TempDir::new("captions-export");
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (mut a, _) = open(a_dir.path(), &clock);
+    let overrides = json!({"size": 1.3, "place": {"x": 0.25, "y": 0.5}, "spoken": "es"});
+    a.patch(Partition::General, &json!({"captions": {
+        "size": 1.75, "backOpacity": 0.35, "color": "#fffedc", "contrast": "custom"
+    }})).unwrap();
+    a.patch(Partition::Tabs, &json!({"tabs": [{"id": "tab", "columns": [{"tiles": [
+        {"id": "a", "channel": {"id": "123"}, "captions": true, "captionLook": overrides},
+        {"id": "b", "channel": {"id": "456"}}
+    ]}]}]})).unwrap();
+    let bundle = a.export(&[Partition::General, Partition::Tabs]);
+    for incoming in [
+        Bundle::from_json(&bundle.to_json()).unwrap(),
+        Bundle::from_share_code(&bundle.to_share_code()).unwrap(),
+    ] {
+        let b_dir = TempDir::new("captions-import");
+        let (mut b, _) = open(b_dir.path(), &clock);
+        b.import(incoming).unwrap();
+        let global = &b.get(Partition::General)["captions"];
+        assert_eq!(global, &a.get(Partition::General)["captions"]);
+        assert_eq!(global["size"], 1.75);
+        let tiles = &b.get(Partition::Tabs)["tabs"][0]["columns"][0]["tiles"];
+        assert_eq!(tiles[0]["captions"], true);
+        assert_eq!(tiles[0]["captionLook"], overrides);
+        assert!(tiles[1].get("captions").is_none());
+        assert!(tiles[1].get("captionLook").is_none());
+    }
+}

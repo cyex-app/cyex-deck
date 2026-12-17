@@ -17,3 +17,27 @@ test('K2 K3 • stable around threshold, fast attack, slow release',()=>{
   assert.equal(adapt(a,1),1);
   assert.ok(adapt(1,0)>.9 && adapt(1,0)<1);
 });
+
+test('U3 • meaningful dark release with a 7:1 floor for compatible and unsafe colours',()=>{
+  function lum(hex:string){
+    return [1,3,5].reduce((v,k,i)=>{
+      const c=parseInt(hex.slice(k,k+2),16)/255;
+      return v+[.2126,.7152,.0722][i]*(c<.04045?c/12.92:((c+.055)/1.055)**2.4);
+    },0);
+  }
+  for(const [color,back] of [['#fffedc','#080410'],['#444444','#eeeeee'],['#ff0000','#444444'],['#ffffff','#000000']]){
+    const look={...defaults,color,back,backOpacity:.4};
+    let a=1;
+    for(let i=0;i<20;i++)a=adapt(a,0);
+    assert.ok(a<.5);
+    const dim=colors(look,a);
+    if(color==='#fffedc')assert.deepEqual([dim.color,dim.back,dim.backOpacity],[color,back,.4]);
+    for(let i=0;i<=1000;i++){
+      const light=i/1000;
+      a=adapt(a,light);
+      const c=colors(look,a);
+      const bg=lum(c.back)*c.backOpacity+light*(1-c.backOpacity);
+      assert.ok((lum(c.color)+.05)/(.05+bg)>=7-1e-8);
+    }
+  }
+});
