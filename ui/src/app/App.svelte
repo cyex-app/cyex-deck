@@ -48,6 +48,8 @@
   import AboveBar from '../features/tabs/AboveBar.svelte';
   import { BAR_SLOT, BarSlots } from '../features/tabs/aboveChat.svelte';
   import { barPlace, sideBarWidth } from '../features/tabs/barLayout';
+  import SideGrip from '../features/tabs/SideGrip.svelte';
+  import { sideWidth } from '../features/tabs/sideWidth';
   import { moveSlot, stepTab } from '../features/tabs/cycle';
   import { heldAfterStart, HoldKeeper, PlayingTabs, playingNow } from '../features/tabs/hold';
   import { afterSwitch, canSleep, keptTabs } from '../features/tabs/keptTabs';
@@ -324,6 +326,15 @@
   let menus = $state<HTMLElement>();
   let sideBar = $state<HTMLElement>();
   let menusEdge = $state(0);
+  // V116-15 A side bar's own width (dragged on its inner edge): the shown one while dragging,
+  // else the stored one (0 = the default, a left bar lining up with the header divider).
+  let sideLive = $state<number | null>(null);
+  const sideW = $derived(sideLive ?? sideWidth(settings.v.appearance.tabSideWidth, sideBarWidth(side, menusEdge), width));
+  const sideNow = () => sideBar?.querySelector<HTMLElement>('[data-tab-bar]')?.getBoundingClientRect().width ?? 0;
+  function keepSideWidth(w: number) {
+    void settings.patch('appearance', { tabSideWidth: w });
+    sideLive = null;
+  }
   $effect(() => {
     const el = menus;
     const bar = sideBar;
@@ -823,7 +834,17 @@
 <div class="body {side}" inert={settingsOpen || overShown}>
   {#if (place === 'bottom' || place === 'left' || place === 'right') && !theatreOn}
     <div class="side-bar" bind:this={sideBar}>
-      <TabBar vertical={side !== 'bottom'} width={sideBarWidth(side, menusEdge)} {current} onopen={open} />
+      <TabBar vertical={side !== 'bottom'} width={sideW} {current} onopen={open} />
+      {#if (place === 'left' || place === 'right') && !settings.v.appearance.tabLock}
+        <SideGrip
+          side={place}
+          current={sideNow}
+          win={width}
+          onlive={(w) => (sideLive = w)}
+          oncommit={keepSideWidth}
+          onreset={() => keepSideWidth(0)}
+        />
+      {/if}
     </div>
   {/if}
   <main>
@@ -988,6 +1009,7 @@
     flex-direction: column-reverse;
   }
   .side-bar {
+    position: relative;
     display: flex;
     min-height: 0;
     background: var(--page);

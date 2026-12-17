@@ -440,6 +440,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "caption-bench"
+version = "0.1.14"
+dependencies = [
+ "cyex-captions",
+ "serde_json",
+ "sha2 0.10.9",
+ "windows",
+]
+
+[[package]]
 name = "cargo-platform"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -760,6 +770,14 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "ts-rs",
+]
+
+[[package]]
+name = "cyex-captions"
+version = "0.1.14"
+dependencies = [
+ "libloading",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

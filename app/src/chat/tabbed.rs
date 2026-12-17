@@ -93,4 +93,38 @@ mod tests {
         assert!(!in_tabs(&tabs(vec![tile("42", "satxris", true, false)]), Some("42"), "satxris"));
         assert!(!in_tabs(&Tabs::default(), Some("42"), "satxris"));
     }
+
+    // V116-13 A word only the Global mentions list has, in a channel open here: the tab lights up
+    // as for a mention, in the row's colour, and counts it once. Not open: a plain message.
+    #[test]
+    fn v116_13_an_open_chat_counts_a_global_word_as_its_mention() {
+        use std::sync::Arc;
+
+        use cyex_chat::build::Me;
+        use cyex_chat::irc::Line;
+        use cyex_chat::rules::Rules;
+        use cyex_chat::tokenize::NoEmotes;
+        use cyex_settings::schema::{Alert, Highlights, PhraseRule};
+
+        use crate::chat::unread::{News, Unread, news};
+
+        let h = Highlights {
+            global: true,
+            global_list: vec![PhraseRule {
+                pattern: "cyex".into(),
+                alert: Alert { color: "#aa0000".into(), show: true, ..Alert::default() },
+                ..PhraseRule::default()
+            }],
+            ..Highlights::default()
+        };
+        let raw = "@id=m1;user-id=7;room-id=42;tmi-sent-ts=1000 :u7!u@u PRIVMSG #satxris :I just have cyex";
+        let news_of = |home: bool| {
+            let mut r = cyex_chat::Room::new("satxris", Some(Me::new("1", "me", "Me")));
+            r.set_rules(Arc::new(Rules::new(&h)));
+            r.set_home(home);
+            news(&r.handle_line(&Line::parse(raw).unwrap(), 1_000, &NoEmotes))
+        };
+        assert_eq!(news_of(true), News { level: Unread::Mention, mentions: 1, color: Some(0xaa0000) });
+        assert_eq!(news_of(false), News { level: Unread::Message, mentions: 0, color: None });
+    }
 }

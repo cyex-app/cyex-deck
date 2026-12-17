@@ -81,6 +81,12 @@ impl Room {
         (!text.is_empty()).then(|| text.join(" "))
     }
 
+    /// V116-13 Whether the chat is open in the app (a tab or a chat window), for the lines
+    /// screened from now on: there Global mentions rows highlight like the chat's own.
+    pub fn set_home(&mut self, home: bool) {
+        self.home = home;
+    }
+
     /// V110-C59 What the app's live check last said: live or not, and the category.
     pub fn set_stream(&mut self, live: bool, category: Option<&str>) {
         self.stream = Some((live, category.filter(|_| live).map(str::to_lowercase)));
@@ -99,6 +105,7 @@ impl Room {
             first: m.has(Flag::FirstMessage),
             ts: m.ts,
             recent,
+            home: self.home,
         }
     }
 
@@ -223,3 +230,5 @@ impl Room {
 mod tests;
 #[cfg(test)]
 mod when_tests;
+#[cfg(test)]
+mod global_tests;

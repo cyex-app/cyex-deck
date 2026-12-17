@@ -45,6 +45,11 @@ tabOnlyLive: boolean,
  */
 tabLock: boolean, 
 /**
+ * V116-15 Width in px of a tab bar down the left or right side, dragged by its inner edge
+ * while tabs are unlocked. 0 = not set: the bar keeps its default width.
+ */
+tabSideWidth: number, 
+/**
  * V108-N13 In a tab with several streams only one has sound; a click on a tile moves it.
  */
 audioFocus: boolean, 

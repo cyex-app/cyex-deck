@@ -8,6 +8,7 @@
 pub mod community;
 pub mod power_ups;
 pub mod schedule;
+pub mod teams;
 
 use cyex_twitch::{Error, Http, helix};
 use tauri::AppHandle;

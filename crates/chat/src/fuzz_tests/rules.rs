@@ -247,6 +247,7 @@ fn the_whole_rule_set_never_panics() {
                 first: r.chance(50),
                 ts: [0, 1, i64::MAX, i64::MIN / 2][r.below(4)],
                 recent: r.chance(70).then_some(&recent),
+                home: r.chance(50),
             };
             let mut routes = Vec::new();
             let _ = rules.hidden(&m, &ctx, &mut routes);

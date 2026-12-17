@@ -1,15 +1,16 @@
 //! V114-20..22 IPC for the creator dashboard's Helix sections: Schedule, Subscribers and the
-//! Bits leaderboard, Power-ups. `account`: whose channel (the dashboard's pick).
+//! Bits leaderboard, Power-ups; V116-T1..T8 Teams. `account`: whose channel (the dashboard's pick).
 
 use cyex_twitch::helix::bits::{Leader, Period};
 use cyex_twitch::helix::channel::Category;
 use cyex_twitch::helix::power_ups::{Edit, PowerUp, Switch};
 use cyex_twitch::helix::schedule::{Schedule, SegmentEdit};
 use cyex_twitch::helix::subscribers::SubPage;
+use cyex_twitch::teams::{Roster, View, Write};
 use tauri::AppHandle;
 
 use crate::dashboard::schedule::VacationEdit;
-use crate::dashboard::{community, power_ups, schedule};
+use crate::dashboard::{community, power_ups, schedule, teams};
 
 #[tauri::command]
 pub async fn dash_schedule(app: AppHandle, account: Option<String>) -> Result<Schedule, String> {
@@ -96,4 +97,22 @@ pub async fn dash_power_up_switch(
 #[tauri::command]
 pub async fn dash_power_up_delete(app: AppHandle, account: Option<String>, id: String) -> Result<(), String> {
     power_ups::delete(&app, account.as_deref(), &id).await
+}
+
+/// V116-T1 Your teams, invites and what this build can do with them.
+#[tauri::command]
+pub async fn dash_teams(app: AppHandle, account: Option<String>) -> Result<View, String> {
+    teams::view(&app, account.as_deref()).await
+}
+
+/// V116-T2 A team's members, and its open invites when you own it.
+#[tauri::command]
+pub async fn dash_team_roster(app: AppHandle, account: Option<String>, team: String) -> Result<Roster, String> {
+    teams::roster(&app, account.as_deref(), &team).await
+}
+
+/// V116-T3..T6 One teams write; refused unless the source lists it in `can`.
+#[tauri::command]
+pub async fn dash_team_act(app: AppHandle, account: Option<String>, change: Write) -> Result<(), String> {
+    teams::act(&app, account.as_deref(), &change).await
 }

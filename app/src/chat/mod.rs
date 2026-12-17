@@ -656,6 +656,7 @@ pub fn close(app: &AppHandle, view: u32) {
     let chat = app.state::<Chat>();
     let mut inner = chat.lock();
     let Some((key, _)) = inner.views.remove(&view) else { return };
+    run::held::forget(view);
     if inner.follows.remove(&view) {
         shown::nudge(app);
     } else {

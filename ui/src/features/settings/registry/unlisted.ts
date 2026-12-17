@@ -20,6 +20,7 @@ export const UNLISTED: Record<string, string> = {
   'chat.modMode': 'Per channel, from the chat.',
   'chat.unlistedChosen': 'Set once you pick show or blur for unlisted emotes.',
   'chat.users': 'Notes on usercards.',
+  'appearance.tabSideWidth': 'Dragged on the side tab bar’s inner edge while tabs are unlocked.',
   'appearance.presetsMoved': 'Set once when old preset copies moved to the built-in themes.',
   'highlights.mentionsMerged': 'Set once when Mentions moved into Highlights.',
   'highlights.duplicatesAsked': 'Set once the merge’s duplicates were answered.',

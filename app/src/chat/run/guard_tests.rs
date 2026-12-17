@@ -177,6 +177,7 @@ fn place(taint: bool) -> Place {
         plugins: Vec::new(),
         taint,
         menu: None,
+        held: None,
     }
 }
 

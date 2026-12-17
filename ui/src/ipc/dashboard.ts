@@ -1,5 +1,5 @@
 // V114-20..22 The creator dashboard's Helix sections: schedule, subscribers and the Bits
-// leaderboard, Custom Power-ups. `account`: whose channel (the dashboard's pick).
+// leaderboard, Custom Power-ups, Teams (V116-T1..T8). `account`: whose channel (the dashboard's pick).
 
 import { invoke } from '@tauri-apps/api/core';
 
@@ -12,6 +12,9 @@ import type { DashPowerUpSwitch } from './bindings/DashPowerUpSwitch';
 import type { DashSchedule } from './bindings/DashSchedule';
 import type { DashSegmentEdit } from './bindings/DashSegmentEdit';
 import type { DashSubPage } from './bindings/DashSubPage';
+import type { DashTeamRoster } from './bindings/DashTeamRoster';
+import type { DashTeams } from './bindings/DashTeams';
+import type { DashTeamWrite } from './bindings/DashTeamWrite';
 import type { DashVacationEdit } from './bindings/DashVacationEdit';
 
 export const dashIpc = {
@@ -38,4 +41,10 @@ export const dashIpc = {
   switchPowerUp: (id: string, change: DashPowerUpSwitch, account?: string | null) =>
     invoke<DashPowerUp | null>('dash_power_up_switch', { id, change, account }),
   deletePowerUp: (id: string, account?: string | null) => invoke<void>('dash_power_up_delete', { id, account }),
+  /** V116-T1 Your teams, invites and what this build can do with them (`can`). */
+  teams: (account?: string | null) => invoke<DashTeams>('dash_teams', { account }),
+  /** V116-T2 A team's members, and its open invites when you own it. */
+  teamRoster: (team: string, account?: string | null) => invoke<DashTeamRoster>('dash_team_roster', { team, account }),
+  /** V116-T3..T6 One write; the app refuses one the source can't do. */
+  teamAct: (change: DashTeamWrite, account?: string | null) => invoke<void>('dash_team_act', { change, account }),
 };

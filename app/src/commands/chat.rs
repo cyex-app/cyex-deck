@@ -75,8 +75,20 @@ pub fn chat_shown(app: AppHandle) -> chat::shown::ChatShown {
 /// A typed line: custom and built-in commands, then Twitch (1.8). Some commands ask the
 /// window to do something.
 #[tauri::command]
-pub async fn chat_send(app: AppHandle, view: u32, text: String, reply_to: Option<String>) -> CmdResult<Option<UiAction>> {
-    chat::run::input(&app, view, &text, reply_to).await
+pub async fn chat_send(
+    app: AppHandle,
+    view: u32,
+    text: String,
+    reply_to: Option<String>,
+    held: Option<u32>,
+) -> CmdResult<Option<UiAction>> {
+    chat::run::input(&app, view, &text, reply_to, held).await
+}
+
+/// V116-14 Enter came up on a held Ctrl+Enter: a send of it still waiting for its turn stays home.
+#[tauri::command]
+pub fn chat_hold_end(view: u32, held: u32) {
+    chat::run::held::end(view, held);
 }
 
 /// V111-30 Retry on a "Not sent" line: the same text once more, as plain chat (no commands).

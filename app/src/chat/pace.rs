@@ -33,6 +33,14 @@ impl Pacer {
         self.next = Some(slot + GAP);
         Some(slot)
     }
+
+    /// V116-14 The send given `slot` was dropped at its turn: if no later one took a turn
+    /// after it, the next send may go at once instead of a gap later.
+    pub fn give_back(&mut self, slot: Instant) {
+        if self.next == Some(slot + GAP) {
+            self.next = Some(slot);
+        }
+    }
 }
 
 /// The last wording queued in a room and when it goes out.
@@ -156,5 +164,22 @@ mod tests {
         }
         assert!(p.take(t0).is_none());
         assert!(p.take(t0 + GAP).is_some());
+    }
+
+    /// V116-14 A held Ctrl+Enter's last line, dropped at its turn, doesn't delay the next send.
+    #[test]
+    fn a_dropped_turn_is_given_back() {
+        let t0 = Instant::now();
+        let mut p = Pacer::default();
+        p.take(t0);
+        let dropped = p.take(t0).unwrap();
+        p.give_back(dropped);
+        assert_eq!(p.take(dropped), Some(dropped));
+        // Not when a later send already took the turn after it.
+        let mut p = Pacer::default();
+        let first = p.take(t0).unwrap();
+        let after = p.take(t0).unwrap();
+        p.give_back(first);
+        assert_eq!(p.take(t0), Some(after + GAP));
     }
 }

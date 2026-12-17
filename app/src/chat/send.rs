@@ -250,6 +250,10 @@ fn queue(
             tokio::time::sleep_until(slot).await;
         }
         if cancel.is_some_and(|c| c()) {
+            // V116-14 Its turn goes back, so the next send needn't wait a gap for nothing.
+            if !fast && let Some(e) = app.state::<Chat>().lock().rooms.get_mut(&room) {
+                e.pacer.give_back(slot);
+            }
             return false;
         }
         // The chat was closed while the line waited. V111-30 Twitch's answer is due from here,

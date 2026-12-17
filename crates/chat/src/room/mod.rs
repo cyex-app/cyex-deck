@@ -108,6 +108,8 @@ pub struct Room {
     unconfirmed: VecDeque<(PendingSend, String)>,
     /// V111-30 The wording Twitch last took here and when: a repeat must differ from it.
     taken: Option<(String, i64)>,
+    /// V116-14 Our sends Twitch refused here so far: a held Ctrl+Enter stops at the next one.
+    refusals: u32,
     gifts: Vec<GiftGroup>,
     /// 1.9 Reward titles and costs by id, to name redemptions.
     rewards: HashMap<String, (String, u32)>,
@@ -143,6 +145,9 @@ pub struct Room {
     roster: crate::tokenize::roster::Roster,
     /// V114-09 Monitored and restricted users here, by user id.
     low_trust: HashMap<String, LowTrust>,
+    /// V116-13 The chat is open in the app, as the app last said (`set_home`): Global
+    /// mentions rows highlight here.
+    home: bool,
 }
 
 impl Room {
@@ -160,6 +165,7 @@ impl Room {
             pending: VecDeque::new(),
             unconfirmed: VecDeque::new(),
             taken: None,
+            refusals: 0,
             gifts: Vec::new(),
             rewards: HashMap::new(),
             pinned: None,
@@ -180,6 +186,7 @@ impl Room {
             bursts: crate::rules::when::Bursts::default(),
             roster: crate::tokenize::roster::Roster::new(),
             low_trust: HashMap::new(),
+            home: false,
         };
         room.state.own = room.initial_own();
         room

@@ -32,6 +32,9 @@ pub struct Appearance {
     pub tab_only_live: bool,
     /// V109-U05 Tabs can't be dragged or moved with the keyboard.
     pub tab_lock: bool,
+    /// V116-15 Width in px of a tab bar down the left or right side, dragged by its inner edge
+    /// while tabs are unlocked. 0 = not set: the bar keeps its default width.
+    pub tab_side_width: u16,
     /// V108-N13 In a tab with several streams only one has sound; a click on a tile moves it.
     pub audio_focus: bool,
     /// V113-15 A watched channel streaming together offers the others' streams in its tab.
@@ -67,6 +70,7 @@ impl Default for Appearance {
             tab_max_rows: DEFAULT_TAB_ROWS,
             tab_only_live: false,
             tab_lock: false,
+            tab_side_width: 0,
             audio_focus: true,
             offer_together: true,
             tab_unread: TabUnread::All,
@@ -88,6 +92,9 @@ fn plain_theme_id() -> String {
 pub const TAB_ROWS: std::ops::RangeInclusive<u8> = 1..=10;
 pub const DEFAULT_TAB_ROWS: u8 = 3;
 
+/// V116-15 Narrowest and widest a side tab bar can be dragged (px). The window caps it lower.
+pub const TAB_SIDE_WIDTH: std::ops::RangeInclusive<u16> = 72..=640;
+
 /// App zoom steps, in percent.
 pub const ZOOMS: [u16; 5] = [100, 125, 150, 175, 200];
 pub const DEFAULT_ZOOM: u16 = 100;
@@ -104,6 +111,9 @@ impl Schema for Appearance {
             .min_by_key(|z| z.abs_diff(self.zoom))
             .unwrap_or(DEFAULT_ZOOM);
         self.tab_max_rows = self.tab_max_rows.clamp(*TAB_ROWS.start(), *TAB_ROWS.end());
+        if self.tab_side_width != 0 {
+            self.tab_side_width = self.tab_side_width.clamp(*TAB_SIDE_WIDTH.start(), *TAB_SIDE_WIDTH.end());
+        }
         self.accent = normalize_accent(&self.accent).unwrap_or_else(|| DEFAULT_ACCENT.into());
         let mut seen = Vec::new();
         self.themes.retain_mut(|t| {
@@ -377,6 +387,19 @@ mod tests {
         }
         let none: Appearance = serde_json::from_str("{}").unwrap();
         assert_eq!(none.tab_bar_side, TabBarSide::Top, "missing = top");
+    }
+
+    #[test]
+    fn tab_side_width_default_clamped_and_kept() {
+        let none: Appearance = serde_json::from_str("{}").unwrap();
+        assert_eq!(none.tab_side_width, 0, "missing = default width");
+        for (given, want) in [(0, 0), (10, 72), (200, 200), (9000, 640)] {
+            let mut a = Appearance { tab_side_width: given, ..Appearance::default() };
+            a.sanitize();
+            assert_eq!(a.tab_side_width, want);
+        }
+        let json = serde_json::to_value(Appearance { tab_side_width: 210, ..Appearance::default() }).unwrap();
+        assert_eq!(json["tabSideWidth"], 210);
     }
 
     fn with_theme(t: CustomTheme) -> Appearance {
