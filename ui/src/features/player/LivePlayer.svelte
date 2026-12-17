@@ -94,7 +94,8 @@
 
   let video = $state<HTMLVideoElement>();
   // captions-ui
-  const cc = captions(() => tile, globalLook, () => video, feed(() => video?.currentTime ?? 0), saveTile, saveDefaults);
+  // captions pass 2: the real feed taps this player's video.
+  const cc = captions(() => tile, globalLook, () => video, feed(() => video?.currentTime ?? 0, () => video), saveTile, saveDefaults);
   const captionSettings = () => void notifyEvents.open({ kind: 'settings', page: 'general' });
   let shell = $state<Shell>();
   let engine = $state<Engine>();

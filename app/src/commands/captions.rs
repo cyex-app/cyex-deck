@@ -1,0 +1,42 @@
+//! Captions pass 2: the caption coordinator's commands (`crate::captions`).
+
+use tauri::ipc::{Channel, InvokeBody, Request};
+use tauri::{AppHandle, WebviewWindow};
+
+use crate::captions::{self, Available, CaptionMsg};
+
+use super::CmdResult;
+
+/// What this build can caption. Looks for files only; loads nothing.
+#[tauri::command]
+pub fn caption_available() -> Available {
+    captions::available()
+}
+
+/// CC on for a tile in this window. Status and events arrive on `on_event`.
+#[tauri::command]
+pub fn caption_open(app: AppHandle, window: WebviewWindow, tile: String, on_event: Channel<CaptionMsg>) -> CmdResult<u32> {
+    captions::open(&app, window.label(), &tile, on_event)
+}
+
+/// CC off, or the player went away.
+#[tauri::command]
+pub fn caption_close(window: WebviewWindow, session: u32) {
+    captions::close(window.label(), session);
+}
+
+/// One tap frame: raw body (see `captions/frame.rs`). Off the UI thread; never blocks.
+#[tauri::command(async)]
+pub fn caption_audio(window: WebviewWindow, request: Request<'_>) -> CmdResult<()> {
+    match request.body() {
+        InvokeBody::Raw(b) => captions::audio(window.label(), b),
+        _ => Err("Bad frame.".into()),
+    }
+}
+
+/// Test builds: sessions, worker and counters for the lifecycle tests.
+#[cfg(feature = "mocks")]
+#[tauri::command]
+pub fn caption_debug() -> captions::Debug {
+    captions::debug()
+}

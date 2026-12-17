@@ -1,0 +1,315 @@
+//! The worker side of the coordinator: one thread ("captions") that starts the recognition
+//! worker process, keeps its sessions in step with the registry, passes audio on, restarts it
+//! after a crash with backoff, and ends it after `IDLE` without sessions. A second thread
+//! ("captions-in") reads the worker's replies and sends them to the windows.
+//!
+//! Neither thread exists while no tile has CC on (spec 3.7); both end with the worker.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{BufReader, BufWriter, Write};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError};
+use std::time::{Duration, Instant};
+
+use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker};
+use cyex_captions::{Generation, SessionId};
+
+use super::{Msg, Status, lock, send_event, send_status};
+
+/// Worker kept this long after the last session ends, then it exits and its memory is back.
+pub const IDLE: Duration = Duration::from_secs(30);
+/// Audio frames waiting for the worker (about 7 s of one stream). Full: new frames drop.
+pub const QUEUE: usize = 48;
+/// More crashes than this within `CRASH_WINDOW` and it stays down until CC is off everywhere.
+const MAX_CRASHES: usize = 5;
+const CRASH_WINDOW: Duration = Duration::from_secs(120);
+const TICK: Duration = Duration::from_millis(250);
+
+pub const EXE: &str = if cfg!(windows) { "cyex-caption-worker.exe" } else { "cyex-caption-worker" };
+
+/// The worker exe, beside the app's.
+pub fn exe() -> Option<PathBuf> {
+    std::env::current_exe().ok().map(|p| p.with_file_name(EXE))
+}
+
+/// Model and runtime files: `CYEX_CAPTIONS_ASSETS` (dev and test builds), else `captions`
+/// beside the app.
+pub fn assets() -> Option<PathBuf> {
+    match std::env::var_os("CYEX_CAPTIONS_ASSETS") {
+        Some(p) if !p.is_empty() => Some(PathBuf::from(p)),
+        _ => std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("captions"))),
+    }
+}
+
+/// Backoff before restart number `n` (1-based): 1, 2, 4, 8 s.
+pub fn backoff(n: usize) -> Duration {
+    Duration::from_secs(1 << n.saturating_sub(1).min(4))
+}
+
+struct Running {
+    child: Child,
+    stdin: BufWriter<ChildStdin>,
+    /// Sessions the worker has open, with the generation it was opened at.
+    open: BTreeMap<u32, u32>,
+    broken: bool,
+}
+
+impl Running {
+    fn write(&mut self, m: &ToWorker, buf: &mut Vec<u8>) {
+        if self.broken {
+            return;
+        }
+        buf.clear();
+        if m.encode(buf).is_err() || self.stdin.write_all(buf).is_err() {
+            self.broken = true;
+        }
+    }
+
+    fn flush(&mut self) {
+        if !self.broken && self.stdin.flush().is_err() {
+            self.broken = true;
+        }
+    }
+
+    fn end(mut self) {
+        // Closing stdin makes it exit at once; kill in case it hangs.
+        drop(self.stdin);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn spawn(tx: &SyncSender<Msg>) -> Option<Running> {
+    let (exe, assets) = (exe()?, assets()?);
+    let mut cmd = Command::new(exe);
+    cmd.arg("--assets").arg(assets).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = cmd.spawn().ok()?;
+    let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    };
+    let epoch = {
+        let mut s = lock();
+        s.worker_pid = Some(child.id());
+        s.epoch += 1;
+        s.epoch
+    };
+    let wake = tx.clone();
+    let reader = std::thread::Builder::new().name("captions-in".into()).spawn(move || read(stdout, &wake, epoch));
+    if reader.is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    }
+    Some(Running { child, stdin: BufWriter::new(stdin), open: BTreeMap::new(), broken: false })
+}
+
+/// Replies from the worker, until its stdout ends. Never blocks on the manager. Anything
+/// still coming from a worker that has been replaced (`epoch`) is dropped.
+fn read(stdout: ChildStdout, wake: &SyncSender<Msg>, epoch: u32) {
+    let mut r = BufReader::new(stdout);
+    let mut buf = Vec::new();
+    while let Ok(true) = wire::read_frame(&mut r, &mut buf) {
+        let Ok(m) = FromWorker::decode(&buf) else { break };
+        if lock().epoch != epoch {
+            break;
+        }
+        match m {
+            FromWorker::Ready => {}
+            FromWorker::Opened { session, result } => {
+                let id = session.0 as u32;
+                let status = match result {
+                    Ok(()) => Status::listening(),
+                    Err(OpenError::NoModel) => Status::Unavailable { reason: "noModel" },
+                    Err(OpenError::Failed) => Status::Unavailable { reason: "failed" },
+                };
+                if result.is_err()
+                    && let Some(e) = lock().reg.get_mut(id)
+                {
+                    e.failed = true;
+                }
+                send_status(id, &status);
+            }
+            FromWorker::Event(e) => send_event(&e),
+        }
+    }
+    // Ended or garbage: the manager checks the process right away.
+    let _ = wake.try_send(Msg::Wake);
+}
+
+/// The manager thread. Returns when the worker has been idle for `IDLE`.
+pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
+    let mut run: Option<Running> = None;
+    let mut crashes: VecDeque<Instant> = VecDeque::new();
+    let mut next_start: Option<Instant> = None;
+    let mut idle_since: Option<Instant> = None;
+    let mut buf = Vec::with_capacity(8 * 1024);
+    loop {
+        let msg = match rx.recv_timeout(TICK) {
+            Ok(m) => Some(m),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        let now = Instant::now();
+
+        // A worker that exited or stopped reading counts as a crash.
+        if let Some(r) = run.as_mut()
+            && (r.broken || !matches!(r.child.try_wait(), Ok(None)))
+        {
+            let r = run.take().expect("checked");
+            let sessions: Vec<u32> = r.open.keys().copied().collect();
+            r.end();
+            lock().worker_pid = None;
+            crashes.push_back(now);
+            while crashes.front().is_some_and(|t| now.duration_since(*t) > CRASH_WINDOW) {
+                crashes.pop_front();
+            }
+            let given_up = crashes.len() >= MAX_CRASHES;
+            {
+                let mut s = lock();
+                s.epoch += 1;
+                s.restarts += 1;
+                s.given_up = given_up;
+                for id in s.reg.ids() {
+                    if let Some(e) = s.reg.get_mut(id) {
+                        e.restarted();
+                    }
+                }
+                if given_up {
+                    for id in s.reg.ids() {
+                        if let Some(e) = s.reg.get_mut(id) {
+                            e.failed = true;
+                        }
+                    }
+                }
+            }
+            let status = if given_up { Status::Unavailable { reason: "failed" } } else { Status::Starting };
+            for id in sessions {
+                send_status(id, &status);
+            }
+            next_start = Some(now + backoff(crashes.len()));
+        }
+
+        let wanted = {
+            let mut s = lock();
+            let wanted = s.reg.wanted();
+            if s.reg.is_empty() {
+                // Nothing on: a later CC gets fresh tries.
+                s.given_up = false;
+                crashes.clear();
+                next_start = None;
+                let since = *idle_since.get_or_insert(now);
+                if now.duration_since(since) >= IDLE {
+                    // Under the lock: an open that comes next starts a new manager.
+                    s.manager = None;
+                    s.worker_pid = None;
+                    drop(s);
+                    if let Some(r) = run.take() {
+                        r.end();
+                    }
+                    return;
+                }
+            } else {
+                idle_since = None;
+            }
+            wanted
+        };
+
+        if run.is_none() && !wanted.is_empty() && next_start.is_none_or(|t| now >= t) {
+            run = spawn(tx);
+            if run.is_none() {
+                // No exe or no files: say so instead of retrying forever.
+                let ids: Vec<u32> = wanted.iter().map(|w| w.0).collect();
+                {
+                    let mut s = lock();
+                    for id in &ids {
+                        if let Some(e) = s.reg.get_mut(*id) {
+                            e.failed = true;
+                        }
+                    }
+                }
+                for id in ids {
+                    send_status(id, &Status::Unavailable { reason: "noModel" });
+                }
+                continue;
+            }
+        }
+
+        let Some(r) = run.as_mut() else { continue };
+        // Keep the worker's sessions in step with the registry.
+        for (id, generation) in &wanted {
+            if !r.open.contains_key(id) {
+                r.write(&ToWorker::Open { session: SessionId(u64::from(*id)), generation: Generation(*generation) }, &mut buf);
+                r.open.insert(*id, *generation);
+            }
+        }
+        let gone: Vec<u32> = r.open.keys().filter(|id| !wanted.iter().any(|w| w.0 == **id)).copied().collect();
+        for id in gone {
+            r.write(&ToWorker::Close { session: SessionId(u64::from(id)) }, &mut buf);
+            r.open.remove(&id);
+        }
+        if let Some(Msg::Audio { session, generation, media_time, pcm }) = msg
+            && r.open.contains_key(&session)
+        {
+            r.write(
+                &ToWorker::Audio { session: SessionId(u64::from(session)), generation: Generation(generation), media_time, samples: pcm },
+                &mut buf,
+            );
+        }
+        r.flush();
+    }
+    if let Some(r) = run.take() {
+        r.end();
+    }
+}
+
+/// Queues one frame for the worker without ever blocking the caller.
+pub fn offer(tx: &SyncSender<Msg>, m: Msg) -> bool {
+    match tx.try_send(m) {
+        Ok(()) => true,
+        Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // I7 a full queue drops instead of blocking, and its size bounds the memory.
+    #[test]
+    fn a_full_queue_drops_without_blocking() {
+        let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
+        let frame = || Msg::Audio { session: 1, generation: 1, media_time: 0.0, pcm: vec![0; 2_400] };
+        for _ in 0..QUEUE {
+            assert!(offer(&tx, frame()));
+        }
+        let t = Instant::now();
+        assert!(!offer(&tx, frame()), "full: dropped");
+        assert!(t.elapsed() < Duration::from_millis(50), "never waits");
+        // 48 frames of 150 ms PCM16: well under 1 MB waiting at most.
+        const { assert!(QUEUE * 2_400 * 2 < 1 << 20) };
+        drop(rx);
+        assert!(!offer(&tx, frame()), "manager gone: dropped");
+    }
+
+    #[test]
+    fn backoff_doubles_and_caps() {
+        let s: Vec<u64> = (1..=7).map(|n| backoff(n).as_secs()).collect();
+        assert_eq!(s, vec![1, 2, 4, 8, 16, 16, 16]);
+    }
+}

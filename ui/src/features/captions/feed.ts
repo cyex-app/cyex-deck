@@ -1,13 +1,8 @@
 import type { CaptionFeed } from './contract';
 import { fakeFeed } from './fakeFeed';
+import { onDeviceFeed } from './onDevice.svelte';
 
-const unavailable: CaptionFeed = {
-  capabilities: () => ({ native:false, onDevice:false, languages:[], translateToEnglish:false }),
-  open(_tile, _request, sink) {
-    sink.status({ state:'unavailable', reason:'noModel' });
-    return () => {};
-  },
-};
-
-// The engine supplies a CaptionFeed here. No synthetic cues in production.
-export const feed = (now: () => number): CaptionFeed => import.meta.env.DEV ? fakeFeed(now) : unavailable;
+// Dev server: the scripted feed. Builds: on-device captions (onDevice.svelte.ts), offered only
+// when the worker and a model are there. `media`: the player's video (the tap's source).
+export const feed = (now: () => number, media: () => HTMLVideoElement | undefined = () => undefined): CaptionFeed =>
+  import.meta.env.DEV ? fakeFeed(now) : onDeviceFeed(media);

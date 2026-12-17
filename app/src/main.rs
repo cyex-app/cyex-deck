@@ -8,6 +8,8 @@ mod bell;
 mod bell_dates;
 mod browse;
 mod busy;
+// captions
+mod captions;
 mod badges;
 mod cards;
 mod chat;
