@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use super::{H264, NEEDED, element_line, failure_line, install_kind, playback_gaps, start_line};
+use super::{
+    H264, NEEDED, element_line, failure_line, install_kind, loaded_line, never_loaded, not_loaded_line, playback_gaps, start_line,
+};
 use crate::sys::media;
 
 /// The main page finished loading once: start-up worked; later panics get crash notes only.
@@ -127,27 +129,53 @@ pub fn start_failed(what: &str) {
 /// L158 Whether another cyex deck already holds the single-instance name: that one shows its
 /// window and this start ends at once (tauri-plugin-single-instance exits with 0 and says
 /// nothing). Says so first. At most 2 s on the session bus.
-pub fn already_running() -> bool {
+///
+/// L162 Returns whether to add the single-instance plugin: not without a session bus (the
+/// plugin unwraps its bus builder in setup: no bus address at all ends the start in a panic); copies
+/// may run side by side, which beats not starting. A box also comes when the running copy is
+/// another kind (package vs AppImage vs Nix) or never showed its window (its start log says
+/// so): this start would only wake a copy that can't show anything.
+pub fn single_instance() -> bool {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
+        let Ok(conn) = zbus::blocking::Connection::session() else {
+            let _ = tx.send(None);
+            return;
+        };
         let owned = (|| {
-            let conn = zbus::blocking::Connection::session().ok()?;
             let proxy = zbus::blocking::fdo::DBusProxy::new(&conn).ok()?;
             let name = zbus::names::BusName::try_from(INSTANCE_NAME).ok()?;
             proxy.name_has_owner(name).ok()
         })();
-        let _ = tx.send(owned.unwrap_or(false));
+        let _ = tx.send(Some(owned.unwrap_or(false)));
     });
-    let running = rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false);
+    let running = match rx.recv_timeout(Duration::from_secs(2)) {
+        Ok(Some(r)) => r,
+        Ok(None) => {
+            note("no D-Bus session bus: started without the one-copy check (tray and sign-in keyring may not work either)");
+            return false;
+        }
+        // A bus that doesn't answer in 2 s: the plugin may still work; leave it on.
+        Err(_) => false,
+    };
     if running {
         let others = other_pids();
         let pids = if others.is_empty() { String::new() } else { format!(" (pid {})", others.join(", ")) };
         note(&format!("cyex deck is already running{pids}: showing that window. Quit it first to start this copy."));
-        // Another kind of copy (the .deb's while starting the AppImage, say): this one would
-        // seem to do nothing, so it says so in a box too.
         let mine = install_kind(std::env::var("APPIMAGE").ok().as_deref(), &exe());
+        let log = logs_dir().and_then(|d| std::fs::read_to_string(d.join("start.log")).ok()).unwrap_or_default();
+        let stuck: Vec<&String> = others.iter().filter(|p| p.parse().is_ok_and(|pid| never_loaded(&log, pid))).collect();
         let theirs: Vec<&str> = others.iter().map(|p| kind_of(p)).collect();
-        if theirs.iter().any(|k| *k != mine) {
+        if !stuck.is_empty() {
+            let list = stuck.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" ");
+            let text = format!(
+                "cyex deck is already running, but its window never opened, so this start can't show anything. End it (in a terminal: kill {list}), then start cyex deck again. If it happens again, run cyex-deck --diagnose."
+            );
+            note(&format!("pid {list} never showed its window: told the user to end it"));
+            crate::sys::fatal::show("cyex deck", &text);
+        } else if theirs.iter().any(|k| *k != mine) {
+            // Another kind of copy (the .deb's while starting the AppImage, say): this one would
+            // seem to do nothing, so it says so in a box too.
             let text = format!(
                 "Another cyex deck is already running ({}), so this {mine} copy won't open. Quit the other one first (tray icon or its window), then start this one again.",
                 theirs.join(", ")
@@ -155,7 +183,7 @@ pub fn already_running() -> bool {
             crate::sys::fatal::show("cyex deck", &text);
         }
     }
-    running
+    true
 }
 
 /// The install kind of process `pid` (its `APPIMAGE` and executable).
@@ -175,7 +203,7 @@ pub fn watch_first_load() {
     std::thread::spawn(|| {
         std::thread::sleep(FIRST_LOAD);
         if !LOADED.load(Ordering::Relaxed) {
-            note("main page still not loaded 30 s after start: WebKit's web process didn't start or hangs. Run `cyex-deck --diagnose`.");
+            note(&not_loaded_line(std::process::id()));
         }
     });
 }
@@ -183,7 +211,7 @@ pub fn watch_first_load() {
 /// The main page loaded (first time only does anything).
 pub fn first_load_done() {
     if !LOADED.swap(true, Ordering::Relaxed) {
-        note("main page loaded");
+        note(&loaded_line(std::process::id()));
     }
 }
 

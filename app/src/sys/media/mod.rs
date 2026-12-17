@@ -71,6 +71,8 @@ pub const GPU_DECODERS: &[&str] = &[
     "vaapih265dec",
     "vaapiav1dec",
     "vaapivp9dec",
+    // L162 gstreamer1.0-vaapi's bin (vaapidecode + postproc) ranks itself above the decoders.
+    "vaapidecodebin",
     "nvh264dec",
     "nvh265dec",
     "nvav1dec",
@@ -88,7 +90,7 @@ pub const GPU_DECODERS: &[&str] = &[
 ];
 
 /// L157 The switch that keeps GPU decoding (GStreamer's own ranks) on real Linux.
-#[cfg(any(not(windows), test))]
+#[cfg(not(windows))]
 pub const HW_DECODE_VAR: &str = "CYEX_HW_DECODE";
 
 /// L157 Whether the user asked for GPU decoding: `CYEX_HW_DECODE` set to anything but empty,

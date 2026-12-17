@@ -10,8 +10,8 @@ pub fn log_start() {}
 
 pub fn start_failed(_what: &str) {}
 
-pub fn already_running() -> bool {
-    false
+pub fn single_instance() -> bool {
+    true
 }
 
 pub fn watch_first_load() {}

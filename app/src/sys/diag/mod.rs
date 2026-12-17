@@ -8,7 +8,7 @@
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
 
-pub use imp::{already_running, asked, first_load_done, log_start, run, start_failed, watch_first_load};
+pub use imp::{asked, first_load_done, log_start, run, single_instance, start_failed, watch_first_load};
 
 /// The elements video needs, in the order the report lists them; `true` when a missing one
 /// breaks playback.
@@ -87,6 +87,35 @@ pub fn start_line(version: &str, kind: &str, session: &str, webkit: (u32, u32), 
     format!("start {version} ({kind}) pid {pid}, session {session}, WebKitGTK {}.{}", webkit.0, webkit.1)
 }
 
+/// L162 The start log's line once the main page loaded, per process.
+#[cfg(any(not(windows), test))]
+pub fn loaded_line(pid: u32) -> String {
+    format!("main page loaded (pid {pid})")
+}
+
+/// L162 The start log's line when the main page didn't load in time.
+#[cfg(any(not(windows), test))]
+pub fn not_loaded_line(pid: u32) -> String {
+    format!("pid {pid}: main page still not loaded 30 s after start: WebKit's web process didn't start or hangs. Run `cyex-deck --diagnose`.")
+}
+
+/// L162 Whether the start log says process `pid` never showed its window: the 30 s note came
+/// and no load after it. A second start then would only wake a copy that can't show anything.
+#[cfg(any(not(windows), test))]
+pub fn never_loaded(log: &str, pid: u32) -> bool {
+    let late = format!("pid {pid}: main page still not loaded");
+    let ok = loaded_line(pid);
+    let mut stuck = false;
+    for l in log.lines() {
+        if l.contains(&late) {
+            stuck = true;
+        } else if l.ends_with(&ok) {
+            stuck = false;
+        }
+    }
+    stuck
+}
+
 /// The text of a failed start: one line, what to run next.
 #[cfg(any(not(windows), test))]
 pub fn failure_line(what: &str) -> String {
@@ -130,6 +159,23 @@ mod tests {
         // A missing base element.
         let no_appsink: Vec<(&str, Option<u32>)> = all.iter().map(|(n, r)| (*n, if *n == "appsink" { None } else { *r })).collect();
         assert_eq!(playback_gaps(&no_appsink), ["appsink is missing: install gstreamer1.0-plugins-base, -good and -bad"]);
+    }
+
+    #[test]
+    fn l162_never_loaded_reads_the_start_log() {
+        let log = [
+            "2026/12/17 08:00:00 UTC start 0.1.15 (AppImage) pid 41, session x11 (X-Cinnamon), WebKitGTK 2.52",
+            &format!("2026/12/17 08:00:01 UTC {}", loaded_line(41)),
+            "2026/12/17 09:00:00 UTC start 0.1.15 (AppImage) pid 42, session x11 (X-Cinnamon), WebKitGTK 2.52",
+            &format!("2026/12/17 09:00:30 UTC {}", not_loaded_line(42)),
+        ]
+        .join("\n");
+        assert!(!never_loaded(&log, 41));
+        assert!(never_loaded(&log, 42));
+        // Loaded late after the note: fine. Pid 4 isn't pid 42.
+        assert!(!never_loaded(&format!("{log}\n2026/12/17 09:01:00 UTC {}", loaded_line(42)), 42));
+        assert!(!never_loaded(&log, 4));
+        assert!(!never_loaded("", 42));
     }
 
     #[test]

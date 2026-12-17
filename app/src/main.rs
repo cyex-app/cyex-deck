@@ -122,11 +122,11 @@ fn main() {
     let multi = std::env::var_os("CYEX_MULTI").is_some() && std::env::var_os(paths::DATA_DIR_VAR).is_some();
     #[cfg(not(feature = "mocks"))]
     let multi = false;
-    let builder = if multi {
+    // L158 The plugin ends this start without a word when one runs already (Linux): say so
+    // first. L162 No session bus (Linux): no plugin, its setup can panic.
+    let builder = if multi || !sys::diag::single_instance() {
         builder
     } else {
-        // L158 The plugin ends this start without a word when one runs already (Linux).
-        sys::diag::already_running();
         builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             windows::show_main(app);
         }))
