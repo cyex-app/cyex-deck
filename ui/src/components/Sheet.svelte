@@ -14,12 +14,14 @@
   interface Props {
     label: string;
     onclose: () => void;
+    /** V116-18 A header row of `--chrome-h` holds buttons this many px tall: the x matches them, square, centred in that row. */
+    rowButton?: number;
     /** The content handles Escape itself (Settings: the search first). */
     ownEscape?: boolean;
     children: Snippet;
   }
 
-  let { label, onclose, ownEscape = false, children }: Props = $props();
+  let { label, onclose, ownEscape = false, rowButton, children }: Props = $props();
 
   const TEXT_TYPES = new Set(['text', 'search', 'email', 'url', 'number', 'password', 'tel']);
 
@@ -109,7 +111,7 @@
 <div class="backdrop" onmousedown={(e) => e.target === e.currentTarget && onclose()} out:fade|global={{ duration: still ? 0 : 100 }}>
   <div class="sheet" role="dialog" aria-modal="true" aria-label={label} tabindex="-1" bind:this={box} {onkeydown}>
     {@render children()}
-    <span class="close"><IconButton icon="x" label="Close" hint="Esc" size={15} onclick={onclose} /></span>
+    <span class="close" class:row={rowButton !== undefined} style:--x={rowButton === undefined ? undefined : `${rowButton}px`}><IconButton icon="x" label="Close" hint="Esc" size={15} onclick={onclose} /></span>
   </div>
 </div>
 
@@ -148,6 +150,13 @@
     top: 6px;
     /* Clear of the page's scrollbar (11px). */
     right: 17px;
+  }
+  .close.row {
+    top: calc((var(--chrome-h) - var(--x)) / 2);
+  }
+  .close.row :global(.icon-btn) {
+    width: var(--x);
+    height: var(--x);
   }
   /* A small window: the whole window, as the page was. */
   @media (max-width: 900px), (max-height: 560px) {

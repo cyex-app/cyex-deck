@@ -17,7 +17,7 @@
   let { kind, onclose, onpopout, onsignin }: Props = $props();
 </script>
 
-<Sheet label={kind === 'whispers' ? 'Whispers' : 'Global mentions'} {onclose}>
+<Sheet label={kind === 'whispers' ? 'Whispers' : 'Global mentions'} {onclose} rowButton={27}>
   <div class="over">
     {#if kind === 'whispers'}
       <WhispersView sheet {onpopout} {onsignin} />
@@ -34,8 +34,8 @@
     min-width: 0;
     min-height: 0;
   }
-  /* The sheet's close button sits at the top right: the headers leave room for it. */
+  /* The sheet's close button sits at the top right (17px in, 27px wide): the headers end 6px before it. */
   .over :global(header) {
-    padding-right: 40px;
+    padding-right: 50px;
   }
 </style>
