@@ -131,10 +131,10 @@ fn answer(mut conn: UnixStream, log: &Mutex<Log>) {
             _ => None,
         };
         log.lock().unwrap().frames.push((op, v));
-        if let Some(r) = reply {
-            if conn.write_all(&frame::encode(frame::FRAME, r.to_string().as_bytes())).is_err() {
-                return;
-            }
+        if let Some(r) = reply
+            && conn.write_all(&frame::encode(frame::FRAME, r.to_string().as_bytes())).is_err()
+        {
+            return;
         }
     }
 }
