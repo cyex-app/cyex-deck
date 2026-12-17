@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use cyex_miner::plan::{self, Plan};
-use cyex_miner::slots::{Candidate, SETTLE_MS, SLOTS, Streak};
+use cyex_miner::slots::{self, Candidate, SETTLE_MS, SLOTS, Streak};
 use cyex_miner::stats::{Kind as StatKind, Record};
 use cyex_twitch::gql::{self, Player, TV_USER_AGENT};
 use cyex_twitch::hermes::Kind;
@@ -146,10 +146,12 @@ fn candidate(c: &Chan, s: &cyex_settings::schema::Miner, spent: &HashSet<(String
     }
 }
 
-/// The plan for this round and the badge focus it gives.
-fn plan_now(st: &super::State, s: &cyex_settings::schema::Miner, now: i64) -> (Plan, Option<(String, String)>) {
+/// The plan for this round, the badge focus it gives and why each slot is taken (V116-08).
+type Round = (Plan, Option<(String, String)>, Vec<super::SlotWhy>);
+
+fn plan_now(st: &super::State, s: &cyex_settings::schema::Miner, now: i64) -> Round {
     if st.account.is_none() {
-        return (Plan::default(), None);
+        return (Plan::default(), None, Vec::new());
     }
     let targets = super::badges::targets(st, s);
     let watching: HashSet<&str> = st.watching.iter().map(String::as_str).collect();
@@ -162,14 +164,20 @@ fn plan_now(st: &super::State, s: &cyex_settings::schema::Miner, now: i64) -> (P
         .collect();
     match targets.playing {
         // The stream playing here earns the badge (W1 sends its minutes): nothing else.
-        Some(f) => (Plan::default(), Some(f)),
+        Some(f) => (Plan::default(), Some(f), Vec::new()),
         None => {
             let p = plan::plan(&list, &targets.ids, &s.order, s.fill_slots, free);
             let f = p
                 .focus
                 .as_ref()
                 .and_then(|ch| super::badges::campaign_of(st, s, ch).map(|camp| (ch.clone(), camp)));
-            (p, f)
+            // Without a badge the plan is `slots::pick` on the same list: the same slots.
+            let picked = match p.focus {
+                None => slots::pick_why(&list, &s.order, s.fill_slots, free),
+                Some(_) => Vec::new(),
+            };
+            let why = reasons(&p, picked);
+            (p, f, why)
         }
     }
 }
@@ -208,21 +216,23 @@ fn break_expired(st: &mut super::State, on: bool, slots: &[String], now: i64) ->
 fn pick(app: &AppHandle) -> Vec<String> {
     let s = super::settings(app);
     let now = now_ms();
-    let (picked, changed, old, mut news) = {
+    let (picked, changed, old, mut news, why_changed) = {
         let mut st = lock(app);
-        let (mut plan, mut focus) = plan_now(&st, &s, now);
+        let (mut plan, mut focus, mut why) = plan_now(&st, &s, now);
         // V114-48 A break that ran out: the same round plans again without those streams.
         let on = plan.streak_break && plan.focus.is_some();
         let expired = break_expired(&mut st, on, &plan.slots, now);
         if expired {
-            (plan, focus) = plan_now(&st, &s, now);
+            (plan, focus, why) = plan_now(&st, &s, now);
         }
         let picked = plan.slots;
         let changed = picked != st.slots;
         let old = std::mem::replace(&mut st.slots, picked.clone());
+        let why_changed = st.why != why;
+        st.why = why;
         let mut news = focus_news(&mut st, focus);
         news.extend(break_news(&mut st, plan.streak_break && plan.focus.is_some(), expired, &picked));
-        (picked, changed, old, news)
+        (picked, changed, old, news, why_changed)
     };
     let focus_changed = !news.is_empty();
     news.retain(|n| !n.1.is_empty());
@@ -239,7 +249,7 @@ fn pick(app: &AppHandle) -> Vec<String> {
         }
         topics(app);
     }
-    if changed || focus_changed {
+    if changed || focus_changed || why_changed {
         super::emit_status(app);
     }
     // V110-F78 A badge focus that starts wakes the drops loop: it read the inventory before the
@@ -248,6 +258,21 @@ fn pick(app: &AppHandle) -> Vec<String> {
         m.idle_wake.notify_waiters();
     }
     picked
+}
+
+/// V116-08 Why each slot of `plan` is taken: the badge alone, a streak break, or the rule
+/// that picked it (`picked`, from `slots::pick_why`; none is Fill empty slots).
+fn reasons(plan: &Plan, picked: Vec<(String, Option<cyex_settings::schema::Rule>)>) -> Vec<super::SlotWhy> {
+    let why = |id: &String, rule, badge| super::SlotWhy {
+        id: id.clone(),
+        rule,
+        badge,
+    };
+    if plan.focus.is_some() {
+        let rule = plan.streak_break.then_some(cyex_settings::schema::Rule::Streak);
+        return plan.slots.iter().map(|id| why(id, rule, !plan.streak_break)).collect();
+    }
+    picked.into_iter().map(|(id, rule)| why(&id, rule, false)).collect()
 }
 
 /// Sets the badge focus; log lines for what changed.
@@ -707,6 +732,32 @@ mod tests {
         // Another stream of the channel is a new chance.
         c.stream.as_mut().unwrap().id = "b2".into();
         assert!(candidate(&c, &s, &spent, 1_000_000).streak_due);
+    }
+
+    #[test]
+    fn v116_08_reasons_name_the_badge_the_break_or_the_rule() {
+        use cyex_miner::plan::Plan;
+        use cyex_settings::schema::Rule;
+        let badge = Plan {
+            slots: vec!["b".into()],
+            focus: Some("b".into()),
+            streak_break: false,
+        };
+        let r = super::reasons(&badge, Vec::new());
+        assert!(r.len() == 1 && r[0].badge && r[0].rule.is_none());
+        let pause = Plan {
+            slots: vec!["s".into(), "t".into()],
+            focus: Some("b".into()),
+            streak_break: true,
+        };
+        let r = super::reasons(&pause, Vec::new());
+        assert!(r.iter().all(|w| !w.badge && w.rule == Some(Rule::Streak)));
+        let plain = Plan {
+            slots: vec!["a".into(), "c".into()],
+            ..Plan::default()
+        };
+        let r = super::reasons(&plain, vec![("a".into(), Some(Rule::Starred)), ("c".into(), None)]);
+        assert_eq!((r[0].rule, r[1].rule, r[1].badge), (Some(Rule::Starred), None, false));
     }
 
     #[test]

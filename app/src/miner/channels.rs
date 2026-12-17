@@ -86,7 +86,7 @@ async fn refresh(app: &AppHandle, follows: &mut Follows) {
     let account = picked.as_ref().ok().cloned();
     set_account(app, account.clone(), picked.err().filter(|e| !e.is_empty()));
 
-    if s.source == MineSource::Follows {
+    if s.uses_follows() {
         match &account {
             Some(a) => load_follows(app, a, follows).await,
             None => follows.list.clear(),
@@ -239,19 +239,33 @@ struct Wanted {
 }
 
 /// V114-47 Starred channels not in the list, then the list or the follows (minus skipped
-/// ones). Starred channels in the list keep their place.
+/// ones). Starred channels in the list keep their place. V116-07 With `ListAndFollows`, the
+/// list first, then the follows not in it; with `List`, no follow is ever wanted.
 fn wanted(s: &MinerSettings, follows: &[Named]) -> Vec<Wanted> {
-    let skip: HashSet<&str> = match s.source {
-        MineSource::List => HashSet::new(),
-        MineSource::Follows => s.skip.iter().map(|c| c.id.as_str()).collect(),
-    };
-    let listed: Vec<Named> = match s.source {
-        MineSource::List => s
-            .channels
+    let own = || {
+        s.channels
             .iter()
             .map(|c| (c.id.clone(), c.login.clone(), c.name.clone()))
+    };
+    // A skip only leaves out a follow: a channel on your list is mined (adding one unskips it).
+    let in_list: HashSet<&str> = match s.source {
+        MineSource::ListAndFollows => s.channels.iter().map(|c| c.id.as_str()).collect(),
+        MineSource::List | MineSource::Follows => HashSet::new(),
+    };
+    let skip: HashSet<&str> = match s.source {
+        MineSource::List => HashSet::new(),
+        MineSource::Follows | MineSource::ListAndFollows => s
+            .skip
+            .iter()
+            .map(|c| c.id.as_str())
+            .filter(|id| !in_list.contains(id))
             .collect(),
-        MineSource::Follows => follows.iter().filter(|f| !skip.contains(f.0.as_str())).cloned().collect(),
+    };
+    let follows = || follows.iter().filter(|f| !skip.contains(f.0.as_str())).cloned();
+    let listed: Vec<Named> = match s.source {
+        MineSource::List => own().collect(),
+        MineSource::Follows => follows().collect(),
+        MineSource::ListAndFollows => own().chain(follows()).collect(),
     };
     let ids: HashSet<&str> = listed.iter().map(|l| l.0.as_str()).collect();
     let mut seen = HashSet::new();
@@ -651,6 +665,86 @@ mod tests {
         let w = wanted(&f, &follows);
         assert_eq!(ids(&w), ["9", "4", "3"]);
         assert_eq!(places(&w), [None, Some(1), Some(2)]);
+    }
+
+    fn named(ids: &[&str]) -> Vec<Named> {
+        ids.iter().map(|i| (i.to_string(), String::new(), String::new())).collect()
+    }
+
+    /// V116-07 "Use my follows" off: whatever the follows hold, only the list (and starred
+    /// channels) are wanted. On with the old `Follows` source: exactly as before.
+    #[test]
+    fn v116_07_with_follows_off_no_follow_is_ever_wanted() {
+        let s = MinerSettings {
+            starred: vec![ch("9")],
+            channels: vec![ch("1"), ch("2")],
+            skip: vec![ch("5")],
+            ..MinerSettings::default()
+        };
+        let follows = named(&["4", "5", "6", "1"]);
+        let ids = |v: Vec<Wanted>| v.into_iter().map(|w| w.named.0).collect::<Vec<_>>();
+        let off = ids(wanted(&s, &follows));
+        assert_eq!(off, ["9", "1", "2"]);
+        assert!(!off.iter().any(|id| ["4", "5", "6"].contains(&id.as_str())));
+        let old = MinerSettings {
+            source: MineSource::Follows,
+            ..s.clone()
+        };
+        assert_eq!(ids(wanted(&old, &follows)), ["9", "4", "6", "1"]);
+    }
+
+    /// V116-07 Your list and follows: the list in its order, then the follows not in it, minus
+    /// skipped ones; a skipped channel that is on the list stays (a skip is for follows).
+    #[test]
+    fn v116_07_list_and_follows_puts_the_list_first() {
+        let s = MinerSettings {
+            source: MineSource::ListAndFollows,
+            starred: vec![ch("9"), ch("6")],
+            channels: vec![ch("2"), ch("1")],
+            skip: vec![ch("5"), ch("1")],
+            ..MinerSettings::default()
+        };
+        let w = wanted(&s, &named(&["1", "4", "5", "6"]));
+        let ids: Vec<&str> = w.iter().map(|w| w.named.0.as_str()).collect();
+        assert_eq!(ids, ["9", "2", "1", "4", "6"]);
+        let places: Vec<Option<u32>> = w.iter().map(|w| w.place).collect();
+        assert_eq!(places, [None, Some(1), Some(2), Some(3), Some(4)]);
+        // With an empty list it is the old follows source, channel for channel.
+        let empty = MinerSettings {
+            channels: Vec::new(),
+            skip: vec![ch("5")],
+            ..s.clone()
+        };
+        let old = MinerSettings {
+            source: MineSource::Follows,
+            ..empty.clone()
+        };
+        let follows = named(&["1", "4", "5", "6"]);
+        let a: Vec<String> = wanted(&empty, &follows).into_iter().map(|w| w.named.0).collect();
+        let b: Vec<String> = wanted(&old, &follows).into_iter().map(|w| w.named.0).collect();
+        assert_eq!(a, b);
+    }
+
+    /// V116-06 1.100 follows A-Z with the first 600 skipped: the miner wants the other 500,
+    /// none of the skipped ones (the skip list was cut at 500 before).
+    #[test]
+    fn v116_06_six_hundred_skips_leave_out_six_hundred_follows() {
+        let follows: Vec<Named> = (0..1_100).map(|i| (format!("{i:04}"), format!("c{i:04}"), format!("C{i:04}"))).collect();
+        let mut s = MinerSettings {
+            source: MineSource::Follows,
+            ..MinerSettings::default()
+        };
+        for f in &follows[..600] {
+            let c = TabChannel {
+                id: f.0.clone(),
+                login: f.1.clone(),
+                name: f.2.clone(),
+            };
+            assert!(s.skip_follow(c, true));
+        }
+        let ids: Vec<String> = wanted(&s, &follows).into_iter().map(|w| w.named.0).collect();
+        assert_eq!(ids.len(), 500);
+        assert_eq!(ids[0], "0600");
     }
 
     #[test]

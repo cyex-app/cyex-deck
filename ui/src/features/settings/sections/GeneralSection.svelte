@@ -13,6 +13,7 @@
   import FontPicker from '../FontPicker.svelte';
   import ResetSection from '../ResetSection.svelte';
   import WatchedCategories from './WatchedCategories.svelte';
+  import DiscordActivity from './DiscordActivity.svelte';
 
   const g = $derived(settings.v.general);
   const b = $derived(settings.v.browse);
@@ -81,6 +82,9 @@
 <Row setting="general.closeToTray" needs="tray" label="Close to tray" hint="Closing the window keeps cyex deck running in the tray. Quit from the tray menu.">
   <Toggle label="Close to tray" checked={g.closeToTray} onchange={(v) => settings.patch('general', { closeToTray: v })} />
 </Row>
+
+<!-- V116-10 -->
+<DiscordActivity />
 
 <!-- V108-N05 Hidden in Home and Discover. Categories are hidden from their right-click menu. -->
 <SectionHead title="Home and Discover" />

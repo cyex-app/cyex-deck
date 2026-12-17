@@ -726,7 +726,8 @@ fn keep_local(p: Partition, mut incoming: Value, current: &Value) -> Value {
     let keys: &[&str] = match p {
         Partition::Chat => &[SHARE_PRESENCE, PRESENCE_ON_ONCE],
         Partition::StreamManager => &["obs"],
-        Partition::General => &["recentSearches"],
+        // V116-10 Nor turn Discord activity on, or change what it says.
+        Partition::General => &["recentSearches", "discord"],
         // V114-38 A share code can't bring or take away your Discord webhook.
         Partition::Notifications => &["discord"],
         _ => return incoming,
@@ -746,6 +747,8 @@ fn keep_local(p: Partition, mut incoming: Value, current: &Value) -> Value {
 fn without_private(p: Partition, mut v: Value) -> Value {
     if let (Partition::General, Value::Object(map)) = (p, &mut v) {
         map.remove("recentSearches");
+        // V116-10 Discord activity and its never-share list stay on this PC.
+        map.remove("discord");
     }
     // V114-38 The Discord webhook link is a secret.
     if let (Partition::Notifications, Value::Object(map)) = (p, &mut v) {

@@ -34,7 +34,8 @@
   import { catalogs } from './catalog.svelte';
   import { shownName } from './names';
   import { cheerTotal, setCheer } from './cheer';
-  import { ChatSend, leftOver, type CheerAsk } from './cheerSend';
+  import { ChatSend, leftOver, type CheerAsk, type Held } from './cheerSend';
+  import { SendHold } from './sendHold';
   import CheerConfirm from './CheerConfirm.svelte';
   import { chatxIpc } from '../../ipc/chatx';
   import EmoteButton from './EmoteButton.svelte';
@@ -537,9 +538,9 @@
   // P-01 The send path (plain, cheer, ask, Bits off) lives in cheerSend.ts.
   const chat = new ChatSend({
     cheer: (value, bits, confirmed, careful) => chatxIpc.cheer(room.view, value, bits, confirmed, careful),
-    send: async (value) => {
+    send: async (value, held) => {
       // V110-N17 `:flag_ch:` and other known `:name:` go out as the emoji.
-      const action = await chatIpc.send(room.view, expandShortcodes(value, await emojiShortcodes()), replyTo?.id);
+      const action = await chatIpc.send(room.view, expandShortcodes(value, await emojiShortcodes()), replyTo?.id, held);
       if (action) onaction?.(action);
     },
     ask: (a) => (askCheer = a),
@@ -555,19 +556,54 @@
     fail: failWith,
   });
 
-  async function send(keep: boolean, repeat = false) {
+  /** True once the line went out. `held`: a held Ctrl+Enter's repeat (V116-14). */
+  async function send(keep: boolean, repeat = false, held?: Held): Promise<boolean> {
     const raw = text;
     const value = raw.trim();
-    if (!value || !canChat || out || chat.busy) return;
+    if (!value || !canChat || out || chat.busy) return false;
     // M11 A mod's `/pin <text>`: how long first, then send and pin.
     const pinned = pinText(value);
-    if (pinned !== null && room.account && mods.role(room.account, room.login)) return askPin(room.account, value, pinned);
+    if (pinned !== null && room.account && mods.role(room.account, room.login)) {
+      askPin(room.account, value, pinned);
+      return false;
+    }
     // V107-B Without the GQL sign-in, Rust's plain send decides.
     const bits = canCheer ? cheerTotal(value, isCheermote) : 0;
     // V107-H1c Recalled means the Up line as it was, not a box that once held one.
     const recalled = recall >= 0 && sent[recall]?.trim() === value;
-    return chat.submit({ raw, value, bits, keep }, repeat, pastedCheer || recalled);
+    return chat.submit({ raw, value, bits, keep, held }, repeat, pastedCheer || recalled);
   }
+
+  // V116-14 Holding Ctrl+Enter repeats the line at the pace sends go out; Enter up stops it.
+  const hold = new SendHold({
+    send: (id, first) => send(true, !first, { id, first }),
+    sendLast: () => void send(false, true),
+    clear: () => {
+      text = '';
+      replyTo = null;
+    },
+    end: (id) => void chatIpc.holdEnd(room.view, id).catch(() => {}),
+    ready: () => text.trim() !== '' && canChat && !out && !lock,
+    now: () => performance.now(),
+    later: (ms, fn) => {
+      const t = setTimeout(fn, ms);
+      return () => clearTimeout(t);
+    },
+    newId: () => crypto.getRandomValues(new Uint32Array(1))[0],
+  });
+  // Another chat in this box, or the room stops taking sends: the hold ends.
+  $effect(() => {
+    void room.view;
+    return () => hold.stop();
+  });
+  $effect(() => {
+    if (!canChat || out || lock) hold.stop();
+  });
+  $effect(() => {
+    const blur = () => hold.stop();
+    window.addEventListener('blur', blur);
+    return () => window.removeEventListener('blur', blur);
+  });
 
   /** A line (or cheer) went out: into the Up history; unless `keep`, the part that was sent
    *  leaves the box and text typed while it was sending stays. A plain send ends the reply
@@ -630,6 +666,8 @@
     if (suggest) updateSuggest();
   }
   function onkeyup(e: KeyboardEvent) {
+    if (e.key === 'Enter') hold.enterUp();
+    else if (e.key === 'Control') hold.ctrlUp();
     if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) moved();
   }
 
@@ -665,6 +703,7 @@
       void tabComplete(e.shiftKey);
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      if (hold.enterDown(e.ctrlKey, e.repeat, !override)) return;
       if (override) void sendOver(override);
       else void send(e.ctrlKey, e.repeat);
     } else if (e.key === 'Escape' && override) {
@@ -752,7 +791,10 @@
         onclick={updateSuggest}
         onfocus={focused}
         {onpaste}
-        onblur={() => (suggest = null)}
+        onblur={() => {
+          suggest = null;
+          hold.stop();
+        }}
         {onkeydown}
       ></textarea>
       {#if waitMs > 0 || chars >= SHOW_COUNT}

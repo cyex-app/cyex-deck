@@ -65,4 +65,12 @@ export const STREAMING: Entry[] = [
   hide('noNotifications', 'No notifications', 'Windows pop-ups and cards in the app: live, drops, badges, whispers, the bell.'),
   hide('muteSounds', 'Mute alerts', 'Mentions, highlights and whispers.'),
   hide('hideStats', 'Hide stats', 'Covers the Stats page and holds back milestone cards.'),
+  // V116-10 Always, a note rather than a switch.
+  {
+    id: 'streamer:discord',
+    page: 'streamer',
+    label: 'Discord activity',
+    description: 'Never shared while streamer mode is on.',
+    keywords: ['streamer mode', 'discord', 'rich presence'],
+  },
 ];

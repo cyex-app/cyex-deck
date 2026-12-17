@@ -149,9 +149,6 @@
 </div>
 
 <style>
-  .stats {
-    max-width: 760px;
-  }
   .top {
     display: flex;
     align-items: center;

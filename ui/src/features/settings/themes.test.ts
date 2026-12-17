@@ -15,6 +15,7 @@ import {
   keptNote,
   newThemeFrom,
   parseHex,
+  tileOrder,
 } from './themes.ts';
 
 test('nudged colors read as a sentence', () => {
@@ -131,4 +132,13 @@ test('V110-F35 evenColumns: no lone tile on the last row', async () => {
   assert.equal(evenColumns(7, 2), 2);
   assert.equal(evenColumns(9, 4), 3);
   assert.equal(evenColumns(5, 0), 1);
+});
+
+test('V116-05 the theme row: Mono dark, Mono light, cyex dark, cyex light, then the rest', () => {
+  const t = (id: string, base: 'dark' | 'light' = 'dark'): CustomTheme => ({ ...dusk, id, name: id, base });
+  // Whatever order Rust lists them in, the Mono pair leads (dark first), then cyex dark and light.
+  const tiles = tileOrder([t('midnight'), t('monolight', 'light'), t('forest'), t('monodark')]);
+  const names = tiles.map((x) => (x.kind === 'plain' ? `cyex ${x.base}` : x.theme.id));
+  assert.deepEqual(names, ['monodark', 'monolight', 'cyex dark', 'cyex light', 'midnight', 'forest']);
+  assert.deepEqual(tileOrder([]).map((x) => x.kind), ['plain', 'plain']);
 });

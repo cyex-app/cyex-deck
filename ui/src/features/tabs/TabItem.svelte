@@ -185,7 +185,8 @@
     <span class="name">{name}</span>
     {#if tab.pinned}<span class="sr-only">, pinned</span>{/if}
     {#if watched}<span class="sr-only">, live in {watched}</span>{/if}
-    {#if unread === 'mention'}<MentionCount count={mentions} />{/if}
+    <!-- V116-03 Over the corner in a row of tabs, so the tab keeps its width; inline in a side bar. -->
+    {#if unread === 'mention'}<MentionCount count={mentions} corner={!vertical} />{/if}
     <!-- V106 a-5, s3-7 The badge is only a picture; screen readers hear it here. -->
     {#if sound !== 'silent' && tabs.muted.has(tab.id)}<span class="sr-only">, muted</span>{/if}
     {#if popped}<span class="popped"><Icon name="popout" size={12} /></span>{/if}
@@ -232,7 +233,7 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--pill-gap, 6px);
     min-width: 0;
     height: var(--tab-h);
     padding: 0 var(--tab-pad);
@@ -244,6 +245,10 @@
   }
   .vertical .pill {
     flex: 1;
+  }
+  /* V116-03 The mention badge sits in the row gap above the pill. */
+  .pill {
+    --corner-top: calc(-1 * var(--row-g, 0px));
   }
   /* V106-26 Only the name gives way; dot, speaker, icons and the close button keep their size. */
   .pill > :not(.name) {
@@ -285,7 +290,7 @@
     margin-bottom: -3px;
   }
   .mention .name {
-    text-decoration-color: var(--accent-text);
+    text-decoration-color: var(--hl-mention);
   }
   /* V108-N11 The latest highlight rule's colour marks the tab (the bar, or the mention underline). */
   .ruled .name {
@@ -301,7 +306,7 @@
     content: '';
     position: absolute;
     top: 50%;
-    left: -1.5px;
+    left: calc(-0.5 * var(--tab-gap, 2px) - 0.5px);
     width: 1px;
     height: calc(var(--tab-h) * 0.5);
     translate: 0 -50%;
@@ -331,20 +336,17 @@
   .grouped .pill::after {
     content: '';
     position: absolute;
-    left: 6px;
-    right: 6px;
+    left: min(6px, var(--tab-pad));
+    right: min(6px, var(--tab-pad));
     bottom: 1px;
     height: 2px;
     border-radius: 1px;
     background: var(--group);
   }
+  /* Side lists keep the same underline: no coloured bar down the left edge. */
   .vertical.grouped .pill::after {
-    left: 1px;
-    right: auto;
-    top: 6px;
-    bottom: 6px;
-    width: 2px;
-    height: auto;
+    bottom: 0;
+    height: 1px;
   }
   /* V114-34 A star for a live channel in a watched category; yellow reads on both themes. */
   .star {
@@ -440,9 +442,9 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 18px;
-    height: 18px;
-    margin-right: -4px;
+    width: var(--x-size, 18px);
+    height: var(--x-size, 18px);
+    margin-right: var(--x-pull, -4px);
     padding: 0;
     background: none;
     border: 0;

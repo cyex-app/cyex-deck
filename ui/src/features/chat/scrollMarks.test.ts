@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { FAST_MS, marked, markOf, nearest, newMark, place, sameTicks, SLOW_MS } from './scrollMarks.ts';
 
 test('highlights use their own color, else their kind', () => {
-  assert.deepEqual(markOf({ id: 'a', highlight: { kind: 'mention' } }), { color: '--accent-line', rank: 8 });
+  assert.deepEqual(markOf({ id: 'a', highlight: { kind: 'mention' } }), { color: '--hl-mention', rank: 8 });
   assert.equal(markOf({ id: 'a', highlight: { kind: 'rule', color: '#ff0000ff' } })?.color, '#ff0000ff');
 });
 

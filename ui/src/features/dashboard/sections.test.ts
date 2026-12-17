@@ -26,3 +26,9 @@ test('V109-C04 the last section survives storage, and no storage is fine', () =>
     else g.localStorage = before;
   }
 });
+
+test('V116-T1 Teams sits in Community, after Roles manager', () => {
+  assert.equal(sectionOr('teams'), 'teams');
+  const ids = SECTIONS.map((s) => s.id);
+  assert.equal(ids.indexOf('teams'), ids.indexOf('roles') + 1);
+});

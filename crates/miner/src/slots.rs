@@ -36,16 +36,21 @@ pub struct Candidate {
 /// Up to `slots` channel ids, from `list` in list order: by the rules in `order`, then the
 /// rest in list order when `fill` is on (V114-47; off, free slots stay empty).
 pub fn pick(list: &[Candidate], order: &[Rule], fill: bool, slots: usize) -> Vec<String> {
+    pick_why(list, order, fill, slots).into_iter().map(|p| p.0).collect()
+}
+
+/// V116-08 [`pick`] with the rule that took each slot; `None` is Fill empty slots.
+pub fn pick_why(list: &[Candidate], order: &[Rule], fill: bool, slots: usize) -> Vec<(String, Option<Rule>)> {
     let ready: Vec<&Candidate> = list.iter().filter(|c| c.ready && !c.helper).collect();
     let mut out = Vec::new();
     for rule in order {
         for c in rank(&ready, *rule) {
-            take(&mut out, c, slots);
+            take(&mut out, c, Some(*rule), slots);
         }
     }
     if fill {
         for c in ready {
-            take(&mut out, c, slots);
+            take(&mut out, c, None, slots);
         }
     }
     out
@@ -74,9 +79,9 @@ pub fn rank<'a>(ready: &[&'a Candidate], rule: Rule) -> Vec<&'a Candidate> {
     out
 }
 
-fn take(out: &mut Vec<String>, c: &Candidate, slots: usize) {
-    if out.len() < slots && !out.contains(&c.id) {
-        out.push(c.id.clone());
+fn take(out: &mut Vec<(String, Option<Rule>)>, c: &Candidate, why: Option<Rule>, slots: usize) {
+    if out.len() < slots && !out.iter().any(|o| o.0 == c.id) {
+        out.push((c.id.clone(), why));
     }
 }
 
@@ -149,6 +154,15 @@ mod tests {
         ];
         assert_eq!(pick(&list, &[], true, SLOTS), ["a", "c"]);
         assert!(pick(&list, &[], true, 0).is_empty());
+    }
+
+    #[test]
+    fn v116_08_each_slot_says_which_rule_took_it() {
+        let list = [c("a"), Candidate { starred: true, ..c("b") }, c("d")];
+        let why = pick_why(&list, &[Rule::Streak, Rule::Starred], true, SLOTS);
+        assert_eq!(why, [("b".to_owned(), Some(Rule::Starred)), ("a".to_owned(), None)]);
+        let ids: Vec<String> = why.into_iter().map(|w| w.0).collect();
+        assert_eq!(ids, pick(&list, &[Rule::Streak, Rule::Starred], true, SLOTS));
     }
 
     #[test]

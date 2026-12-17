@@ -151,6 +151,7 @@ pub async fn run(
                 plugins: place.plugins.clone(),
                 taint: place.taint,
                 menu: place.menu.clone(),
+                held: None,
             };
             line(app, &there, command, None, true, depth + 1).await
         }

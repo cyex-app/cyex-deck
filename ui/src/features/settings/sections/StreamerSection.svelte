@@ -99,8 +99,15 @@
     <Toggle label={h.label} checked={s[h.key]} onchange={(v) => patch({ [h.key]: v })} />
   </Row>
 {/each}
+<!-- V116-10 Always, not a choice. -->
+<p class="always" data-setting="streamer:discord">Discord activity is never shared while streamer mode is on.</p>
 
 <style>
+  .always {
+    margin: 10px 0 0;
+    color: var(--dim);
+    font-size: var(--text-hint);
+  }
   .apps {
     display: flex;
     flex-wrap: wrap;

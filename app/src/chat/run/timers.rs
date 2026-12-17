@@ -48,6 +48,7 @@ pub fn restore(app: &AppHandle) {
             plugins: Vec::new(),
             taint: false,
             menu: None,
+            held: None,
         };
         schedule(app, place, t.id, t.at_ms, t.command, true);
     }

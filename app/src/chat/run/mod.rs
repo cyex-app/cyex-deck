@@ -7,6 +7,7 @@ mod cosmetics;
 mod cyextv_edit;
 mod emote_route;
 mod guard;
+pub mod held;
 mod refused;
 mod settheme;
 mod seventv_edit;
@@ -100,6 +101,9 @@ pub struct Place {
     /// command the entry runs reads it (`$(msg-id)`, `$(nick)` …), your own ones too, the
     /// way Chatterino's `{msg.id}` works in a command run from its menu. `None` typed: they're empty.
     pub menu: Option<Arc<MenuContext>>,
+    /// V116-14 A send of a held Ctrl+Enter (`held`): after the first, each waits for its turn
+    /// and is dropped when the hold ends first.
+    pub held: Option<held::Held>,
 }
 
 impl Place {
@@ -182,15 +186,16 @@ pub async fn input(
     view: u32,
     text: &str,
     reply_to: Option<String>,
+    held: Option<held::Held>,
 ) -> Result<Option<UiAction>, String> {
-    let place = place_of(app, view, true)?;
+    let place = Place { held, ..place_of(app, view, true)? };
     line(app, &place, text, reply_to, true, 0).await
 }
 
 /// V114-30 A reply typed outside a chat view (a feed line's): a line like any typed one,
 /// but with no window to act on, so what would be a pop-up is a line in the room.
 pub async fn input_in(app: &AppHandle, key: RoomKey, text: &str, reply_to: Option<String>) -> Result<(), String> {
-    let place = Place { view: None, key, automation: false, ui: false, plugins: Vec::new(), taint: false, menu: None };
+    let place = Place { view: None, key, automation: false, ui: false, plugins: Vec::new(), taint: false, menu: None, held: None };
     line(app, &place, text, reply_to, true, 0).await.map(drop)
 }
 
@@ -239,6 +244,7 @@ pub async fn automation(app: &AppHandle, key: RoomKey, f: Fired, nick: &str) {
         plugins: Vec::new(),
         taint: false,
         menu: None,
+        held: None,
     };
     let mut p = params(app, &place, args);
     let [nick_key, count_key] = AUTOMATION_VALUES;
@@ -297,6 +303,7 @@ fn place_of(app: &AppHandle, view: u32, ui: bool) -> Result<Place, String> {
         plugins: Vec::new(),
         taint: false,
         menu: None,
+        held: None,
     })
 }
 
@@ -417,9 +424,57 @@ async fn send(app: &AppHandle, place: &Place, text: &str, reply_to: Option<Strin
         // turn is held across the wait, so a later plain line can't overtake this one.
         let _turn = shorten::turn(&place.key).await;
         let text = shorten::outgoing(app, &text).await;
+        if let (Some(view), Some(h)) = (place.view, place.held) {
+            // The keydown's own line: queued like any other, never taken back. The hold counts
+            // Twitch's refusals from here, so one of this line stops the repeats.
+            if h.first {
+                let (refused, _) = send_state(app, &place.key).ok_or("This chat is closed.")?;
+                held::begin(view, h.id, refused);
+            } else {
+                return send_held(app, &place.key, view, h.id, &text, reply_to).await;
+            }
+        }
         return super::send::send_queued(app, &place.key, &text, reply_to);
     }
     super::send_to(app, &place.key, &text, reply_to).await
+}
+
+/// V116-14 The room's refusal count and slow mode's wait, `None` once the chat is closed.
+fn send_state(app: &AppHandle, key: &RoomKey) -> Option<(u32, Option<i64>)> {
+    let chat = app.state::<Chat>();
+    let inner = chat.lock();
+    inner.rooms.get(key).map(|e| (e.room.refusals(), e.room.state.wait_until))
+}
+
+/// V116-14 A held Ctrl+Enter's send: done once written, so the box sends the next one only
+/// then (one waits at most). Dropped quietly when the keys came up first; a refusal from
+/// Twitch or slow mode's wait since the hold began drops it and ends the hold with a word.
+async fn send_held(app: &AppHandle, key: &RoomKey, view: u32, id: u32, text: &str, reply_to: Option<String>) -> Result<(), String> {
+    const STOPPED: &str = "Stopped: Twitch didn’t take the last one.";
+    let (now_refused, _) = send_state(app, key).ok_or("This chat is closed.")?;
+    let Some(start) = held::join(view, id, now_refused) else {
+        return Ok(());
+    };
+    if now_refused != start {
+        return Err(STOPPED.into());
+    }
+    let (a, k) = (app.clone(), key.clone());
+    let cancel: Cancel = Box::new(move || {
+        let now = super::now_ms();
+        send_state(&a, &k).is_none_or(|(n, wait)| !held::on(view, id, n) || wait.is_some_and(|w| w > now))
+    });
+    match super::send_to_until(app, key, text, reply_to, Some(cancel)).await {
+        Err(_) if held::released(view, id) => Ok(()),
+        Err(e) => {
+            let now = super::now_ms();
+            match send_state(app, key) {
+                Some((n, _)) if n != start => Err(STOPPED.into()),
+                Some((_, Some(w))) if w > now => Err(format!("You can talk again in {}s.", (w - now + 999) / 1000)),
+                _ => Err(e),
+            }
+        }
+        ok => ok,
+    }
 }
 
 /// Asks a send still waiting for the pacer whether to drop out.

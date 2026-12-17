@@ -37,16 +37,14 @@
 </div>
 
 <style>
+  /* V116-08 In the page's column (MinerView): as wide as everything under it. */
   .wrap {
     container-type: inline-size;
-    padding: 12px 20px 0;
   }
   .cards {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 10px;
-    /* As wide as the channel table under it. */
-    max-width: 1000px;
   }
   .card {
     display: flex;

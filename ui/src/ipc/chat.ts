@@ -35,6 +35,8 @@ export const chatIpc = {
     return invoke<ChatOpened>('chat_open', { login, account, filters, follows, onEvent: channel });
   },
   close: (view: number) => invoke<void>('chat_close', { view }),
+  /** V116-01 The view's tab went out of sight (asleep, playing out of sight) or came back. */
+  away: (view: number, away: boolean) => invoke<void>('chat_away', { view, away }),
   /** V109-F81 Sends the JOIN again for a chat that isn't in; true when it went out. */
   rejoin: (view: number) => invoke<boolean>('chat_rejoin', { view }),
   /** V111-08 F5: the room a view shows leaves and joins again; it says "Chat reloaded." once in. */
@@ -43,8 +45,11 @@ export const chatIpc = {
   shown: () => invoke<ChatShown>('chat_shown'),
   onShown: (handler: (s: ChatShown) => void) => listen<ChatShown>('chat:shown', (e) => handler(e.payload)),
   /** Commands run in Rust (1.8); some ask the window to do something. */
-  send: (view: number, text: string, replyTo?: string) =>
-    invoke<UiAction | null>('chat_send', { view, text, replyTo }),
+  /** V116-14 `held`: a line of a held Ctrl+Enter (`first`: the keydown's own, never dropped). */
+  send: (view: number, text: string, replyTo?: string, held?: { id: number; first: boolean }) =>
+    invoke<UiAction | null>('chat_send', { view, text, replyTo, held }),
+  /** V116-14 Enter came up on a held Ctrl+Enter: its repeat still waiting for its turn stays home. */
+  holdEnd: (view: number, held: number) => invoke<void>('chat_hold_end', { view, held }),
   /** V111-30 Retry on a "Not sent" line (by its id): the same text once more, as plain chat. */
   retry: (view: number, lineId: string) => invoke<void>('chat_retry', { view, lineId }),
   /** S1 A menu entry or usercard button. */

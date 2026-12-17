@@ -5,6 +5,7 @@
 
 import { popOut } from '../../app/panels';
 import type { ChannelInfo } from '../../ipc/bindings/ChannelInfo';
+import type { FeedNews } from '../../ipc/bindings/FeedNews';
 import type { RoomUnread } from '../../ipc/bindings/RoomUnread';
 import type { Tab } from '../../ipc/bindings/Tab';
 import type { TabGroup } from '../../ipc/bindings/TabGroup';
@@ -258,10 +259,10 @@ class TabsStore {
     if (id !== this.active) void this.apply({ op: 'activate', tab: id });
   }
 
-  /** V107-H15 A line landed in a feed; counted unless its tab is on screen or in a window. */
-  private feedLine(feed: string): void {
+  /** V107-H15 Lines landed in a feed (counted unless its tab is on screen or in a window) or left it. */
+  private feedLine(news: FeedNews): void {
     const shown = [this.tab(this.active), ...[...this.popped].map((id) => this.tab(id))].filter((t) => !!t);
-    this.feedNews = bumped(this.feedNews, feed, shown);
+    this.feedNews = bumped(this.feedNews, news, shown);
   }
 
   close(ids: string[]): void {

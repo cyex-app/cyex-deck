@@ -87,6 +87,11 @@ pub struct Rules {
     words: MentionSet,
     /// V110-C59 Each word row's conditions, by its place in the list.
     word_when: Vec<Option<Cond>>,
+    /// V116-13 The Global mentions list (empty while its switch is off), for chats open in
+    /// the app (`Ctx::home`): there a match is the chat's own mention.
+    global: MentionSet,
+    /// V116-13 Every signed-in account: their lines are never a global mention.
+    own_ids: HashSet<String>,
     users: Vec<Rule>,
     badges: Vec<(String, compile::BadgeMatch, Alert, Option<Cond>)>,
     apps: Vec<(Client, Alert, Option<Cond>)>,
@@ -161,6 +166,8 @@ impl Rules {
             replies: h.replies.enabled.then(|| h.replies.alert.clone()),
             words: MentionSet::new(&h.phrases),
             word_when,
+            global: MentionSet::new(&h.global_rules()),
+            own_ids: HashSet::new(),
             users,
             badges,
             apps,
@@ -199,6 +206,26 @@ impl Rules {
 
     pub fn set_blocked(&mut self, ids: HashSet<String>) {
         self.blocked_ids = ids;
+    }
+
+    /// V116-13 The signed-in accounts' user ids.
+    pub fn set_own_ids(&mut self, ids: HashSet<String>) {
+        self.own_ids = ids;
+    }
+
+    /// V116-13 The Global mentions list has something to find.
+    pub fn has_global(&self) -> bool {
+        !self.global.is_empty()
+    }
+
+    /// V116-13 Some Global mentions row matches `text` (a peek at a raw line), so the app asks
+    /// whether the chat is open before the room screens it.
+    pub fn global_hit(&self, text: &str) -> bool {
+        let mut hit = false;
+        if !self.global.is_empty() {
+            self.global.each_match(text, &mut String::new(), |_| hit = true);
+        }
+        hit
     }
 
     /// C27 This chat never plays sounds or flashes.
@@ -365,6 +392,27 @@ impl Rules {
                 && let Some(a) = builtin(HighlightKind::FirstMessage)
             {
                 pick.take(HighlightKind::FirstMessage, a);
+            }
+            // V116-13 A chat open in the app keeps its global mentions (V116-11), so they show
+            // here like the chat's own: a row with the Mentions tab on is a mention, one
+            // without only colours. Last, so any own rule keeps its colour. Sounds and feeds
+            // come from the global path (`chat::global`), not from here.
+            if ctx.home && !own && !self.global.is_empty() && !self.own_ids.contains(&sender.id) {
+                let text = plain(&m.body);
+                self.global.each_match(&text, &mut String::new(), |r| {
+                    let first = pick.hit.is_none();
+                    if r.alert.show {
+                        mentioned = true;
+                    }
+                    if first {
+                        let kind = if r.alert.show { HighlightKind::Mention } else { HighlightKind::Rule };
+                        pick.color(kind, &r.alert.color);
+                        if r.words_only && let Some(h) = pick.hit.as_mut() {
+                            let marks = words::marks(&m.body, &r.spans(&text));
+                            h.words = (!marks.is_empty()).then_some(marks);
+                        }
+                    }
+                });
             }
         }
         let notice = match m.notice.as_ref().map(|n| n.kind) {

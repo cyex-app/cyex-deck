@@ -58,6 +58,12 @@
   --accent-wash: rgba(20, 90, 255, 0.22);
   --accent-border: rgba(20, 90, 255, 0.55);
   --accent-line: #145aff;
+  /* V116-05 Colours of your name and replies, of word and user highlights and of first messages
+     (chat lines, scroll marks, counts). These follow the accent, red and green; a theme that sets
+     its own (Mono dark and light) replaces them at runtime. */
+  --hl-mention: var(--accent-line);
+  --hl-rule: var(--red);
+  --hl-first: var(--green);
 
   /* Behind whole views (chat, title bar, side bar). A wallpaper (U8) makes it see-through. */
   --page: var(--bg);

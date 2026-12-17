@@ -45,6 +45,12 @@ pub fn chat_close(app: AppHandle, view: u32) {
     chat::close(&app, view);
 }
 
+/// V116-01 The view's tab went out of sight (asleep or playing out of sight) or came back.
+#[tauri::command]
+pub fn chat_away(app: AppHandle, view: u32, away: bool) {
+    chat::set_away(&app, view, away);
+}
+
 /// V109-F81 The Reconnect on a chat that isn't in (no answer, refused, or banned and maybe
 /// not anymore): sends its JOIN again.
 #[tauri::command]
@@ -69,8 +75,20 @@ pub fn chat_shown(app: AppHandle) -> chat::shown::ChatShown {
 /// A typed line: custom and built-in commands, then Twitch (1.8). Some commands ask the
 /// window to do something.
 #[tauri::command]
-pub async fn chat_send(app: AppHandle, view: u32, text: String, reply_to: Option<String>) -> CmdResult<Option<UiAction>> {
-    chat::run::input(&app, view, &text, reply_to).await
+pub async fn chat_send(
+    app: AppHandle,
+    view: u32,
+    text: String,
+    reply_to: Option<String>,
+    held: Option<chat::run::held::Held>,
+) -> CmdResult<Option<UiAction>> {
+    chat::run::input(&app, view, &text, reply_to, held).await
+}
+
+/// V116-14 Enter came up on a held Ctrl+Enter: a send of it still waiting for its turn stays home.
+#[tauri::command]
+pub fn chat_hold_end(view: u32, held: u32) {
+    chat::run::held::end(view, held);
 }
 
 /// V111-30 Retry on a "Not sent" line: the same text once more, as plain chat (no commands).

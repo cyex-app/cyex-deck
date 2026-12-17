@@ -505,6 +505,8 @@ impl Settings {
         if changed.iter().any(|(p, _)| *p == Partition::General) {
             crate::streamer::on_settings(app);
             crate::sound::on_settings(app);
+            // V116-10
+            crate::discord_activity::refresh(app);
         }
         if changed.iter().any(|(p, _)| *p == Partition::Hotkeys) {
             crate::hotkeys::apply(app);

@@ -606,7 +606,7 @@
     // V113-03 A press ends a jump's slide.
     letGo();
     // The pointer takes over from the keyboard.
-    if (picked !== null && !(e.target as HTMLElement).closest('.acts')) clearPick();
+    if (picked !== null && !(e.target as HTMLElement).closest('.acts, .end-reply')) clearPick();
     const tick = e.button === 0 ? marks?.pick(e.clientX, e.clientY) : null;
     if (tick) tickPress(tick, e);
     if (!list || e.clientX < list.getBoundingClientRect().right - 14) return;

@@ -44,6 +44,9 @@ static BUILTINS: LazyLock<Vec<CustomTheme>> = LazyLock::new(|| {
                 ("text", "#ebebeb"),
                 ("muted", "#b5b5b5"),
                 ("dim", "#9e9e9e"),
+                // V116-05 A soft red for your name and replies, a lavender for the other highlights.
+                ("mention", "#f28b82"),
+                ("highlight", "#b8a9ff"),
             ],
         ),
         theme(
@@ -59,6 +62,8 @@ static BUILTINS: LazyLock<Vec<CustomTheme>> = LazyLock::new(|| {
                 ("text", "#1a1a1a"),
                 ("muted", "#4d4d4d"),
                 ("dim", "#616161"),
+                ("mention", "#b3261e"),
+                ("highlight", "#5b46c0"),
             ],
         ),
         theme(
@@ -141,6 +146,12 @@ static BUILTINS: LazyLock<Vec<CustomTheme>> = LazyLock::new(|| {
 
 pub fn builtin_themes() -> &'static [CustomTheme] {
     &BUILTINS
+}
+
+/// V116-05 The other half of a pair (Mono dark and Mono light), for "dark" and "light" asked
+/// while a Mono theme is in use. `None` for every other theme.
+pub fn mono_counterpart(id: &str, light: bool) -> Option<&'static str> {
+    matches!(id, MONO_DARK | MONO_LIGHT).then_some(if light { MONO_LIGHT } else { MONO_DARK })
 }
 
 pub fn builtin_theme(id: &str) -> Option<&'static CustomTheme> {
@@ -241,12 +252,92 @@ pub(super) fn move_old_presets(a: &mut Appearance) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cyex_core::color::{Rgb, contrast};
     use cyex_core::palette;
 
     #[test]
     fn ids_match_the_list() {
         let ids: Vec<&str> = builtin_themes().iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, BUILTIN_IDS);
+    }
+
+    /// V116-05 The picker and the command list start with Mono dark, then Mono light.
+    #[test]
+    fn mono_themes_come_first_dark_then_light() {
+        let ids: Vec<&str> = builtin_themes().iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(&ids[..2], [MONO_DARK, MONO_LIGHT]);
+        assert_eq!(builtin_themes()[0].base, Theme::Dark);
+        assert_eq!(builtin_themes()[1].base, Theme::Light);
+    }
+
+    #[test]
+    fn mono_pairs_swap_and_others_have_none() {
+        assert_eq!(mono_counterpart(MONO_DARK, true), Some(MONO_LIGHT));
+        assert_eq!(mono_counterpart(MONO_LIGHT, true), Some(MONO_LIGHT));
+        assert_eq!(mono_counterpart(MONO_LIGHT, false), Some(MONO_DARK));
+        assert_eq!(mono_counterpart(MONO_DARK, false), Some(MONO_DARK));
+        assert_eq!(mono_counterpart("midnight", true), None);
+        assert_eq!(mono_counterpart("", false), None);
+    }
+
+    fn rgb(hex: &str) -> Rgb {
+        Rgb::parse(hex).unwrap()
+    }
+
+    /// The color of a tint: `share` of `mark` over `ground` (what `color-mix` paints).
+    fn tint(ground: Rgb, mark: Rgb, share: f64) -> Rgb {
+        ground.mix(mark, share)
+    }
+
+    /// V116-05 Mono themes color mentions and highlights, calmly: the line tint (18 %, Line.svelte)
+    /// keeps body text at AA on every page color, the two tints differ from each other and from the
+    /// alternate-row stripe, and the one color reads as small marks and text (4.5).
+    #[test]
+    fn mono_marks_are_readable_and_distinct() {
+        for id in [MONO_DARK, MONO_LIGHT] {
+            let t = builtin_theme(id).unwrap();
+            let p = palette::palette(t.base, &t.colors);
+            let (mention, highlight) = (rgb(&p.tokens["hl-mention"]), rgb(&p.tokens["hl-rule"]));
+            assert_eq!(p.tokens["hl-first"], p.tokens["hl-rule"], "{id}");
+            let grounds = [rgb(&p.tokens["bg"]), rgb(&p.tokens["surface"]), rgb(&p.tokens["elevated"])];
+            let text = rgb(&p.tokens["text"]);
+            let muted = rgb(&p.tokens["muted"]);
+            for mark in [mention, highlight] {
+                // Not grey.
+                assert!(mark.chroma() >= 0.25, "{id} {}", mark.to_hex());
+                for g in grounds {
+                    assert!(contrast(mark, g) >= 4.5, "{id} mark {} on {}", mark.to_hex(), g.to_hex());
+                    // 18 % is the line tint, 7 % the event tint, 38 % a matched word.
+                    for share in [0.07, 0.18] {
+                        let on = tint(g, mark, share);
+                        assert!(contrast(text, on) >= 4.5, "{id} text on {} ({share})", on.to_hex());
+                        assert!(contrast(muted, on) >= 4.5, "{id} muted on {} ({share})", on.to_hex());
+                    }
+                    assert!(contrast(text, tint(g, mark, 0.38)) >= 4.5, "{id} word tint");
+                }
+            }
+            // Distinct from each other and from the stripe (text at 1.5 % over the ground).
+            for g in grounds {
+                let (a, b) = (tint(g, mention, 0.18), tint(g, highlight, 0.18));
+                let stripe = g.mix(text, 0.015);
+                let apart = |x: Rgb, y: Rgb| {
+                    let d = |p: u8, q: u8| u32::from(p.abs_diff(q));
+                    d(x.r, y.r) + d(x.g, y.g) + d(x.b, y.b)
+                };
+                assert!(apart(a, b) >= 20, "{id} red vs lavender tint");
+                assert!(apart(a, stripe) >= 20 && apart(b, stripe) >= 20, "{id} tint vs stripe");
+            }
+            // The mention color leans red, the highlight leans blue-violet.
+            assert!(mention.r > mention.b && mention.r > mention.g, "{id}");
+            assert!(highlight.b > highlight.g && highlight.b >= highlight.r, "{id}");
+        }
+    }
+
+    #[test]
+    fn cyex_and_other_themes_set_no_marks() {
+        for t in builtin_themes().iter().filter(|t| t.id != MONO_DARK && t.id != MONO_LIGHT) {
+            assert!(!t.colors.contains_key("mention") && !t.colors.contains_key("highlight"), "{}", t.id);
+        }
     }
 
     #[test]

@@ -457,6 +457,29 @@ fn discord_webhook_stays_on_this_pc() {
     assert_eq!(store.get(Partition::Notifications)["discord"]["scope"], "favorites");
 }
 
+/// V116-10 Discord activity (and its never-share list) never leaves in an export or share code,
+/// and an import can't turn it on or change it.
+#[test]
+fn discord_activity_stays_on_this_pc() {
+    let tmp = TempDir::new("store-discord-activity");
+    let (mut store, _) = open(tmp.path(), &Arc::new(FakeClock::at(day(9))));
+    store
+        .patch(Partition::General, &json!({"discord": {"share": false, "never": [{"id": "42", "login": "secretchan"}]}}))
+        .unwrap();
+    let bundle = store.export(&[Partition::General]);
+    assert!(!bundle.to_json().contains("secretchan"));
+    let incoming = Bundle::from_json(
+        &json!({"format": "cyex-settings", "version": 1, "exported": "",
+            "partitions": {"general": {"discord": {"share": true, "detail": "channel", "never": []}}}})
+        .to_string(),
+    )
+    .unwrap();
+    store.import(incoming).unwrap();
+    let g = store.read::<General>(Partition::General);
+    assert!(!g.discord.share);
+    assert_eq!(g.discord.never.len(), 1);
+}
+
 /// V107-H4b Restoring a backup (before the searches existed, or older) keeps this PC's recent searches.
 #[test]
 fn restore_keeps_recent_searches() {

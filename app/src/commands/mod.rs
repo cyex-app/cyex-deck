@@ -13,6 +13,7 @@ mod cosmetics;
 mod cyex;
 mod cyextv;
 mod dashboard;
+mod discord_activity;
 mod emotes;
 pub mod feeds;
 pub mod highlights;
@@ -149,6 +150,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         miner::miner_first,
         miner::miner_star,
         miner::miner_switches,
+        miner::miner_skip,
         miner::miner_badge_find,
         miner::miner_bets,
         miner::miner_badge_pick,
@@ -173,10 +175,12 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         browse::schedule_save_ics,
         chat::chat_open,
         chat::chat_close,
+        chat::chat_away,
         chat::chat_rejoin,
         chat::chat_reload,
         chat::chat_shown,
         chat::chat_send,
+        chat::chat_hold_end,
         chat::chat_retry,
         chat::chat_global_catalog,
         chat::chat_channel_catalog,
@@ -348,6 +352,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         dashboard::dash_power_up_update,
         dashboard::dash_power_up_switch,
         dashboard::dash_power_up_delete,
+        dashboard::dash_teams,
+        dashboard::dash_team_roster,
+        dashboard::dash_team_act,
         streammanager::sm_set_mode,
         streammanager::sm_commercial,
         streammanager::sm_ad_schedule,
@@ -543,6 +550,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         modes::streamer_state,
         modes::streamer_toggle,
         modes::streamer_bar_close,
+        discord_activity::discord_activity_on_air,
+        discord_activity::discord_activity_state,
+        discord_activity::discord_activity_pause,
         modes::overlay_click_through,
         modes::overlay_set_click_through,
         modes::hotkeys_failed,

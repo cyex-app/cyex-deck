@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Schema, Sound};
+use super::{DiscordActivity, Schema, Sound};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[serde(default, rename_all = "camelCase")]
@@ -38,6 +38,9 @@ pub struct General {
     /// V111-60 The one-time Coming from Chatterino hint was shown and closed, or an import
     /// from Settings › Import ran. Not a setting.
     pub chatterino_offered: bool,
+    /// V116-10 Discord activity while you watch. Off by default. The V108-N26 key
+    /// `discordPresence` (never in a release) is ignored: sharing needs a fresh yes.
+    pub discord: DiscordActivity,
 }
 
 impl Default for General {
@@ -57,6 +60,7 @@ impl Default for General {
             sound: Sound::default(),
             recent_searches: Vec::new(),
             chatterino_offered: false,
+            discord: DiscordActivity::default(),
         }
     }
 }
@@ -84,6 +88,7 @@ impl Schema for General {
         }
         self.sound.sanitize();
         sanitize_recent(&mut self.recent_searches);
+        self.discord.sanitize();
     }
 }
 
@@ -319,5 +324,7 @@ mod recent_tests {
     fn removed_discord_presence_key_in_old_files_is_ignored() {
         let g: General = serde_json::from_str(r#"{"discordPresence":true,"chatFontSize":15}"#).unwrap();
         assert_eq!(g.chat_font_size, 15);
+        // V116-10 The old switch doesn't turn the new sharing on.
+        assert!(!g.discord.share);
     }
 }

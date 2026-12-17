@@ -11,6 +11,8 @@ export interface Line {
   bits: number;
   /** Ctrl+Enter: the text stays for sending again. */
   keep: boolean;
+  /** V116-14 A line of a held Ctrl+Enter: after the `first`, Rust drops one if the keys come up first. */
+  held?: Held;
 }
 
 /** A cheer waiting for "Spend N Bits?". `again`: the same one just went out. */
@@ -18,10 +20,15 @@ export interface CheerAsk extends Line {
   again: boolean;
 }
 
+export interface Held {
+  id: number;
+  first: boolean;
+}
+
 export interface SendPorts {
   cheer(value: string, bits: number, confirmed: boolean, careful: boolean): Promise<CheerSent>;
-  /** Plain chat; resolves once it went out (and its UI action ran). */
-  send(value: string): Promise<void>;
+  /** Plain chat; resolves once it went out (and its UI action ran). `held`: see {@link Line}. */
+  send(value: string, held?: Held): Promise<void>;
   /** Shows "Spend N Bits?". */
   ask(a: CheerAsk): void;
   /** A "Spend N Bits?" is open. */
@@ -49,44 +56,49 @@ export class ChatSend {
     return this.#busy;
   }
 
-  /** Enter. `repeat`: a held key, which never cheers. `careful`: pasted or recalled, so Rust asks. */
-  submit(line: Line, repeat = false, careful = false): Promise<void> {
-    if (this.#busy) return Promise.resolve();
+  /** Enter. `repeat`: a held key, which never cheers. `careful`: pasted or recalled, so Rust asks.
+   *  True once the line went out (V116-14: a held Ctrl+Enter goes on only then). */
+  submit(line: Line, repeat = false, careful = false): Promise<boolean> {
+    if (this.#busy) return Promise.resolve(false);
     if (line.bits > 0) {
-      if (repeat || this.#p.asking()) return Promise.resolve();
+      if (repeat || this.#p.asking()) return Promise.resolve(false);
       return this.#cheer({ ...line, again: false }, false, careful);
     }
     return this.#plain(line);
   }
 
   /** "Spend N Bits?" said yes. */
-  confirm(a: CheerAsk): Promise<void> {
+  confirm(a: CheerAsk): Promise<boolean> {
     return this.#cheer(a, true, false);
   }
 
-  async #plain({ raw, value, keep }: Line) {
+  async #plain({ raw, value, keep, held }: Line): Promise<boolean> {
     this.#busy = true;
     try {
-      await this.#p.send(value);
+      await this.#p.send(value, held);
       this.#p.ok();
       this.#p.wentOut(raw, value, keep);
+      return true;
     } catch (e) {
       this.#p.fail(e);
+      return false;
     } finally {
       this.#busy = false;
     }
   }
 
-  async #cheer(a: CheerAsk, confirmed: boolean, careful: boolean) {
-    if (this.#busy) return;
+  async #cheer(a: CheerAsk, confirmed: boolean, careful: boolean): Promise<boolean> {
+    if (this.#busy) return false;
     this.#busy = true;
     /** Bits are off here: it's plain chat. */
     let asText = false;
+    let done = false;
     try {
       const r = await this.#p.cheer(a.value, a.bits, confirmed, careful);
       if (r.kind === 'ask') {
         this.#p.ok();
-        return void this.#p.ask({ ...a, again: r.again });
+        this.#p.ask({ ...a, again: r.again });
+        return false;
       }
       asText = r.kind === 'text';
       if (asText) this.#p.bitsOff();
@@ -94,13 +106,14 @@ export class ChatSend {
         this.#p.balance(r.balance);
         this.#p.ok();
         this.#p.wentOut(a.raw, a.value, a.keep);
+        done = true;
       }
     } catch (e) {
       this.#p.fail(e);
     } finally {
       this.#busy = false;
     }
-    if (asText) await this.#plain(a);
+    return asText ? this.#plain(a) : done;
   }
 }
 

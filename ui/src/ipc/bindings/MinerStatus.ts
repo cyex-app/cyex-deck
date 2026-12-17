@@ -4,6 +4,7 @@ import type { DropProgress } from "./DropProgress";
 import type { EarnedBadge } from "./EarnedBadge";
 import type { MinedChannel } from "./MinedChannel";
 import type { MinerHeader } from "./MinerHeader";
+import type { MinerSlotWhy } from "./MinerSlotWhy";
 
 /**
  * What the miner view shows (1.31, 1.33).
@@ -57,4 +58,8 @@ header: MinerHeader,
 /**
  * V114-48 The badge waits while pending watch streaks get the slots.
  */
-streakBreak: boolean, };
+streakBreak: boolean, 
+/**
+ * V116-08 Why each channel getting watch time now got it (at most 2; always sent).
+ */
+why: Array<MinerSlotWhy>, };

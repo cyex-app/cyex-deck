@@ -16,6 +16,8 @@ export const GROUPS = [
       { id: 'followers', label: 'Followers', icon: 'heart', hint: 'Who follows you, and since when.' },
       { id: 'supporters', label: 'Supporters', icon: 'star', hint: 'Your subscribers and the Bits leaderboard.' },
       { id: 'roles', label: 'Roles manager', icon: 'users', hint: 'Mods, VIPs, editors and more in your channel.' },
+      // V116-T1 Teams you are on, invites, and the ones you own.
+      { id: 'teams', label: 'Teams', icon: 'layers', hint: 'Teams you are on and invites to join one.' },
     ],
   },
   {

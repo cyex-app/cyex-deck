@@ -129,6 +129,8 @@ struct State {
     channels: Vec<Chan>,
     /// 1.33 Getting watch time now.
     slots: Vec<String>,
+    /// V116-08 Why each slot is taken, as picked.
+    why: Vec<SlotWhy>,
     /// W1 Live channels the mining account watches in the app.
     watching: Vec<String>,
     /// Channels whose Hermes topics are followed: the slots and `watching`.
@@ -294,6 +296,20 @@ pub struct MinerStatus {
     pub header: Header,
     /// V114-48 The badge waits while pending watch streaks get the slots.
     pub streak_break: bool,
+    /// V116-08 Why each channel getting watch time now got it (at most 2; always sent).
+    pub why: Vec<SlotWhy>,
+}
+
+/// V116-08 Why a channel has a watch slot.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "MinerSlotWhy")]
+pub struct SlotWhy {
+    pub id: String,
+    /// The watch rule that picked it; null with `badge`, or for Fill empty slots.
+    pub rule: Option<cyex_settings::schema::Rule>,
+    /// Watched alone to earn a badge.
+    pub badge: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
@@ -530,6 +546,8 @@ fn status_of(st: &State, s: &MinerSettings, now_secs: i64, rows: bool) -> MinerS
         retry_at: badges::retry_at(st, s, now_secs),
         header,
         streak_break: st.streak_break,
+        // Slots dropped since the pick (offline, another account) take their reason along.
+        why: st.why.iter().filter(|w| st.slots.contains(&w.id)).cloned().collect(),
     }
 }
 

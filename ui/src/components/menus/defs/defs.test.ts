@@ -104,6 +104,7 @@ test('the other menus keep their size', () => {
     'Mute alerts',
     'Star in the miner',
     'See stats',
+    'Never share on Discord',
     'View',
     'Group',
     'Pin tab',

@@ -197,7 +197,13 @@ impl Room {
             .collect();
         let newest = written.last()?.0;
         let i = written.iter().find(|(_, w)| now_ms - w <= ANSWER_MS).map_or(newest, |(i, _)| *i);
+        self.refusals = self.refusals.wrapping_add(1);
         self.pending.remove(i)
+    }
+
+    /// V116-14 How many of our sends Twitch refused here: a change ends a held Ctrl+Enter.
+    pub fn refusals(&self) -> u32 {
+        self.refusals
     }
 
     pub(super) fn expire(&mut self, now_ms: i64) {
@@ -314,9 +320,12 @@ mod tests {
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].0, "Not sent: same message as before.");
         assert_eq!(got[0].1.text, "first");
+        // V116-14 Counted, so a held Ctrl+Enter stops.
+        assert_eq!(r.refusals(), 1);
         // A NOTICE while nothing written is out refuses no send.
         let ev = feed(&mut r, "@msg-id=msg_ratelimit :tmi.twitch.tv NOTICE #chan :too fast", 400);
         assert!(unsent_of(&ev).is_empty());
+        assert_eq!(r.refusals(), 1);
         // The waiting one is still there and shows when Twitch takes it.
         r.wrote("n2", 1_200);
         let ev = feed(&mut r, &userstate("n2", "s2"), 1_500);

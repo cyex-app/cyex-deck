@@ -9,6 +9,9 @@ use super::{Schema, TabChannel};
 pub const MAX_CHANNELS: usize = 500;
 /// V110-U68 Campaign ids kept as picked badges.
 pub const MAX_PICKED: usize = 100;
+/// V116-06 Skipped follows. Was [`MAX_CHANNELS`]: the 501st skip was cut off without a word, so
+/// skipping follows A-Z stopped around M. Above any real follow list; a full list says so.
+pub const MAX_SKIP: usize = 5_000;
 
 /// The points miner (08). Channels are kept by user id (1.15).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -89,7 +92,7 @@ impl Schema for Miner {
         self.channels.truncate(MAX_CHANNELS);
         let mut seen = HashSet::new();
         self.skip.retain(|c| valid(c) && seen.insert(c.id.clone()));
-        self.skip.truncate(MAX_CHANNELS);
+        self.skip.truncate(MAX_SKIP);
         let mut seen = HashSet::new();
         self.starred.retain(|c| valid(c) && seen.insert(c.id.clone()));
         self.starred.truncate(MAX_CHANNELS);
@@ -239,6 +242,29 @@ impl Miner {
         true
     }
 
+    /// V116-06 Skips a follow (W3) or takes it back. False when the skip list is full: nothing
+    /// is cut off, the caller says so.
+    pub fn skip_follow(&mut self, c: TabChannel, on: bool) -> bool {
+        if !on {
+            self.skip.retain(|x| x.id != c.id);
+            return true;
+        }
+        if self.skip.iter().any(|x| x.id == c.id) {
+            return true;
+        }
+        if c.id.is_empty() || c.login.is_empty() || self.skip.len() >= MAX_SKIP {
+            return false;
+        }
+        self.skip.push(c);
+        true
+    }
+
+    /// V116-07 Your follows take part ("Use my follows"): [`MineSource::Follows`] or
+    /// [`MineSource::ListAndFollows`].
+    pub fn uses_follows(&self) -> bool {
+        self.source != MineSource::List
+    }
+
     /// 1.34 Adds a channel at the bottom of the list.
     pub fn add(&mut self, c: TabChannel) -> bool {
         if self.channels.iter().any(|x| x.id == c.id) {
@@ -301,11 +327,14 @@ pub struct Switches {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum MineSource {
-    /// 1.31
+    /// 1.31 Only your list: no follow is ever mined.
     #[default]
     List,
-    /// Every channel the account follows, oldest follow first, minus `skip`.
+    /// Every channel the account follows, A-Z, minus `skip`; your list isn't used. The choice
+    /// from before V116-07, kept as it was for the files that have it.
     Follows,
+    /// V116-07 Your list in its order, then your follows A-Z minus `skip` ("Use my follows").
+    ListAndFollows,
 }
 
 /// What takes a watch slot before the rest (the reference script's priorities).
@@ -644,6 +673,51 @@ mod tests {
         assert_eq!(m.starred.len(), 2);
         assert_eq!(m.order, [Rule::Streak, Rule::Drops]);
         assert_eq!((m.account, m.bets.percent, m.bets.delay), (None, 1, 100));
+    }
+
+    /// V116-06 1.100 follows, 600 skipped from A on: every skip is kept (it stopped at 500,
+    /// around M), through a save and a read; a full list refuses and keeps what it has.
+    #[test]
+    fn v116_06_hundreds_of_skips_are_all_kept() {
+        let mut m = Miner {
+            source: MineSource::Follows,
+            ..Miner::default()
+        };
+        let follows: Vec<TabChannel> = (0..1_100).map(|i| ch(&format!("{i:04}"))).collect();
+        for f in &follows[..600] {
+            assert!(m.skip_follow(f.clone(), true));
+        }
+        let json = serde_json::to_value(&m).unwrap();
+        let mut back: Miner = serde_json::from_value(json).unwrap();
+        back.sanitize();
+        assert_eq!(back.skip.len(), 600);
+        assert_eq!(back.skip[599], follows[599]);
+        // Twice is once; taking one back works anywhere in the list.
+        assert!(back.skip_follow(follows[10].clone(), true));
+        assert_eq!(back.skip.len(), 600);
+        assert!(back.skip_follow(follows[10].clone(), false));
+        assert_eq!(back.skip.len(), 599);
+        // Full: refused, not cut off.
+        back.skip = (0..MAX_SKIP).map(|i| ch(&format!("s{i}"))).collect();
+        assert!(!back.skip_follow(ch("one more"), true));
+        assert_eq!(back.skip.len(), MAX_SKIP);
+        back.skip.push(ch("over"));
+        back.sanitize();
+        assert_eq!(back.skip.len(), MAX_SKIP);
+    }
+
+    #[test]
+    fn v116_07_follows_take_part_unless_the_list_is_the_source() {
+        let mut m = Miner::default();
+        assert!(!m.uses_follows());
+        m.source = MineSource::Follows;
+        assert!(m.uses_follows());
+        m.source = MineSource::ListAndFollows;
+        assert!(m.uses_follows());
+        let f: Miner = serde_json::from_str(r#"{"source":"listAndFollows"}"#).unwrap();
+        assert_eq!(f.source, MineSource::ListAndFollows);
+        let old: Miner = serde_json::from_str(r#"{"source":"follows"}"#).unwrap();
+        assert_eq!(old.source, MineSource::Follows);
     }
 
     #[test]

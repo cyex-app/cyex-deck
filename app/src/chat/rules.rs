@@ -57,6 +57,8 @@ pub fn rebuild(app: &AppHandle) {
         .flat_map(|(_, ids)| ids.iter().cloned())
         .collect();
     rules.set_blocked(blocked);
+    // V116-13 Lines of any signed-in account are never a global mention (as in `chat::global`).
+    rules.set_own_ids(crate::auth::accounts(app).list.iter().map(|a| a.user_id.clone()).collect());
     let rules = Arc::new(rules);
     *state.rules.lock().unwrap_or_else(|p| p.into_inner()) = rules.clone();
     if let Some(chat) = app.try_state::<Chat>() {

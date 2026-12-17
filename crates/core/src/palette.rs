@@ -14,6 +14,24 @@ pub const KEYS: [&str; 11] = [
     "bg", "surface", "elevated", "border", "text", "muted", "dim", "red", "yellow", "green", "cyan",
 ];
 
+/// V116-05 Optional marks: no built-in value, so a theme that leaves them out keeps the accent's
+/// look for mentions and highlights. `mention` colors your name and replies (`--hl-mention`);
+/// `highlight` the other highlights (`--hl-rule` for words and users, `--hl-first` for first
+/// messages). Each is one color: the line tint is a share of it, small marks use it as is.
+pub const MARK_KEYS: [&str; 2] = ["mention", "highlight"];
+
+/// What a mark needs against every background: it is also drawn as text (counts) and as ticks.
+const MARK_CONTRAST: f64 = 4.5;
+
+/// The CSS variables each mark key sets.
+fn mark_tokens(key: &str) -> &'static [&'static str] {
+    match key {
+        "mention" => &["hl-mention"],
+        "highlight" => &["hl-rule", "hl-first"],
+        _ => &[],
+    }
+}
+
 /// Dark themes keep their backgrounds at or below this luminance, light ones at or above
 /// the light value, so name colors and the accent stay readable on them.
 const DARK_MAX_LUMINANCE: f64 = 0.08;
@@ -150,11 +168,29 @@ pub fn palette(base: Theme, colors: &BTreeMap<String, String>) -> Palette {
         }
     }
 
+    // Marks a theme sets stay readable on every background; unset ones set nothing.
+    let mut marks: Vec<(&str, Rgb)> = Vec::new();
+    for key in MARK_KEYS {
+        let Some(c) = colors.get(key).and_then(|c| Rgb::parse(c)) else {
+            continue;
+        };
+        let fixed = push_until(c, away, |c| backgrounds.iter().all(|b| contrast(c, *b) >= MARK_CONTRAST));
+        if fixed != c {
+            adjusted.push(key.to_owned());
+        }
+        marks.push((key, fixed));
+    }
+
     let text = picked["text"];
     let mut tokens: BTreeMap<String, String> = picked
         .iter()
         .map(|(k, c)| ((*k).to_owned(), c.to_hex()))
         .collect();
+    for (key, c) in marks {
+        for name in mark_tokens(key) {
+            tokens.insert((*name).to_owned(), c.to_hex());
+        }
+    }
     // Tints follow their colors; untouched ones keep the built-in values exactly.
     let untouched = |keys: &[&str]| keys.iter().all(|k| Some(picked[k]) == builtin(base, k));
     let derived = [
@@ -257,6 +293,25 @@ mod tests {
         assert!(contrast(text, Rgb::parse(&p.bg).unwrap()) >= 7.0);
         let dim = Rgb::parse(&p.tokens["dim"]).unwrap();
         assert!(contrast(dim, Rgb::parse(&p.surface).unwrap()) >= 4.0);
+    }
+
+    #[test]
+    fn marks_are_only_set_when_picked() {
+        let p = palette(Theme::Dark, &BTreeMap::new());
+        assert!(!p.tokens.keys().any(|k| k.starts_with("hl-")));
+        let p = palette(Theme::Dark, &colors(&[("mention", "#f28b82"), ("highlight", "#b8a9ff")]));
+        assert_eq!(p.tokens["hl-mention"], "#f28b82");
+        assert_eq!(p.tokens["hl-rule"], "#b8a9ff");
+        assert_eq!(p.tokens["hl-first"], "#b8a9ff");
+        assert!(p.adjusted.is_empty());
+    }
+
+    #[test]
+    fn a_faint_mark_is_nudged() {
+        let p = palette(Theme::Dark, &colors(&[("mention", "#303030")]));
+        assert!(p.adjusted.contains(&"mention".to_owned()));
+        let c = Rgb::parse(&p.tokens["hl-mention"]).unwrap();
+        assert!(contrast(c, Rgb::parse(&p.bg).unwrap()) >= MARK_CONTRAST);
     }
 
     #[test]

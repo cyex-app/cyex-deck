@@ -155,6 +155,11 @@ pub fn close_bar(app: &AppHandle) {
     update(app);
 }
 
+/// V116-10 Whether streamer mode is on; before it has started, yes (so nothing is shared early).
+pub fn active_or_unknown(app: &AppHandle) -> bool {
+    app.try_state::<Streamer>().is_none() || lock(app).active
+}
+
 /// Whether streamer mode is on and hides what `pick` names.
 pub fn hides(app: &AppHandle, pick: impl Fn(&StreamerMode) -> bool) -> bool {
     app.try_state::<Streamer>().is_some() && lock(app).active && pick(&mode(app))
@@ -181,6 +186,8 @@ fn update(app: &AppHandle) {
     };
     let _ = app.emit(CHANGED_EVENT, state);
     crate::tray::set_streamer(app, state.active);
+    // V116-10 Streamer mode on clears the Discord activity.
+    crate::discord_activity::refresh(app);
 }
 
 #[cfg(test)]

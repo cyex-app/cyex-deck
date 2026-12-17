@@ -20,6 +20,7 @@ pub mod schedule;
 pub mod shared_chat;
 pub mod stats;
 pub mod subscribers;
+pub mod teams;
 mod users;
 pub mod votes;
 pub mod whispers;

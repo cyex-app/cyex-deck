@@ -44,9 +44,10 @@
   type Item = BarItem;
 
   const DENSITY = {
-    comfortable: { h: 32, pad: 12, font: '0.86rem', width: 200 },
-    normal: { h: 28, pad: 10, font: '0.83rem', width: 176 },
-    compact: { h: 23, pad: 7, font: '0.78rem', width: 148 },
+    comfortable: { h: 32, pad: 12, font: '0.86rem', width: 200, gap: 2, inner: 6, barPad: 6, chipPad: 8, x: 18, pull: -4, rowG: 3 },
+    normal: { h: 28, pad: 10, font: '0.83rem', width: 176, gap: 2, inner: 6, barPad: 6, chipPad: 8, x: 18, pull: -4, rowG: 3 },
+    /** V116-12 Tighter: 4 px either side of a name, 1 px for the divider, 22 px rows, 4 px bar inset. */
+    compact: { h: 22, pad: 4, font: '0.78rem', width: 148, gap: 1, inner: 4, barPad: 4, chipPad: 6, x: 16, pull: -3, rowG: 2 },
   };
   const size = $derived(DENSITY[settings.v.appearance.tabDensity]);
   /** V106 a-7 A side bar's rows stack 2px apart: an even height keeps every row (and its divider)
@@ -57,7 +58,7 @@
   const maxHeight = $derived.by(() => {
     if (vertical) return undefined;
     const a = settings.v.appearance;
-    const rows = oneRow ? barMaxHeight('limit', 1, size.h + 6) : barMaxHeight(a.tabRows, a.tabMaxRows, size.h + 6);
+    const rows = oneRow ? barMaxHeight('limit', 1, size.h + 2 * size.rowG) : barMaxHeight(a.tabRows, a.tabMaxRows, size.h + 2 * size.rowG);
     return chrome && a.tabRows === 'limit' ? `max(var(--row, 0px), ${rows})` : rows;
   });
   /** F17 V115-T3 The same set while the same tabs are left out, so a switch doesn't rebuild the rows. */
@@ -248,7 +249,13 @@
   style:--tab-h="{rowH}px"
   style:--tab-pad="{size.pad}px"
   style:--tab-font={size.font}
-  style:--row-g={vertical ? undefined : '3px'}
+  style:--tab-gap="{size.gap}px"
+  style:--pill-gap="{size.inner}px"
+  style:--chip-pad="{size.chipPad}px"
+  style:--bar-pad="{size.barPad}px"
+  style:--x-size="{size.x}px"
+  style:--x-pull="{size.pull}px"
+  style:--row-g={vertical ? undefined : `${size.rowG}px`}
   style:--bar-w="{width ?? size.width}px"
   style:max-height={maxHeight}
   oncontextmenu={onbarmenu}
@@ -299,7 +306,7 @@
     flex-wrap: wrap;
     align-items: stretch;
     align-content: stretch;
-    column-gap: 2px;
+    column-gap: var(--tab-gap, 2px);
     min-width: 0;
     overflow-x: hidden;
     overflow-y: auto;
@@ -331,7 +338,6 @@
     flex-wrap: nowrap;
     align-content: normal;
     gap: 2px;
-    --bar-pad: 6px;
     width: var(--bar-w);
     max-height: none;
     flex: none;

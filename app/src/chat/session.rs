@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc;
 
 use super::creds::{AccountCreds, AnonCreds, WriterCreds};
-use super::unread::{self, News};
+use super::unread;
 use super::writer::Writer;
 use super::{Chat, Identity, Inner, RoomKey, Session, account_of, mention, now_ms, queue};
 
@@ -519,10 +519,15 @@ fn mirror(app: &AppHandle, channel: &str, line: &Line<'_>, raw: &str) {
 
 fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_>, raw: &str) {
     let emotes = crate::emotes::room(app, account_of(identity), channel);
+    // Before the lock: `tabbed::open` looks at the chat views.
+    let home = global_home(app, line, raw, channel);
     let chat = app.state::<Chat>();
     let mut inner = chat.lock();
     let key = (identity.clone(), channel.to_owned());
     let Some(entry) = inner.rooms.get_mut(&key) else { return };
+    if let Some(home) = home {
+        entry.room.set_home(home);
+    }
     // V105-05 The counter changes when a chat turns refused or gets in after all.
     let was_refused = entry.room.status == ConnStatus::Refused;
     // Twitch's answer to a JOIN past the limit isn't documented: keep what it says before
@@ -586,15 +591,8 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
     // V111-17 ROOMSTATE comes after USERSTATE: a mod room that only now knows its channel id
     // starts its mod feed now (a feed needs the id; nothing else would ask again).
     let id_learned = !id_before && entry.room.state.channel_id.is_some() && role.is_some();
-    // U9 Only rooms no view shows collect news.
-    let news = if entry.views.is_empty() { unread::news(&events) } else { News::default() };
-    // V107-Mr Each new mention also counts, so the tab's number follows.
-    // V108-N11 A newer rule colour repaints a mark that is already lit.
-    let lit = news.level > entry.unread.level || news.mentions > 0 || news.color.is_some();
-    if lit {
-        entry.unread = entry.unread.add(news);
-    }
-    let news = entry.unread;
+    // U9 Only rooms no view shows on screen collect news (V116-01: a sleeping tab's view doesn't).
+    let lit = entry.note_news(&events);
     let own: Vec<_> = events
         .iter()
         .filter_map(|e| match e {
@@ -683,9 +681,23 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
     if let Some(sent) = sent {
         crate::stats::chat::sent(app, identity, channel, sent);
     }
-    if lit {
+    if let Some(news) = lit {
         unread::emit(app, &key, news);
     }
+}
+
+/// V116-13 A chat message some Global mentions row matches: whether its chat is open in the
+/// app (V116-11), so the room highlights it as the chat's own mention. `None` for any other
+/// line, which costs a peek: the room keeps what it last knew.
+fn global_home(app: &AppHandle, line: &Line<'_>, raw: &str, channel: &str) -> Option<bool> {
+    if line.command != "PRIVMSG" {
+        return None;
+    }
+    let rules = super::rules::current(app);
+    if !rules.has_global() || !rules.global_hit(cyex_chat::mentions::peek(raw)?.text) {
+        return None;
+    }
+    Some(super::tabbed::open(app, line.tag_nonempty("room-id"), channel))
 }
 
 /// V111-08 How long Twitch gets to settle a ban before the rejoin asks it.
@@ -819,20 +831,25 @@ pub fn load_history(app: AppHandle, key: RoomKey, limit: u32, epoch: u64) {
         let lane = super::shown::lane(&app, &key.1);
         // V114-M1 A chat no view shows loads what it keeps hidden; shown, it refills.
         // V114-M32 Only under budget pressure: with few chats a hidden one loads it all.
-        let small = {
+        let (small, channel_id) = {
             let chat = app.state::<Chat>();
             let inner = chat.lock();
-            let hidden = inner.rooms.get(&key).is_some_and(|e| e.views.is_empty());
-            hidden
-                && !cyex_chat::budget::history_fits(inner.rooms.len(), super::park::held_lines(&inner), limit as usize)
+            let entry = inner.rooms.get(&key);
+            let hidden = entry.is_some_and(|e| e.views.is_empty());
+            let small = hidden
+                && !cyex_chat::budget::history_fits(inner.rooms.len(), super::park::held_lines(&inner), limit as usize);
+            (small, entry.and_then(|e| e.room.state.channel_id.clone()))
         };
         let asked = cyex_chat::history_ask(limit as usize, small);
         let lines = fetch_history(&app, &http, &key, asked as u32, lane).await;
         let emotes = crate::emotes::room(&app, account_of(&key.0), &key.1);
+        // V116-13 History highlights Global mentions rows as the live lines do (outside the lock).
+        let home = super::rules::current(&app).has_global() && super::tabbed::open(&app, channel_id.as_deref(), &key.1);
         let refill = {
             let chat = app.state::<Chat>();
             let mut inner = chat.lock();
             let Some(entry) = inner.rooms.get_mut(&key).filter(|e| e.epoch == epoch) else { return };
+            entry.room.set_home(home);
             if let Some(lines) = lines {
                 entry.history = true;
                 let hidden = entry.views.is_empty();

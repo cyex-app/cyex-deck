@@ -20,7 +20,7 @@
 
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
-  import { everyShown } from '../../lib/awake';
+  import { everyShown, onShown, pageHidden } from '../../lib/awake';
   import IconButton from '../../components/IconButton.svelte';
   import Popover from '../../components/Popover.svelte';
   import ViewerChart from '../channel/ViewerChart.svelte';
@@ -69,6 +69,7 @@
   import { hiddenCount, inSharedSession, listNames } from './sharedChat';
   import type { SharedParticipant } from '../../ipc/bindings/SharedParticipant';
   import { ChatRoom } from './room.svelte';
+  import { chatAsleep } from './chatKept';
   import { closeSearch, openSearch, searchAway } from './searchWindows.svelte';
   import ViewerList from './ViewerList.svelte';
   import { votes } from './votes.svelte';
@@ -173,6 +174,17 @@
     closeSearch(room.view);
     room.close();
     releaseCatalog();
+  });
+
+  // V116-01 A tab kept asleep (V114-M52) or playing out of sight keeps this view open; Rust hears
+  // that nobody sees it, so its tab still lights up on new lines and mentions.
+  const asleep = chatAsleep();
+  // V116-09 A window nobody can see (minimized, in the tray) is not looking at its chat either:
+  // even the tab in front lights up, and the mark clears when the window shows again.
+  let hidden = $state(pageHidden());
+  $effect(() => onShown((h) => (hidden = h)));
+  $effect(() => {
+    if (room.view) room.setAway(asleep() || hidden);
   });
 
   /** V113-25 The sizes its emotes draw at, for their file pick. */

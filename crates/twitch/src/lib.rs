@@ -27,6 +27,7 @@ pub mod recent;
 pub mod resolver;
 pub mod roles;
 pub mod spade;
+pub mod teams;
 pub mod translate;
 pub mod uploader;
 pub mod usher;

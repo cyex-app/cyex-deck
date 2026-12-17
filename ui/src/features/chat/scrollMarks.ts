@@ -17,9 +17,9 @@ export interface MarkLook {
 
 /** The highlight kinds, as the line's own look colors them (Line.svelte, `.hl-*`). */
 const HIGHLIGHT: Record<string, MarkLook> = {
-  mention: { color: '--accent-line', rank: 8 },
-  rule: { color: '--red', rank: 7 },
-  firstMessage: { color: '--green', rank: 5 },
+  mention: { color: '--hl-mention', rank: 8 },
+  rule: { color: '--hl-rule', rank: 7 },
+  firstMessage: { color: '--hl-first', rank: 5 },
   redeemed: { color: '--twitch', rank: 4 },
   sub: { color: '--twitch', rank: 4 },
   announcement: { color: '--twitch', rank: 4 },
