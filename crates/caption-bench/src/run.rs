@@ -4,10 +4,15 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use cyex_captions::adapters::offline::{OfflineBackend, OfflineModel};
+use cyex_captions::adapters::online::KaldiBackend;
+use cyex_captions::adapters::segment::SegConfig;
+use cyex_captions::adapters::shaper::{ShapeConfig, Shaped};
 use cyex_captions::sherpa::{ModelConfig, Runtime, SherpaBackend, VadConfig};
 use cyex_captions::{CueKind, Engine, EngineConfig, GateConfig, Generation, Pipeline, SessionId};
 use serde_json::{Value, json};
 
+use crate::backends::{AnyBackend, Inner, Kind};
 use crate::metrics::{self, Counts};
 use crate::sys;
 use crate::text;
@@ -26,10 +31,12 @@ pub struct Item {
 }
 
 pub fn load_refs(repo: &Path, assets: &Path, split: &str, lang: &str) -> Result<Vec<Item>, String> {
-    let p = repo
-        .join("tests/captions/references/v1")
-        .join(split)
-        .join(format!("{lang}.json"));
+    // `v1.1-<name>` splits are addendum sets (benchmark-v1.1 4), never V1 fixtures.
+    let p = match split.strip_prefix("v1.1-") {
+        Some(rest) => repo.join("tests/captions/references/v1.1").join(rest),
+        None => repo.join("tests/captions/references/v1").join(split),
+    }
+    .join(format!("{lang}.json"));
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?)
             .map_err(|e| e.to_string())?;
@@ -61,7 +68,21 @@ pub struct Backend {
     pub threads: i32,
     pub vad_model: PathBuf,
     pub vad_threshold: f32,
+    /// Pass 2: backend family, endpoint rules (online), stream-start shaping, segment path.
+    pub kind: Kind,
+    pub rules: Option<(f32, f32, f32)>,
+    pub shape: ShapeConfig,
+    pub seg: SegConfig,
+    pub model_language: String,
+    pub itn: bool,
+    /// `--vad none`: the gate skips digital silence only.
+    pub vad_off: bool,
+    /// `--speech-only`: segment path keeps text only from segments tagged Speech.
+    pub speech_only: bool,
+    pub min_chars: usize,
 }
+
+pub type BenchEngine = Engine<Shaped<AnyBackend>>;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Opts {
@@ -92,9 +113,7 @@ pub fn pipeline_name(p: Pipeline) -> &'static str {
     }
 }
 
-pub fn make_engine(b: &Backend, o: Opts) -> Result<Engine<SherpaBackend>, String> {
-    let mut m = ModelConfig::from_dir(&b.model_dir, b.int8).map_err(|e| e.to_string())?;
-    m.threads = b.threads;
+pub fn make_engine(b: &Backend, o: Opts) -> Result<BenchEngine, String> {
     let rt_dir = b.runtime_dir.clone();
     let vad = VadConfig {
         model: b.vad_model.clone(),
@@ -109,21 +128,55 @@ pub fn make_engine(b: &Backend, o: Opts) -> Result<Engine<SherpaBackend>, String
         idle_unload: Duration::from_secs(3_600),
         ..EngineConfig::default()
     };
-    Ok(Engine::new(
-        cfg,
-        Box::new(move || {
-            let rt = Runtime::load(&rt_dir)?;
-            SherpaBackend::new(rt, &m, Some(vad.clone()))
-        }),
-    ))
+    let shape = b.shape;
+    let always_speech = b.vad_off;
+    let loader: Box<dyn FnMut() -> Result<Shaped<AnyBackend>, cyex_captions::BackendError>> = match b.kind {
+        Kind::Sherpa => {
+            let mut m = ModelConfig::from_dir(&b.model_dir, b.int8).map_err(|e| e.to_string())?;
+            m.threads = b.threads;
+            if let Some((r1, r2, r3)) = b.rules {
+                m.rule1_silence = r1;
+                m.rule2_silence = r2;
+                m.rule3_length = r3;
+            }
+            Box::new(move || {
+                let rt = Runtime::load(&rt_dir)?;
+                let s = SherpaBackend::new(rt, &m, Some(vad.clone()))?;
+                Ok(Shaped::new(AnyBackend { inner: Inner::Sherpa(s), always_speech }, shape))
+            })
+        }
+        Kind::Offline => {
+            let mut m = OfflineModel::from_dir(&b.model_dir, b.int8, &b.model_language).map_err(|e| e.to_string())?;
+            m.threads = b.threads;
+            m.itn = b.itn;
+            m.speech_events_only = b.speech_only;
+            m.min_chars = b.min_chars;
+            let seg = b.seg;
+            Box::new(move || {
+                let s = OfflineBackend::new(&rt_dir, &m, Some(vad.clone()), seg)?;
+                Ok(Shaped::new(AnyBackend { inner: Inner::Offline(s), always_speech }, shape))
+            })
+        }
+        Kind::Kaldi => {
+            let dir = b.model_dir.clone();
+            let threads = b.threads;
+            let rules = b.rules.unwrap_or((2.4, 0.8, 20.0));
+            Box::new(move || {
+                let s = KaldiBackend::new(&rt_dir, &dir, threads, rules, Some(vad.clone()))?;
+                Ok(Shaped::new(AnyBackend { inner: Inner::Kaldi(s), always_speech }, shape))
+            })
+        }
+    };
+    Ok(Engine::new(cfg, loader))
 }
-
 /// What happened to one fixture in one stream.
 #[derive(Clone, Debug, Default)]
 pub struct Trace {
     /// (audio time s, wall s of the step, kind is final, text)
     pub events: Vec<(f64, f64, bool, String)>,
     pub audio_s: f64,
+    /// Segment path: decoded segments per event label so far (kept, dropped).
+    pub events_by_label: Option<String>,
 }
 
 impl Trace {
@@ -185,7 +238,7 @@ pub fn final_with_last(t: &Trace, reference: &str, cer: bool) -> Option<f64> {
 }
 
 /// Runs one fixture as one stream on an existing engine.
-pub fn run_one(e: &mut Engine<SherpaBackend>, sid: SessionId, samples: &[f32]) -> Result<Trace, String> {
+pub fn run_one(e: &mut BenchEngine, sid: SessionId, samples: &[f32]) -> Result<Trace, String> {
     e.add_session(sid, Generation(0)).map_err(|x| x.to_string())?;
     let mut t = Trace::default();
     let tail = vec![0.0f32; (TAIL_S * 16_000.0) as usize];
@@ -208,6 +261,7 @@ pub fn run_one(e: &mut Engine<SherpaBackend>, sid: SessionId, samples: &[f32]) -
         }
     }
     t.audio_s = pos as f64 / 16_000.0;
+    t.events_by_label = e.backend().and_then(|b| b.inner().event_counts());
     e.remove_session(sid);
     Ok(t)
 }
@@ -318,11 +372,13 @@ pub fn quality(
     let cpu = sys::cpu_seconds() - c0;
     let wall = t0.elapsed().as_secs_f64();
     let m1 = sys::mem();
+    let seg_events = e.backend().and_then(|b| b.inner().event_counts());
+    let seg_work = e.backend().and_then(|b| b.inner().segment_work());
     e.unload_now();
     Ok((
         out,
         hyps,
-        json!({ "audio_s": audio, "cpu_s": cpu, "wall_s": wall, "cpu_per_audio_s": cpu / audio.max(1e-9), "private_mib_before": m0.private as f64 / sys::MIB, "private_mib_after_run": m1.private as f64 / sys::MIB, "working_set_mib_after_run": m1.working_set as f64 / sys::MIB }),
+        json!({ "audio_s": audio, "cpu_s": cpu, "wall_s": wall, "cpu_per_audio_s": cpu / audio.max(1e-9), "private_mib_before": m0.private as f64 / sys::MIB, "private_mib_after_run": m1.private as f64 / sys::MIB, "working_set_mib_after_run": m1.working_set as f64 / sys::MIB, "segment_events": seg_events, "segment_work": seg_work.map(|w| json!({ "decode_calls": w.0, "audio_s_decoded": w.1 })) }),
     ))
 }
 
@@ -353,6 +409,13 @@ pub struct MultiResult {
     pub first_partials: Vec<f64>,
     /// file id -> hypothesis
     pub hyps: Vec<(String, String)>,
+    /// Pass 2 (benchmark-v1.1): run in its own worker process; private bytes of that
+    /// process before it read anything; total machine CPU load sampled before the run;
+    /// segment path work (decode calls, audio seconds decoded incl. re-decodes).
+    pub isolated: bool,
+    pub process_base_mib: f64,
+    pub machine_load_pct: Option<f64>,
+    pub seg_work: Option<(u64, f64)>,
 }
 
 struct Lane<'a> {
@@ -506,6 +569,7 @@ pub fn multi(
         .map(|l| l.fed as f64 / 16_000.0 + l.start_tick as f64 * 0.1)
         .fold(0.0, f64::max);
     let st = e.stats;
+    let seg_work = e.backend().and_then(|b| b.inner().segment_work());
     let mut dropped = 0;
     for k in 0..n {
         if let Some((_, d)) = e.backlog(SessionId(k as u64 + 1)) {
@@ -544,5 +608,9 @@ pub fn multi(
         dropped_samples: dropped,
         first_partials,
         hyps,
+        isolated: false,
+        process_base_mib: 0.0,
+        machine_load_pct: None,
+        seg_work,
     })
 }

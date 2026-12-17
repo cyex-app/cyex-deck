@@ -5,6 +5,7 @@
 //! one shared model and emits stabilised caption events. Backends sit behind
 //! `RecognitionBackend`; sherpa-onnx is the first one.
 
+pub mod adapters;
 pub mod agc;
 pub mod backend;
 pub mod engine;

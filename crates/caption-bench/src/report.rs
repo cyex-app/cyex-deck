@@ -365,6 +365,54 @@ pub fn multi_json(m: &MultiResult) -> Value {
         "dropped_samples": m.dropped_samples,
         "first_partial_p50_s": p(&m.first_partials, 50.0), "first_partial_p95_s": p(&m.first_partials, 95.0),
         "hyps": m.hyps.iter().map(|(id, h)| json!([id, h])).collect::<Vec<_>>(),
+        "first_partials": m.first_partials,
+        "isolated": m.isolated, "process_base_mib": m.process_base_mib,
+        "worker_private_mib": if m.isolated { Some(m.process_base_mib + m.incremental_private_mib) } else { None },
+        "machine_load_pct": m.machine_load_pct,
+        "segment_decode_calls": m.seg_work.map(|w| w.0), "segment_audio_s_decoded": m.seg_work.map(|w| w.1),
+    })
+}
+
+/// Inverse of `multi_json` (the isolated worker prints JSON; the parent reads it back).
+pub fn multi_from_json(v: &Value) -> Option<MultiResult> {
+    let fl = |k: &str| v[k].as_f64();
+    let u = |k: &str| v[k].as_u64();
+    Some(MultiResult {
+        streams: u("streams")? as usize,
+        arrival: if v["arrival"].as_str()? == "async" { "async" } else { "sync" },
+        batch: u("max_batch")? as usize,
+        source: v["source"].as_str()?.to_owned(),
+        audio_s_total: fl("audio_s_total")?,
+        audio_s_longest: fl("audio_s_longest")?,
+        cpu_s: fl("cpu_s")?,
+        wall_s: fl("wall_s")?,
+        cpu_per_audio_s: fl("cpu_per_audio_s")?,
+        machine_cpu_pct: fl("machine_cpu_pct")?,
+        rtf: fl("rtf")?,
+        private_before_mib: fl("private_before_mib")?,
+        private_loaded_mib: fl("private_loaded_mib")?,
+        private_peak_mib: fl("private_peak_mib")?,
+        ws_peak_mib: fl("ws_peak_mib")?,
+        incremental_private_mib: fl("incremental_private_mib")?,
+        retained_private_mib: fl("retained_private_mib")?,
+        threads_loaded: u("threads_loaded")? as u32,
+        load_s: fl("load_s")?,
+        decode_calls: u("decode_calls")?,
+        decoded_streams: u("decoded_streams")?,
+        dropped_samples: u("dropped_samples")?,
+        first_partials: v["first_partials"].as_array()?.iter().filter_map(Value::as_f64).collect(),
+        hyps: v["hyps"]
+            .as_array()?
+            .iter()
+            .filter_map(|p| Some((p[0].as_str()?.to_owned(), p[1].as_str()?.to_owned())))
+            .collect(),
+        isolated: v["isolated"].as_bool()?,
+        process_base_mib: fl("process_base_mib")?,
+        machine_load_pct: fl("machine_load_pct"),
+        seg_work: match (u("segment_decode_calls"), fl("segment_audio_s_decoded")) {
+            (Some(a), Some(b)) => Some((a, b)),
+            _ => None,
+        },
     })
 }
 
@@ -539,6 +587,28 @@ pub fn to_markdown(rep: &Value, compare: Option<&Value>) -> String {
                     f(g("first_partial_p50_s"), 2),
                     f(g("first_partial_p95_s"), 2)
                 );
+            }
+            if ms.iter().any(|m| m["isolated"].as_bool() == Some(true) || m["machine_load_pct"].is_number()) {
+                let _ = writeln!(
+                    s,
+                    "\n| Streams | Arrival | Isolated | Machine load before % | Process base MiB | Worker private MiB (base + incr.) | Segment decodes | Segment audio s decoded |"
+                );
+                let _ = writeln!(s, "|---|---|---|---|---|---|---|---|");
+                for m in ms {
+                    let g = |x: &str| m[x].as_f64();
+                    let _ = writeln!(
+                        s,
+                        "| {} | {} | {} | {} | {} | {} | {} | {} |",
+                        m["streams"],
+                        m["arrival"].as_str().unwrap_or(""),
+                        m["isolated"],
+                        f(g("machine_load_pct"), 0),
+                        f(g("process_base_mib"), 1),
+                        f(g("worker_private_mib"), 1),
+                        m["segment_decode_calls"],
+                        f(g("segment_audio_s_decoded"), 1)
+                    );
+                }
             }
         }
         let _ = writeln!(s);
