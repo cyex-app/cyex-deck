@@ -7,6 +7,8 @@ use super::{DiscordActivity, Schema, Sound};
 #[serde(default, rename_all = "camelCase")]
 #[ts(export)]
 pub struct General {
+    // captions-ui
+    pub captions: super::Captions,
     /// 2.1 Chat font family: one of `FONTS`. Empty uses the app font (IBM Plex Sans).
     pub chat_font_family: String,
     /// 2.1 Chat font size in px.
@@ -46,6 +48,8 @@ pub struct General {
 impl Default for General {
     fn default() -> Self {
         Self {
+            // captions-ui
+            captions: super::Captions::default(),
             chat_font_family: String::new(),
             chat_font_size: 15,
             pinned_size_step: 1,
@@ -67,6 +71,8 @@ impl Default for General {
 
 impl Schema for General {
     fn sanitize(&mut self) {
+        // captions-ui
+        self.captions.sanitize();
         self.chat_font_size = self.chat_font_size.clamp(9, 32);
         self.pinned_size_step = self.pinned_size_step.min(MAX_PINNED_STEP);
         self.chat_font_family = font_or_default(&self.chat_font_family);

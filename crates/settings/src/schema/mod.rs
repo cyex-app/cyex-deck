@@ -11,6 +11,9 @@ mod commands;
 mod discord_activity;
 mod emotes;
 mod general;
+// captions-ui
+mod captions;
+pub use captions::*;
 mod highlights;
 mod hotkeys;
 mod menus;
