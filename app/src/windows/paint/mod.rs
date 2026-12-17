@@ -24,7 +24,7 @@ mod log;
 
 #[allow(unused_imports)] // the module's public names, as before the split
 pub use decide::{Gate, HUNG, Page, RELOAD_GAP, RETRY, RateLimit, STALL, Step, decide, hung, stalled};
-use decide::{LOAD_GRACE, held_after, may_restart, process_hung, skipped_reload};
+use decide::{LOAD_GRACE, disk_wait, held_after, may_restart, process_hung, skipped_reload};
 use log::log;
 
 /// A hidden page in the foreground window is nudged at most this often (never reloaded).
@@ -70,6 +70,10 @@ pub struct Paint {
     process_answer: Mutex<Option<Instant>>,
     /// L145 The current hang is logged.
     process_logged: AtomicBool,
+    /// L163 At the last tick without an answer the web process waited on the disk.
+    on_disk: AtomicBool,
+    /// L163 The current disk wait is logged.
+    disk_logged: AtomicBool,
     /// L146 The last hang restart: pages loading soon after start their players held.
     last_restart: Mutex<Option<Instant>>,
     /// L148 The sound system doesn't answer (stalled or gone).
@@ -102,6 +106,8 @@ impl Default for Paint {
             hung_restarts: Mutex::new(RateLimit::new(HUNG_GAP)),
             process_answer: Mutex::default(),
             process_logged: AtomicBool::default(),
+            on_disk: AtomicBool::default(),
+            disk_logged: AtomicBool::default(),
             last_restart: Mutex::default(),
             sound_stalled: AtomicBool::default(),
             #[cfg(feature = "mocks")]
@@ -376,12 +382,23 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
     };
     if answered {
         state.process_logged.store(false, Ordering::Relaxed);
+        state.disk_logged.store(false, Ordering::Relaxed);
+        state.on_disk.store(false, Ordering::Relaxed);
         return;
     }
+    // L163 Every tick without an answer, so the page-fault count compares tick to tick.
+    let on_disk = crate::sys::paint::web_process_on_disk();
+    state.on_disk.store(on_disk, Ordering::Relaxed);
     if !process_hung(last, false, at) {
         return;
     }
     let quiet = at.saturating_duration_since(last).as_millis();
+    if disk_wait(on_disk, at.saturating_duration_since(last)) {
+        if !state.disk_logged.swap(true, Ordering::Relaxed) {
+            log(&format!("web process: no answer for {quiet} ms, waiting (it reads from the disk; {})", crate::sys::script_note()));
+        }
+        return;
+    }
     if !may_restart_now(state, at) {
         if !state.process_logged.swap(true, Ordering::Relaxed) {
             let why = if relaxed(&state.sound_stalled) { "the sound system doesn't answer: a restart at most every 2 min" } else { "restarted under 30 s ago" };
@@ -389,11 +406,12 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
         }
         return;
     }
-    log(&format!("web process: no answer for {quiet} ms: restart the page"));
+    log(&format!("web process: no answer for {quiet} ms: restart the page ({})", crate::sys::script_note()));
     if let Some(e) = lock(&state.pages).get_mut("main") {
         e.page = Page::fresh(at + LOAD_GRACE, true);
     }
     restarted(state, at);
+    log("web process: ending it (restart request)");
     crate::sys::paint::restart_hung(&main);
 }
 
@@ -461,8 +479,9 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
                         log(&format!("{label}: no frame for {quiet} ms and no answer: waiting for {}", crate::sys::paint::ENGINE));
                     }
                     // L133 WebKitGTK may never report the hang: after `HUNG`, end its web process and load the page again.
-                    if !answered && crate::sys::paint::RESTARTS_HUNG && hung(&e.page, &e.gate, at) && may_restart_now(state, at) {
-                        log(&format!("{label}: no answer for {quiet} ms: restart the page"));
+                    let on_disk = disk_wait(state.on_disk.load(Ordering::Relaxed), at.saturating_duration_since(e.page.frame));
+                    if !answered && crate::sys::paint::RESTARTS_HUNG && hung(&e.page, &e.gate, at) && !on_disk && may_restart_now(state, at) {
+                        log(&format!("{label}: no answer for {quiet} ms: restart the page ({})", crate::sys::script_note()));
                         e.page = Page::fresh(at + LOAD_GRACE, true);
                         restart_hung = true;
                     }
@@ -497,6 +516,7 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
         };
         if restart_hung {
             restarted(state, at);
+            log(&format!("{label}: ending its web process (restart request)"));
             crate::sys::paint::restart_hung(&w);
         }
         match step {

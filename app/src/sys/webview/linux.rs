@@ -4,6 +4,8 @@
 //! domain cookie's leading dot. Never compiled on Windows; the logic these calls need is in
 //! plain code elsewhere (`windows/cookies.rs`).
 
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use javascriptcore::ValueExt;
@@ -72,14 +74,52 @@ pub fn allow_speaker_choice(_window: &tauri::WebviewWindow, _allow: bool, done: 
     done();
 }
 
+/// L163 When the last `run_script` was asked for, reached WebKit on the GTK thread, and got its
+/// reply: ms on `clock_ms`, 0 = not yet. The watchdog's log tells a busy GTK main loop (asked,
+/// never sent) from a web process that doesn't answer (sent, no reply).
+static SCRIPT_ASKED: AtomicU64 = AtomicU64::new(0);
+static SCRIPT_SENT: AtomicU64 = AtomicU64::new(0);
+static SCRIPT_REPLIED: AtomicU64 = AtomicU64::new(0);
+
+fn clock_ms() -> u64 {
+    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    u64::try_from(START.get_or_init(std::time::Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX).max(1)
+}
+
+/// L163 Where the last script stands, for the watchdog's "no answer" line.
+pub fn script_note() -> String {
+    let (now, asked, sent, replied) = (
+        clock_ms(),
+        SCRIPT_ASKED.load(Ordering::Relaxed),
+        SCRIPT_SENT.load(Ordering::Relaxed),
+        SCRIPT_REPLIED.load(Ordering::Relaxed),
+    );
+    script_state(now, asked, sent, replied)
+}
+
+/// The words of `script_note`, from the four clock readings.
+fn script_state(now: u64, asked: u64, sent: u64, replied: u64) -> String {
+    let ago = |t: u64| if t == 0 { "never".to_owned() } else { format!("{} ms ago", now.saturating_sub(t)) };
+    let gtk = if sent < asked {
+        format!("GTK loop: the last script, asked {}, never reached WebKit", ago(asked))
+    } else {
+        format!("GTK loop: the last script reached WebKit {} ms after the ask", sent - asked)
+    };
+    format!("{gtk}; last reply {}", ago(replied))
+}
+
 /// L15 Runs a script in the page (main world) and returns its result as JSON text, or `None`.
 /// `undefined` comes back as `null`, as WebView2 does. The result is never logged.
 pub async fn run_script(window: &tauri::WebviewWindow, script: &'static str) -> Option<String> {
     let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
+    SCRIPT_ASKED.store(clock_ms(), Ordering::Relaxed);
     window
         .with_webview(move |w| {
+            // L163 On the GTK thread now: how long the ask waited for the main loop.
+            SCRIPT_SENT.store(clock_ms(), Ordering::Relaxed);
             w.inner()
                 .evaluate_javascript(script, None, None, None::<&Cancellable>, move |res| {
+                    SCRIPT_REPLIED.store(clock_ms(), Ordering::Relaxed);
                     let json = res
                         .ok()
                         .map(|v| v.to_json(0).map_or_else(|| "null".to_owned(), |s| s.to_string()));
@@ -374,4 +414,22 @@ pub fn for_shared_process<R: Send + 'static>(
     }
     let f = job.lock().ok().and_then(|mut j| j.take()).expect("the GTK thread neither ran nor dropped the job");
     f(app)
+}
+
+#[cfg(test)]
+mod script_note_tests {
+    use super::script_state;
+
+    #[test]
+    fn l163_tells_a_busy_gtk_loop_from_a_silent_web_process() {
+        assert_eq!(
+            script_state(20_000, 9_000, 8_000, 7_990),
+            "GTK loop: the last script, asked 11000 ms ago, never reached WebKit; last reply 12010 ms ago"
+        );
+        assert_eq!(
+            script_state(20_000, 9_000, 9_002, 8_500),
+            "GTK loop: the last script reached WebKit 2 ms after the ask; last reply 11500 ms ago"
+        );
+        assert_eq!(script_state(5, 1, 1, 0), "GTK loop: the last script reached WebKit 0 ms after the ask; last reply never");
+    }
 }

@@ -37,6 +37,11 @@ pub const ENGINE: &str = "WebView2";
 /// watchdog leaves hung pages to it.
 pub const RESTARTS_HUNG: bool = false;
 
+/// L163 Not used on Windows (no hang restarts there).
+pub fn web_process_on_disk() -> bool {
+    false
+}
+
 /// L133 Not used on Windows (see `RESTARTS_HUNG`).
 pub fn restart_hung(_window: &tauri::WebviewWindow) {}
 

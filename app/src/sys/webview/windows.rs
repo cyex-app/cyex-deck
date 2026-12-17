@@ -76,6 +76,11 @@ pub fn allow_speaker_choice(window: &tauri::WebviewWindow, allow: bool, done: im
     });
 }
 
+/// L163 Linux only (the watchdog's GTK note); WebView2 reports hangs itself.
+pub fn script_note() -> String {
+    String::new()
+}
+
 /// V1051-02 Runs a script in a window's page and returns its result as JSON text, or `None`.
 /// The result is never logged (it can hold a token).
 pub async fn run_script(window: &tauri::WebviewWindow, script: &'static str) -> Option<String> {

@@ -37,6 +37,6 @@ pub use corners::small_corners;
 pub use process::any_running;
 #[cfg(windows)]
 pub use process::webview_tree;
-pub use webview::{allow_speaker_choice, clear_picture_cache, low_memory, on_page_close, run_script};
+pub use webview::{allow_speaker_choice, clear_picture_cache, low_memory, on_page_close, run_script, script_note};
 
 use process::processes;

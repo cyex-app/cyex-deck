@@ -110,6 +110,17 @@ pub fn process_hung(last: Instant, suspended: bool, now: Instant) -> bool {
     !suspended && now.saturating_duration_since(last) >= HUNG
 }
 
+/// L163 A web process that waits on the disk (state D, or pages read in since the last look) is
+/// slow, not hung: on WSL a cold start read its files at 1-4 MB/s and stood still for 18-27 s,
+/// then went on by itself, while a restart at `HUNG` left the page held with no video. It gets
+/// up to this long; a real hang (no disk wait) still restarts at `HUNG`.
+pub const DISK_HUNG: Duration = Duration::from_secs(60);
+
+/// L163 Whether a hang restart waits because the web process waits on the disk.
+pub fn disk_wait(on_disk: bool, quiet: Duration) -> bool {
+    on_disk && quiet < DISK_HUNG
+}
+
 /// L146 Pages that load this soon after a hang restart start their players held.
 pub const HOLD_AFTER: Duration = Duration::from_secs(30);
 
@@ -359,5 +370,13 @@ mod tests {
         assert!(may_restart(true, None, t0));
         assert!(!may_restart(true, Some(t0), t0 + secs(119)));
         assert!(may_restart(true, Some(t0), t0 + STALL_RESTART_GAP));
+    }
+
+    #[test]
+    fn l163_a_disk_bound_web_process_gets_until_disk_hung() {
+        assert!(disk_wait(true, HUNG));
+        assert!(disk_wait(true, DISK_HUNG - secs(1)));
+        assert!(!disk_wait(true, DISK_HUNG));
+        assert!(!disk_wait(false, HUNG));
     }
 }

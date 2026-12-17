@@ -79,6 +79,59 @@ pub fn restart_hung(window: &tauri::WebviewWindow) {
     });
 }
 
+/// L163 Whether a web process of this app (WebKit's web or network process, our children)
+/// waits on the disk: a thread in state D now, or major page faults since the last call. Call
+/// it once a tick while the page doesn't answer, so the fault count compares tick to tick.
+pub fn web_process_on_disk() -> bool {
+    static LAST: std::sync::Mutex<Option<HashMap<u32, u64>>> = std::sync::Mutex::new(None);
+    let me = std::process::id();
+    let mut faults = HashMap::new();
+    let mut waiting = false;
+    let Ok(dir) = std::fs::read_dir("/proc") else { return false };
+    for entry in dir.flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+        let Ok(line) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
+        let Some(s) = proc_stat(&line) else { continue };
+        if s.ppid != me || !s.comm.starts_with("WebKit") {
+            continue;
+        }
+        faults.insert(pid, s.majflt);
+        waiting |= std::fs::read_dir(format!("/proc/{pid}/task")).is_ok_and(|tasks| {
+            tasks.flatten().any(|t| {
+                std::fs::read_to_string(t.path().join("stat")).is_ok_and(|l| proc_stat(&l).is_some_and(|s| s.state == 'D'))
+            })
+        });
+    }
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    let faulted = last
+        .as_ref()
+        .is_some_and(|prev| faults.iter().any(|(pid, n)| prev.get(pid).is_some_and(|old| n > old)));
+    *last = Some(faults);
+    waiting || faulted
+}
+
+/// L163 The fields of `/proc/<pid>/stat` the disk check reads.
+#[derive(Debug, PartialEq, Eq)]
+struct ProcStat<'a> {
+    comm: &'a str,
+    state: char,
+    ppid: u32,
+    majflt: u64,
+}
+
+/// `pid (comm) state ppid pgrp session tty tpgid flags minflt cminflt majflt ...`; the name may
+/// hold spaces and brackets, so it ends at the last `)`.
+fn proc_stat(line: &str) -> Option<ProcStat<'_>> {
+    let open = line.find('(')?;
+    let close = line.rfind(')')?;
+    let comm = line.get(open + 1..close)?;
+    let mut rest = line.get(close + 1..)?.split_whitespace();
+    let state = rest.next()?.chars().next()?;
+    let ppid = rest.next()?.parse().ok()?;
+    let majflt = rest.nth(7)?.parse().ok()?;
+    Some(ProcStat { comm, state, ppid, majflt })
+}
+
 /// L16 No nudge: WebKitGTK draws through GTK, which takes a new surface on its own after a
 /// monitor or session change, so there is nothing to push.
 pub fn nudge(_webview: &tauri::Webview, done: impl FnOnce(Result<(), String>) + Send + 'static) {
@@ -188,4 +241,21 @@ fn handle(msg: &Message, session: Option<&str>) -> Option<Logind> {
     }
     let flag = msg.body().deserialize::<bool>().ok();
     logind_event(iface, member, path, session, flag)
+}
+
+#[cfg(test)]
+mod disk_tests {
+    use super::*;
+
+    #[test]
+    fn l163_proc_stat_reads_name_state_parent_and_major_faults() {
+        let line = "4242 (WebKitWebProces) D 4100 4100 4100 0 -1 4194560 52031 0 377 0 812 230 0 0 20 0 31 0";
+        assert_eq!(
+            proc_stat(line),
+            Some(ProcStat { comm: "WebKitWebProces", state: 'D', ppid: 4100, majflt: 377 })
+        );
+        let odd = "7 (a) b (c)) S 1 7 7 0 -1 0 1 2 3 4";
+        assert_eq!(proc_stat(odd).map(|s| (s.comm, s.state, s.ppid, s.majflt)), Some(("a) b (c)", 'S', 1, 3)));
+        assert_eq!(proc_stat("garbage"), None);
+    }
 }

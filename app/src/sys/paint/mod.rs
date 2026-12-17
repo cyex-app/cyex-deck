@@ -130,7 +130,7 @@ fn notify(n: Notice) {
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
 
-pub use imp::{ENGINE, RESTARTS_HUNG, foreground, nudge, on_process_failed, painting, restart_hung, shown, watch_display};
+pub use imp::{ENGINE, RESTARTS_HUNG, foreground, nudge, on_process_failed, painting, restart_hung, shown, watch_display, web_process_on_disk};
 #[cfg(windows)]
 pub use imp::on_message;
 
