@@ -45,7 +45,8 @@ export const chatIpc = {
   shown: () => invoke<ChatShown>('chat_shown'),
   onShown: (handler: (s: ChatShown) => void) => listen<ChatShown>('chat:shown', (e) => handler(e.payload)),
   /** Commands run in Rust (1.8); some ask the window to do something. */
-  send: (view: number, text: string, replyTo?: string, held?: number) =>
+  /** V116-14 `held`: a line of a held Ctrl+Enter (`first`: the keydown's own, never dropped). */
+  send: (view: number, text: string, replyTo?: string, held?: { id: number; first: boolean }) =>
     invoke<UiAction | null>('chat_send', { view, text, replyTo, held }),
   /** V116-14 Enter came up on a held Ctrl+Enter: its repeat still waiting for its turn stays home. */
   holdEnd: (view: number, held: number) => invoke<void>('chat_hold_end', { view, held }),

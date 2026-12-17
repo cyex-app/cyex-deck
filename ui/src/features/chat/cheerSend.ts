@@ -11,8 +11,8 @@ export interface Line {
   bits: number;
   /** Ctrl+Enter: the text stays for sending again. */
   keep: boolean;
-  /** V116-14 A held Ctrl+Enter's repeat (its hold id): Rust drops it if the keys come up first. */
-  held?: number;
+  /** V116-14 A line of a held Ctrl+Enter: after the `first`, Rust drops one if the keys come up first. */
+  held?: Held;
 }
 
 /** A cheer waiting for "Spend N Bits?". `again`: the same one just went out. */
@@ -20,10 +20,15 @@ export interface CheerAsk extends Line {
   again: boolean;
 }
 
+export interface Held {
+  id: number;
+  first: boolean;
+}
+
 export interface SendPorts {
   cheer(value: string, bits: number, confirmed: boolean, careful: boolean): Promise<CheerSent>;
   /** Plain chat; resolves once it went out (and its UI action ran). `held`: see {@link Line}. */
-  send(value: string, held?: number): Promise<void>;
+  send(value: string, held?: Held): Promise<void>;
   /** Shows "Spend N Bits?". */
   ask(a: CheerAsk): void;
   /** A "Spend N Bits?" is open. */

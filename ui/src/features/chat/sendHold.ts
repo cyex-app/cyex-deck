@@ -8,8 +8,8 @@
 export const MIN_GAP_MS = 330;
 
 export interface HoldPorts {
-  /** One send of the box's line, keeping it. `first`: the keydown's own, a normal Ctrl+Enter
-   *  that is never taken back; the rest carry `id` so Rust can drop them. True: it went out. */
+  /** One send of the box's line, keeping it, as part of hold `id`. `first`: the keydown's own,
+   *  never taken back (it starts the hold's refusal count); Rust may drop the rest. True: it went out. */
   send(id: number, first: boolean): Promise<boolean>;
   /** Ctrl came up between sends: the line once more as a plain send, which clears the box. */
   sendLast(): void;

@@ -33,7 +33,7 @@
   import { catalogs } from './catalog.svelte';
   import { shownName } from './names';
   import { cheerTotal, setCheer } from './cheer';
-  import { ChatSend, leftOver, type CheerAsk } from './cheerSend';
+  import { ChatSend, leftOver, type CheerAsk, type Held } from './cheerSend';
   import { SendHold } from './sendHold';
   import CheerConfirm from './CheerConfirm.svelte';
   import { chatxIpc } from '../../ipc/chatx';
@@ -556,7 +556,7 @@
   });
 
   /** True once the line went out. `held`: a held Ctrl+Enter's repeat (V116-14). */
-  async function send(keep: boolean, repeat = false, held?: number): Promise<boolean> {
+  async function send(keep: boolean, repeat = false, held?: Held): Promise<boolean> {
     const raw = text;
     const value = raw.trim();
     if (!value || !canChat || out || chat.busy) return false;
@@ -575,7 +575,7 @@
 
   // V116-14 Holding Ctrl+Enter repeats the line at the pace sends go out; Enter up stops it.
   const hold = new SendHold({
-    send: (id, first) => send(true, !first, first ? undefined : id),
+    send: (id, first) => send(true, !first, { id, first }),
     sendLast: () => void send(false, true),
     clear: () => {
       text = '';

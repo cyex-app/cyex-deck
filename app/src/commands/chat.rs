@@ -80,7 +80,7 @@ pub async fn chat_send(
     view: u32,
     text: String,
     reply_to: Option<String>,
-    held: Option<u32>,
+    held: Option<chat::run::held::Held>,
 ) -> CmdResult<Option<UiAction>> {
     chat::run::input(&app, view, &text, reply_to, held).await
 }

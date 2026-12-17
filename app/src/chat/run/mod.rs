@@ -101,9 +101,9 @@ pub struct Place {
     /// command the entry runs reads it (`$(msg-id)`, `$(nick)` …), your own ones too, the
     /// way Chatterino's `{msg.id}` works in a command run from its menu. `None` typed: they're empty.
     pub menu: Option<Arc<MenuContext>>,
-    /// V116-14 A send of a held Ctrl+Enter (`held`): it waits for its turn, and is dropped
-    /// when the hold ends first.
-    pub held: Option<u32>,
+    /// V116-14 A send of a held Ctrl+Enter (`held`): after the first, each waits for its turn
+    /// and is dropped when the hold ends first.
+    pub held: Option<held::Held>,
 }
 
 impl Place {
@@ -186,7 +186,7 @@ pub async fn input(
     view: u32,
     text: &str,
     reply_to: Option<String>,
-    held: Option<u32>,
+    held: Option<held::Held>,
 ) -> Result<Option<UiAction>, String> {
     let place = Place { held, ..place_of(app, view, true)? };
     line(app, &place, text, reply_to, true, 0).await
@@ -424,8 +424,15 @@ async fn send(app: &AppHandle, place: &Place, text: &str, reply_to: Option<Strin
         // turn is held across the wait, so a later plain line can't overtake this one.
         let _turn = shorten::turn(&place.key).await;
         let text = shorten::outgoing(app, &text).await;
-        if let (Some(view), Some(id)) = (place.view, place.held) {
-            return send_held(app, &place.key, view, id, &text, reply_to).await;
+        if let (Some(view), Some(h)) = (place.view, place.held) {
+            // The keydown's own line: queued like any other, never taken back. The hold counts
+            // Twitch's refusals from here, so one of this line stops the repeats.
+            if h.first {
+                let (refused, _) = send_state(app, &place.key).ok_or("This chat is closed.")?;
+                held::begin(view, h.id, refused);
+            } else {
+                return send_held(app, &place.key, view, h.id, &text, reply_to).await;
+            }
         }
         return super::send::send_queued(app, &place.key, &text, reply_to);
     }
