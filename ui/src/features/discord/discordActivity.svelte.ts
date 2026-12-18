@@ -14,6 +14,7 @@ import { heardTile } from '../tabs/audioFocus';
 import { audioFocus } from '../tabs/audioFocus.svelte';
 import { streamIds, tabs, tiles } from '../tabs/tabs.svelte';
 import { onAirOf, pickOnAir, tileKind } from './onAir';
+import { RECHECK_MS, startRecheck } from './recheck';
 
 function tabAir(id: string | null): OnAir | null {
   const tab: Tab | undefined = id ? tabs.tab(id) : undefined;
@@ -41,15 +42,24 @@ function tabAir(id: string | null): OnAir | null {
 
 /** `shown` is the tab drawn in the main window (null for a page or a popped-out tab). */
 export function useDiscordActivity(shown: () => string | null): void {
+  const air = (): OnAir | null => {
+    const s = shown();
+    return pickOnAir(tabAir(s), tabs.held !== s ? tabAir(tabs.held) : null);
+  };
+  const send = (o: OnAir | null) => void discordActivityIpc.onAir(o).catch(() => {});
   const key = $derived.by(() => {
     if (!settings.v.general.discord.share) return '';
-    const s = shown();
-    const air = pickOnAir(tabAir(s), tabs.held !== s ? tabAir(tabs.held) : null);
-    return air ? JSON.stringify(air) : '';
+    const a = air();
+    return a ? JSON.stringify(a) : '';
   });
   $effect(() => {
     const k = key;
-    untrack(() => void discordActivityIpc.onAir(k ? (JSON.parse(k) as OnAir) : null).catch(() => {}));
+    untrack(() => send(k ? (JSON.parse(k) as OnAir) : null));
+  });
+  // V116-22 Once a minute, while sharing is on: read what plays again and report it.
+  $effect(() => {
+    if (!settings.v.general.discord.share) return;
+    return startRecheck(() => untrack(air), send, RECHECK_MS, everyShown);
   });
 }
 

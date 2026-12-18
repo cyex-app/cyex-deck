@@ -1,5 +1,6 @@
 //! V116-10 (from V108-N26) When to talk to Discord. It rate-limits activity updates (5 per 20 s),
-//! so changes are coalesced (only the newest wanted state is sent) and spaced 15 s apart, across
+//! so changes are coalesced (only the newest wanted state is sent) and spaced 5 s apart (V116-22: Discord's
+//! window allows 5 per 20 s, so 5 s stays inside it and a stream switch shows within seconds), across
 //! reconnects too. A missing Discord is retried quietly, backing off from 20 s to 2 min. An
 //! activity on show is sent again once a minute: that is how a Discord that quit or restarted
 //! is noticed (the write fails) and gets it back after a reconnect. Nothing to show clears
@@ -11,7 +12,7 @@ use std::time::{Duration, Instant};
 use super::decide::Shown;
 
 /// Between two updates.
-pub const SPACING: Duration = Duration::from_secs(15);
+pub const SPACING: Duration = Duration::from_secs(5);
 /// First wait after Discord wasn't there; doubles per miss up to `RETRY_MAX`.
 pub const RETRY: Duration = Duration::from_secs(20);
 pub const RETRY_MAX: Duration = Duration::from_secs(120);
@@ -196,8 +197,25 @@ mod tests {
         p.sent(Some(w("a")), t0);
         p.want(Some(w("b")));
         p.want(Some(w("c")));
-        assert_eq!(p.step(t0 + secs(5)), Step::Wait(secs(10)));
+        assert_eq!(p.step(t0 + secs(2)), Step::Wait(secs(3)));
         assert_eq!(p.step(t0 + SPACING), Step::Send(Some(w("c"))));
+    }
+
+    #[test]
+    fn two_quick_switches_send_only_the_newest_five_seconds_after_the_first() {
+        let t0 = Instant::now();
+        let mut p = Plan::default();
+        p.want(Some(w("a")));
+        p.connected(t0);
+        assert_eq!(p.step(t0), Step::Send(Some(w("a"))));
+        p.sent(Some(w("a")), t0);
+        p.want(Some(w("b")));
+        assert_eq!(p.step(t0 + secs(1)), Step::Wait(secs(4)));
+        p.want(Some(w("c")));
+        assert_eq!(p.step(t0 + secs(4)), Step::Wait(secs(1)));
+        assert_eq!(p.step(t0 + secs(5)), Step::Send(Some(w("c"))));
+        p.sent(Some(w("c")), t0 + secs(5));
+        assert_eq!(p.step(t0 + secs(6)), Step::Wait(REFRESH - secs(1)));
     }
 
     #[test]
@@ -237,7 +255,7 @@ mod tests {
         assert_eq!(p.step(t1 + secs(10)), Step::Wait(IDLE - secs(10)));
         // Back on within the minute: same pipe, spaced from the clear.
         p.want(Some(w("a")));
-        assert_eq!(p.step(t1 + secs(10)), Step::Wait(secs(5)));
+        assert_eq!(p.step(t1 + secs(2)), Step::Wait(secs(3)));
         assert_eq!(p.step(t1 + SPACING), Step::Send(Some(w("a"))));
         p.sent(Some(w("a")), t1 + SPACING);
         p.want(None);
@@ -262,7 +280,7 @@ mod tests {
         p.want(Some(w("b")));
         assert_eq!(p.step(t0 + secs(3)), Step::Connect);
         p.connected(t0 + secs(3));
-        assert_eq!(p.step(t0 + secs(3)), Step::Wait(secs(12)));
+        assert_eq!(p.step(t0 + secs(3)), Step::Wait(secs(2)));
         assert_eq!(p.step(t0 + SPACING), Step::Send(Some(w("b"))));
     }
 
