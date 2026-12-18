@@ -159,8 +159,8 @@ fn p7_setup() {
     }
 }
 
-/// ES2 (pass 5): the ES pack keeps 20 s segments with a plain cut (finals as in pass 3) and slows
-/// its partials to every 2 s past 4 s.
+/// ES2 (pass 5): the ES pack cuts at 10 s at a pause (searched over the last 3 s, owner decision
+/// 2026/12/18) and slows its partials to every 2 s past 4 s.
 #[test]
 fn es2_segment_setup() {
     let es = by_id("es-fastconformer-1424").unwrap();
@@ -170,8 +170,8 @@ fn es2_segment_setup() {
             partial_every: 16_000,
             min_chars: 2,
             model_type: "nemo_transducer",
-            max_len: 320_000,
-            cut_search: 0,
+            max_len: 160_000,
+            cut_search: 48_000,
             late_from: 64_000,
             partial_late: 32_000,
         }

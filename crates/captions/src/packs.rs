@@ -4,7 +4,7 @@
 //!
 //! - Standard (light, default): EN = NeMo streaming FastConformer 480 ms int8 (gated);
 //!   ES = NeMo FastConformer ES 1424 h int8 on VAD segments with 1 s partials (gated; pass 5:
-//!   2 s partials past 4 s);
+//!   10 s segments cut at a pause, 2 s partials past 4 s);
 //!   FR = streaming Zipformer FR 2023-04-14 int8 (raw).
 //! - High accuracy (opt-in): Nemotron 3.5 streaming 560 ms int8, one model for en/es/fr with the
 //!   language set per stream (gated).
@@ -165,12 +165,12 @@ pub const PACKS: &[Pack] = &[
             partial_every: 16_000,
             min_chars: 2,
             model_type: "nemo_transducer",
-            // Pass 5: partials every 2 s past 4 s halve the re-decode work of long segments
-            // (finals unchanged). 10 s segments cut at a pause (max_len 160.000, cut_search
-            // 48.000) would keep the runtime's memory at about 313 MiB instead of 446, but cost
-            // +0.008 WER on V1 eval: off until the owner decides (pass-5 questions.md).
-            max_len: 320_000,
-            cut_search: 0,
+            // Pass 5: 10 s segments cut at the quietest point of their last 3 s keep the
+            // runtime's working memory at about 322 MiB instead of 447 (it steps with the longest
+            // input) for +0.008 WER on V1 eval (owner: on, 2026/12/18); partials every 2 s past
+            // 4 s halve the re-decode work of long segments.
+            max_len: 160_000,
+            cut_search: 48_000,
             late_from: 64_000,
             partial_late: 32_000,
         },
@@ -188,7 +188,7 @@ pub const PACKS: &[Pack] = &[
         ],
         licence: "CC-BY-4.0",
         attribution: "FastConformer ES by NVIDIA, CC BY 4.0; ONNX export by k2-fsa sherpa-onnx. Training data includes Fisher Spanish (LDC).",
-        approx_mib: 449,
+        approx_mib: 322,
     },
     Pack {
         id: "fr-zipformer-2023-04-14",
