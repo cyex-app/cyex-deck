@@ -14,6 +14,7 @@
 
 !macro NSIS_HOOK_POSTINSTALL
   Delete "$INSTDIR\${MAINBINARYNAME}.exe.old"
+  !insertmacro CyexServicesWrite
 !macroend
 
 ; A failed install puts the old program back, so the old version keeps working. This file is
@@ -51,4 +52,139 @@ FunctionEnd
     !insertmacro RestartManager_EndSession $R0
   ${EndIf}
   !undef CyexID
+!macroend
+
+; V116-24 Optional services (SignPath's terms: options at install to turn data transfers off).
+; installer.nsi inserts the page right after the privacy notice. Only a fresh install shows it:
+; no settings folder yet (new or old name), not passive or silent (the in-app update), not
+; /UPDATE. The choices go to first-run.ini in the app's data folder; the app applies them at
+; its first start and deletes the file (crates/settings/src/services.rs, same ids).
+; Settings > Online services has the same switches.
+
+; One row: a box (ticked = on) and what turning it off changes. $CyexSvc_<id> keeps the state
+; while the user goes back and forth: empty (first visit) counts as ticked.
+!macro CyexServiceRow ID LABEL NOTE Y
+  ${NSD_CreateCheckbox} 0 ${Y}u 112u 10u "${LABEL}"
+  Pop $CyexSvcBox_${ID}
+  ${If} $CyexSvc_${ID} != 0
+    ${NSD_Check} $CyexSvcBox_${ID}
+  ${EndIf}
+  ${NSD_CreateLabel} 114u ${Y}u 186u 10u "${NOTE}"
+  Pop $0
+!macroend
+
+!macro CyexServiceRead ID
+  ${NSD_GetState} $CyexSvcBox_${ID} $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $CyexSvc_${ID} 1
+  ${Else}
+    StrCpy $CyexSvc_${ID} 0
+  ${EndIf}
+!macroend
+
+!macro CyexServiceLine ID
+  FileWrite $9 "${ID}=$CyexSvc_${ID}$\r$\n"
+!macroend
+
+!macro CyexServiceVars ID
+  Var CyexSvc_${ID}
+  Var CyexSvcBox_${ID}
+!macroend
+
+!macro CyexServicesPage
+  !insertmacro CyexServiceVars emotes
+  !insertmacro CyexServiceVars presence
+  !insertmacro CyexServiceVars cyex
+  !insertmacro CyexServiceVars history
+  !insertmacro CyexServiceVars links
+  !insertmacro CyexServiceVars usercard
+  !insertmacro CyexServiceVars updates
+  !insertmacro CyexServiceVars points
+  ; 1 once the page was left with Next: only then is the file written.
+  Var CyexSvcShown
+  ; The app's data folder (paths.rs: %APPDATA%\cyex-deck, or CYEX_DATA_DIR\roaming).
+  Var CyexData
+
+  Page custom CyexServicesShow CyexServicesLeave
+
+  Function CyexServicesShow
+    ${If} $PassiveMode = 1
+    ${OrIf} $UpdateMode = 1
+      Abort
+    ${EndIf}
+    ; %APPDATA% from the environment: the user's own, whatever the shell context.
+    ReadEnvStr $1 CYEX_DATA_DIR
+    ${If} $1 != ""
+      StrCpy $CyexData "$1\roaming"
+    ${Else}
+      ReadEnvStr $1 APPDATA
+      ${If} $1 == ""
+        StrCpy $1 $APPDATA
+      ${EndIf}
+      StrCpy $CyexData "$1\cyex-deck"
+      ; Settings under the old name move over at the first start: not a fresh install.
+      ${If} ${FileExists} "$1\cyex-viewer\settings\*.json"
+        Abort
+      ${EndIf}
+    ${EndIf}
+    ; Settings there already: an update or a reinstall keeps them as they are.
+    ${If} ${FileExists} "$CyexData\settings\*.json"
+      Abort
+    ${EndIf}
+
+    !insertmacro MUI_HEADER_TEXT "Online services" "Untick what you don't want. Each one can be changed later."
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+      Abort
+    ${EndIf}
+    ${IfThen} $(^RTL) = 1 ${|} nsDialogs::SetRTL $(^RTL) ${|}
+    ${NSD_CreateLabel} 0 0 100% 18u "Twitch is always on: the app needs it. The same switches are in Settings > Online services."
+    Pop $0
+    !insertmacro CyexServiceRow emotes "7TV, BTTV and FFZ" "Off: only Twitch's own emotes and badges" 22
+    !insertmacro CyexServiceRow presence "7TV and BTTV presence" "Off: others don't see your paint or badge" 36
+    !insertmacro CyexServiceRow cyex "cyex.tv and cyex badges" "Off: no cyex.tv emotes, paints or badges" 50
+    !insertmacro CyexServiceRow history "Chat history" "Off: chats start empty when you join" 64
+    !insertmacro CyexServiceRow links "Link previews" "Off: plain links, no previews or cards" 78
+    !insertmacro CyexServiceRow usercard "Usercard lookups" "Off: no sub status, roles or old names" 92
+    !insertmacro CyexServiceRow updates "Update check" "Off: no notice of new versions" 106
+    !insertmacro CyexServiceRow points "Points while watching" "Off: watching here earns no channel points" 120
+    nsDialogs::Show
+  FunctionEnd
+
+  Function CyexServicesLeave
+    !insertmacro CyexServiceRead emotes
+    !insertmacro CyexServiceRead presence
+    !insertmacro CyexServiceRead cyex
+    !insertmacro CyexServiceRead history
+    !insertmacro CyexServiceRead links
+    !insertmacro CyexServiceRead usercard
+    !insertmacro CyexServiceRead updates
+    !insertmacro CyexServiceRead points
+    StrCpy $CyexSvcShown 1
+  FunctionEnd
+!macroend
+
+; In the Install section (post-install hook). Silent and passive installs never showed the page:
+; no file, so everything stays on.
+!macro CyexServicesWrite
+  ${If} $CyexSvcShown = 1
+    CreateDirectory "$CyexData"
+    ClearErrors
+    FileOpen $9 "$CyexData\first-run.ini" w
+    ${IfNot} ${Errors}
+      FileWrite $9 "[services]$\r$\n"
+      !insertmacro CyexServiceLine emotes
+      !insertmacro CyexServiceLine presence
+      !insertmacro CyexServiceLine cyex
+      !insertmacro CyexServiceLine history
+      !insertmacro CyexServiceLine links
+      !insertmacro CyexServiceLine usercard
+      !insertmacro CyexServiceLine updates
+      !insertmacro CyexServiceLine points
+      FileClose $9
+    ${Else}
+      DetailPrint "Couldn't save the online services choices. Change them in Settings > Online services."
+    ${EndIf}
+  ${EndIf}
 !macroend

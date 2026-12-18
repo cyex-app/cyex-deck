@@ -95,7 +95,7 @@ impl Store {
         // V115-01 No settings file at all: a new install. Appearance starts on Mono dark and is
         // written at once, so a later start (appearance.json missing, other files there) can
         // tell an install from before Mono dark, which stays on plain dark or light.
-        let fresh = Partition::ALL.iter().all(|p| !dir.join(p.file_name()).exists());
+        let fresh = Self::is_new_folder(&dir);
         let mut values = BTreeMap::new();
         let mut raw_highlights = None;
         // R19 Partitions that normalizing changed (a one-time move, a sanitize fix): written at flush.
@@ -163,8 +163,9 @@ impl Store {
             let value = match read {
                 Ok(Some(v)) => v,
                 // Not written: with other files there and none for this, it reads the same each start.
-                Ok(None) if p == Partition::Appearance && !fresh => p.existing_default_value(),
-                Ok(None) if p == Partition::Appearance => {
+                // V116-24 The same for the miner (Mining and helper channels off for a new install).
+                Ok(None) if p.new_install_differs() && !fresh => p.existing_default_value(),
+                Ok(None) if p.new_install_differs() => {
                     changed.push(p);
                     p.default_value()
                 }
@@ -271,6 +272,11 @@ impl Store {
         self.mark_dirty(Partition::Highlights);
         report.merged = Some(merged);
         Ok(())
+    }
+
+    /// V115-01 V116-24 No settings file at all: a new install.
+    pub fn is_new_folder(dir: &Path) -> bool {
+        Partition::ALL.iter().all(|p| !dir.join(p.file_name()).exists())
     }
 
     pub fn dir(&self) -> &Path {

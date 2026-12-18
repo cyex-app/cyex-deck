@@ -190,6 +190,11 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
   !insertmacro MUI_PAGE_LICENSE "${CYEX_PRIVACY}"
 !endif
 
+; 2c. V116-24 Optional services, one box per group (hooks.nsh): fresh installs only.
+!ifmacrodef CyexServicesPage
+  !insertmacro CyexServicesPage
+!endif
+
 ; 3. Install mode (if it is set to `both`)
 !if "${INSTALLMODE}" == "both"
   !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive

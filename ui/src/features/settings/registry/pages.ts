@@ -18,6 +18,8 @@ export const GROUPS = [
       { id: 'data', label: 'Backup and sharing', icon: 'archive', hint: 'Move your settings to another PC, share them, or go back to an earlier copy.' },
       // V111-60 Everything from Chatterino in one place.
       { id: 'import', label: 'Import', icon: 'download', hint: 'Bring your tabs, highlights, commands and more over from Chatterino. Nothing there changes.' },
+      // V116-24 The installer's optional-services page, again.
+      { id: 'services', label: 'Online services', icon: 'globe', hint: 'Services other than Twitch the app loads from. Off stops it.' },
     ],
   },
   {

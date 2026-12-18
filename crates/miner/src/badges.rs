@@ -713,7 +713,9 @@ mod tests {
 
     #[test]
     fn helper_room_and_retry() {
-        let m = Miner::default();
+        // V116-24 Helper channels are off by default now: this test is about the counts with them on.
+        let mut m = Miner::default();
+        m.badges.find_channels = true;
         // V114-49 10 per campaign, 5 per search.
         let hs: Vec<Helper> = (0..7).map(|i| helper(&i.to_string(), "c")).collect();
         assert_eq!(helpers_wanted(&hs, "c", 7, &m), 3);
@@ -724,9 +726,8 @@ mod tests {
         let full: Vec<Helper> = (0..10).map(|i| helper(&i.to_string(), "c")).collect();
         assert_eq!(helper_room(&full, "c"), 0);
         assert_eq!(helper_room(&full[..8], "c"), 2);
-        let mut off = Miner::default();
-        off.badges.find_channels = false;
-        assert_eq!(helpers_wanted(&hs, "other", 0, &off), 0);
+        // The default (V116-24): none.
+        assert_eq!(helpers_wanted(&hs, "other", 0, &Miner::default()), 0);
         assert!(retry_due(None, NOW));
         assert!(!retry_due(Some(NOW), NOW + RETRY_SECS - 1));
         assert!(retry_due(Some(NOW), NOW + RETRY_SECS));

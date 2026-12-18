@@ -41,6 +41,7 @@
   import PlayerSection from './sections/PlayerSection.svelte';
   import PluginsSection from './sections/PluginsSection.svelte';
   import RecordingsSection from './sections/RecordingsSection.svelte';
+  import ServicesSection from './sections/ServicesSection.svelte';
   import SoundSection from './sections/SoundSection.svelte';
   import StatsSection from './sections/StatsSection.svelte';
   import StreamManagerSection from './sections/StreamManagerSection.svelte';
@@ -75,6 +76,7 @@
     plugins: PluginsSection,
     data: DataSection,
     import: ImportSection,
+    services: ServicesSection,
     accounts: AccountsSection,
     notifications: NotificationsSection,
     chat: ChatSection,

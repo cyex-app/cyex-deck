@@ -94,6 +94,7 @@
 
 ### Miner
 
+- Off until you turn on Mining in its view (needs Extra Twitch features).
 - Collects channel points from your own list (drag to set the order) or from everything you follow, minus a skip list.
 - Claims bonus chests, moments and drops, joins raids, keeps watch streaks and can sit in chats.
 - Optional automatic bets on predictions, with strategies and filters, and community goals.
@@ -411,6 +412,6 @@ Copyright (C) 2026 seryxx.
 
 cyex deck is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the full text.
 
-**Name and logo:** the licence covers the code, not the names "cyex" and "cyex deck" or the logo in `logo/`. They may be shared only as part of unchanged cyex deck builds; a fork or a changed build must use its own name and logo and must not look like it comes from cyex. See [logo/NOTICE.md](logo/NOTICE.md).
+**Name and logo:** the logo files in `logo/` are under the same GPL as the code. The names "cyex" and "cyex deck" and the logo design are trademarks: unchanged official builds may be shared with them, but a fork or a changed build must use its own name and logo and must not look like it comes from cyex. See [logo/NOTICE.md](logo/NOTICE.md).
 
 Third-party parts keep their own licences (for example Twemoji, gemoji and the bundled fonts, with their licence files next to them).
