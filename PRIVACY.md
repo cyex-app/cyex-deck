@@ -1,36 +1,52 @@
 # Privacy
 
-cyex deck has no accounts of its own, no ads, no analytics and no crash reporting. Settings, logs and crash reports stay on your PC. Sign-in tokens stay in the Windows Credential Manager or the Linux keyring.
+cyex deck has no accounts of its own, no ads, no analytics, no telemetry and no crash reporting. Settings, logs, stats and crash reports stay on your PC. Sign-in tokens stay in the Windows Credential Manager or the Linux keyring and never go into files, backups or exports.
 
-To work, the app talks to the services below. Each one sees your IP address and the app's name and version. The list says what else goes there and where to turn it off.
+The app sends data only to the services listed here. Each one sees your IP address and the app's name and version. The list says what else goes there and how to turn it off. cyex.app and cyex.tv are run by the maker of cyex deck; the others are third parties with their own privacy policies (links at the end).
 
 ## Needed to watch and chat
 
-- Twitch (twitch.tv, its API, chat, video and picture servers): the channels you open, your chat messages and, once you sign in, your Twitch account. This is the app's job, so it can't be turned off.
+- Twitch (twitch.tv, its API, chat, video and picture servers): the channels you open, your chat messages and, once you sign in, your Twitch account. You sign in on Twitch's own page, in your browser or in an app window that shows Twitch's site; your password goes only to Twitch. Twitch pages you open in the app (checkout, payment methods, subscriptions) are Twitch's website. This is the app's job, so it can't be turned off.
+- Emote, badge and avatar pictures load straight from the service that hosts them.
 
 ## On unless you turn it off
 
-- 7TV, BetterTTV, FrankerFaceZ: the IDs of the channels you open, to load their emotes and badges. Settings > Emotes and badges, one switch per service.
+- 7TV, BetterTTV, FrankerFaceZ: the IDs of the channels you open, to load their emotes, badges and paints. Settings > Emotes and badges, one switch per service and per kind. 7TV pictures can come from the mirror cdn.lilb.dev instead: Settings > Emotes and badges > 7TV pictures from.
 - 7TV and BetterTTV presence: when you're signed in, your Twitch account and the chat you're in, so other people see your 7TV paint and badges. Settings > Emotes and badges > Send presence to 7TV and BTTV.
-- cyex.tv (api.cyex.tv): the IDs of the channels you open and of the people chatting there, to load cyex.tv emotes, paints and badges. Settings > Emotes and badges > cyex.tv emotes, and cyex.tv paints and badges.
+- cyex.tv (api.cyex.tv): the IDs of the channels you open and of the people chatting there, to load cyex.tv emotes, paints and badges. No account needed. Settings > Emotes and badges > cyex.tv emotes, and cyex.tv paints and badges.
 - cyex badges (api.cyex.app): downloads the public badge list. Nothing about you is sent. Settings > Emotes and badges > cyex badges.
-- Chat history (recent-messages.zneix.eu, then logs.cyex.app): the name of the channel you open, to show the last messages. Settings > Chat > Recent history, and Fill gaps from logs.cyex.app.
+- Chat history (recent-messages.zneix.eu, then logs.cyex.app): the name of the channel you open, to show its last messages. Settings > Chat > Recent history, and Fill gaps from logs.cyex.app.
 - Link previews (embed.cyex.app, or braize.pajlada.com for Chatterino's previews): the address of a link in chat, when it scrolls into view or you hover it. Settings > Chat > Link previews.
-- Usercards (api.ivr.fi, roles.tv, logs.cyex.app): the name of the person whose card you open, for sub status, last stream, roles and earlier names. Settings > Usercard, one switch per field.
-- Update check (GitHub): asks for the newest release every 8 hours. Nothing about you is sent. Settings > About > Check for updates.
-- Points while watching (Twitch): when you've signed in for the miner, the app tells Twitch every minute which live stream you watch, so you earn channel points as you would on twitch.tv. Settings > Miner > Watching here earns points.
+- Usercards (api.ivr.fi, roles.tv, logs.cyex.app): the name or ID of the person whose card you open, for sub status, last stream, verified bot, roles in other channels and earlier names. Settings > Usercard, one switch per field.
+- Update check (GitHub): asks for the newest release every 8 hours. Nothing about you is sent. Updates download only when you click Install. Settings > About > Check for updates.
+- Points while watching (Twitch): with Extra Twitch features on for your account, the app tells Twitch once a minute which live stream you watch in it, so you earn channel points as you would on twitch.tv. Settings > Miner > Watching here earns points.
 
 ## Only when you use it
 
-- The miner: collects points and drops for the channels in its list, and for badge campaigns, once you sign in for it. The Mining switch in the Miner view.
-- cyex cosmetics (api.cyex.app): opening it sends your Twitch sign-in token once, to confirm who you are with Twitch. The server doesn't store or log the token. After that, your badge choices and codes.
+- The miner (Twitch): once you turn on Extra Twitch features for an account (Settings > Accounts), the miner watches channels in the background with that account to collect points and drops: the channels in its list and, for Twitch's watch-time badges, up to 10 live channels per badge that it finds itself. Turn it off with the Mining switch in the Miner view; Settings > Miner > Find channels for badges and Earn badges on their own limit the badge part.
+- 7TV sign-in (api.7tv.app): only if you connect 7TV to an account. Your 7TV session and the paint and badges you pick. While you wait for 7tv.app to hand over the session, the app listens on 127.0.0.1 for up to 5 minutes. Settings > Accounts > 7TV sign-in, where you can also sign out.
+- cyex cosmetics (api.cyex.app): opening it from the account menu sends your Twitch sign-in token once, so the server can confirm who you are with Twitch. The server doesn't store or log the token. After that, your badge choices, codes and uploads.
 - cyex.tv sign-in (api.cyex.tv): only if you sign in there.
 - Translate (Google, with Microsoft as a fallback): the text of the message you translate, or of every message in a chat you set to translate.
 - GIF picker (GIPHY): what you search for.
 - Emote cards (api.potat.app, api.ivr.fi): the emote's ID, for its price and status.
-- Shared themes (api.cyex.app): the theme you share. Themes added from a link are checked for updates every 6 hours.
-- Off by default: global mentions (logs.cyex.app, download only), Discord status (through the Discord app on your PC), Discord go-live posts (your own webhook), short links (is.gd or v.gd), image uploads (your own host), extra badge lists (DankChat, FFZ:AP, Chatsen, Chatterino Homies, Satorino; nothing about you is sent), plugins and your own commands (only the sites they say they reach).
+- Shared themes (api.cyex.app): the theme you share or report. Themes added from a link are checked for updates every 6 hours.
+- Off until you turn them on: global mentions (logs.cyex.app, download only), Discord status (through the Discord app on your PC), Discord go-live posts (your own webhook), short links (is.gd or v.gd), image uploads (your own host), an ad-block proxy (your own), extra badge lists (DankChat, FFZ:AP, Chatsen, Chatterino Homies, Satorino; nothing about you is sent), plugins and your own commands (only the sites they say they reach).
+
+## Their privacy policies
+
+- Twitch: https://legal.twitch.com/legal/privacy-notice/
+- 7TV: https://7tv.app
+- BetterTTV: https://betterttv.com
+- FrankerFaceZ: https://www.frankerfacez.com/privacy
+- GitHub: https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement
+- Google: https://policies.google.com/privacy
+- Microsoft: https://privacy.microsoft.com/privacystatement
+- GIPHY: https://giphy.com/privacy
+- Discord: https://discord.com/privacy
+- cyex.app, api.cyex.app, logs.cyex.app, embed.cyex.app: https://cyex.app/deck/privacy/
+- The community services (zneix, braize.pajlada.com, ivr.fi, roles.tv, potat.app, is.gd, the extra badge lists) publish their own terms on their sites.
 
 ## Questions
 
-Ask at https://github.com/cyex-app/cyex-deck/issues. The privacy policy of the cyex.app website and api.cyex.app is at https://cyex.app/deck/privacy/.
+Ask at https://github.com/cyex-app/cyex-deck/issues.

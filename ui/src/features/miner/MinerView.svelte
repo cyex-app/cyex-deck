@@ -1,5 +1,6 @@
 <!-- The points miner (08): on or off, which account mines, and its channels (1.31,
      1.33, 1.44, W3), stats (1.32) and log (W4). Settings → Miner has the rest.
+     V116-23 No width cap: the table takes what the 320 px panel column leaves.
      V116-08 One content column, the Stats page's (stats/layout.css: same width, edges and
      gaps); on Channels the table on the left and Watch priority, Watching now and Predictions
      on the right, stacked under it in a narrow column. -->
@@ -141,7 +142,10 @@
 </div>
 
 <style>
+  /* V116-23 The whole window's width: the panels sit on the right edge and so do the header's
+     controls. (The Stats page keeps its capped column.) */
   .miner {
+    --st-max: none;
     flex: 1;
     display: flex;
     flex-direction: column;

@@ -121,6 +121,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         subs::subs_can_gift,
         subs::subs_search_users,
         subs::subs_checkout,
+        subs::subs_checkout_sign_in,
+        subs::twitch_web_session,
         subs::twitch_page,
         subs::twitch_open,
         subs::twitch_sign_out,

@@ -196,14 +196,24 @@ async fn discover() {
     println!("xqc last live {:?}", cards[0].last_live);
 }
 
-/// V116-SG Shape check, signed out: the shop's one document still reads (Twitch rejects the
-/// whole query when one field is wrong). Prints counts only.
+/// V116-SG Shape check, signed out: the shop's public part still reads. V116-SG10 also for an
+/// offline channel (satxris), with nothing unread. Prints counts and Twitch's messages only.
 #[tokio::test]
 #[ignore = "network"]
 async fn subs_shop_signed_out_shape() {
     let http = cyex_twitch::Http::new().unwrap();
+    for login in ["satxris", "xqc"] {
+        let read = cyex_twitch::gql::sub_shop::shop(&http, cyex_twitch::gql::Auth::PUBLIC, login, "").await;
+        for f in &read.failures {
+            println!("{login}: {} {} at {} (kept {})", f.op, f.message, f.path, f.kept);
+        }
+        let s = read.shop.unwrap().expect("the channel is there");
+        assert!(!s.tiers.is_empty() && s.unread.is_empty(), "{login}");
+        assert!(s.tiers.iter().any(|t| !t.gift_months.is_empty()), "{login}: gift months");
+    }
     let s = cyex_twitch::gql::sub_shop::shop(&http, cyex_twitch::gql::Auth::PUBLIC, "xqc", "")
         .await
+        .shop
         .unwrap()
         .expect("xqc is there");
     assert!(!s.tiers.is_empty());

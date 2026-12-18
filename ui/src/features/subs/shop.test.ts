@@ -15,6 +15,7 @@ import {
   listText,
   money,
   parseGift,
+  partLine,
   primaryLabel,
   subBadgeLine,
   times,
@@ -29,6 +30,12 @@ test('prices: currency first, cyex number rules', () => {
   assert.equal(money({ currency: 'JPY', exponent: 0, total: 700 }), 'JPY 700');
   assert.equal(money({ currency: 'USD', exponent: 2, total: 499 }, true), 'USD 4,99 plus tax');
   assert.equal(money(times(chf(699), 10, 5)), 'CHF 66,41');
+});
+
+test('SG10 each part that didn’t load has its own short line', () => {
+  assert.equal(partLine('standing'), 'Can’t read your sub right now.');
+  assert.equal(partLine('offers'), 'Prices didn’t load. They’re on Twitch’s page.');
+  assert.equal(partLine('bundles'), 'Bundle prices didn’t load. They’re on Twitch’s page.');
 });
 
 test('primary label', () => {

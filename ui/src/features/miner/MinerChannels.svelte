@@ -132,6 +132,7 @@
   let text = $state('');
   let picked = $state<ChannelInfo | null>(null);
   let box = $state<HTMLElement>();
+  let addRow = $state<HTMLElement>();
 
   const strip = (c: { id: string; login: string; name: string }): TabChannel => ({
     id: c.id,
@@ -311,9 +312,9 @@
     {#if listIgnored(s.source, s.channels.length)}
       <p class="hint">Only your follows are mined now, not this list. Watch priority can mine both.</p>
     {/if}
-    <div class="add">
-      <!-- V108-F12 (S3-01) Esc closes the suggestions. -->
-      <div class="picker" role="presentation" onkeydown={(e) => { if (e.key === 'Escape' && text) { e.stopPropagation(); text = ''; } }}><ChannelPicker bind:text bind:picked onsubmit={() => void add()} /></div>
+    <div class="add" bind:this={addRow}>
+      <!-- V108-F12 (S3-01) Esc closes the suggestions. V116-23 They float, so the table below never moves. -->
+      <div class="picker" role="presentation" onkeydown={(e) => { if (e.key === 'Escape' && text) { e.stopPropagation(); text = ''; } }}><ChannelPicker float row={addRow} bind:text bind:picked onsubmit={() => void add()} /></div>
       <Button disabled={!picked} onclick={() => void add()}>Add</Button>
     </div>
   {:else}

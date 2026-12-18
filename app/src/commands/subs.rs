@@ -153,6 +153,24 @@ pub async fn subs_checkout(
     account: String,
     product: String,
     checkout: cyex_twitch::gql::sub_shop::Checkout,
-) -> CmdResult<()> {
+) -> CmdResult<subs::shop::Opened> {
     subs::shop::checkout(&app, &account, &product, &checkout).await
+}
+
+/// V116-SG11 Twitch's login in the account's Twitch window, then the checkout there. Only from
+/// the pop-up's Sign in button.
+#[tauri::command]
+pub async fn subs_checkout_sign_in(
+    app: AppHandle,
+    account: String,
+    product: String,
+    checkout: cyex_twitch::gql::sub_shop::Checkout,
+) -> CmdResult<bool> {
+    subs::shop::checkout_sign_in(&app, &account, &product, &checkout).await
+}
+
+/// V116-SG11 Whether the account's Twitch window is signed in to twitch.tv.
+#[tauri::command]
+pub async fn twitch_web_session(app: AppHandle, account: String) -> bool {
+    subs::shop::web_session(&app, &account).await
 }

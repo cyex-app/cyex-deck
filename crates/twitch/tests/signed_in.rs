@@ -581,13 +581,19 @@ async fn subs_offers_reads() {
         client_id: &client_id,
         token: Some(&token),
     };
-    for login in ["xqc", "pokimane"] {
-        let Some(s) = gql::sub_shop::shop(&http, auth, login, "").await.unwrap() else {
+    for login in ["xqc", "pokimane", "satxris"] {
+        let read = gql::sub_shop::shop(&http, auth, login, "").await;
+        // V116-SG10 What failed, by part (Twitch's message only).
+        for f in &read.failures {
+            println!("{login}: {} {} at {} (kept {})", f.op, f.message, f.path, f.kept);
+        }
+        let Some(s) = read.shop.unwrap() else {
             println!("{login}: gone");
             continue;
         };
         println!(
-            "{login}: signed in {}, country {:?}, tax included {}, gifts given {:?}, sub badges {}, gift badges {}",
+            "{login}: unread {:?}, signed in {}, country {:?}, tax included {}, gifts given {:?}, sub badges {}, gift badges {}",
+            s.unread,
             s.signed_in,
             s.country,
             s.tax_included,

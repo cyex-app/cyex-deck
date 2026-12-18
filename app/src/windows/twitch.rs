@@ -27,13 +27,18 @@ pub async fn open(app: &AppHandle, account: &str, url: &str) -> Result<(), Strin
 /// V116-SG7 Twitch's checkout page (built by `subs::shop`): twitch.tv, or the login mock's
 /// `/products/…` in a mocks build.
 pub fn open_checkout(app: &AppHandle, account: &str, url: &str) -> Result<(), String> {
+    let parsed = checkout_url(url, site(app).mock.as_deref())?;
+    open_url(app, account, parsed)
+}
+
+/// A products page on twitch.tv (https) or on the login mock, nothing else.
+fn checkout_url(url: &str, mock: Option<&str>) -> Result<Url, String> {
     let parsed: Url = url.parse().map_err(|_| "That isn’t a Twitch page.")?;
-    let mock = site(app).mock;
-    let ok = (parsed.scheme() == "https" && is_twitch(&parsed)) || on_mock(&parsed, mock.as_deref());
+    let ok = (parsed.scheme() == "https" && is_twitch(&parsed)) || on_mock(&parsed, mock);
     if !ok || !parsed.path().starts_with("/products/") {
         return Err("That isn’t a Twitch page.".into());
     }
-    open_url(app, account, parsed)
+    Ok(parsed)
 }
 
 /// V116-SG8 Sent with the account when its Twitch window closes: the sub pop-up reads again.
@@ -86,7 +91,7 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
         }))
         .background_color(theme::background(app))
         .data_directory(dir)
-        .initialization_script(skin(&look))
+        .initialization_script(skin_for(&look, mock.as_deref()))
         .on_navigation(move |u| {
             let ok = is_twitch(u) || is_payment(u) || u.scheme() == "about" || on_mock(u, mock.as_deref());
             if super::frame_nav(u) {
@@ -219,7 +224,14 @@ pub const PAGES_CHANGED: &str = "twitch-pages:changed";
 /// twitch.tv's session cookie is there (the window then closes); `false` when the window
 /// was closed first or it took too long.
 pub async fn connect(app: &AppHandle, account: &str) -> Result<bool, String> {
+    connect_then(app, account, None).await
+}
+
+/// V116-SG11 `connect`, and with `next` (a checkout page, checked as `open_checkout` does) the
+/// window stays and goes there once signed in, instead of closing.
+pub async fn connect_then(app: &AppHandle, account: &str, next: Option<&str>) -> Result<bool, String> {
     let site = site(app);
+    let next = next.map(|u| checkout_url(u, site.mock.as_deref())).transpose()?;
     let login: Url = site.login.parse().map_err(|_| "That isn’t a Twitch page.")?;
     open_url(app, account, login)?;
     let label = format!("{PREFIX}{account}");
@@ -248,6 +260,11 @@ pub async fn connect(app: &AppHandle, account: &str) -> Result<bool, String> {
                 let _ = w.clear_all_browsing_data();
             } else {
                 set_connected(app, account, true);
+                if let Some(next) = next {
+                    w.navigate(next).map_err(|e| e.to_string())?;
+                    let _ = w.set_focus();
+                    return Ok(true);
+                }
             }
             let _ = w.close();
             // V113-14 Gone before this returns: the next check (7TV) won't hit a closing window.
@@ -736,6 +753,12 @@ new MutationObserver(() => { clearTimeout(bitsTimer); bitsTimer = setTimeout(bit
 /// the accent in place of Twitch purple, small corners, the app font, no side or top nav.
 /// Runs in every frame, so it checks it's Twitch's top page before touching anything.
 pub fn skin(look: &ThemeLook) -> String {
+    skin_for(look, None)
+}
+
+/// V116-SG12 The skin, also on the login mock's `127.0.0.1:<port>` (mocks builds; `None` elsewhere,
+/// so it runs on twitch.tv only).
+pub fn skin_for(look: &ThemeLook, mock: Option<&str>) -> String {
     let theme = look.theme;
     let a = &look.accent;
     // A custom theme's colors (U8), else the built-in ones.
@@ -875,14 +898,19 @@ pub fn skin(look: &ThemeLook) -> String {
     let css = format!(
         "html:root, html body, html body .tw-root--theme-dark, html body .tw-root--theme-light,          [class*=\"ScTokenOverrideCSSVars\"], [class*=\"ScAccentRegionCssVars\"],          [class*=\"ScCoreButton\"] {{ {vars} }}          html body {{ background: {bg} !important; }}          .top-nav, [data-a-target=\"top-nav-container\"], #side-nav, [data-test-selector=\"side-nav\"],          .side-nav, #twilight-sticky-footer-root, .persistent-player {{ display: none !important; }}"
     );
-    let css = format!("{css} {BITS_ONLY} {}", super::login::CSS);
+    let css = format!("{css} {BITS_ONLY} {} {}", super::login::CSS, modal_css(theme, bg, elevated, border));
     let css = serde_json::to_string(&css).unwrap_or_default();
+    // V116-SG12 The login mock's host too, in mocks builds only.
+    let host = serde_json::to_string(mock.unwrap_or("")).unwrap_or_default();
     // Runs before the page has a root element: waits for one, and puts the style back if
     // the page drops it.
     format!(
-        "(() => {{ if (window.top !== window || !/(^|\\.)twitch\\.tv$/.test(location.hostname)) return; \
+        "(() => {{ const mock = {host}; \
+         if (window.top !== window || !(/(^|\\.)twitch\\.tv$/.test(location.hostname) || (mock && location.host === mock))) return; \
          try {{ localStorage.setItem('twilight.theme', '{twilight}'); }} catch {{}} \
-         const add = () => {{ if (document.getElementById('cyex-skin')) return; \
+         const add = () => {{ const html = document.documentElement; \
+         if (html) {{ if (location.pathname.startsWith('/products/')) html.dataset.cyexPage = 'products'; else delete html.dataset.cyexPage; }} \
+         if (document.getElementById('cyex-skin')) return; \
          const root = document.head || document.documentElement; if (!root) return; \
          const s = document.createElement('style'); s.id = 'cyex-skin'; s.textContent = {css}; \
          root.appendChild(s); }}; \
@@ -890,6 +918,29 @@ pub fn skin(look: &ThemeLook) -> String {
          add(); {bits} {auth} }})();",
         bits = BITS_FALLBACK_JS,
         auth = super::login::JS
+    )
+}
+
+/// V116-SG12 Twitch's login over another page (the "Log in to Twitch" modal on a products page)
+/// and the products page itself: the backdrop is the app's ground instead of a black veil, the
+/// login card an elevated panel with a 1px border and 3px corners, centred. The card and the
+/// backdrop are found by `login::JS` (`cyex-auth-card`, `cyex-auth-scrim`); Twitch's modal class
+/// names are a fallback. No coloured edges.
+fn modal_css(theme: Theme, bg: &str, elevated: &str, border: &str) -> String {
+    let shadow = match theme {
+        Theme::Dark => "rgba(0, 0, 0, 0.45)",
+        Theme::Light => "rgba(0, 0, 0, 0.16)",
+    };
+    format!(
+        "html[data-cyex-auth] :is(.cyex-auth-scrim, .ReactModal__Overlay, [class*=\"ModalBackdrop\"]) {{ \
+         background: {bg} !important; backdrop-filter: none !important; }} \
+         html[data-cyex-auth] .cyex-auth-scrim {{ display: flex !important; align-items: center !important; \
+         justify-content: center !important; }} \
+         html[data-cyex-auth] .cyex-auth-card {{ background: {elevated} !important; border: 1px solid {border} !important; \
+         border-radius: 3px !important; box-shadow: 0 16px 48px {shadow} !important; }} \
+         html[data-cyex-auth] .cyex-auth-scrim .cyex-auth-card {{ margin: auto !important; }} \
+         html[data-cyex-page=\"products\"] body, html[data-cyex-page=\"products\"] :is(#root, main) {{ \
+         background: {bg} !important; }}"
     )
 }
 
@@ -1009,5 +1060,40 @@ mod tests {
         // V108-05: login pages hide the third-party and other-device options; sign-up stays.
         assert!(js.contains("html[data-cyex-auth]"));
         assert!(js.contains("aria-label*=") && js.contains("authOnly") && js.contains("sign ?up|create"));
+        // V116-SG12 Twitch only, unless a mock host is named.
+        assert!(js.contains("const mock = \"\";"));
+        assert!(skin_for(&look, Some("127.0.0.1:5310")).contains("const mock = \"127.0.0.1:5310\";"));
+    }
+
+    #[test]
+    fn sg12_login_over_a_page_gets_the_app_ground() {
+        for theme in [Theme::Dark, Theme::Light] {
+            let css = modal_css(theme, "#111", "#222", "#333");
+            assert!(css.matches('{').count() == css.matches('}').count());
+            assert!(css.contains(".cyex-auth-scrim") && css.contains(".ReactModal__Overlay") && css.contains("background: #111"));
+            assert!(css.contains("background: #222") && css.contains("border: 1px solid #333") && css.contains("border-radius: 3px"));
+            assert!(css.contains("data-cyex-page=\\\"products\\\"") || css.contains("data-cyex-page=\"products\""));
+            // No coloured edges: no one-sided borders.
+            assert!(!css.contains("border-left") && !css.contains("border-right"));
+        }
+        let look = ThemeLook {
+            theme: Theme::Light,
+            palette: None,
+            accent: cyex_core::color::accent_tokens("#145aff", Theme::Light),
+            wallpaper: None,
+        };
+        let js = skin(&look);
+        assert!(js.contains("cyex-auth-scrim") && js.contains("cyexPage = 'products'"));
+    }
+
+    #[test]
+    fn sg11_checkout_pages_only() {
+        let m = Some("127.0.0.1:5310");
+        assert!(checkout_url("https://www.twitch.tv/products/xqcow?gift_count=5", None).is_ok());
+        assert!(checkout_url("http://127.0.0.1:5310/products/x", m).is_ok());
+        assert!(checkout_url("https://www.twitch.tv/login", None).is_err());
+        assert!(checkout_url("http://www.twitch.tv/products/x", None).is_err());
+        assert!(checkout_url("http://127.0.0.1:5311/products/x", m).is_err());
+        assert!(checkout_url("https://evil.example/products/x", None).is_err());
     }
 }

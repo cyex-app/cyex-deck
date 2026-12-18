@@ -13,20 +13,22 @@
     channel: ChannelInfo | null;
     /** V111-29 Its follower count, when known. */
     followers?: number | null;
+    /** V116-23 In a floating card: the picture on top at the card's width, facts under it. */
+    stacked?: boolean;
   }
 
-  let { channel, followers = null }: Props = $props();
+  let { channel, followers = null, stacked = false }: Props = $props();
 
-  /** The box is about this wide (css px) in the dialog. */
-  const BOX = 190;
-  const facts = $derived(channel ? previewFacts(channel, BOX, window.devicePixelRatio || 1) : null);
+  /** The box is about this wide (css px): in the dialog, or across the floating card. */
+  const box = $derived(stacked ? 224 : 190);
+  const facts = $derived(channel ? previewFacts(channel, box, window.devicePixelRatio || 1) : null);
   /** The pictures that loaded or failed, by address. */
   let loaded = $state('');
   let failed = $state('');
   const image = $derived(facts?.image && failed !== facts.image ? facts.image : null);
 </script>
 
-<div class="preview" aria-live="polite">
+<div class="preview" class:stacked aria-live="polite">
   <div class="box">
     {#if channel && facts}
       {#if image}
@@ -66,6 +68,15 @@
     gap: 12px;
     align-items: flex-start;
     margin-top: 8px;
+  }
+  .preview.stacked {
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 0;
+  }
+  .stacked .box {
+    flex: none;
+    width: 100%;
   }
   .box {
     position: relative;

@@ -35,6 +35,7 @@
     giftAnonymous,
     giftProgress,
     money,
+    partLine,
     primaryLabel,
     setGiftAnonymous,
     subBadgeLine,
@@ -250,15 +251,63 @@
   let pollEnd = 0;
   const before = $derived(sub ? `${sub.tier}:${sub.renewsAt}:${sub.endsAt}` : '');
 
+  function checkoutNow() {
+    return checkoutOf(tab, mode, { months: tab === 'subscribe' ? selfMonths : giftMonths, count, recipient: person?.login ?? recipient, anonymous });
+  }
+
   async function go() {
     if (!tier || blocked) return;
-    const c = checkoutOf(tab, mode, { months: tab === 'subscribe' ? selfMonths : giftMonths, count, recipient: person?.login ?? recipient, anonymous });
     try {
-      await subsIpc.checkout(account, tier.product, c);
+      const r = await subsIpc.checkout(account, tier.product, checkoutNow());
+      if (r === 'signIn') {
+        stopPolls?.();
+        waiting = false;
+        signIn = 'checkout';
+        signInNote = '';
+        return;
+      }
+      signIn = null;
       waiting = true;
       watch();
     } catch (e) {
       toast.error(errorText(e));
+    }
+  }
+
+  // ---- V116-SG11 Twitch's own sign-in in the account's Twitch window, once ----
+
+  /** What waits for the sign-in: the checkout or Twitch's sub page ("More options"). */
+  let signIn = $state<'checkout' | 'page' | null>(null);
+  let signingIn = $state(false);
+  let signInNote = $state('');
+  let stepBox = $state<HTMLElement | undefined>();
+  // The step can open below the fold of a long Gift tab.
+  $effect(() => stepBox?.scrollIntoView({ block: 'nearest' }));
+
+  async function signInNow() {
+    if (signingIn) return;
+    signingIn = true;
+    signInNote = '';
+    try {
+      if (signIn === 'checkout' && tier) {
+        if (await subsIpc.checkoutSignIn(account, tier.product, checkoutNow())) {
+          signIn = null;
+          waiting = true;
+          watch();
+          return;
+        }
+      } else if (signIn === 'page') {
+        if (await subsIpc.connect(account)) {
+          signIn = null;
+          await subsIpc.page(account, tab === 'gift' ? 'gift' : 'subscribe', login);
+          return;
+        }
+      }
+      signInNote = 'Sign-in didn’t finish.';
+    } catch (e) {
+      signInNote = errorText(e) || 'Sign-in didn’t finish.';
+    } finally {
+      signingIn = false;
     }
   }
 
@@ -291,9 +340,22 @@
     unlisten?.();
   });
 
-  function more() {
-    subsIpc.page(account, tab === 'gift' ? 'gift' : 'subscribe', login).catch((e) => toast.error(errorText(e)));
+  async function more() {
+    try {
+      if (!(await subsIpc.webSession(account))) {
+        stopPolls?.();
+        waiting = false;
+        signIn = 'page';
+        signInNote = '';
+        return;
+      }
+      await subsIpc.page(account, tab === 'gift' ? 'gift' : 'subscribe', login);
+    } catch (e) {
+      toast.error(errorText(e));
+    }
   }
+
+  const unread = $derived(shop?.unread ?? []);
 
   async function prime() {
     if (!shop) return;
@@ -345,7 +407,7 @@
     <div class="top">
       <Avatar src={shop.avatar} name={name} size={32} />
       <div class="who">
-        <span class="status">{statusLine() || 'Prices for your country'}</span>
+        <span class="status">{statusLine() || (unread.includes('standing') ? partLine('standing') : 'Prices for your country')}</span>
         {#if mobile}<span class="hint">Bought on your phone. Change it there.</span>{/if}
       </div>
     </div>
@@ -428,7 +490,7 @@
         </div>
       {/if}
       {#if selfOffer?.price && selfMonths > 1}<p class="hint">{money(selfOffer.price, plusTax)} every {selfMonths} months</p>{/if}
-      {#if priceless}<p class="hint">Price on Twitch’s page</p>{/if}
+      {#if priceless}<p class="hint">{unread.includes('offers') ? partLine('offers') : 'Price on Twitch’s page'}</p>{/if}
       <div class="links">
         <Button small variant="link" onclick={() => (emotes = true)}>See all emotes</Button>
         {#if shop.canPrime}
@@ -468,7 +530,7 @@
         </div>
       {/if}
       {#if deal}<p class="hint">{deal.name || 'Bundle deal'}: −{deal.percent} %</p>{/if}
-      {#if !community?.price}<p class="hint">Price on Twitch’s page</p>{/if}
+      {#if !community?.price}<p class="hint">{unread.includes('bundles') ? partLine('bundles') : 'Price on Twitch’s page'}</p>{/if}
       {#if community && (community.deals.length || shop.liveFollowers)}
         <details class="deals">
           <summary>Deals</summary>
@@ -510,6 +572,18 @@
       {/if}
     {/if}
 
+    {#if signIn}
+      <div class="step" role="status" bind:this={stepBox}>
+        <p class="step-title">Sign in to Twitch once to pay here.</p>
+        <p class="hint">Twitch’s login opens in its own window. It stays signed in after.</p>
+        {#if signInNote}<p class="err">{signInNote}</p>{/if}
+        <div class="row">
+          <Button small variant="primary" disabled={signingIn} onclick={signInNow}>{signingIn ? 'Waiting for Twitch…' : 'Sign in'}</Button>
+          <Button small variant="link" onclick={() => (signIn = null)}>Not now</Button>
+        </div>
+      </div>
+    {/if}
+
     {#if waiting}
       <div class="wait" role="status">
         <span>Finish on Twitch’s page.</span>
@@ -521,7 +595,7 @@
   {#snippet footer()}
     <Button variant="link" small onclick={more}>More options on Twitch</Button>
     <span class="grow"></span>
-    {#if shop && !emotes && !error && !(tab === 'subscribe' && mobile)}
+    {#if shop && !emotes && !error && !signIn && !(tab === 'subscribe' && mobile)}
       <Button variant="primary" disabled={blocked} onclick={go}>{primaryLabel(price, plusTax)}</Button>
     {/if}
   {/snippet}
@@ -758,6 +832,20 @@
     padding: 8px 10px;
     background: var(--surface);
     border-radius: var(--radius);
+  }
+  .step {
+    margin-top: 12px;
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .step-title {
+    margin: 0;
+    font-weight: 600;
+  }
+  .step .row {
+    margin-top: 8px;
   }
   .grow {
     flex: 1;

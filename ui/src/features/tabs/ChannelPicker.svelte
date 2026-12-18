@@ -1,6 +1,8 @@
 <!-- 1.14 Channel field: a name, user id or twitch.tv link, searched as you type. Suggestions come
      from Twitch's search plus the exact match (offline too), best match first (`matchChannels`).
-     Nothing is picked until one result is left or you choose; Enter takes the first and adds it, arrows move. -->
+     Nothing is picked until one result is left or you choose; Enter takes the first and adds it, arrows move.
+     V116-23 `float`: the suggestions and the preview float over the page (fixed, on the body), so
+     whatever is under the field never moves while you type. -->
 <script lang="ts">
   import { enterKey } from '../../lib/keys';
   import { untrack } from 'svelte';
@@ -19,15 +21,65 @@
   import { FollowerCounts, followersText } from './channelFollowers';
   import { rowFollowers, showsPreview } from './channelPreview';
   import { enterMayTakeFirst, enterTarget, loginFromLink, manyNames, matchChannels } from './channelMatch';
+  import { floating } from '../../lib/place';
   import { whoParts } from '../../lib/who.svelte';
 
   interface Props {
     text: string;
     picked: ChannelInfo | null;
     onsubmit: () => void;
+    /** V116-23 Suggestions and preview float over the page instead of pushing it down. */
+    float?: boolean;
+    /** V116-23 What the floating boxes keep clear of: the field's whole row (field and Add button). */
+    row?: HTMLElement;
   }
 
-  let { text = $bindable(), picked = $bindable(), onsubmit }: Props = $props();
+  let { text = $bindable(), picked = $bindable(), onsubmit, float = false, row }: Props = $props();
+  /** The field's width, which the suggestions take. */
+  let fieldW = $state(0);
+
+  /** The preview card's height, about: less room than this under the field and it moves up. */
+  const CARD_ROOM = 300;
+  let field = $state<HTMLInputElement>();
+  let pop = $state<HTMLElement>();
+  /** V116-23 Floating: shown while the field has the focus or you are choosing; a click elsewhere closes it. */
+  let open = $state(true);
+
+  /** On the body, so no clipped or contained ancestor cuts it off or moves its fixed box. */
+  function toBody(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+  $effect(() => {
+    if (!float || !open) return;
+    const away = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (field?.contains(t) || pop?.contains(t) || (t instanceof Element && t.closest('[data-picker-card]'))) return;
+      open = false;
+    };
+    addEventListener('mousedown', away, true);
+    return () => removeEventListener('mousedown', away, true);
+  });
+  /** What the preview card keeps clear of: the suggestions, and in a window too short to hold it
+   *  under the field row, the row's Add button as well (the card then moves up beside both). */
+  let cardAnchor = $state<Element | { left: number; top: number; right: number; bottom: number }>();
+  $effect(() => {
+    if (!float || !pop) return;
+    const node = pop;
+    const calc = () => {
+      const p = node.getBoundingClientRect();
+      const end = row?.lastElementChild?.getBoundingClientRect().right ?? p.right;
+      cardAnchor = innerHeight - p.top < CARD_ROOM ? { left: p.left, top: p.top, right: Math.max(p.right, end), bottom: p.bottom } : node;
+    };
+    calc();
+    addEventListener('resize', calc);
+    return () => removeEventListener('resize', calc);
+  });
+  // Typing opens it again.
+  $effect(() => {
+    void text;
+    untrack(() => (open = true));
+  });
 
   // V111-29 Follower counts, asked for the selected channel only (V111-37); 0 is Twitch giving none.
   const followerCounts = new FollowerCounts((login) => channelIpc.about(login).then((a) => (a?.followers ? a.followers : null)));
@@ -174,10 +226,14 @@
   placeholder="Channel name, user id or link"
   spellcheck="false"
   autocomplete="off"
+  bind:this={field}
+  bind:offsetWidth={fieldW}
   bind:value={text}
+  onfocus={() => (open = true)}
   {onkeydown}
 />
 
+{#snippet listing()}
 {#if status === 'looking' && !shown.length}
   <Loading />
 {:else if status === 'error'}
@@ -215,10 +271,33 @@
       </button>
     {/each}
   </div>
-  {#if reserve}
+  {#if reserve && !float}
     <div class="pv"><ChannelPreview channel={previewed} followers={previewed ? (counts[previewed.login] ?? null) : null} /></div>
   {/if}
   </div>
+{/if}
+{/snippet}
+
+{#if float}
+  {#if open && (status !== 'idle' || shown.length)}
+    <div
+      class="pop"
+      data-picker-card
+      bind:this={pop}
+      use:toBody
+      style:width="{fieldW}px"
+      use:floating={{ anchor: row ?? field, side: 'below', align: 'start', gap: 4 }}
+    >
+      {@render listing()}
+    </div>
+    {#if previewed}
+      <div class="pcard" data-picker-card use:toBody use:floating={{ anchor: cardAnchor, side: 'right', align: 'start', gap: 8, rigid: true }}>
+        <ChannelPreview stacked channel={previewed} followers={counts[previewed.login] ?? null} />
+      </div>
+    {/if}
+  {/if}
+{:else}
+  {@render listing()}
 {/if}
 
 <style>
@@ -236,6 +315,41 @@
   .pick {
     display: flex;
     flex-direction: column;
+  }
+  /* V116-23 The floating suggestions: an elevated popover under the field, the preview a card
+     beside it. Fixed to the window; `floating` keeps both inside it and off the field. */
+  .pop,
+  .pcard {
+    position: fixed;
+    z-index: var(--z-popover);
+    box-sizing: border-box;
+    padding: 4px;
+    background: var(--elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-pop);
+  }
+  .pcard {
+    width: 240px;
+    padding: 8px;
+  }
+  .pop .note {
+    margin: 0;
+    padding: 6px 8px;
+  }
+  .pop .results {
+    margin-top: 0;
+    gap: 2px;
+  }
+  .pop .result {
+    background: none;
+    border-color: transparent;
+  }
+  .pop .result:hover {
+    background: var(--row-hover);
+  }
+  .pop .result.on {
+    background: var(--accent-dim);
   }
   /* V111-24 In a short window the preview goes above the list, where the dialog does not scroll it away. */
   @media (max-height: 720px) {
@@ -272,7 +386,10 @@
     flex-direction: column;
   }
   .name {
+    overflow: hidden;
     font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .login {
     color: var(--muted);

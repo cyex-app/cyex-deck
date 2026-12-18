@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use super::{Auth, nullable, query_partial};
+use super::{Auth, Response, batch_raw, nullable, query_partial};
 use crate::{Http, Result};
 
 /// One price as Twitch sends it: minor units and the currency's exponent (CHF 699, 2).
@@ -143,6 +143,8 @@ pub struct Shop {
     pub gifts_given: Option<u32>,
     /// Followers watching now, for Twitch's "gift to live followers" deal.
     pub live_followers: Option<u32>,
+    /// V116-SG10 Parts that didn't load (signed in only): each shows its own line.
+    pub unread: Vec<Part>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
@@ -155,41 +157,234 @@ pub struct User {
     pub avatar: Option<String>,
 }
 
+/// V116-SG10 The parts of the pop-up that are read on their own. One that fails is listed in
+/// `Shop::unread`; the rest still shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "ShopPart")]
+pub enum Part {
+    /// Your sub, Prime, gifts given.
+    Standing,
+    /// Self-sub lengths and prices.
+    Offers,
+    /// Community gift bundles, can-gift, live followers.
+    Bundles,
+}
+
+/// V116-SG10 A read that failed, or came back with an error on a side field, for the app's log:
+/// the operation's name, Twitch's message and where it sat. Never a token or a URL.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    pub op: &'static str,
+    pub message: String,
+    /// `user.subscriptionProducts.0.offers`; empty for a whole-request error.
+    pub path: String,
+    /// The part's data was kept anyway (a side field only).
+    pub kept: bool,
+}
+
+impl Failure {
+    fn of(op: &'static str, e: &crate::Error) -> Self {
+        let message = match e {
+            crate::Error::Api { status, message } => format!("{message} ({status})"),
+            other => other.to_string(),
+        };
+        Failure { op, message, path: String::new(), kept: false }
+    }
+}
+
+/// The shop (or why not) and what went wrong on the way, for the log.
+pub struct ShopRead {
+    pub shop: Result<Option<Shop>>,
+    pub failures: Vec<Failure>,
+}
+
 const OFFER: &str = "id tagBindings { key value } listing { chargeModel { internal { \
     previewPrice { currency exponent price total } plan { interval { duration unit } } } } } \
     promotion { name promoDisplay { discountPercent } } quantity { min max }";
 const BADGE: &str = "setID version title imageURL(size: DOUBLE)";
 
-fn shop_query() -> String {
+const BASE: &str = "ShopBase";
+const STANDING: &str = "ShopStanding";
+const OFFERS: &str = "ShopOffers";
+const BUNDLES: &str = "ShopBundles";
+
+/// Public: the channel, tiers, emotes, badges, gift months and their prices.
+fn base_query() -> String {
     format!(
-        "query($login: String!, $recipient: String!) {{ requestInfo {{ countryCode }} \
-         currentUser {{ id hasPrime subscriptionSettings {{ isGiftCountHidden }} }} \
+        "query {BASE}($login: String!, $recipient: String!) {{ requestInfo {{ countryCode }} \
          badges {{ {BADGE} }} \
-         user(login: $login) {{ id login displayName profileImageURL(width: 70) liveFollowerGiftRecipientsCount \
+         user(login: $login) {{ id login displayName profileImageURL(width: 70) \
          broadcastBadges {{ {BADGE} }} \
-         self {{ subscriptionBenefit {{ tier endsAt renewsAt purchasedWithPrime platform isDNRd \
+         subscriptionProducts {{ id name tier hasAdFree hasGifs emotes {{ id token assetType }} \
+         emoteModifiers {{ code name }} \
+         gifting {{ standard(recipientLogin: $recipient) {{ offer {{ {OFFER} }} }} }} }} }} }}"
+    )
+}
+
+fn standing_query() -> String {
+    format!(
+        "query {STANDING}($login: String!) {{ currentUser {{ id hasPrime subscriptionSettings {{ isGiftCountHidden }} }} \
+         user(login: $login) {{ id self {{ subscriptionBenefit {{ tier endsAt renewsAt purchasedWithPrime platform isDNRd \
          gift {{ isGift gifter {{ login displayName }} }} }} \
          subscriptionTenure(tenureMethod: CUMULATIVE) {{ months }} \
-         streak: subscriptionTenure(tenureMethod: STREAK) {{ months }} canPrimeSubscribe subscriptionGiftCount }} \
-         subscriptionProducts {{ id name tier hasAdFree hasGifs emotes {{ id token assetType }} \
-         emoteModifiers {{ code name }} self {{ canGiftInChannel }} offers {{ {OFFER} }} \
-         gifting {{ standard(recipientLogin: $recipient) {{ offer {{ {OFFER} }} }} \
-         community {{ offer {{ {OFFER} promotions {{ name promoDisplay {{ discountPercent }} quantity {{ min max }} }} }} }} }} }} }} }}"
+         streak: subscriptionTenure(tenureMethod: STREAK) {{ months }} canPrimeSubscribe subscriptionGiftCount }} }} }}"
+    )
+}
+
+fn offers_query() -> String {
+    format!("query {OFFERS}($login: String!) {{ user(login: $login) {{ id subscriptionProducts {{ id offers {{ {OFFER} }} }} }} }}")
+}
+
+fn bundles_query() -> String {
+    format!(
+        "query {BUNDLES}($login: String!) {{ user(login: $login) {{ id liveFollowerGiftRecipientsCount \
+         subscriptionProducts {{ id self {{ canGiftInChannel }} \
+         gifting {{ community {{ offer {{ {OFFER} promotions {{ name promoDisplay {{ discountPercent }} quantity {{ min max }} }} }} }} }} }} }} }}"
     )
 }
 
 /// The channel's shop for the account (`auth` with a token) or signed out. `recipient` picks
-/// the gift-to-one-person offers ("" = anyone). `None`: no such channel.
-pub async fn shop(http: &Http, auth: Auth<'_>, login: &str, recipient: &str) -> Result<Option<Shop>> {
-    let data: Raw = query_partial(
-        http,
-        auth,
-        &shop_query(),
-        json!({ "login": login, "recipient": recipient }),
-        |d: &Raw| d.user.is_some(),
-    )
-    .await?;
-    Ok(data.into_shop())
+/// the gift-to-one-person offers ("" = anyone). `Ok(None)`: no such channel.
+/// V116-SG10 Four reads in one request, each judged alone: a part that fails is left out and
+/// listed in `unread`. When the request or the public part fails with a token, the public
+/// part is read again signed out.
+pub async fn shop(http: &Http, auth: Auth<'_>, login: &str, recipient: &str) -> ShopRead {
+    let signed = auth.token.is_some();
+    let (base, standing, offers, bundles) = (base_query(), standing_query(), offers_query(), bundles_query());
+    let base_op = (base.as_str(), json!({ "login": login, "recipient": recipient }));
+    let mut ops = vec![base_op.clone()];
+    if signed {
+        for q in [&standing, &offers, &bundles] {
+            ops.push((q.as_str(), json!({ "login": login })));
+        }
+    }
+    let mut failures = Vec::new();
+    let answers = match batch_raw(http, auth, &ops).await {
+        Ok(a) => a,
+        Err(e) if signed && !e.is_network() => {
+            failures.push(Failure::of("batch", &e));
+            Vec::new()
+        }
+        Err(e) => {
+            failures.push(Failure::of("batch", &e));
+            return ShopRead { shop: Err(e), failures };
+        }
+    };
+    let mut parts = read_parts(signed, answers, &mut failures);
+    if signed && matches!(parts.base, Base::Failed(_)) {
+        parts.base = match batch_raw(http, Auth::PUBLIC, &[base_op]).await {
+            Ok(a) => judge_base(a.into_iter().next(), &mut failures),
+            Err(e) => {
+                failures.push(Failure::of(BASE, &e));
+                Base::Failed(e)
+            }
+        };
+    }
+    ShopRead { shop: parts.into_shop(), failures }
+}
+
+/// The public part's outcome.
+enum Base {
+    Found(Box<Raw>),
+    /// No such channel.
+    Gone,
+    Failed(crate::Error),
+}
+
+struct Parts {
+    base: Base,
+    standing: Option<StandingRaw>,
+    offers: Option<OffersRaw>,
+    bundles: Option<BundlesRaw>,
+    unread: Vec<Part>,
+}
+
+impl Parts {
+    fn into_shop(self) -> Result<Option<Shop>> {
+        let raw = match self.base {
+            Base::Found(r) => *r,
+            Base::Gone => return Ok(None),
+            Base::Failed(e) => return Err(e),
+        };
+        Ok(raw.merge(self.standing, self.offers, self.bundles).into_shop().map(|mut s| {
+            s.unread = self.unread;
+            s
+        }))
+    }
+}
+
+/// Judges each answer of the batch on its own (in the order sent). With no answers (the request
+/// failed) everything is failed.
+fn read_parts(signed: bool, answers: Vec<Response<Value>>, failures: &mut Vec<Failure>) -> Parts {
+    if answers.is_empty() {
+        // The request itself failed (logged by `shop`): nothing to judge.
+        let failed = crate::Error::Api { status: 0, message: "no answer".into() };
+        let unread = if signed { vec![Part::Standing, Part::Offers, Part::Bundles] } else { Vec::new() };
+        return Parts { base: Base::Failed(failed), standing: None, offers: None, bundles: None, unread };
+    }
+    let mut it = answers.into_iter();
+    let base = judge_base(it.next(), failures);
+    if !signed {
+        return Parts { base, standing: None, offers: None, bundles: None, unread: Vec::new() };
+    }
+    let standing: Option<StandingRaw> = judge(STANDING, it.next(), failures);
+    let offers: Option<OffersRaw> = judge(OFFERS, it.next(), failures);
+    let bundles: Option<BundlesRaw> = judge(BUNDLES, it.next(), failures);
+    let unread = [(Part::Standing, standing.is_none()), (Part::Offers, offers.is_none()), (Part::Bundles, bundles.is_none())]
+        .into_iter()
+        .filter_map(|(p, missing)| missing.then_some(p))
+        .collect();
+    Parts { base, standing, offers, bundles, unread }
+}
+
+/// Twitch's errors on an answer, for the log.
+fn note(op: &'static str, a: &Response<Value>, kept: bool, failures: &mut Vec<Failure>) {
+    for e in &a.errors {
+        let path = e.path.iter().map(|p| p.as_str().map_or_else(|| p.to_string(), str::to_owned)).collect::<Vec<_>>().join(".");
+        failures.push(Failure { op, message: e.message.clone(), path, kept });
+    }
+}
+
+/// One part: kept when its `user` came back (side-field errors are logged), `None` when it
+/// failed or its shape didn't parse.
+fn judge<T: serde::de::DeserializeOwned>(op: &'static str, a: Option<Response<Value>>, failures: &mut Vec<Failure>) -> Option<T> {
+    let Some(a) = a else {
+        failures.push(Failure { op, message: "no answer".into(), path: String::new(), kept: false });
+        return None;
+    };
+    let data = a.data.as_ref().filter(|d| d["user"].is_object());
+    note(op, &a, data.is_some(), failures);
+    let Some(data) = data else {
+        if a.errors.is_empty() {
+            failures.push(Failure { op, message: "empty answer".into(), path: String::new(), kept: false });
+        }
+        return None;
+    };
+    match serde_json::from_value(data.clone()) {
+        Ok(t) => Some(t),
+        Err(e) => {
+            failures.push(Failure { op, message: format!("parse: {e}"), path: String::new(), kept: false });
+            None
+        }
+    }
+}
+
+fn judge_base(a: Option<Response<Value>>, failures: &mut Vec<Failure>) -> Base {
+    let gone = a
+        .as_ref()
+        .is_some_and(|a| a.errors.is_empty() && a.data.as_ref().is_some_and(|d| d.get("user").is_none_or(Value::is_null)));
+    if gone {
+        return Base::Gone;
+    }
+    let before = failures.len();
+    match judge::<Raw>(BASE, a, failures) {
+        Some(r) => Base::Found(Box::new(r.public_only())),
+        None => {
+            let message = failures.get(before).map_or_else(|| "empty answer".to_owned(), |f| f.message.clone());
+            Base::Failed(crate::Error::Api { status: 200, message })
+        }
+    }
 }
 
 /// Whether the channel sells subs at all (signed out is enough).
@@ -617,8 +812,117 @@ impl Raw {
             gift_badges,
             gifts_given,
             live_followers: user.live_follower_gift_recipients_count,
+            unread: Vec::new(),
         })
     }
+
+    /// V116-SG10 Only what the public part asks for: anything signed-in comes from its own part.
+    fn public_only(mut self) -> Self {
+        self.current_user = None;
+        if let Some(u) = self.user.as_mut() {
+            u.me = None;
+            u.live_follower_gift_recipients_count = None;
+            for p in u.subscription_products.iter_mut().flatten() {
+                p.me = None;
+                p.offers = None;
+                if let Some(g) = p.gifting.as_mut() {
+                    g.community = None;
+                }
+            }
+        }
+        self
+    }
+
+    /// V116-SG10 The signed-in parts laid over the public one; products matched by id.
+    fn merge(mut self, standing: Option<StandingRaw>, offers: Option<OffersRaw>, bundles: Option<BundlesRaw>) -> Self {
+        if let Some(s) = standing {
+            self.current_user = s.current_user;
+            if let Some(u) = self.user.as_mut() {
+                u.me = s.user.and_then(|x| x.me);
+            }
+        }
+        let Some(user) = self.user.as_mut() else {
+            return self;
+        };
+        for p in offers.and_then(|o| o.user).map(|u| u.subscription_products).unwrap_or_default().into_iter().flatten() {
+            if let Some(t) = user.subscription_products.iter_mut().flatten().find(|t| t.id == p.id) {
+                t.offers = p.offers;
+            }
+        }
+        if let Some(b) = bundles.and_then(|b| b.user) {
+            user.live_follower_gift_recipients_count = b.live_follower_gift_recipients_count;
+            for p in b.subscription_products.into_iter().flatten() {
+                if let Some(t) = user.subscription_products.iter_mut().flatten().find(|t| t.id == p.id) {
+                    t.me = p.me;
+                    let community = p.gifting.and_then(|g| g.community);
+                    match t.gifting.as_mut() {
+                        Some(g) => g.community = community,
+                        None => t.gifting = Some(RawGifting { standard: None, community }),
+                    }
+                }
+            }
+        }
+        self
+    }
+}
+
+// ---- V116-SG10 the signed-in parts ----
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StandingRaw {
+    current_user: Option<CurrentUser>,
+    user: Option<StandingUser>,
+}
+
+#[derive(Deserialize)]
+struct StandingUser {
+    #[serde(rename = "self")]
+    me: Option<RawSelf>,
+}
+
+#[derive(Deserialize)]
+struct OffersRaw {
+    user: Option<OffersUser>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OffersUser {
+    #[serde(default, deserialize_with = "nullable")]
+    subscription_products: Vec<Option<OffersProduct>>,
+}
+
+#[derive(Deserialize)]
+struct OffersProduct {
+    id: String,
+    offers: Option<Vec<Option<RawOffer>>>,
+}
+
+#[derive(Deserialize)]
+struct BundlesRaw {
+    user: Option<BundlesUser>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BundlesUser {
+    live_follower_gift_recipients_count: Option<u32>,
+    #[serde(default, deserialize_with = "nullable")]
+    subscription_products: Vec<Option<BundlesProduct>>,
+}
+
+#[derive(Deserialize)]
+struct BundlesProduct {
+    id: String,
+    #[serde(rename = "self")]
+    me: Option<ProductSelf>,
+    gifting: Option<BundlesGifting>,
+}
+
+#[derive(Deserialize)]
+struct BundlesGifting {
+    community: Option<CommunityBox>,
 }
 
 /// The subscriber set by months; `2003` is tier 2 at 3 months.
@@ -889,6 +1193,155 @@ mod tests {
         assert_eq!(u(Checkout::Person { recipient: "a&b=c".into(), months: 1, anonymous: false }), None);
         assert_eq!(u(Checkout::Person { recipient: "Upper".into(), months: 1, anonymous: false }), None);
         assert_eq!(checkout_url(b, "../wallet", &Checkout::Self_ { months: 1 }), None);
+    }
+
+    // ---- V116-SG10 parts on their own ----
+
+    /// Real answers (2026/12/18, signed out, satxris offline): ShopBase, ShopStanding, ShopOffers,
+    /// ShopBundles; the last with Twitch's `service error` on liveFollowerGiftRecipientsCount.
+    fn batch() -> Vec<Response<Value>> {
+        let path = format!("{}/tests/fixtures/subs/batch_signed_out_satxris.json", env!("CARGO_MANIFEST_DIR"));
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap()
+    }
+
+    fn answer(json: &str) -> Response<Value> {
+        serde_json::from_str(json).unwrap()
+    }
+
+    fn with(i: usize, json: &str) -> Vec<Response<Value>> {
+        let mut b = batch();
+        b[i] = answer(json);
+        b
+    }
+
+    fn shop_of(signed: bool, answers: Vec<Response<Value>>) -> (Shop, Vec<Failure>) {
+        let mut f = Vec::new();
+        let s = read_parts(signed, answers, &mut f).into_shop().unwrap().unwrap();
+        (s, f)
+    }
+
+    #[test]
+    fn sg10_real_signed_out_answers_load() {
+        let mut one = batch();
+        one.truncate(1);
+        let (s, f) = shop_of(false, one);
+        assert_eq!((s.login.as_str(), s.tiers.len(), s.unread.len()), ("satxris", 3, 0));
+        assert!(!s.signed_in && f.is_empty());
+        assert!(!s.tiers[0].gift_months.is_empty(), "gift months come from the public part");
+        // All four, as a signed-in read would send them: the side-field error is kept and logged.
+        let (s, f) = shop_of(true, batch());
+        assert!(s.unread.is_empty());
+        assert_eq!(s.live_followers, None);
+        assert_eq!(
+            f,
+            [Failure { op: BUNDLES, message: "service error".into(), path: "user.liveFollowerGiftRecipientsCount".into(), kept: true }]
+        );
+    }
+
+    #[test]
+    fn sg10_failed_offers_leave_the_rest() {
+        let (s, f) = shop_of(true, with(2, r#"{"errors":[{"message":"service error","path":["user","subscriptionProducts",0,"offers"]}],"data":null}"#));
+        assert_eq!(s.unread, [Part::Offers]);
+        assert_eq!(s.tiers.len(), 3);
+        assert!(s.tiers.iter().all(|t| t.offers.is_empty()));
+        assert!(!s.tiers[0].gift_months.is_empty());
+        let off: Vec<_> = f.iter().filter(|x| !x.kept).collect();
+        assert_eq!((off[0].op, off[0].message.as_str(), off[0].path.as_str()), (OFFERS, "service error", "user.subscriptionProducts.0.offers"));
+    }
+
+    #[test]
+    fn sg10_failed_standing_leaves_the_rest() {
+        let (s, f) = shop_of(true, with(1, r#"{"errors":[{"message":"failed integrity check","path":["user","self"]}],"data":{"currentUser":null,"user":null}}"#));
+        assert_eq!(s.unread, [Part::Standing]);
+        assert!(!s.signed_in && s.sub.is_none());
+        assert!(f.iter().any(|x| x.op == STANDING && x.message == "failed integrity check" && !x.kept));
+    }
+
+    #[test]
+    fn sg10_unparsable_bundles_leave_the_rest() {
+        let (s, f) = shop_of(true, with(3, r#"{"data":{"user":{"id":"1","liveFollowerGiftRecipientsCount":-5,"subscriptionProducts":[]}}}"#));
+        assert_eq!(s.unread, [Part::Bundles]);
+        assert_eq!(s.tiers.len(), 3);
+        assert!(f.iter().any(|x| x.op == BUNDLES && x.message.starts_with("parse:")));
+    }
+
+    #[test]
+    fn sg10_failed_public_part_is_read_again_signed_out() {
+        let mut f = Vec::new();
+        let mut parts = read_parts(true, with(0, r#"{"errors":[{"message":"service timeout"}],"data":null}"#), &mut f);
+        assert!(matches!(&parts.base, Base::Failed(e) if e.api_message() == Some("service timeout")));
+        // What `shop` does next: the public part alone, signed out.
+        parts.base = judge_base(batch().into_iter().next(), &mut f);
+        let s = parts.into_shop().unwrap().unwrap();
+        assert_eq!((s.tiers.len(), s.unread.len()), (3, 0));
+    }
+
+    #[test]
+    fn sg10_whole_request_refused_falls_back() {
+        // Twitch's real 401 for a bad token (captured with a made-up one).
+        let path = format!("{}/tests/fixtures/subs/unauthorized.json", env!("CARGO_MANIFEST_DIR"));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let e = crate::Error::api(401, v["body"].to_string().as_bytes());
+        assert!(e.is_unauthorized());
+        assert_eq!(Failure::of("batch", &e).message, "The \"Authorization\" token is invalid. (401)");
+        // No answers: everything failed; signed in, the signed-in parts are listed.
+        let mut f = Vec::new();
+        let mut parts = read_parts(true, Vec::new(), &mut f);
+        assert!(matches!(parts.base, Base::Failed(_)));
+        parts.base = judge_base(batch().into_iter().next(), &mut f);
+        let s = parts.into_shop().unwrap().unwrap();
+        assert_eq!(s.unread, [Part::Standing, Part::Offers, Part::Bundles]);
+        // Signed out there is nothing to fall back to: the error stands.
+        let mut f = Vec::new();
+        assert!(read_parts(false, Vec::new(), &mut f).into_shop().is_err());
+    }
+
+    #[test]
+    fn sg10_signed_in_fields_only_come_from_their_part() {
+        // A public answer that carries signed-in fields (the full fixture) keeps only the public ones.
+        let path = format!("{}/tests/fixtures/subs/signed_in.json", env!("CARGO_MANIFEST_DIR"));
+        let full = answer(&std::fs::read_to_string(&path).unwrap());
+        let mut f = Vec::new();
+        let parts = Parts { base: judge_base(Some(full), &mut f), standing: None, offers: None, bundles: None, unread: Vec::new() };
+        let s = parts.into_shop().unwrap().unwrap();
+        assert!(!s.signed_in && s.sub.is_none() && s.live_followers.is_none() && s.gifts_given.is_none());
+        assert!(s.tiers.iter().all(|t| t.offers.is_empty() && t.community.is_none() && t.can_gift.is_none()));
+        assert!(s.tiers.iter().any(|t| !t.gift_months.is_empty()));
+    }
+
+    #[test]
+    fn sg10_no_channel_is_none() {
+        let mut f = Vec::new();
+        let parts = read_parts(true, with(0, r#"{"data":{"user":null}}"#), &mut f);
+        assert!(parts.into_shop().unwrap().is_none());
+        let mut f = Vec::new();
+        assert!(matches!(judge_base(Some(answer(r#"{"data":{}}"#)), &mut f), Base::Gone));
+    }
+
+    #[test]
+    fn sg10_parts_land_on_their_product() {
+        let offer = |m: u32| {
+            format!(
+                r#"{{"id":"o{m}","listing":{{"chargeModel":{{"internal":{{"previewPrice":{{"currency":"USD","exponent":2,"price":599,"total":599}},"plan":{{"interval":{{"duration":{m},"unit":"MONTHS"}}}}}}}}}}}}"#
+            )
+        };
+        let offers = format!(
+            r#"{{"data":{{"user":{{"id":"812407555","subscriptionProducts":[{{"id":"404919826","offers":[]}},{{"id":"404919824","offers":[{},{}]}},{{"id":"404919825","offers":[{}]}}]}}}}}}"#,
+            offer(1),
+            offer(3),
+            offer(1)
+        );
+        let bundles = r#"{"data":{"user":{"id":"812407555","liveFollowerGiftRecipientsCount":12,"subscriptionProducts":[{"id":"404919825","self":{"canGiftInChannel":false},"gifting":{"community":null}}]}}}"#;
+        let mut b = with(2, &offers);
+        b[3] = answer(bundles);
+        let (s, _) = shop_of(true, b);
+        let t = |k: &str| s.tiers.iter().find(|t| t.tier == k).unwrap();
+        assert_eq!(months(&t("1000").offers), [1, 3]);
+        assert_eq!(months(&t("2000").offers), [1]);
+        assert!(t("3000").offers.is_empty());
+        assert_eq!((t("2000").can_gift, t("1000").can_gift), (Some(false), None));
+        assert!(!t("1000").gift_months.is_empty(), "the public gift months stay");
+        assert_eq!(s.live_followers, Some(12));
     }
 
     #[test]
