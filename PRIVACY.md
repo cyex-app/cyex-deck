@@ -6,7 +6,7 @@ The app sends data only to the services listed here. Each one sees your IP addre
 
 ## Turning services off
 
-The Windows installer shows a page after this notice, "Online services", with a box for each group under "On unless you turn it off". Untick one and the app starts with it off. The page shows on a new install only; updates keep your settings. The same switches are in Settings > Online services, and each service also has its own switches on the pages named below. The Linux packages have no installer page: use Settings > Online services.
+The Windows installer shows a page after this notice, "Online services", with a box for each group under "On unless you turn it off". Untick one and the app starts with it off. The page shows on a new install only; updates keep your settings. The same switches are in Settings > About > Online services, and each service also has its own switches on the pages named below. The Linux packages have no installer page: use Settings > About > Online services.
 
 ## Needed to watch and chat
 
@@ -15,7 +15,7 @@ The Windows installer shows a page after this notice, "Online services", with a 
 
 ## On unless you turn it off
 
-Each group here is one switch on the installer page and in Settings > Online services.
+Each group here is one switch on the installer page and in Settings > About > Online services.
 
 - 7TV, BetterTTV, FrankerFaceZ: the IDs of the channels you open, to load their emotes, badges and paints. Settings > Emotes and badges, one switch per service and per kind. 7TV pictures can come from the mirror cdn.lilb.dev instead: Settings > Emotes and badges > 7TV pictures from.
 - 7TV and BetterTTV presence: when you're signed in, your Twitch account and the chat you're in, so other people see your 7TV paint and badges. Settings > Emotes and badges > Send presence to 7TV and BTTV.

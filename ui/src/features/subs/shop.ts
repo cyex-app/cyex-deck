@@ -3,10 +3,13 @@
 
 import type { Checkout } from '../../ipc/bindings/Checkout';
 import type { ShopBadge } from '../../ipc/bindings/ShopBadge';
+import type { ShopCommunity } from '../../ipc/bindings/ShopCommunity';
 import type { ShopDeal } from '../../ipc/bindings/ShopDeal';
+import type { ShopOffer } from '../../ipc/bindings/ShopOffer';
 import type { ShopPart } from '../../ipc/bindings/ShopPart';
 import type { ShopPrice } from '../../ipc/bindings/ShopPrice';
 import type { ShopTier } from '../../ipc/bindings/ShopTier';
+import { months as monthsText } from './labels.ts';
 
 /** "CHF 6,99", "CHF 1.234,56", "JPY 700": currency first, cyex number rules (3.13). */
 export function money(p: ShopPrice, plusTax = false): string {
@@ -39,6 +42,45 @@ export function dealFor(deals: readonly ShopDeal[], n: number): ShopDeal | null 
 export function listText(ns: readonly number[]): string {
   if (ns.length <= 1) return ns.join('');
   return `${ns.slice(0, -1).join(', ')} or ${ns[ns.length - 1]}`;
+}
+
+/** V116-SG13 The length nearest `want` among `offered` (a tie goes to the shorter); `want` when none. */
+export function closestMonths(want: number, offered: readonly number[]): number {
+  if (offered.length === 0 || offered.includes(want)) return want;
+  return [...offered].sort((a, b) => Math.abs(a - want) - Math.abs(b - want) || a - b)[0];
+}
+
+/** V116-SG13 One segmented option per length: the label only, Twitch's saving as a tag. */
+export function lengthOptions(offers: readonly ShopOffer[]): { value: number; label: string; tag?: string }[] {
+  return offers.map((o) => ({ value: o.months, label: monthsText(o.months), ...(o.percent ? { tag: `−${o.percent} %` } : {}) }));
+}
+
+/** What the tier rows price: subscribe for `months`, gift `months` to one person, or `count` community gifts. */
+export type TierPick =
+  | { kind: 'self'; months: number; priceless: boolean }
+  | { kind: 'person'; months: number }
+  | { kind: 'community'; count: number };
+
+/** The bundle total of `n` community gifts of a tier, its own deal applied. */
+export function bundleOf(c: ShopCommunity | null, n: number): ShopPrice | null {
+  if (!c?.price) return null;
+  return times(c.price, n, dealFor(c.deals, n)?.percent ?? 0);
+}
+
+/** V116-SG13 A tier row's price for what's picked: the total Twitch charges, or why there's none. */
+export function tierPriceText(t: ShopTier, pick: TierPick, plusTax = false): string {
+  if (pick.kind === 'community') {
+    const c = t.community;
+    if (!c) return '';
+    if (pick.count < c.min || pick.count > c.max) return `From ${c.min} to ${c.max}`;
+    const p = bundleOf(c, pick.count);
+    return p ? money(p, plusTax) : '';
+  }
+  const offers = pick.kind === 'self' ? t.offers : t.giftMonths;
+  if (offers.length === 0) return pick.kind === 'self' && !pick.priceless ? 'Not sold here' : '';
+  const o = offers.find((x) => x.months === pick.months);
+  if (!o) return offers.length === 1 ? `Only ${monthsText(offers[0].months)}` : `Not for ${monthsText(pick.months)}`;
+  return o.price ? money(o.price, plusTax) : '';
 }
 
 export function primaryLabel(price: ShopPrice | null, plusTax = false): string {

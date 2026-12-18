@@ -9,6 +9,7 @@ import type { Place } from '../../ipc/bindings/Place';
 import type { TokenKind } from '../../ipc/bindings/TokenKind';
 import { toast } from '../../lib/toast.svelte';
 import { errorText } from '../../lib/errors';
+import { alsoPages } from './alsoPages.svelte';
 import { alsoSevenTv } from './alsoSevenTv.svelte';
 import { placeFor, readPlace, savePlace } from './place';
 import { twitchPages } from './twitchPages.svelte';
@@ -64,7 +65,9 @@ class SignInFlow {
       if (quiet) return true;
       toast.success(`Signed in as ${who.displayName}.`);
       this.offer = kind === 'helix' ? who.userId : null;
-      alsoSevenTv.added(kind, who.userId, before);
+      // V116-SG14 Twitch's pages first (a browser sign-in leaves no login here), then 7TV.
+      const next = () => alsoSevenTv.added(kind, who.userId, before);
+      if (!alsoPages.added(kind, place, who.userId, twitchPages.has(who.userId), next)) next();
       return true;
     } catch (e) {
       if (run === this.run && !quiet) toast.error(errorText(e));

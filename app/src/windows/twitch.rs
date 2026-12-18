@@ -20,8 +20,17 @@ use crate::theme::{self, ThemeLook};
 
 const PREFIX: &str = "twitch-";
 /// Opens `url` (a twitch.tv page) in the account's Twitch window, reusing it when open.
+/// V116-SG14 Under the login mock (mocks build) the same path on the mock, never twitch.tv.
 pub async fn open(app: &AppHandle, account: &str, url: &str) -> Result<(), String> {
-    open_url(app, account, twitch_url(url)?)
+    open_url(app, account, page_target(url, site(app).mock.as_deref())?)
+}
+
+/// A twitch.tv page (https), moved to the login mock's host when there is one.
+fn page_target(url: &str, mock: Option<&str>) -> Result<Url, String> {
+    let page = twitch_url(url)?;
+    let Some(host) = mock else { return Ok(page) };
+    let query = page.query().map(|q| format!("?{q}")).unwrap_or_default();
+    format!("http://{host}{}{query}", page.path()).parse().map_err(|_| "That isn’t a Twitch page.".into())
 }
 
 /// V116-SG7 Twitch's checkout page (built by `subs::shop`): twitch.tv, or the login mock's
@@ -230,8 +239,19 @@ pub async fn connect(app: &AppHandle, account: &str) -> Result<bool, String> {
 /// V116-SG11 `connect`, and with `next` (a checkout page, checked as `open_checkout` does) the
 /// window stays and goes there once signed in, instead of closing.
 pub async fn connect_then(app: &AppHandle, account: &str, next: Option<&str>) -> Result<bool, String> {
+    let next = next.map(|u| checkout_url(u, site(app).mock.as_deref())).transpose()?;
+    connect_to(app, account, next).await
+}
+
+/// V116-SG14 `connect`, then the same window goes on to `page` (a twitch.tv page, as `open`
+/// checks it): the Subscriptions page's Manage, Resubscribe and Payment methods.
+pub async fn connect_page(app: &AppHandle, account: &str, page: &str) -> Result<bool, String> {
+    let next = page_target(page, site(app).mock.as_deref())?;
+    connect_to(app, account, Some(next)).await
+}
+
+async fn connect_to(app: &AppHandle, account: &str, next: Option<Url>) -> Result<bool, String> {
     let site = site(app);
-    let next = next.map(|u| checkout_url(u, site.mock.as_deref())).transpose()?;
     let login: Url = site.login.parse().map_err(|_| "That isn’t a Twitch page.")?;
     open_url(app, account, login)?;
     let label = format!("{PREFIX}{account}");
@@ -1095,5 +1115,17 @@ mod tests {
         assert!(checkout_url("http://www.twitch.tv/products/x", None).is_err());
         assert!(checkout_url("http://127.0.0.1:5311/products/x", m).is_err());
         assert!(checkout_url("https://evil.example/products/x", None).is_err());
+    }
+
+    #[test]
+    fn sg14_pages_go_to_the_login_mock_never_twitch() {
+        let m = Some("127.0.0.1:5310");
+        let real = page_target("https://www.twitch.tv/subs/xqc?x=1", None).unwrap();
+        assert_eq!(real.as_str(), "https://www.twitch.tv/subs/xqc?x=1");
+        let mocked = page_target("https://www.twitch.tv/subs/xqc?x=1", m).unwrap();
+        assert_eq!(mocked.as_str(), "http://127.0.0.1:5310/subs/xqc?x=1");
+        assert_eq!(page_target("https://www.twitch.tv/wallet", m).unwrap().as_str(), "http://127.0.0.1:5310/wallet");
+        assert!(page_target("https://evil.example/subs/x", m).is_err());
+        assert!(page_target("http://www.twitch.tv/subs/x", None).is_err());
     }
 }

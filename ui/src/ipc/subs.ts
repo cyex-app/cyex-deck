@@ -61,6 +61,9 @@ export const subsIpc = {
   /** V116-SG11 Twitch's login in the account's Twitch window, then the checkout there. Only from Sign in. */
   checkoutSignIn: (account: string, product: string, checkout: Checkout) =>
     invoke<boolean>('subs_checkout_sign_in', { account, product, checkout }),
+  /** V116-SG14 Twitch's login in the account's Twitch window, then the page there. Only from Sign in. */
+  pageSignIn: (account: string, kind: TwitchPage, login: string | null = null) =>
+    invoke<boolean>('twitch_page_sign_in', { account, kind, login }),
   /** V116-SG11 Whether the account's Twitch window is signed in to twitch.tv. */
   webSession: (account: string) => invoke<boolean>('twitch_web_session', { account }),
   /** V116-SG8 The account's Twitch window closed. */

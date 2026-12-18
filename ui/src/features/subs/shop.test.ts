@@ -7,17 +7,21 @@ import {
   badgeNow,
   badgesFor,
   benefitLine,
+  bundleOf,
   checkoutOf,
   chips,
+  closestMonths,
   dealFor,
   giftProgress,
   headerVisible,
+  lengthOptions,
   listText,
   money,
   parseGift,
   partLine,
   primaryLabel,
   subBadgeLine,
+  tierPriceText,
   times,
 } from './shop.ts';
 
@@ -139,4 +143,61 @@ test('sub badge progress', () => {
   assert.equal(subBadgeLine(t1, 5), 'You have 3-Month. 1 month to the next.');
   assert.equal(subBadgeLine(t1, 14), 'You have 6-Month.');
   assert.equal(subBadgeLine(t1, null), 'Your first badge comes with your first month.');
+});
+
+// V116-SG13 Shaped like tools/mock/subs.mjs "full" (USD there; CHF here): the offers' own totals.
+const usd = (total: number) => ({ currency: 'USD', exponent: 2, total });
+const offer = (months: number, total: number, percent: number | null = null) => ({ id: `o${months}`, months, price: usd(total), percent });
+const t1 = tier({
+  offers: [offer(1, 599), offer(3, 1617, 10), offer(6, 3055, 15)],
+  giftMonths: [offer(1, 699), offer(6, 4194), offer(12, 8388)],
+  community: { price: usd(599), min: 1, max: 100, deals: [{ name: 'Bundle', min: 20, max: 99, percent: 5 }, { name: 'Be the hero', min: 100, max: 100, percent: 10 }] },
+});
+const t2 = tier({ tier: '2000', offers: [offer(1, 999)], giftMonths: [offer(1, 1099)], community: { price: usd(999), min: 1, max: 100, deals: [] } });
+
+test('SG13 closest length: the nearest offered, a tie goes to the shorter', () => {
+  assert.equal(closestMonths(6, [1, 3]), 3);
+  assert.equal(closestMonths(2, [1, 3]), 1);
+  assert.equal(closestMonths(12, [1]), 1);
+  assert.equal(closestMonths(3, [1, 3, 6]), 3);
+  assert.equal(closestMonths(5, []), 5);
+});
+
+test('SG13 length options: labels only, the saving as a tag', () => {
+  assert.deepEqual(lengthOptions(t1.offers), [
+    { value: 1, label: '1 month' },
+    { value: 3, label: '3 months', tag: '−10 %' },
+    { value: 6, label: '6 months', tag: '−15 %' },
+  ]);
+});
+
+test('SG13 subscribe: each tier shows the total for the picked length', () => {
+  const self = (months: number, priceless = false) => ({ kind: 'self' as const, months, priceless });
+  assert.equal(tierPriceText(t1, self(1)), 'USD 5,99');
+  assert.equal(tierPriceText(t1, self(3)), 'USD 16,17');
+  assert.equal(tierPriceText(t1, self(6), true), 'USD 30,55 plus tax');
+  assert.equal(tierPriceText(t2, self(3)), 'Only 1 month');
+  assert.equal(tierPriceText(tier({ offers: [offer(1, 1), offer(6, 6)] }), self(3)), 'Not for 3 months');
+  assert.equal(tierPriceText(tier(), self(1, true)), '');
+  assert.equal(tierPriceText(tier(), self(1, false)), 'Not sold here');
+});
+
+test('SG13 gift to one person: the months offer’s own price', () => {
+  const person = (months: number) => ({ kind: 'person' as const, months });
+  assert.equal(tierPriceText(t1, person(1)), 'USD 6,99');
+  assert.equal(tierPriceText(t1, person(12)), 'USD 83,88');
+  assert.equal(tierPriceText(t2, person(12)), 'Only 1 month');
+  assert.equal(tierPriceText(tier({ giftMonths: [] }), person(1)), '');
+});
+
+test('SG13 community: the bundle total for the amount, each tier its own deals', () => {
+  const n = (count: number) => ({ kind: 'community' as const, count });
+  assert.equal(tierPriceText(t1, n(5)), 'USD 29,95');
+  assert.equal(tierPriceText(t1, n(20)), 'USD 113,81');
+  assert.equal(tierPriceText(t1, n(100)), 'USD 539,10');
+  assert.equal(tierPriceText(t2, n(20)), 'USD 199,80');
+  assert.equal(tierPriceText(t1, n(101)), 'From 1 to 100');
+  assert.equal(tierPriceText(tier({ community: null }), n(5)), '');
+  assert.equal(bundleOf(null, 5), null);
+  assert.equal(tierPriceText(tier({ community: { price: chf(123456), min: 1, max: 1000, deals: [] } }), n(1000)), 'CHF 1.234.560,00');
 });

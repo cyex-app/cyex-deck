@@ -24,22 +24,25 @@
   import { everyShown } from '../../lib/awake';
   import { toast } from '../../lib/toast.svelte';
   import { months as monthsText, standing, tierLabel } from './labels';
+  import type { TierPick } from './shop';
   import {
     askProblem,
     badgeNow,
     badgesFor,
     benefitLine,
     checkoutOf,
+    bundleOf,
     chips,
+    closestMonths,
     dealFor,
     giftAnonymous,
     giftProgress,
-    money,
+    lengthOptions,
     partLine,
     primaryLabel,
     setGiftAnonymous,
     subBadgeLine,
-    times,
+    tierPriceText,
     type GiftMode,
     type ShopTab,
   } from './shop';
@@ -117,9 +120,10 @@
     if (recipient) void checkPerson();
   }
 
+  /** V116-SG13 A tier that doesn't offer the picked length moves to the closest one it does. */
   function pickSelfMonths() {
     const t = tiers.find((x) => x.tier === tierKey);
-    if (!t?.offers.some((o) => o.months === selfMonths)) selfMonths = t?.offers[0]?.months ?? 1;
+    if (t) selfMonths = closestMonths(selfMonths, t.offers.map((o) => o.months));
   }
 
   $effect(() => {
@@ -142,7 +146,7 @@
     if (!sellable(t)) return;
     tierKey = t.tier;
     pickSelfMonths();
-    if (!t.giftMonths.some((o) => o.months === giftMonths)) giftMonths = t.giftMonths[0]?.months ?? 1;
+    giftMonths = closestMonths(giftMonths, t.giftMonths.map((o) => o.months));
     if (mode === 'person' && recipient) void checkPerson();
   }
 
@@ -154,14 +158,17 @@
     ((e.currentTarget as HTMLElement).parentElement?.children[to] as HTMLElement | undefined)?.focus();
   }
 
+  /** V116-SG13 What the tier rows price: the picked length or amount. */
+  const pick = $derived<TierPick>(
+    tab === 'subscribe'
+      ? { kind: 'self', months: selfMonths, priceless }
+      : mode === 'community'
+        ? { kind: 'community', count }
+        : { kind: 'person', months: giftMonths },
+  );
+
   function tierPrice(t: ShopTier): string {
-    if (tab === 'subscribe') {
-      const one = t.offers.find((o) => o.months === 1) ?? t.offers[0];
-      if (one?.price) return `${money(one.price, plusTax)} a month`;
-      return priceless ? '' : 'Not sold here';
-    }
-    const p = mode === 'community' ? t.community?.price : t.giftMonths[0]?.price;
-    return p ? `${money(p, plusTax)}${mode === 'community' ? ' each' : ''}` : '';
+    return tierPriceText(t, pick, plusTax);
   }
 
   // ---- prices ----
@@ -173,14 +180,9 @@
   const giftMin = $derived(community?.min ?? 1);
   const giftMax = $derived(community?.max ?? 100);
 
-  function bundle(n: number): ShopPrice | null {
-    if (!community?.price) return null;
-    return times(community.price, n, dealFor(community.deals, n)?.percent ?? 0);
-  }
-
   const price = $derived.by<ShopPrice | null>(() => {
     if (tab === 'subscribe') return selfOffer?.price ?? null;
-    if (mode === 'community') return bundle(count);
+    if (mode === 'community') return bundleOf(community, count);
     return giftOffer?.price ?? null;
   });
 
@@ -297,9 +299,9 @@
           return;
         }
       } else if (signIn === 'page') {
-        if (await subsIpc.connect(account)) {
+        // V116-SG14 The same window goes on to Twitch's sub page once signed in.
+        if (await subsIpc.pageSignIn(account, tab === 'gift' ? 'gift' : 'subscribe', login)) {
           signIn = null;
-          await subsIpc.page(account, tab === 'gift' ? 'gift' : 'subscribe', login);
           return;
         }
       }
@@ -481,15 +483,10 @@
     {#if tab === 'subscribe'}
       {#if tier && tier.offers.length > 1}
         <div class="row">
-          <Segmented
-            label="Length"
-            options={tier.offers.map((o) => ({ value: o.months, label: `${monthsText(o.months)}${o.percent ? ` −${o.percent} %` : ''}` }))}
-            value={selfMonths}
-            onchange={(v) => (selfMonths = v)}
-          />
+          <Segmented label="Length" fill options={lengthOptions(tier.offers)} value={selfMonths} onchange={(v) => (selfMonths = v)} />
         </div>
       {/if}
-      {#if selfOffer?.price && selfMonths > 1}<p class="hint">{money(selfOffer.price, plusTax)} every {selfMonths} months</p>{/if}
+      {#if selfOffer?.price && selfMonths > 1}<p class="hint">Paid every {selfMonths} months.</p>{/if}
       {#if priceless}<p class="hint">{unread.includes('offers') ? partLine('offers') : 'Price on Twitch’s page'}</p>{/if}
       <div class="links">
         <Button small variant="link" onclick={() => (emotes = true)}>See all emotes</Button>
@@ -508,16 +505,15 @@
         />
       {/if}
     {:else if mode === 'community'}
-      <div class="chips" role="radiogroup" aria-label="How many">
-        {#each chips(giftMin, giftMax) as n (n)}
+      {@const amounts = chips(giftMin, giftMax)}
+      <div class="chips" role="radiogroup" aria-label="How many" style:grid-template-columns={`repeat(${amounts.length + 1}, minmax(0, 1fr))`}>
+        {#each amounts as n (n)}
           {@const d = community ? dealFor(community.deals, n) : null}
-          {@const p = bundle(n)}
           <button role="radio" aria-checked={!other && count === n} class="chip" class:on={!other && count === n} onclick={() => {
             other = false;
             count = n;
           }}>
             <span class="n">{formatNumber(n)}</span>
-            {#if p}<span class="sub">{money(p)}</span>{/if}
             {#if d}<span class="sub deal">−{d.percent} %</span>{/if}
           </button>
         {/each}
@@ -547,13 +543,7 @@
     {:else}
       {#if tier && tier.giftMonths.length > 1}
         <div class="row">
-          <Segmented
-            label="Months"
-            options={tier.giftMonths.map((o) => ({ value: o.months, label: `${monthsText(o.months)}${o.price ? ` · ${money(o.price)}` : ''}` }))}
-            value={giftMonths}
-            onchange={(v) => (giftMonths = v)}
-            wrap
-          />
+          <Segmented label="Months" fill options={lengthOptions(tier.giftMonths)} value={giftMonths} onchange={(v) => (giftMonths = v)} />
         </div>
       {/if}
     {/if}
@@ -712,9 +702,9 @@
     gap: 8px;
     margin: 10px 0;
   }
+  /* V116-SG13 One row, equal columns (set inline: the chips Twitch allows plus Other). */
   .chips {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
     gap: 6px;
     margin-top: 12px;
   }

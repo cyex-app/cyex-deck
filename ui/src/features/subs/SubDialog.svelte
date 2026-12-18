@@ -10,6 +10,7 @@
   import { subsIpc, type TwitchPage } from '../../ipc/subs';
   import { toast } from '../../lib/toast.svelte';
   import { months, standing, tierLabel } from './labels';
+  import { pageGate } from './pageGate.svelte';
   import ResubShare from './ResubShare.svelte';
   import { errorText } from '../../lib/errors';
   import Loading from '../../components/Loading.svelte';
@@ -34,7 +35,7 @@
   }
 
   function page(kind: TwitchPage) {
-    subsIpc.page(account, kind, login).catch((e) => toast.error(errorText(e)));
+    void pageGate.open(account, kind, login);
   }
 
   async function prime() {

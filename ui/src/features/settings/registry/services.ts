@@ -1,5 +1,5 @@
-// V116-24 Settings › Online services: one entry per group, read from the group list, and the
-// privacy notice link.
+// V116-24 Online services (V116-25: a block on Settings › About): one entry per group, read
+// from the group list, and the privacy notice link.
 
 import { SERVICE_GROUPS } from '../services.ts';
 import type { Entry } from './entry';
@@ -10,7 +10,7 @@ export const SERVICES: Entry[] = [
   ...SERVICE_GROUPS.map(
     (g): Entry => ({
       id: `services:${g.id}`,
-      page: 'services',
+      page: 'about',
       label: g.label,
       description: g.off,
       keywords: [...WORDS, ...g.keywords],
@@ -18,7 +18,7 @@ export const SERVICES: Entry[] = [
   ),
   {
     id: 'services:privacy',
-    page: 'services',
+    page: 'about',
     label: 'Privacy notice',
     description: 'What each service gets, and every switch one by one.',
     keywords: WORDS,

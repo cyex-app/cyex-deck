@@ -16,6 +16,7 @@
   import { STORE } from '../../accounts/cyexBadges';
   import SectionHead from '../SectionHead.svelte';
   import ConnectionHealth from './ConnectionHealth.svelte';
+  import ServicesSection from './ServicesSection.svelte';
 
   let version = $state('');
   $effect(() => {
@@ -135,6 +136,10 @@
 
 <ConnectionHealth />
 
+<!-- V116-25 Online services live here (was its own page under App). -->
+<ServicesSection />
+
+<SectionHead title="cyex" />
 <!-- V109-B02 -->
 <Row setting="about:badge" label="cyex badges" hint="Founder, Prism or Plus. Pick yours under cyex cosmetics in the account menu.">
   <Button small onclick={(e) => open(e, STORE)}>Get a badge</Button>

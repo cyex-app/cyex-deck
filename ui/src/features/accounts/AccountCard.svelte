@@ -29,6 +29,7 @@
   import { profileImagesIpc } from '../../ipc/profileImages';
   import { signIn } from './signIn.svelte';
   import { twitchPages } from './twitchPages.svelte';
+  import { alsoPages } from './alsoPages.svelte';
   import { twitchLeft } from '../unlock/choice';
   import { unlock } from '../unlock/unlock.svelte';
   import { accountName, missingScopesText, needsSignIn, tokenStatus } from './status';
@@ -104,6 +105,13 @@
   }
 
   /** V108-7P The prompt's Connect: the same 7TV sign-in (and consent) as the 7TV line. */
+  /** V116-SG14 */
+  async function signInPages() {
+    const next = alsoPages.take();
+    await twitchPages.connect(account.userId);
+    next?.();
+  }
+
   function connectSevenTv() {
     const id = alsoSevenTv.take();
     if (id) unlock.ask('seventv', id, { shared: true });
@@ -200,6 +208,15 @@
 
   {#if pasting && !(account.seventv.consent && account.seventv.signedIn)}<SevenTvPaste {account} onclose={() => (pasting = false)} />{/if}
 
+  <!-- V116-SG14 -->
+  {#if alsoPages.asking === account.userId}
+    <div class="also" role="group" aria-label="Also sign in on Twitch’s pages?" transition:slide={{ duration: reduced() ? 0 : BASE, easing: cubicOut }}>
+      <span><strong>Also sign in on Twitch’s pages?</strong> Needed once to pay, gift and manage subs here.</span>
+      <Button small variant="primary" disabled={twitchPages.connecting !== null} onclick={signInPages}>Sign in</Button>
+      <Button small variant="ghost" onclick={() => alsoPages.later()}>Not now</Button>
+    </div>
+  {/if}
+
   <!-- V108-7P -->
   {#if alsoSevenTv.asking === account.userId}
     <div class="also" role="group" aria-label="Also connect 7TV?" transition:slide={{ duration: reduced() ? 0 : BASE, easing: cubicOut }}>
@@ -233,9 +250,10 @@
         Sign out
       </Button>
     {:else}
-      <span class="status muted">Not connected. Wallet, subscriptions, Bits and the clip editor ask you to log in.</span>
+      <!-- V116-SG14 Asked here, at setup, not at checkout. -->
+      <span class="status muted">Not signed in. Sign in once more to pay and manage subs here.</span>
       <Button small disabled={twitchPages.connecting !== null} onclick={() => twitchPages.connect(account.userId)}>
-        {twitchPages.connecting === account.userId ? 'Waiting for login…' : 'Connect'}
+        {twitchPages.connecting === account.userId ? 'Waiting for login…' : 'Sign in'}
       </Button>
     {/if}
   </div>
