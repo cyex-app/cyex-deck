@@ -133,6 +133,10 @@ fn settings_schema_file_is_current() {
         std::fs::write(path, &now).expect("write docs/commands/settings-schema.json");
         return;
     }
+    // docs/ isn't published: a public checkout has no schema file to compare against.
+    if !std::path::Path::new(path).exists() {
+        return;
+    }
     let file = std::fs::read_to_string(path)
         .unwrap_or_default()
         .replace("\r\n", "\n");
