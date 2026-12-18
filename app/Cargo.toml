@@ -4,6 +4,7 @@ description = "cyex deck desktop app"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [features]
 # V106 phase 6 (R10) Test hooks (mock HLS, mock 7TV, update feed). Test builds only, never in a release.

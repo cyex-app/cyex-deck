@@ -331,3 +331,13 @@ npm run test:ui
 | `crates/` | `core`, `settings`, `twitch`, `auth`, `chat`, `player`, `emotes`, `miner`, `eventsub`, `moderation`, `plugins`. |
 | `ui/` | The Svelte 5 frontend. |
 | `logo/` | App icon and logo. |
+
+## Licence
+
+Copyright (C) 2026 seryxx.
+
+cyex deck is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the full text.
+
+**Name and logo:** the licence covers the code, not the names "cyex" and "cyex deck" or the logo in `logo/`. A fork or a changed build must use its own name and logo and must not look like it comes from cyex.
+
+Third-party parts keep their own licences (for example Twemoji, gemoji and the bundled fonts, with their licence files next to them).

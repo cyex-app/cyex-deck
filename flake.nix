@@ -9,11 +9,7 @@
     { self, nixpkgs }:
     let
       system = "x86_64-linux";
-      pkgs = import nixpkgs {
-        inherit system;
-        # A prebuilt binary without a published licence: allowed for this package only.
-        config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "cyex-deck";
-      };
+      pkgs = nixpkgs.legacyPackages.${system};
       cyex-deck = pkgs.callPackage ./nix/package.nix { };
     in
     {
@@ -28,7 +24,7 @@
         meta.description = cyex-deck.meta.description;
       };
 
-      # For NixOS and home-manager configs; they allow the unfree licence themselves.
+      # For NixOS and home-manager configs.
       overlays.default = final: _prev: {
         cyex-deck = final.callPackage ./nix/package.nix { };
       };

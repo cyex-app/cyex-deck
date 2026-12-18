@@ -6,6 +6,7 @@ members = ["app", "crates/*"]
 version = "0.1.14"
 edition = "2024"
 publish = false
+license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 cyex-core = { path = "crates/core" }
