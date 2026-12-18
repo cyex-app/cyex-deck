@@ -1,7 +1,9 @@
 // L148 The sound server's state as the pages see it, and what a player owes once it's back.
 // Pure parts of soundGate.svelte.ts and the engine's hold (tested).
 
-/** L165 'full': it stopped accepting and its backlog is full, so a connect fails at once. */
+/** L165 'full': it stopped accepting and its backlog is full, so a connect fails at once.
+ *  L167 Also a server that takes connections and doesn't answer, once Rust cut the web
+ *  processes' link to it: a new sink fails at once the same way. */
 export type ServerState = 'ok' | 'stalled' | 'full' | 'gone';
 
 /** L160 L165 Calls into a sound sink connected to the server wait on it now. */

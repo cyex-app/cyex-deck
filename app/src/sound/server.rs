@@ -4,12 +4,15 @@
 //! A thread probes it about every 2 s (`sys::audio::probe_sound_server`, 1 s limit) and tells
 //! the pages "ok", "stalled", "full" (L165) or "gone" (`sound:server`); they hold those calls
 //! until it's back.
+//! L167 The pages see the server as their new players meet it: behind our link
+//! (`sys::audio::route`), cut while it doesn't answer, a stalled server reads "full" (a new
+//! sink fails at once, the video plays without sound).
 //! The watchdog restarts a hung page at most every 2 min meanwhile (L148, `windows::paint`). Idle while
 //! no page has a player; never on the GTK thread. Windows: no probe, always "ok".
 
 use std::collections::HashSet;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -39,6 +42,16 @@ impl Probe {
     }
 }
 
+/// L167 Links or cuts the web processes' way to the server, then says what a page's new player
+/// meets: a stalled server behind a cut link is "full" to it (the sink fails at once).
+fn seen(p: Probe) -> Probe {
+    seen_as(p, crate::sys::audio::route(p == Probe::Ok))
+}
+
+fn seen_as(p: Probe, routed: bool) -> Probe {
+    if routed && p == Probe::Stalled { Probe::Full } else { p }
+}
+
 /// Between probes.
 const EVERY: Duration = Duration::from_secs(2);
 
@@ -46,7 +59,8 @@ const EVERY: Duration = Duration::from_secs(2);
 pub struct Server {
     /// Windows with players.
     watchers: Mutex<HashSet<String>>,
-    state: Mutex<Option<Probe>>,
+    /// What the last probe found, and when.
+    state: Mutex<Option<(Probe, Instant)>>,
     thread: Mutex<Option<std::thread::Thread>>,
 }
 
@@ -58,27 +72,37 @@ pub fn init(app: &AppHandle) {
     app.manage(Server::default());
 }
 
+/// L167 A probe older than this (the watch thread slept: no players) is a guess.
+const FRESH: Duration = Duration::from_secs(5);
+
 /// L165 What the server looks like now. The first time, one probe right here (a blocking call:
 /// never on the GTK thread), so a page's first player never builds its pipeline on a guess: a
 /// sink built while the server takes connections and doesn't answer waits on it for up to 30 s.
+/// L167 Also when the last probe is older than `FRESH` (players came after a while without
+/// any, or a page reloaded): the link must be cut before a deaf server's first new sink.
 pub fn current(app: &AppHandle) -> &'static str {
     let Some(s) = app.try_state::<Server>() else { return "ok" };
-    if let Some(p) = *lock(&s.state) {
+    if let Some((p, at)) = *lock(&s.state)
+        && (at.elapsed() < FRESH || !crate::sys::audio::PROBES)
+    {
         return p.as_str();
     }
     if !crate::sys::audio::PROBES {
         return "ok";
     }
-    let p = crate::sys::audio::probe_sound_server().unwrap_or(Probe::Ok);
+    let p = seen(crate::sys::audio::probe_sound_server().unwrap_or(Probe::Ok));
     let mut st = lock(&s.state);
-    if st.is_none() {
-        *st = Some(p);
-        if p != Probe::Ok {
+    let before = st.replace((p, Instant::now())).map(|(b, _)| b);
+    if before != Some(p) {
+        if p != Probe::Ok || before.is_some() {
             eprintln!("sound server: {}", p.as_str());
-            crate::windows::paint::sound_stalled(app, true);
+        }
+        crate::windows::paint::sound_stalled(app, p != Probe::Ok);
+        if before.is_some() {
+            let _ = app.emit("sound:server", p.as_str());
         }
     }
-    st.unwrap_or(p).as_str()
+    p.as_str()
 }
 
 /// A window has players (`on`) or none left. Returns what the server last looked like.
@@ -95,7 +119,7 @@ pub fn watch(app: &AppHandle, label: &str, on: bool) -> &'static str {
     if on {
         wake(app, &s);
     }
-    lock(&s.state).unwrap_or(Probe::Ok).as_str()
+    lock(&s.state).map_or(Probe::Ok, |(p, _)| p).as_str()
 }
 
 /// A window closed.
@@ -129,13 +153,30 @@ fn run(app: AppHandle) {
             continue;
         }
         // None: no server we can reach by path (tcp): nothing to watch, stays "ok".
-        let p = crate::sys::audio::probe_sound_server().unwrap_or(Probe::Ok);
-        let before = lock(&s.state).replace(p);
+        let p = seen(crate::sys::audio::probe_sound_server().unwrap_or(Probe::Ok));
+        let before = lock(&s.state).replace((p, Instant::now())).map(|(b, _)| b);
         if before.unwrap_or(Probe::Ok) != p {
             eprintln!("sound server: {}", p.as_str());
             crate::windows::paint::sound_stalled(&app, p != Probe::Ok);
             let _ = app.emit("sound:server", p.as_str());
         }
         std::thread::park_timeout(EVERY);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// L167 Behind the link a server that doesn't answer holds no new video ("full": a new
+    /// sink fails at once); without it, "stalled" still makes new video wait.
+    #[test]
+    fn l167_a_cut_link_turns_stalled_into_full() {
+        assert_eq!(seen_as(Probe::Stalled, true), Probe::Full);
+        assert_eq!(seen_as(Probe::Stalled, false), Probe::Stalled);
+        for p in [Probe::Ok, Probe::Full, Probe::Gone] {
+            assert_eq!(seen_as(p, true), p);
+            assert_eq!(seen_as(p, false), p);
+        }
     }
 }

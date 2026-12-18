@@ -40,11 +40,101 @@ pub fn name_streams() {
 
 /// L52 `PULSE_PROP` is for the web processes only: what the app starts itself (a browser, a
 /// sound player, a dialog, the updated app) runs without it, unless the user set it.
+/// L167 Same for `PULSE_SERVER`: they get the user's own (or none), not our link.
 pub fn without_stream_name(cmd: &mut Command) -> &mut Command {
     if OURS.load(Ordering::Relaxed) {
         cmd.env_remove("PULSE_PROP");
     }
+    if let Some(r) = ROUTE.get() {
+        match &r.user {
+            Some(v) => cmd.env("PULSE_SERVER", v),
+            None => cmd.env_remove("PULSE_SERVER"),
+        };
+    }
     cmd
+}
+
+/// L167 The web processes reach the sound server through a link of ours
+/// (`$XDG_RUNTIME_DIR/cyex-deck/pulse-<pid>`, their `PULSE_SERVER`), so a server that takes
+/// connections and never answers can be cut off: without the link a new sound sink fails at
+/// once and the video plays without sound, where it waited up to 30 s on the server and held
+/// new video. Sinks already on the server keep their connection.
+struct Route {
+    link: PathBuf,
+    target: PathBuf,
+    /// The user's own `PULSE_SERVER`, for what the app starts.
+    user: Option<std::ffi::OsString>,
+}
+
+static ROUTE: std::sync::OnceLock<Route> = std::sync::OnceLock::new();
+/// L167 The link is cut (the server didn't answer the last probe). A lock, not a flag: the
+/// first probe (`sound::server::current`) and the watch thread may both set it.
+static CUT: Mutex<bool> = Mutex::new(false);
+
+/// L167 Puts the link in place and points the web processes at it. Called in `main` while the
+/// app has one thread (they inherit the environment). Not when the server can't be reached by
+/// path (tcp), there's no socket at start (libpulse may find another server then), or
+/// `CYEX_SOUND_ROUTE=0`.
+pub fn route_streams() {
+    let user = std::env::var_os("PULSE_SERVER");
+    let runtime = std::env::var("XDG_RUNTIME_DIR").ok();
+    let Some(dir) = runtime.as_deref().and_then(super::pulse::route_dir) else { return };
+    if std::env::var_os("CYEX_SOUND_ROUTE").is_some_and(|v| v == "0") {
+        return;
+    }
+    let Some(mut target) = super::pulse::server_path(user.as_deref().and_then(|v| v.to_str()), runtime.as_deref()) else { return };
+    // Started by a copy of us that kept its link (an older build): follow it to the server.
+    if target.starts_with(&dir) {
+        match std::fs::read_link(&target) {
+            Ok(t) => target = t,
+            Err(_) => return,
+        }
+    }
+    if std::fs::metadata(&target).is_err() || std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    sweep(&dir);
+    let link = dir.join(format!("pulse-{}", std::process::id()));
+    let _ = std::fs::remove_file(&link);
+    if std::os::unix::fs::symlink(&target, &link).is_err() {
+        return;
+    }
+    let mut value = std::ffi::OsString::from("unix:");
+    value.push(&link);
+    // SAFETY: called at the top of main, before any other thread exists.
+    unsafe { std::env::set_var("PULSE_SERVER", value) };
+    let _ = ROUTE.set(Route { link, target, user });
+}
+
+/// L167 Links of copies that are gone.
+fn sweep(dir: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let name = e.file_name();
+        if super::pulse::stale_link(&name.to_string_lossy(), |pid| std::path::Path::new(&format!("/proc/{pid}")).exists()) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+/// L167 Link (`ok`) or cut the web processes' way to the sound server. Returns whether it's
+/// routed at all: a new sink then fails at once while cut, whatever the server does.
+pub fn route(ok: bool) -> bool {
+    let Some(r) = ROUTE.get() else { return false };
+    let mut cut = CUT.lock().unwrap_or_else(|e| e.into_inner());
+    if *cut == ok {
+        *cut = !ok;
+        let done = if ok {
+            let _ = std::fs::remove_file(&r.link);
+            std::os::unix::fs::symlink(&r.target, &r.link)
+        } else {
+            std::fs::remove_file(&r.link)
+        };
+        if let Err(e) = done {
+            eprintln!("sound server: link {}: {e}", if ok { "back" } else { "cut" });
+        }
+    }
+    true
 }
 
 pub struct Watcher;
@@ -153,8 +243,12 @@ fn run(pcm: &[f32]) -> std::io::Result<()> {
 pub const PROBES: bool = true;
 
 /// L148 One probe of the sound server; `None` when it isn't reachable by path (tcp).
+/// L167 The server itself, not our link.
 pub fn probe_sound_server() -> Option<crate::sound::server::Probe> {
-    let path = super::pulse::server_path(std::env::var("PULSE_SERVER").ok().as_deref(), std::env::var("XDG_RUNTIME_DIR").ok().as_deref())?;
+    let path = match ROUTE.get() {
+        Some(r) => r.target.clone(),
+        None => super::pulse::server_path(std::env::var("PULSE_SERVER").ok().as_deref(), std::env::var("XDG_RUNTIME_DIR").ok().as_deref())?,
+    };
     Some(super::pulse::probe(&path, cookie(), Duration::from_secs(1)))
 }
 

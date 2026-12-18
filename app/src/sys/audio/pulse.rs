@@ -31,6 +31,17 @@ pub fn server_path(pulse_server: Option<&str>, runtime_dir: Option<&str>) -> Opt
     Some(PathBuf::from(dir).join("pulse").join("native"))
 }
 
+/// L167 Where our links to the server live (`sys::audio::route_streams`); `None` without a
+/// runtime folder.
+pub fn route_dir(runtime_dir: &str) -> Option<PathBuf> {
+    runtime_dir.starts_with('/').then(|| PathBuf::from(runtime_dir).join("cyex-deck"))
+}
+
+/// L167 A link named `pulse-<pid>` whose process is gone.
+pub fn stale_link(name: &str, alive: impl Fn(u32) -> bool) -> bool {
+    name.strip_prefix("pulse-").and_then(|p| p.parse::<u32>().ok()).is_some_and(|pid| !alive(pid))
+}
+
 /// The AUTH packet: descriptor (length, control channel, no offset, no flags), then the tag
 /// struct (command, tag, version, cookie).
 pub fn auth_packet(cookie: &[u8]) -> Vec<u8> {
@@ -145,6 +156,17 @@ mod tests {
         assert_eq!(p(None, Some("/run/user/1000")).as_deref(), Some("/run/user/1000/pulse/native"));
         assert_eq!(p(Some("  "), Some("/run/user/1000")).as_deref(), Some("/run/user/1000/pulse/native"));
         assert_eq!(p(None, None), None);
+    }
+
+    #[test]
+    fn l167_links_live_in_the_runtime_folder_and_go_with_their_process() {
+        let d = route_dir("/run/user/1000").map(|p| p.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"));
+        assert_eq!(d.as_deref(), Some("/run/user/1000/cyex-deck"));
+        assert_eq!(route_dir("relative"), None);
+        assert!(stale_link("pulse-42", |p| p != 42));
+        assert!(!stale_link("pulse-42", |p| p == 42));
+        assert!(!stale_link("pulse-x", |_| false));
+        assert!(!stale_link("other", |_| false));
     }
 
     #[test]

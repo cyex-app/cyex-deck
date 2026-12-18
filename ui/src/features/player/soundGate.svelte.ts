@@ -31,6 +31,8 @@ class SoundGate {
   private answered = false;
   private firstAnswer: Promise<void> | null = null;
   private answer: () => void = () => {};
+  /** L167 Which wait for a word the 3 s timer belongs to. */
+  private asks = 0;
 
   /** The sound server doesn't answer: the note shows. L160 Not when it's gone (no socket,
    *  refused): GStreamer's sink fails at once then and the video plays without sound. */
@@ -78,10 +80,13 @@ class SoundGate {
    *  on the guess 'ok' while the server takes connections and doesn't answer waits on it. */
   known(): Promise<void> | null {
     if (this.answered || platform.os !== 'linux') return null;
-    this.firstAnswer ??= new Promise<void>((done) => {
-      this.answer = done;
-      setTimeout(() => this.heard(), 3000);
-    });
+    if (!this.firstAnswer) {
+      const asked = ++this.asks;
+      this.firstAnswer = new Promise<void>((done) => {
+        this.answer = done;
+        setTimeout(() => asked === this.asks && this.heard(), 3000);
+      });
+    }
     return this.firstAnswer;
   }
 
@@ -90,10 +95,18 @@ class SoundGate {
     this.answer();
   }
 
-  /** A player came; the returned call says it's gone. Linux only: elsewhere nothing waits. */
+  /** A player came; the returned call says it's gone. Linux only: elsewhere nothing waits.
+   *  L167 The first after none waits for a fresh word again: Rust stops probing while no
+   *  player is left, so what it knew is a guess by now. */
   add(): () => void {
     if (platform.os !== 'linux') return () => {};
-    if (this.players++ === 0) this.watch(true);
+    if (this.players++ === 0) {
+      if (this.answered) {
+        this.answered = false;
+        this.firstAnswer = null;
+      }
+      this.watch(true);
+    }
     let done = false;
     return () => {
       if (done) return;

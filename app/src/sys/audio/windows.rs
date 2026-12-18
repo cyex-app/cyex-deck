@@ -15,6 +15,14 @@ pub use out::{play, prime};
 /// L45 Linux names its web processes' streams here; Windows does it through `Watcher`.
 pub fn name_streams() {}
 
+/// L167 Linux reaches its sound server through a link it can cut; nothing to route on Windows.
+pub fn route_streams() {}
+
+/// L167 Never routed on Windows.
+pub fn route(_ok: bool) -> bool {
+    false
+}
+
 /// L52 Nothing to leave out on Windows.
 pub fn without_stream_name(cmd: &mut std::process::Command) -> &mut std::process::Command {
     cmd

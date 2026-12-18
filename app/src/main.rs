@@ -88,6 +88,8 @@ fn runtime() {
 fn main() {
     // L45 Before any thread: the web processes inherit the name their audio shows in the mixer.
     sys::audio::name_streams();
+    // L167 And their way to the sound server: a link the app can cut while it doesn't answer.
+    sys::audio::route_streams();
     // L81 Same reason: the web processes inherit the GStreamer decoder ranks.
     sys::media::tune_decoders();
     // L123 And whether WebKit draws through its DMABUF renderer (off without a GPU). L137 The
