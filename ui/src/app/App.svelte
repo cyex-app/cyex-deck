@@ -38,6 +38,8 @@
   import Switcher from '../features/tabs/Switcher.svelte';
   import TabBar from '../features/tabs/TabBar.svelte';
   import ResumeDialog from '../features/tabs/ResumeDialog.svelte';
+  import ShopDialog from '../features/subs/ShopDialog.svelte';
+  import { shopState } from '../features/subs/shopState.svelte';
   import { resumeDialog } from '../features/tabs/resume.svelte';
   import TabOverlays from '../features/tabs/TabOverlays.svelte';
   import TabView from '../features/tabs/TabView.svelte';
@@ -938,6 +940,8 @@
 {/if}
 <TabOverlays onopen={open} />
 {#if resumeDialog.open}<ResumeDialog />{/if}
+<!-- V116-SG3 Subscribe and gift, from a stream header or /sub, /gift. -->
+{#if shopState.open}{#key shopState.open}<ShopDialog open={shopState.open} />{/key}{/if}
 <!-- V110-F50 Last in Tab order, drawn in the title bar. -->
 <WindowControls overlay={theatreOn} shown={theatreBar.shown} theatre={theatreOn} onleavetheatre={() => theatre.leave()} />
 <!-- V101-26 Kept on screen in fullscreen. -->

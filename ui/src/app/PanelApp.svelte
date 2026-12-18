@@ -21,6 +21,8 @@
   import { currentWindow } from '../lib/window.svelte';
   import { panelFor, titleFor } from './panels';
   import { useRootEffects } from './root.svelte';
+  import ShopDialog from '../features/subs/ShopDialog.svelte';
+  import { shopState } from '../features/subs/shopState.svelte';
 
   let { route }: { route: string } = $props();
 
@@ -84,6 +86,8 @@
 </main>
 
 <TabOverlays onopen={() => {}} />
+<!-- V116-SG3 /sub and /gift in a popped-out chat. -->
+{#if shopState.open}{#key shopState.open}<ShopDialog open={shopState.open} />{/key}{/if}
 <!-- V101-26 Kept on screen in fullscreen. -->
 <div class="layers" use:followFullscreen>
   <MenuHost />

@@ -18,6 +18,10 @@
   import Uptime from './Uptime.svelte';
   import ViewerChart from './ViewerChart.svelte';
   import { whoText } from '../../lib/who.svelte';
+  import { accounts } from '../../lib/accounts.svelte';
+  import { headerVisible } from '../subs/shop';
+  import { shopState } from '../subs/shopState.svelte';
+  import { tierLabel } from '../subs/labels';
 
   interface Props {
     tile: Tile;
@@ -53,6 +57,18 @@
 
   /** V106-18 The viewers chart popover. */
   let chart = $state(false);
+
+  // V116-SG1 Subscribe and Gift: only with Twitch's own sign-in and a channel that sells subs.
+  const login = $derived(tile.channel.login.toLowerCase());
+  const twitchSignIn = $derived(!!tile.account && accounts.can('wallet', tile.account));
+  const subsShown = $derived(headerVisible(tile.account, twitchSignIn, shopState.sells[login]));
+  const subTier = $derived(tile.account ? shopState.subbed[`${tile.account}:${login}`] : null);
+  $effect(() => {
+    if (twitchSignIn) shopState.check(login);
+  });
+  $effect(() => {
+    if (subsShown && tile.account) shopState.checkSub(tile.account, login);
+  });
 </script>
 
 <!-- The header drags a tile in a tiled tab (U3); its buttons stay clickable. -->
@@ -98,6 +114,22 @@
       </button>
     {/each}
   </nav>
+  {#if subsShown && tile.account}
+    {@const account = tile.account}
+    <div class="subs">
+      <button
+        class="sub-btn"
+        aria-label={subTier ? `Subscribed · ${tierLabel(subTier)}` : 'Subscribe'}
+        use:tooltip={subTier ? `Subscribed · ${tierLabel(subTier)}` : 'Subscribe'}
+        onclick={() => shopState.show(account, login, { tab: 'subscribe' })}
+      >
+        <Icon name="star" size={14} /><span class="name">{subTier ? `Subscribed · ${tierLabel(subTier)}` : 'Subscribe'}</span>
+      </button>
+      <button class="sub-btn" aria-label="Gift subs" use:tooltip={'Gift subs'} onclick={() => shopState.show(account, login, { tab: 'gift', mode: 'community' })}>
+        <Icon name="gift" size={14} />
+      </button>
+    </div>
+  {/if}
   {@render actions?.()}
 </header>
 
@@ -220,6 +252,35 @@
       forced-color-adjust: none;
     }
   }
+  /* V116-SG1 Plain buttons, no accent. */
+  .subs {
+    display: flex;
+    gap: 2px;
+    flex: none;
+  }
+  .sub-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 7px;
+    background: none;
+    border: 0;
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .sub-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+  @container (max-width: 720px) {
+    .subs .name {
+      display: none;
+    }
+  }
   @container (max-width: 560px) {
     .name {
       display: none;
@@ -228,6 +289,9 @@
   @container (max-width: 320px) {
     header {
       gap: 4px;
+    }
+    .subs {
+      display: none;
     }
     nav button {
       padding: 0 5px;

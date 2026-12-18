@@ -114,3 +114,45 @@ pub async fn twitch_connect(app: AppHandle, account: String) -> CmdResult<bool> 
 pub fn twitch_connected(app: AppHandle) -> Vec<String> {
     twitch::connected(&app)
 }
+
+/// V116-SG9 What the channel sells and where the account stands (or signed out, `account`
+/// null). `recipient` picks the gift-to-one-person offers ("" = anyone).
+#[tauri::command]
+pub async fn subs_shop(
+    app: AppHandle,
+    account: Option<String>,
+    login: String,
+    recipient: Option<String>,
+) -> CmdResult<Option<cyex_twitch::gql::sub_shop::Shop>> {
+    subs::shop::shop(&app, account.as_deref(), &login, recipient.as_deref().unwrap_or_default()).await
+}
+
+/// V116-SG1 Whether the channel sells subs (the header's buttons).
+#[tauri::command]
+pub async fn subs_sells(app: AppHandle, login: String) -> CmdResult<bool> {
+    subs::shop::sells(&app, &login).await
+}
+
+/// V116-SG5 Whether `recipient` can get a gift of this product. `None`: no such user.
+#[tauri::command]
+pub async fn subs_can_gift(app: AppHandle, account: String, recipient: String, product_id: String) -> CmdResult<Option<bool>> {
+    subs::shop::can_gift(&app, &account, &recipient, &product_id).await
+}
+
+/// V116-SG5 Recipient suggestions.
+#[tauri::command]
+pub async fn subs_search_users(app: AppHandle, text: String) -> CmdResult<Vec<cyex_twitch::gql::sub_shop::User>> {
+    subs::shop::search_users(&app, &text).await
+}
+
+/// V116-SG7 Opens Twitch's checkout for a product in the account's Twitch window. Only a click
+/// on the pop-up's primary button calls this; paying happens on Twitch's page.
+#[tauri::command]
+pub async fn subs_checkout(
+    app: AppHandle,
+    account: String,
+    product: String,
+    checkout: cyex_twitch::gql::sub_shop::Checkout,
+) -> CmdResult<()> {
+    subs::shop::checkout(&app, &account, &product, &checkout).await
+}

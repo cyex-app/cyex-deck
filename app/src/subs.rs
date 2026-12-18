@@ -17,6 +17,7 @@ use ts_rs::TS;
 
 use crate::whispers::GqlCall;
 
+pub mod shop;
 #[cfg(feature = "mocks")]
 mod resub_mock;
 #[cfg(feature = "mocks")]
@@ -49,6 +50,10 @@ pub async fn mine(app: &AppHandle, account: &str) -> Result<Subs, String> {
 }
 
 pub async fn channel(app: &AppHandle, account: &str, login: &str) -> Result<Option<ChannelSub>, String> {
+    // V116-SG Mocks builds: the subs mock answers, never Twitch with the real sign-in.
+    if let Some(http) = shop::mock(app)? {
+        return api::channel(&http, cyex_twitch::gql::Auth::PUBLIC, login).await.map_err(failed);
+    }
     let c = call(app, account)?;
     let read = api::channel(&c.http, c.auth(), login).await.map_err(failed)?;
     #[cfg(feature = "mocks")]

@@ -261,6 +261,25 @@ pub async fn run(
             query: args.to_owned(),
         })),
         "popout" => Ok(Some(UiAction::Popout)),
+        // V116-SG2 The Subscribe and Gift pop-up; the chat view reads the rest of the line.
+        "subscribe" | "sub" | "gift" => {
+            let account = place.account().ok_or("Sign in to subscribe.")?;
+            if !crate::subs::shop::twitch_sign_in(app, account) {
+                return Err("Needs Sign in with Twitch on this account.".into());
+            }
+            if !place.ui {
+                return Err(format!("/{name} opens a pop-up. Type it in a chat."));
+            }
+            let gift = name == "gift";
+            let channel = match args.split_whitespace().next() {
+                Some(word) if !gift => login_arg(word)?,
+                _ => place.channel().to_owned(),
+            };
+            if !crate::subs::shop::sells(app, &channel).await.unwrap_or(true) {
+                return Err("This channel doesn’t have subs.".into());
+            }
+            Ok(Some(UiAction::Shop { gift, channel, args: if gift { args.trim().to_owned() } else { String::new() } }))
+        }
         // V114-41
         "settheme" => {
             let said = super::settheme::run(app, args)?;
@@ -388,6 +407,8 @@ pub(super) const OWN: &[&str] = &[
     "follow", "unfollow", "namehistory", "copy",
     // V114-41
     "settheme",
+    // V116-SG2
+    "subscribe", "sub", "gift",
 ];
 
 /// V107-Mb The app’s commands that never write to Twitch or 7TV: they show, open or change
@@ -404,6 +425,8 @@ const LOCAL: &[&str] = &[
     "namehistory", "copy",
     // V114-41
     "settheme",
+    // V116-SG2 They only open the pop-up; paying is on Twitch's page.
+    "subscribe", "sub", "gift",
 ];
 
 /// V107-Mb A built-in that writes to Twitch (or 7TV) as the account: anything not [`LOCAL`],
@@ -443,6 +466,8 @@ pub(super) const SIGNED_IN: &[&str] = &["me", "tl", "vote", "color", "cosmetics"
     "spam",
     // V111-56
     "follow", "unfollow",
+    // V116-SG2
+    "subscribe", "sub", "gift",
 ];
 
 /// V112-24 Which service an emote command goes to: by the id or link, else by whose set in that

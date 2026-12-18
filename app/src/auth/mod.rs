@@ -140,9 +140,18 @@ pub fn update_accounts(app: &AppHandle, f: impl FnOnce(&mut Accounts) -> bool) -
 
 pub fn snapshot(app: &AppHandle) -> AuthSnapshot {
     let auth = app.state::<Auth>();
-    AuthSnapshot {
-        accounts: views(&accounts(app), &auth.vault, &auth.seventv, &auth.cyextv, unix_now()),
+    #[allow(unused_mut)]
+    let mut accounts = views(&accounts(app), &auth.vault, &auth.seventv, &auth.cyextv, unix_now());
+    // V116-SG Mocks builds with the subs mock: every account shows the Subscribe and Gift buttons.
+    #[cfg(feature = "mocks")]
+    if crate::subs::shop::mock_on(app) {
+        for a in &mut accounts {
+            if !a.features.contains(&cyex_auth::caps::Feature::Wallet) {
+                a.features.push(cyex_auth::caps::Feature::Wallet);
+            }
+        }
     }
+    AuthSnapshot { accounts }
 }
 
 pub fn notify(app: &AppHandle) {

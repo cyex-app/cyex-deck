@@ -25,6 +25,21 @@ pub async fn open(app: &AppHandle, account: &str, url: &str) -> Result<(), Strin
     open_url(app, account, twitch_url(url)?)
 }
 
+/// V116-SG7 Twitch's checkout page (built by `subs::shop`): twitch.tv, or the login mock's
+/// `/products/…` in a mocks build.
+pub fn open_checkout(app: &AppHandle, account: &str, url: &str) -> Result<(), String> {
+    let parsed: Url = url.parse().map_err(|_| "That isn’t a Twitch page.")?;
+    let mock = site(app).mock;
+    let ok = (parsed.scheme() == "https" && is_twitch(&parsed)) || on_mock(&parsed, mock.as_deref());
+    if !ok || !parsed.path().starts_with("/products/") {
+        return Err("That isn’t a Twitch page.".into());
+    }
+    open_url(app, account, parsed)
+}
+
+/// V116-SG8 Sent with the account when its Twitch window closes: the sub pop-up reads again.
+pub const CLOSED_EVENT: &str = "twitch-window:closed";
+
 fn open_url(app: &AppHandle, account: &str, url: Url) -> Result<(), String> {
     let accounts = crate::auth::accounts(app);
     let acc = accounts
@@ -60,7 +75,7 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
     let nav_app = app.clone();
     let pop_app = app.clone();
     let mock = site(app).mock;
-    WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(title)
         .inner_size(1100.0, 820.0)
         .min_inner_size(480.0, 420.0)
@@ -81,6 +96,13 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
         .on_new_window(move |u, features| popup(&pop_app, u, features))
         .build()
         .map_err(|e| e.to_string())?;
+    let (close_app, who) = (app.clone(), profile.to_owned());
+    window.on_window_event(move |e| {
+        if matches!(e, tauri::WindowEvent::Destroyed) {
+            use tauri::Emitter;
+            let _ = close_app.emit(CLOSED_EVENT, who.clone());
+        }
+    });
     Ok(())
 }
 
