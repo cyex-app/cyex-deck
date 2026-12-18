@@ -180,6 +180,10 @@ fn registry_file_is_current() {
         std::fs::write(path, &now).expect("write docs/commands/registry.json");
         return;
     }
+    // docs/ isn't published: a public checkout has no registry to compare against.
+    if !std::path::Path::new(path).exists() {
+        return;
+    }
     // tools/commands/sections.mjs adds these after the write; `npm run test:ui` checks them.
     const NODE_KEYS: [&str; 7] = [
         "current",
