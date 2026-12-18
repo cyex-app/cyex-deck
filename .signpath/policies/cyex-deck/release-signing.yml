@@ -1,0 +1,21 @@
+# SignPath pipeline policy for the signing policy "release-signing" of the project "cyex-deck".
+# Rename the folder or file if SignPath gives other slugs (.signpath/policies/<project>/<policy>.yml).
+# Every request is also approved by hand in SignPath (the Foundation's terms).
+
+github-build-policies:
+  version: '1.0'
+  # A re-run of a failed job may not sign; push a new tag or start a fresh run instead.
+  disallow_reruns: true
+  runners:
+    # SignPath Foundation: every job up to the signing request runs on a GitHub-hosted runner.
+    require_github_hosted: true
+
+# Branch protection, once a ruleset on main blocks force pushes (Settings > Rules > Rulesets).
+# Uncomment then; SignPath refuses to sign while the ruleset is missing.
+# github-scm-policies:
+#   version: '1.0'
+#   ruleset_constraints:
+#     - enforced_from: CURRENT_BUILD
+#       allow_bypass_actors: true
+#       rules:
+#         - type: non_fast_forward
