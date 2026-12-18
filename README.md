@@ -396,16 +396,14 @@ npm run test:ui
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
-Applies from the first signed Windows release. Until SignPath Foundation accepts the project, the installer is unsigned. Linux packages aren't signed this way.
+Applies to the Windows exe and installer from the first signed release. Until SignPath Foundation accepts the project, the installer is unsigned. Linux packages aren't signed this way.
 
-| Role | Members |
-|---|---|
-| Committers and reviewers | [seryxx](https://github.com/sery-yx) |
-| Approvers | [seryxx](https://github.com/sery-yx) |
+- Committers and reviewers: [seryxx](https://github.com/sery-yx)
+- Approvers: [seryxx](https://github.com/sery-yx)
 
-Every release is built on GitHub's own runners from this repository and approved by hand before it's signed.
+Only the committer above can change this repository; pull requests from anyone else are reviewed before they're merged. Every release is built from this repository on GitHub's own runners by [release-windows.yml](.github/workflows/release-windows.yml), and each signing request is approved by hand. Everyone on the team must use multi-factor authentication on GitHub and SignPath.
 
-**Privacy:** cyex deck sends data to other networked systems only as listed in [PRIVACY.md](PRIVACY.md). Twitch is needed to watch and chat. Every other service can be turned off in Settings, or is only reached when you use the feature. The Windows installer shows the same notice before it installs.
+**Privacy policy:** [PRIVACY.md](PRIVACY.md). This program sends data to other networked systems only as listed there. Twitch is needed to watch and chat; every other service can be turned off in Settings or is reached only when you use it. The Windows installer shows the same notice before it installs. The services' own privacy policies are linked at its end.
 
 ## Licence
 
