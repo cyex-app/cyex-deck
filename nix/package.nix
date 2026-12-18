@@ -1,5 +1,5 @@
 # L156 cyex deck for Nix: the released .deb, patched to run on nixpkgs' libraries.
-# `node tools/nix-bump.mjs <deb>` rewrites version and hash for each release.
+# Each release rewrites version and hash: release.ps1 -Linux calls tools/nix-release.ps1 (nix-bump.mjs).
 {
   lib,
   stdenv,
@@ -20,6 +20,7 @@
   libayatana-appindicator,
   gsettings-desktop-schemas,
   gst_all_1,
+  xdg-utils,
 }:
 
 let
@@ -38,8 +39,14 @@ stdenv.mkDerivation (finalAttrs: {
   pname = "cyex-deck";
   version = "0.1.14";
 
+  # The tag pads the patch to 2 digits (0.1.5 -> v0.1.05, release.ps1); the .deb keeps the semver.
   src = fetchurl {
-    url = "https://github.com/cyex-app/cyex-deck/releases/download/v${finalAttrs.version}/cyex-deck_${finalAttrs.version}_amd64.deb";
+    url =
+      let
+        v = lib.splitVersion finalAttrs.version;
+        tag = "v${lib.elemAt v 0}.${lib.elemAt v 1}.${lib.fixedWidthNumber 2 (lib.toInt (lib.elemAt v 2))}";
+      in
+      "https://github.com/cyex-app/cyex-deck/releases/download/${tag}/cyex-deck_${finalAttrs.version}_amd64.deb";
     hash = "sha256-KZ7cfSi9UeXSp4XZ9a5Un0B8yhK8BPnL6u+8Oxm+XxI=";
   };
 
@@ -93,12 +100,14 @@ stdenv.mkDerivation (finalAttrs: {
 
   # Nix owns the files: the app never downloads or replaces itself (L156; 0.1.14 has no AppImage
   # to replace either). The app sets its own WebKit and GStreamer switches at start (L81, L123,
-  # L137), as on any Linux, so none are set here.
+  # L137), as on any Linux, so none are set here. xdg-utils goes last on PATH: links open with the
+  # system's own xdg-open when it has one, else with this one.
   preFixup = ''
     gappsWrapperArgs+=(
       --set CYEX_NO_SELF_UPDATE 1
       --unset APPIMAGE
       --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" gstPlugins}"
+      --suffix PATH : "${lib.makeBinPath [ xdg-utils ]}"
     )
   '';
 
