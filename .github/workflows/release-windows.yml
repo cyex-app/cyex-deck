@@ -40,6 +40,9 @@ env:
 
 jobs:
   windows:
+    # Skipped until SignPath has accepted the project and its variables are set, so a tag pushed
+    # before that doesn't end in a failed run.
+    if: vars.SIGNPATH_ORGANIZATION_ID != ''
     runs-on: windows-latest
     # About 25 min of build plus two manual approvals (up to 2 h each).
     timeout-minutes: 300
