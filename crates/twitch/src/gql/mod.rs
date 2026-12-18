@@ -41,6 +41,7 @@ pub mod smilies;
 pub mod standing;
 mod stories;
 pub mod teams;
+pub mod sub_shop;
 pub mod subs;
 mod users;
 mod videos;

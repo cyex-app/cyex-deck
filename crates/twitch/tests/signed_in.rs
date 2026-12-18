@@ -568,3 +568,45 @@ async fn mod_actions_history_and_topics() {
         }
     }
 }
+
+/// V116-SG Reads only: what the shop answers for this sign-in (offers, bundles, gift months).
+/// Prints counts, currencies and month lists, never the token. Run with
+/// `CYEX_TEST_ACCOUNT=<cyexbot id>` so the owner's account isn't used.
+#[tokio::test]
+#[ignore = "network, signed in"]
+async fn subs_offers_reads() {
+    let http = Http::new().unwrap();
+    let (token, client_id) = gql_sign_in();
+    let auth = Auth {
+        client_id: &client_id,
+        token: Some(&token),
+    };
+    for login in ["xqc", "pokimane"] {
+        let Some(s) = gql::sub_shop::shop(&http, auth, login, "").await.unwrap() else {
+            println!("{login}: gone");
+            continue;
+        };
+        println!(
+            "{login}: signed in {}, country {:?}, tax included {}, gifts given {:?}, sub badges {}, gift badges {}",
+            s.signed_in,
+            s.country,
+            s.tax_included,
+            s.gifts_given,
+            s.sub_badges.len(),
+            s.gift_badges.len()
+        );
+        for t in &s.tiers {
+            let months = |o: &[gql::sub_shop::Offer]| o.iter().map(|o| o.months).collect::<Vec<_>>();
+            println!(
+                "  {} {}: emotes {}, self {:?}, gift {:?}, community {:?}, currency {:?}",
+                t.tier,
+                t.product,
+                t.emotes.len(),
+                months(&t.offers),
+                months(&t.gift_months),
+                t.community.as_ref().map(|c| (c.min, c.max, c.deals.len())),
+                t.gift_months.first().and_then(|o| o.price.as_ref()).map(|p| &p.currency)
+            );
+        }
+    }
+}
