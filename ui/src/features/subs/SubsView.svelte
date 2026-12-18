@@ -15,6 +15,7 @@
   import { latest } from '../../lib/latest';
   import { toast } from '../../lib/toast.svelte';
   import { canStop, months, standing, subsGate, tierLabel } from './labels';
+  import { pageGate } from './pageGate.svelte';
   import { errorText } from '../../lib/errors';
   import Loading from '../../components/Loading.svelte';
   import NeedsSignIn from '../../components/NeedsSignIn.svelte';
@@ -66,8 +67,9 @@
     }
   }
 
+  /** V116-SG14 Asks for the one Twitch sign-in first when the window has none. */
   function page(kind: TwitchPage, login: string | null = null) {
-    if (account) subsIpc.page(account, kind, login).catch((e) => toast.error(errorText(e)));
+    if (account) void pageGate.open(account, kind, login);
   }
 
   async function stop(id: string, name: string) {

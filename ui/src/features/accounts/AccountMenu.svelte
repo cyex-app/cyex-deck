@@ -7,7 +7,6 @@
   import { openMenuAt, type MenuEntry } from '../../components/menu.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import { accountsIpc } from '../../ipc/accounts';
-  import { subsIpc } from '../../ipc/subs';
   import { accounts } from '../../lib/accounts.svelte';
   import { errorText } from '../../lib/errors';
   import { lockFor } from '../../lib/gate';
@@ -16,6 +15,7 @@
   import { unlock } from '../unlock/unlock.svelte';
   import { accountRows } from './accountMenu';
   import { twitchPages } from './twitchPages.svelte';
+  import { pageGate } from '../subs/pageGate.svelte';
 
   twitchPages.watch();
 
@@ -60,11 +60,11 @@
   }
 
   function wallet() {
-    if (current) subsIpc.page(current.userId, 'wallet').catch((e) => toast.error(errorText(e, 'open the wallet')));
+    if (current) void pageGate.open(current.userId, 'wallet', null, 'open the wallet');
   }
 
   function bits() {
-    if (current) subsIpc.page(current.userId, 'bits').catch((e) => toast.error(errorText(e, 'open Bits')));
+    if (current) void pageGate.open(current.userId, 'bits', null, 'open Bits');
   }
 
   /** Asks what to unlock: subscriptions and wallet, and maybe 7TV too. */

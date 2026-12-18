@@ -79,12 +79,33 @@ pub async fn twitch_page(
     kind: String,
     login: Option<String>,
 ) -> CmdResult<()> {
-    let url = subs::page(&kind, login.as_deref().unwrap_or_default()).ok_or("That page isn’t available.")?;
-    // V102-20 Payment methods and subs wait for Twitch's own sign-in.
-    if crate::auth::helix_token(&app, &account).is_none() {
+    let url = page_url(&app, &account, &kind, login.as_deref())?;
+    twitch::open(&app, &account, &url).await
+}
+
+/// The page's address, once the account may open it (V102-20: payment methods and subs wait for
+/// Twitch's own sign-in).
+fn page_url(app: &AppHandle, account: &str, kind: &str, login: Option<&str>) -> Result<String, String> {
+    let url = subs::page(kind, login.unwrap_or_default()).ok_or("That page isn’t available.")?;
+    // Mocks builds with the subs mock: every account counts (as for the checkout).
+    if !subs::shop::twitch_sign_in(app, account) {
         return Err("Sign in with Twitch first.".into());
     }
-    twitch::open(&app, &account, &url).await
+    Ok(url)
+}
+
+/// V116-SG14 Twitch's login in the account's Twitch window, then the same window goes on to the
+/// page (`twitch_page`'s kinds). Only from the "Sign in" of the explained step. `false`: the
+/// window was closed first or it took too long.
+#[tauri::command]
+pub async fn twitch_page_sign_in(
+    app: AppHandle,
+    account: String,
+    kind: String,
+    login: Option<String>,
+) -> CmdResult<bool> {
+    let url = page_url(&app, &account, &kind, login.as_deref())?;
+    twitch::connect_page(&app, &account, &url).await
 }
 
 /// Opens any twitch.tv address in the account's Twitch window, e.g. from the bell.
