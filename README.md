@@ -8,12 +8,12 @@
 <h1 align="center">cyex deck</h1>
 
 <p align="center">
-  A light Twitch app for Windows. Streams, chat, the miner, mod tools and your own stream in one window,<br>
+  A light Twitch app for Windows and Linux. Streams, chat, the miner, mod tools and your own stream in one window,<br>
   so you never need twitch.tv or Chatterino again.
 </p>
 
 <p align="center">
-  <a href="https://github.com/cyex-app/cyex-deck/releases"><b>Download for Windows</b></a>
+  <a href="https://github.com/cyex-app/cyex-deck/releases"><b>Download</b></a>
   &nbsp;·&nbsp; <a href="#install">Install</a>
   &nbsp;·&nbsp; <a href="#features">Features</a>
   &nbsp;·&nbsp; <a href="#shortcuts">Shortcuts</a>
@@ -22,11 +22,11 @@
 
 ![Four streams of one event in a grid, with one chat beside them](.github/screenshots/tiles.webp)
 
-> **Test build 0.1.06.** Windows 10 or 11, 64-bit. Not affiliated with Twitch. The app uses Twitch's internal API the way other third-party clients do, so use it at your own risk.
+> **Test build 0.1.15.** Windows 10 or 11 (64-bit) and Linux (x86_64). Not affiliated with Twitch. The app uses Twitch's internal API the way other third-party clients do, so use it at your own risk.
 
 ## Why cyex deck
 
-- **Light.** Most of the app is Rust. The installer is about 6 MB, and with one chat open the app uses about 150 MB of memory. Each extra chat adds only a little, and it has been tested with 100 tabs.
+- **Light.** Most of the app is Rust. The installer is about 6 MB, and with one chat open the app uses about 150 MB of memory. Each extra chat adds only a little, and it has been tested with 100 tabs and 200 signed-in chats.
 - **Everything in one place.** Watching, chatting, channel points, moderation, your own stream and your Twitch account all live in one app.
 - **Made for many channels.** Put streams and chats side by side, group your tabs, pop them out onto other screens and save the whole layout.
 - **Chatterino comforts built in.** 7TV, BTTV and FFZ, highlights, filters, custom commands, logs, usercards and Lua plugins. You can bring your Chatterino tabs along too.
@@ -39,15 +39,17 @@
 
 - **Tabs:** any number of them, each showing stream and chat, only the stream or only the chat. Tabs are tied to the channel's user id, so renamed channels stay put. You can give tabs your own names, emoji included.
 - **Tiles:** several channels in one tab. Drag them around, and drop a chat on any side of its stream. Every tab keeps its own layout.
-- **Tab bar:** put it on any side of the window and group your tabs. Compact size and "only live tabs" are there too. Live tabs show a red dot, reruns a yellow one.
+- **Tab bar:** put it on any side of the window and group your tabs. Side lists can be dragged wider or narrower. Pin and colour tabs, sort them (A–Z, live first, most viewers) with Undo, and use compact size or "only live tabs". Live tabs show a red dot, reruns a yellow one.
 - **Windows:** pop out tabs, chats, the mod view, the stream manager or whispers onto other screens. Closing a pop-out puts it back where it came from. You can save window layouts and minimize to the tray.
 - **Small windows** rearrange themselves: the chat moves under the stream and chats stack.
 - **Player:** live, VODs, clips and stories, with ad blocking built in. You also get audio only, low latency, video stats and VOD speed.
-- **VODs** resume where you left off, preview on the timeline and replay their chat.
+- **Rewind:** pause a live stream and play returns to live. Go back up to 30 minutes, even on channels without Twitch's rewind, and use the Live button. Chat spikes, raids and hype trains show as moments on the seek bar.
+- **VODs** resume where you left off, preview on the timeline and replay their chat. Clip a VOD from where you are, and save any clip as an MP4.
+- **Theatre mode** (Alt+T) and one stream with sound in multi-view.
 - **Mini player:** keeps the stream running while you browse the channel's About page, clips and videos.
 - **Out of sight, still playing:** a stream keeps playing when you switch to a tab without one. After a minute out of sight it drops to the lowest quality, and switches back when you return.
 - **Clips:** make one from any live channel, with Twitch's own editor or as the last 30 seconds. Clip links in chat play in the app.
-- **Media keys** and Windows' media controls work. Picture in picture, and fullscreen on any monitor.
+- **Media keys** and the system media controls work. Picture in picture, and fullscreen on any monitor.
 - **Channel points and watch time** count as they do on twitch.tv (with a code sign-in).
 
 ### Chat
@@ -59,9 +61,9 @@
   </tr>
 </table>
 
-- **Emotes:** Twitch, 7TV, BTTV and FFZ, with zero-width emotes, personal emotes and live "emote added" notices. The emote menu has favorites, most used, emoji, and the channel's sub emotes you don't have.
-- **Badges and paints:** from Twitch, 7TV, BTTV and FFZ, each with its own switch.
-- **Everything Twitch has:** replies, pinned messages, redemptions, polls, predictions, power-ups, GIFs, a badge picker and a name color picker.
+- **Emotes:** Twitch, 7TV, BTTV, FFZ and cyex.tv, with zero-width emotes, personal emotes and live "emote added" notices. The emote menu has favorites, most used, emoji, and the channel's sub emotes you don't have. Emotes scale up to 300 %, and 7TV pictures can come from 7TV's own server or cdn.lilb.dev.
+- **Badges and paints:** from Twitch, 7TV, BTTV, FFZ and cyex.tv, each with its own switch. Pick your own cyex badge and 7TV paint and badge in the app.
+- **Everything Twitch has:** replies (click one to open the whole thread), pinned messages, hype train bar, watch streaks, Bits cheers, redemptions, polls, predictions, power-ups, GIFs, a badge picker and a name color picker.
 - **Mentions:** your name plus your own words. Each one can be a whole word, match case, catch look-alike letters or be a regex in Rust, JavaScript or Python style. Each can also have its own color, Windows pop-up, sound and taskbar flash.
 - **Global mentions:** see your name in channels you don't have open, through the [logs.cyex.app](https://logs.cyex.app) feed. Matching happens on your PC, and your list never leaves it.
 - **Highlights:** first-time chatters, messages from web, mobile or other apps, and low-trust users for mods.
@@ -75,15 +77,18 @@
 - **History:** recent messages show when you join. When Twitch has none, they come from [logs.cyex.app](https://logs.cyex.app). Missed messages are filled in after a reconnect.
 - **Reading:** chat pauses while you hover or hold Alt. Link cards show the real domain, and you can translate messages or add a delay to match the stream.
 - **Recordings:** record a chat with its pictures and replay it later.
+- **Link cards:** previews of links on hover, from cyex's own server or Chatterino's, your pick.
 - **Usercards:** followers, account age, roles, sub length, earned badges from every provider, name history and logs by day. You can add a private nickname and note, or highlight that person. Mods also get Twitch's mod logs and quick actions.
 - **`#channel`** in a message opens that chat in a window of its own.
+- **Import:** Settings › Import brings over your tabs, highlights, commands, ignores and nicknames from Chatterino.
 
 ### Browse
 
 ![Discover with live streams](.github/screenshots/discover.webp)
 
 - **Home:** the channels you follow, live ones first, with a preview on hover. Grid or list, filter and sort, and favorites that work without signing in.
-- **Discover:** streams and categories, with tags and a language filter.
+- **Discover:** streams and categories, with tags and a language filter, clips by category and trending clips. It keeps its lists and returns to the exact spot.
+- **Recaps and schedules:** a Recaps row on Home, a channel's schedule in About and the next stream on offline follows.
 - **Multi-view:** Ctrl+click several live channels to open them side by side.
 - **Go to (Ctrl+K):** jump to any tab, followed channel or channel by name.
 
@@ -92,7 +97,9 @@
 - Collects channel points from your own list (drag to set the order) or from everything you follow, minus a skip list.
 - Claims bonus chests, moments and drops, joins raids, keeps watch streaks and can sit in chats.
 - Optional automatic bets on predictions, with strategies and filters, and community goals.
-- Stats per channel and a live log.
+- Watch priority rules you drag into order, starred channels, "Fill empty slots" and a Watching now panel that says why each channel is watched.
+- Badge campaigns earned in the background, and a Drops page with progress and Claim.
+- Stats per channel (points, time, streaks), a Bets page and a live log.
 
 ### Mod tools
 
@@ -108,10 +115,11 @@
 - An activity feed with filters, alerts you can replay or skip, and a mod actions log.
 - Chat modes, polls, predictions, raids, ads (run, snooze, schedule), markers and Stream Together.
 - **OBS text files:** live, title, category, viewers, uptime, followers and subs.
+- **Creator dashboard** in the account menu: clips, videos, followers, roles, channel points, moderation, schedule, supporters, power-ups and the teams your channel is on.
 
 ### Your Twitch account
 
-- Whispers, Twitch's notification bell, and live alerts per channel as Windows notifications.
+- Whispers, Twitch's notification bell, and live alerts per channel as system notifications.
 - Your subscriptions (renewal, resub, Prime) and payment methods through Twitch's own pages inside the app.
 - Display name, bio, name color and chat badge. Block and unblock users.
 - Several accounts with a default one. Each tab picks its own account, or none to read chat anonymously.
@@ -120,12 +128,15 @@
 
 ![Appearance settings with themes and the accent color](.github/screenshots/settings.webp)
 
-- Dark and light themes, your own accent color, and a theme editor with wallpapers and share codes.
+- Dark and light themes (including Mono dark and Mono light, with no accent color), your own accent color, and a theme editor with wallpapers and share codes.
+- **Names:** one setting for how names show across the app.
+- **Discord activity:** your Discord profile can say you are watching Twitch. Off until you turn it on, and never in streamer mode.
 - Five chat fonts built in, plus your own font files.
 - **Streamer mode:** always on, or only while a streaming app you list (like OBS) is running. It hides link previews, profile pictures, mod actions, whispers, sounds and notifications.
 - **Chat overlay:** a see-through chat window you can click through, for games.
 - **Hotkeys:** change every shortcut. Global hotkeys work while another app is in front.
 - **Settings search** across every option.
+- **Stats:** your own watch time per channel and category, heatmaps of when you watch and chat, chat activity and milestones. Off until you turn it on. Everything stays on this PC.
 - **Backup and sharing:** export all or some settings to a file or a share code, and import them again. Accounts and sign-ins are never part of it.
 
 ### Plugins
@@ -134,17 +145,29 @@ Lua 5.4 plugins add commands, change or hide chat lines, add Tab completions, po
 
 ## Install
 
-1. Download `cyex-deck_0.1.6_x64-setup.exe` from [Releases](https://github.com/cyex-app/cyex-deck/releases).
+### Windows
+
+1. Download `cyex-deck_0.1.15_x64-setup.exe` from [Releases](https://github.com/cyex-app/cyex-deck/releases).
 2. Run it. The installer isn't signed yet, so Windows SmartScreen may warn about it: click **More info**, then **Run anyway**.
 3. It installs for your Windows user only, without admin rights. If the WebView2 Runtime is missing, the installer downloads it. It's already on Windows 11 and on up-to-date Windows 10.
 
-**Update:** run the newer installer. Your settings, tabs and sign-ins stay.
+**Update:** the app checks every 8 hours and says when one is out. On Windows, run the newer installer; your settings, tabs and sign-ins stay.
 
-**Uninstall:** Windows Settings → Apps → Installed apps → cyex deck. Your data stays on the PC; see [Where your data lives](#where-your-data-lives).
+**Uninstall (Windows):** Windows Settings → Apps → Installed apps → cyex deck. Your data stays on the PC; see [Where your data lives](#where-your-data-lives).
 
-### Linux with Nix
+### Linux
 
-The flake wraps the released `.deb` (x86_64 only) and runs it on nixpkgs' WebKitGTK and GStreamer.
+x86_64 only. Download from [Releases](https://github.com/cyex-app/cyex-deck/releases):
+
+- **AppImage** (`cyex-deck_0.1.15_amd64.AppImage`): make it executable and run it. It needs Ubuntu 24.04, Mint 22, Debian 13, Fedora 40 or newer, and updates itself.
+- **.deb** (`cyex-deck_0.1.15_amd64.deb`) and **.rpm** (`cyex-deck-0.1.15-1.x86_64.rpm`): for older systems. They don't update themselves; the app tells you when a version is out and opens the release page.
+- **NixOS and Nix:** see below.
+
+Sign-ins are kept in the desktop's keyring (GNOME Keyring or KWallet). Without one you sign in again after each start. Video decodes in software; `CYEX_HW_DECODE=1 cyex-deck` uses your GPU's decoder instead.
+
+#### Nix
+
+The flake wraps the released `.deb` and runs it on nixpkgs' WebKitGTK and GStreamer.
 
 ```sh
 nix run github:cyex-app/cyex-deck            # try it
@@ -159,15 +182,11 @@ inputs.cyex-deck.url = "github:cyex-app/cyex-deck";
 
 # configuration.nix (cyex-deck is passed in through specialArgs)
 nixpkgs.overlays = [ cyex-deck.overlays.default ];
-nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "cyex-deck";
 environment.systemPackages = [ pkgs.cyex-deck ];
 ```
 
-- The app has no open-source licence, so nixpkgs counts it as unfree. `nix run` and `nix profile install` from the flake work as they are; the overlay needs the `allowUnfreePredicate` line above.
 - Updates come through Nix: `nix profile upgrade cyex-deck`, or `nix flake update cyex-deck` and a rebuild on NixOS. The app still tells you when a version is out, but never downloads one.
-- Data lives where every Linux install keeps it: settings in `~/.config/cyex-deck`, the rest in `~/.local/share/cyex-deck`, the web cache in `~/.local/share/app.cyex.deck`. Removing the package leaves them.
-- Video decodes in software; with `CYEX_HW_DECODE=1` it uses your system's VA-API driver. On NixOS that's `hardware.graphics.enable = true` (plus your GPU's VA driver). With Nix on another distro the store can't see the host's GPU drivers: run it through [nixGL](https://github.com/nix-community/nixGL) (`nixGL cyex-deck`) if the window stays blank or video stutters.
-- Sign-ins are kept in the desktop's keyring (GNOME Keyring or KWallet). Without one you sign in again after each start.
+- On NixOS, video needs `hardware.graphics.enable = true` (plus your GPU's VA driver) for `CYEX_HW_DECODE=1`. With Nix on another distro the store can't see the host's GPU drivers: run it through [nixGL](https://github.com/nix-community/nixGL) (`nixGL cyex-deck`) if the window stays blank or video stutters.
 
 ## First start
 
@@ -222,20 +241,21 @@ Global hotkeys (show or hide the app, streamer mode, overlay click-through) are 
 
 ## Where your data lives
 
-| What | Where |
-|---|---|
-| Settings, one file per area, with daily backups kept for 3 days | `%APPDATA%\cyex-deck\settings\` |
-| Plugins, recordings, fonts, wallpapers, miner stats | `%APPDATA%\cyex-deck\` |
-| OBS text files (the folder can be changed) | `%APPDATA%\cyex-deck\stream-status\` |
-| Sign-in tokens | Windows Credential Manager, never in files or exports |
-| Twitch's pages in the app | `%LOCALAPPDATA%\cyex-deck\twitch\` |
-| Browser cache | `%LOCALAPPDATA%\app.cyex.deck\` |
+| What | Windows | Linux |
+|---|---|---|
+| Settings, one file per area, with daily backups kept for 3 days | `%APPDATA%\cyex-deck\settings\` | `~/.config/cyex-deck/` |
+| Plugins, recordings, fonts, wallpapers, miner stats | `%APPDATA%\cyex-deck\` | `~/.local/share/cyex-deck/` |
+| OBS text files (the folder can be changed) | `%APPDATA%\cyex-deck\stream-status\` | `~/.local/share/cyex-deck/stream-status/` |
+| Sign-in tokens | Windows Credential Manager | The desktop keyring |
 
-To start fresh, close the app and delete these folders. **Settings → Backup and sharing** restores a daily backup.
+| Twitch's pages in the app | `%LOCALAPPDATA%\cyex-deck\twitch\` | `~/.local/share/cyex-deck/` |
+| Browser cache | `%LOCALAPPDATA%\app.cyex.deck\` | `~/.local/share/app.cyex.deck/` |
+
+Sign-in tokens never go into files or exports. To start fresh, close the app and delete these folders. **Settings → Backup and sharing** restores a daily backup.
 
 ## Good to know
 
-- `cyex-deck.exe --safe-mode` starts the app without running any plugin.
+- `cyex-deck.exe --safe-mode` (`cyex-deck --safe-mode` on Linux) starts the app without running any plugin.
 - Each Twitch account can join 100 chats. Channels it moderates don't count.
 - Twitch credits channel points for 2 channels at a time, so the miner takes them from the top of its list. Drops need the game account linked on Twitch first.
 - The mod view and the AutoMod queue need **Sign in with Twitch**.
@@ -246,28 +266,26 @@ To start fresh, close the app and delete these folders. **Settings → Backup an
 
 | Problem | What to do |
 |---|---|
-| SmartScreen blocks the installer | Click **More info**, then **Run anyway**. |
-| The window stays blank | Install or update the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). |
+| SmartScreen blocks the installer (Windows) | Click **More info**, then **Run anyway**. |
+| The window stays blank (Windows) | Install or update the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). |
 | Things broke after adding a plugin | Start with `--safe-mode`, then check the plugin's console (Settings → Plugins → `>_`). |
 | A feature is greyed out | Click its flag to sign in the way it needs. |
 
-### Linux
-
-Run `cyex-deck --diagnose` (AppImage: `./cyex-deck_<version>_amd64.AppImage --diagnose`) and send its output with `~/.local/share/cyex-deck/logs/start.log` and `player.log` when you report a problem. It lists versions, your session and GPU, which video decoder GStreamer picks, and what's missing.
+**Linux:** run `cyex-deck --diagnose` (AppImage: `./cyex-deck_<version>_amd64.AppImage --diagnose`) and send its output with `~/.local/share/cyex-deck/logs/start.log` and `player.log` when you report a problem. It lists versions, your session and GPU, which video decoder GStreamer picks, and what's missing.
 
 | Problem | What to do |
 |---|---|
-| The AppImage does nothing | Make it executable (file properties → *Allow executing as program*, or `chmod +x`). If cyex deck from the .deb is already running (check the tray), quit it first: only one copy runs at a time. |
+| The AppImage does nothing | Make it executable (file properties, *Allow executing as program*, or `chmod +x`). If cyex deck from the .deb is already running (check the tray), quit it first: only one copy runs at a time. |
 | "Cannot mount AppImage, please check your FUSE setup" | Install `fuse3` (it gives `fusermount3`), or start it with `APPIMAGE_EXTRACT_AND_RUN=1`. The AppImage doesn't need `libfuse2`. |
 | The AppImage says "GLIBC_2.39 not found" | It needs Ubuntu 24.04, Mint 22, Debian 13, Fedora 40 or newer. On older systems use the .deb or .rpm. |
-| "Stream stalled" over and over, or "The video stopped." | Install `gstreamer1.0-libav` and `gstreamer1.0-plugins-bad` (`--diagnose` says what's missing). cyex deck decodes video in software; `CYEX_HW_DECODE=1 cyex-deck` uses your GPU's decoder instead (try it only if software is too slow). |
+| "Stream stalled" over and over, or "The video stopped." | Install `gstreamer1.0-libav` and `gstreamer1.0-plugins-bad` (`--diagnose` says what's missing). `CYEX_HW_DECODE=1 cyex-deck` uses your GPU's decoder instead of software; try it only if software is too slow. |
 | Blank or flickering window (NVIDIA) | `WEBKIT_DISABLE_DMABUF_RENDERER=1 cyex-deck`. Still blank: also `WEBKIT_DISABLE_COMPOSITING_MODE=1`. |
 
 Found a bug? [Open an issue](https://github.com/cyex-app/cyex-deck/issues). Say what you did, what happened and what you expected, and add a screenshot if it helps.
 
 ## Plugins
 
-A plugin is a folder in `%APPDATA%\cyex-deck\plugins\<name>\` with an `info.json` and an `init.lua`. **Settings → Plugins** turns them on, shows each one's settings and has a console (`>_`) with its log and a Lua prompt.
+A plugin is a folder in `%APPDATA%\cyex-deck\plugins\<name>\` (`~/.local/share/cyex-deck/plugins/<name>/` on Linux) with an `info.json` and an `init.lua`. **Settings → Plugins** turns them on, shows each one's settings and has a console (`>_`) with its log and a Lua prompt.
 
 ```json
 {
@@ -308,11 +326,13 @@ The API uses Chatterino's `c2` names where they mean the same thing, so a Chatte
 
 ## Build from source
 
+The steps below are for Windows. The Linux packages are built from the `linux` branch of the source repo.
+
 ### What you need
 
 | | Why |
 |---|---|
-| Windows 10 or 11, 64-bit | The app is Windows-only. |
+| Windows 10 or 11, 64-bit | These steps are for Windows. |
 | [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) | Draws the app. |
 | [Visual Studio Build Tools 2022](https://visualstudio.microsoft.com/visual-cpp-build-tools/), workload **Desktop development with C++** | Rust needs its linker, and Lua is compiled from source. |
 | [Rust](https://rustup.rs) 1.90 or newer, MSVC toolchain | The app itself. |
@@ -370,3 +390,28 @@ npm run test:ui
 | `crates/` | `core`, `settings`, `twitch`, `auth`, `chat`, `player`, `emotes`, `miner`, `eventsub`, `moderation`, `plugins`. |
 | `ui/` | The Svelte 5 frontend. |
 | `logo/` | App icon and logo. |
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Applies from the first signed Windows release. Until SignPath Foundation accepts the project, the installer is unsigned. Linux packages aren't signed this way.
+
+| Role | Members |
+|---|---|
+| Committers and reviewers | [seryxx](https://github.com/sery-yx) |
+| Approvers | [seryxx](https://github.com/sery-yx) |
+
+Every release is built on GitHub's own runners from this repository and approved by hand before it's signed.
+
+**Privacy:** cyex deck sends data to other networked systems only as listed in [PRIVACY.md](PRIVACY.md). Twitch is needed to watch and chat. Every other service can be turned off in Settings, or is only reached when you use the feature. The Windows installer shows the same notice before it installs.
+
+## Licence
+
+Copyright (C) 2026 seryxx.
+
+cyex deck is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the full text.
+
+**Name and logo:** the licence covers the code, not the names "cyex" and "cyex deck" or the logo in `logo/`. They may be shared only as part of unchanged cyex deck builds; a fork or a changed build must use its own name and logo and must not look like it comes from cyex. See [logo/NOTICE.md](logo/NOTICE.md).
+
+Third-party parts keep their own licences (for example Twemoji, gemoji and the bundled fonts, with their licence files next to them).

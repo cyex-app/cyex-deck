@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration, slug "installer" (.github/workflows/release-windows.yml).
+  The NSIS installer (a PE file), uploaded by actions/upload-artifact as a zip with the one file.
+  The exe inside it is already signed (configuration "exe") before the installer is packed: NSIS
+  compresses its payload, so SignPath can't open it and only the installer itself is signed here.
+  The metadata is what Tauri's NSIS template writes (VIAddVersionKey ProductName, ProductVersion).
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="cyex-deck_${version}_x64-setup.exe" product-name="cyex deck" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

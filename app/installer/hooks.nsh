@@ -1,6 +1,10 @@
 ; V105-20 cyex deck's installer additions (Tauri's NSIS hooks): keep the old program until
 ; the new one is in place, and ask before closing a running app.
 
+; The privacy notice the installer shows (installer.nsi, page 2b). Tauri includes this file in
+; place, so __FILEDIR__ is app\installer. Keep PRIVACY.md plain ASCII: the page shows it as text.
+!define CYEX_PRIVACY "${__FILEDIR__}\..\..\PRIVACY.md"
+
 !macro NSIS_HOOK_PREINSTALL
   ; Runs before any file is written. Copying a running exe works.
   ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"

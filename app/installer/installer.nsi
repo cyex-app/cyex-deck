@@ -177,6 +177,19 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
   !insertmacro MUI_PAGE_LICENSE "${LICENSE}"
 !endif
 
+; 2b. Privacy notice (SignPath's terms: shown during install). PRIVACY.md at the repo root, path
+; from hooks.nsh. A licence-style page with a Next button: information, nothing to accept.
+; Passive installs (the in-app update) skip it like every other page.
+!ifdef CYEX_PRIVACY
+  !define MUI_PAGE_HEADER_TEXT "Privacy"
+  !define MUI_PAGE_HEADER_SUBTEXT "What cyex deck sends, and where to turn it off."
+  !define MUI_LICENSEPAGE_TEXT_TOP "Nothing to accept here. Scroll to read it all."
+  !define MUI_LICENSEPAGE_TEXT_BOTTOM "You can change all of this later in Settings. This text is also in PRIVACY.md on GitHub."
+  !define MUI_LICENSEPAGE_BUTTON "$(^NextBtn)"
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+  !insertmacro MUI_PAGE_LICENSE "${CYEX_PRIVACY}"
+!endif
+
 ; 3. Install mode (if it is set to `both`)
 !if "${INSTALLMODE}" == "both"
   !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive

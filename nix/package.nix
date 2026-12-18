@@ -117,8 +117,7 @@ stdenv.mkDerivation (finalAttrs: {
     description = "Light Twitch viewer: streams, chat and clips in one small native window";
     homepage = "https://github.com/cyex-app/cyex-deck";
     downloadPage = "https://github.com/cyex-app/cyex-deck/releases";
-    # No licence is published with the source: all rights reserved.
-    license = lib.licenses.unfree;
+    license = lib.licenses.gpl3Plus;
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
     platforms = [ "x86_64-linux" ];
     mainProgram = "cyex-deck";
