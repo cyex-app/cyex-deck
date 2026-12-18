@@ -62,34 +62,51 @@ pub fn is_answer(buf: &[u8]) -> bool {
         && u32_at(5) == Some(TAG)
 }
 
+/// L165 Connects the way libpulse does: non-blocking. A server that stopped accepting with its
+/// backlog full answers EAGAIN at once (`Full`; a blocking connect waited for good there, seen in
+/// WSL); no socket or a refusal is `Gone`. Connected, the socket is made blocking again.
+#[cfg(target_os = "linux")]
+fn connect(path: &std::path::Path) -> Result<std::os::unix::net::UnixStream, crate::sound::server::Probe> {
+    use crate::sound::server::Probe;
+    use std::os::fd::{FromRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
+
+    let bytes = path.as_os_str().as_bytes();
+    // SAFETY: plain libc calls on a zeroed sockaddr_un and a socket this function owns.
+    unsafe {
+        let mut addr: libc::sockaddr_un = std::mem::zeroed();
+        if bytes.len() >= addr.sun_path.len() {
+            return Err(Probe::Gone);
+        }
+        addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
+        for (d, s) in addr.sun_path.iter_mut().zip(bytes) {
+            *d = *s as libc::c_char;
+        }
+        let fd = libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC, 0);
+        if fd < 0 {
+            return Err(Probe::Stalled);
+        }
+        let owned = OwnedFd::from_raw_fd(fd);
+        let len = std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
+        if libc::connect(fd, (&raw const addr).cast(), len) != 0 {
+            let err = std::io::Error::last_os_error().raw_os_error();
+            return Err(if err == Some(libc::EAGAIN) { Probe::Full } else { Probe::Gone });
+        }
+        let s = std::os::unix::net::UnixStream::from(owned);
+        s.set_nonblocking(false).map_err(|_| Probe::Stalled)?;
+        Ok(s)
+    }
+}
+
 /// One probe: connect, AUTH, wait up to `limit` for the answer.
 #[cfg(target_os = "linux")]
 pub fn probe(path: &std::path::Path, cookie: &[u8], limit: std::time::Duration) -> crate::sound::server::Probe {
     use std::io::{Read, Write};
     use crate::sound::server::Probe;
-    use std::os::unix::net::UnixStream;
 
-    // A server that stopped accepting with its backlog full blocks `connect` for good (seen in
-    // WSL): it runs on a helper thread, at most one at a time, and counts as stalled meanwhile.
-    static CONNECTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if CONNECTING.swap(true, std::sync::atomic::Ordering::AcqRel) {
-        return Probe::Stalled;
-    }
-    let (tx, rx) = std::sync::mpsc::channel();
-    let to = path.to_owned();
-    let spawned = std::thread::Builder::new().name("sound probe".into()).spawn(move || {
-        let r = UnixStream::connect(&to);
-        CONNECTING.store(false, std::sync::atomic::Ordering::Release);
-        let _ = tx.send(r);
-    });
-    if spawned.is_err() {
-        CONNECTING.store(false, std::sync::atomic::Ordering::Release);
-        return Probe::Stalled;
-    }
-    let mut s = match rx.recv_timeout(limit) {
-        Ok(Ok(s)) => s,
-        Ok(Err(_)) => return Probe::Gone,
-        Err(_) => return Probe::Stalled,
+    let mut s = match connect(path) {
+        Ok(s) => s,
+        Err(p) => return p,
     };
     if s.set_read_timeout(Some(limit)).is_err() || s.set_write_timeout(Some(limit)).is_err() {
         return Probe::Stalled;
@@ -151,6 +168,62 @@ mod tests {
         v.push(b'L');
         v.extend_from_slice(&tag.to_be_bytes());
         v
+    }
+
+    /// L165 The probe on real sockets: a full backlog is told at once, not waited on.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn l165_probe_tells_full_stalled_gone_and_ok() {
+        use crate::sound::server::Probe;
+        use std::io::{Read, Write};
+        use std::os::fd::AsRawFd;
+        use std::os::unix::net::UnixListener;
+        use std::time::{Duration, Instant};
+
+        let dir = std::env::temp_dir().join(format!("cyex-l165-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let limit = Duration::from_millis(300);
+
+        assert_eq!(probe(&dir.join("none"), &[], limit), Probe::Gone);
+
+        // Listens, never accepts; backlog 1, then filled by plain connects (kept queued).
+        let full = dir.join("full");
+        let l = UnixListener::bind(&full).unwrap();
+        // SAFETY: re-listen on our own socket with a smaller backlog.
+        assert_eq!(unsafe { libc::listen(l.as_raw_fd(), 1) }, 0);
+        let mut queued = Vec::new();
+        for _ in 0..4 {
+            if let Ok(s) = connect(&full) {
+                queued.push(s);
+            }
+        }
+        let t = Instant::now();
+        assert_eq!(probe(&full, &[], limit), Probe::Full);
+        assert!(t.elapsed() < Duration::from_millis(200), "told at once, took {:?}", t.elapsed());
+        drop(l);
+
+        // Accepts, never answers.
+        let deaf = dir.join("deaf");
+        let l = UnixListener::bind(&deaf).unwrap();
+        let keep = std::thread::spawn(move || l.accept().map(|(s, _)| s));
+        assert_eq!(probe(&deaf, &[], limit), Probe::Stalled);
+        drop(keep.join());
+
+        // Answers AUTH with a reply.
+        let ok = dir.join("ok");
+        let l = UnixListener::bind(&ok).unwrap();
+        let srv = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut buf = vec![0u8; auth_packet(&[]).len()];
+            s.read_exact(&mut buf).unwrap();
+            s.write_all(&answer(COMMAND_REPLY, TAG)).unwrap();
+        });
+        assert_eq!(probe(&ok, &[], limit), Probe::Ok);
+        srv.join().unwrap();
+
+        drop(queued);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

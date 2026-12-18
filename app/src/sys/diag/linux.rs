@@ -389,6 +389,7 @@ pub fn run() {
     let sound = match crate::sys::audio::probe_sound_server() {
         Some(crate::sound::server::Probe::Ok) => "answers",
         Some(crate::sound::server::Probe::Stalled) => "STALLED (connected, no answer in 1 s)",
+        Some(crate::sound::server::Probe::Full) => "STALLED (not accepting, its queue is full)",
         Some(crate::sound::server::Probe::Gone) => "none (no socket or refused)",
         None => "not checked (tcp server)",
     };

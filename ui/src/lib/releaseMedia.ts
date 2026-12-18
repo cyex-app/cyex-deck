@@ -19,8 +19,9 @@ export function releaseMedia(el: HTMLMediaElement): { destroy(): void } {
   };
   return {
     destroy() {
-      // L148 Not while the sound server doesn't answer: it waits until then (park.ts).
-      if (soundGate.blocked) park(el, release);
+      // L148 Not while the sound server doesn't answer: it waits until then (park.ts). L165 Unless
+      // its pipeline never had a sink on that server.
+      if (soundGate.holds(el)) park(el, release);
       else release();
     },
   };

@@ -129,18 +129,19 @@ pub const REPEAT_RESTART: Duration = Duration::from_secs(10 * 60);
 
 /// L146 Whether a page loading `now` starts its players held: a hang restart ran under
 /// `HOLD_AFTER` ago (the reloaded page and the windows L138 reloads with it). L163 Only when
-/// holding helps: the sound system doesn't answer (L146's loop), or the restart is a repeat
-/// (`prev` under `REPEAT_RESTART` before it). A first restart for another reason (a slow first
-/// start on a busy disk) plays on, as the user had asked.
+/// holding helps: the restart is a repeat (`prev` under `REPEAT_RESTART` before it). A first
+/// restart for another reason (a slow first start on a busy disk) plays on, as the user had
+/// asked. L165 Never while the sound system doesn't answer: the page holds what would wait on it
+/// (`soundGate`), so the video plays without sound instead of waiting for a click.
 pub fn held_after(restart: Option<Instant>, prev: Option<Instant>, sound_stalled: bool, now: Instant) -> bool {
     let Some(r) = restart else { return false };
     let soon = now.saturating_duration_since(r) < HOLD_AFTER;
     let repeat = prev.is_some_and(|p| r.saturating_duration_since(p) < REPEAT_RESTART);
-    soon && (sound_stalled || repeat)
+    soon && repeat && !sound_stalled
 }
 
 /// L148 While the sound system doesn't answer, a hung page restarts at most this often (it
-/// comes back held, L146, with the note), not every 30 s: a restart right after would most
+/// comes back with the note, L165 playing without sound), not every 30 s: a restart right after would most
 /// likely hang the same way. A page that hangs for another reason still restarts, later.
 pub const STALL_RESTART_GAP: Duration = Duration::from_secs(120);
 
@@ -367,9 +368,18 @@ mod tests {
     #[test]
     fn l146_pages_soon_after_a_restart_start_held() {
         let t0 = Instant::now();
-        assert!(!held_after(None, None, true, t0));
-        assert!(held_after(Some(t0), None, true, t0 + secs(5)));
-        assert!(!held_after(Some(t0), None, true, t0 + HOLD_AFTER));
+        let r = t0 + secs(60);
+        assert!(!held_after(None, Some(t0), false, r));
+        assert!(held_after(Some(r), Some(t0), false, r + secs(5)));
+        assert!(!held_after(Some(r), Some(t0), false, r + HOLD_AFTER));
+    }
+
+    #[test]
+    fn l165_no_hold_for_the_sound_system() {
+        let t0 = Instant::now();
+        let r = t0 + secs(130);
+        assert!(!held_after(Some(r), None, true, r + secs(5)), "first restart, server stalled");
+        assert!(!held_after(Some(r), Some(t0), true, r + secs(5)), "a repeat while it stalls");
     }
 
     #[test]

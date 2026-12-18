@@ -1,7 +1,23 @@
 // L148 The sound server's state as the pages see it, and what a player owes once it's back.
 // Pure parts of soundGate.svelte.ts and the engine's hold (tested).
 
-export type ServerState = 'ok' | 'stalled' | 'gone';
+/** L165 'full': it stopped accepting and its backlog is full, so a connect fails at once. */
+export type ServerState = 'ok' | 'stalled' | 'full' | 'gone';
+
+/** L160 L165 Calls into a sound sink connected to the server wait on it now. */
+export const blocks = (s: ServerState): boolean => s === 'stalled' || s === 'full';
+
+/** L165 A media element's sound: `quiet` when its pipeline was built while no server could be
+ *  reached ("full" or "gone": the sink failed at once and the video plays without sound) or
+ *  it has none yet. Only a sink connected to the server waits on it. */
+export const holds = (s: ServerState, quiet: boolean): boolean => blocks(s) && !quiet;
+
+/** L165 A new source tears the old pipeline down (`holds`) and builds one that connects now:
+ *  that waits on a server that takes the connection and doesn't answer ("stalled"). */
+export const holdsLoad = (s: ServerState, quiet: boolean): boolean => s === 'stalled' || holds(s, quiet);
+
+/** L165 A pipeline built now gets no working sink: it plays without sound until reloaded. */
+export const buildsQuiet = (s: ServerState): boolean => s !== 'ok';
 
 export interface GateState {
   readonly state: ServerState;

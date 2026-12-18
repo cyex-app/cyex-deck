@@ -2,7 +2,8 @@
 //! server, on the page's main thread, for every pause, play, seek, volume change and player
 //! teardown, without a time limit: a stalled server froze every window (sweep A, 2026/12/08).
 //! A thread probes it about every 2 s (`sys::audio::probe_sound_server`, 1 s limit) and tells
-//! the pages "ok", "stalled" or "gone" (`sound:server`); they hold those calls until it's back.
+//! the pages "ok", "stalled", "full" (L165) or "gone" (`sound:server`); they hold those calls
+//! until it's back.
 //! The watchdog restarts a hung page at most every 2 min meanwhile (L148, `windows::paint`). Idle while
 //! no page has a player; never on the GTK thread. Windows: no probe, always "ok".
 
@@ -20,6 +21,9 @@ pub enum Probe {
     Ok,
     /// Connected, but no answer within the limit.
     Stalled,
+    /// L165 It stopped accepting and its backlog is full: a connect fails at once (EAGAIN), so a
+    /// new player's sound sink fails at once too and the video plays without sound.
+    Full,
     /// No socket, or it refused us.
     Gone,
 }
@@ -29,6 +33,7 @@ impl Probe {
         match self {
             Probe::Ok => "ok",
             Probe::Stalled => "stalled",
+            Probe::Full => "full",
             Probe::Gone => "gone",
         }
     }
@@ -51,6 +56,29 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 pub fn init(app: &AppHandle) {
     app.manage(Server::default());
+}
+
+/// L165 What the server looks like now. The first time, one probe right here (a blocking call:
+/// never on the GTK thread), so a page's first player never builds its pipeline on a guess: a
+/// sink built while the server takes connections and doesn't answer waits on it for up to 30 s.
+pub fn current(app: &AppHandle) -> &'static str {
+    let Some(s) = app.try_state::<Server>() else { return "ok" };
+    if let Some(p) = *lock(&s.state) {
+        return p.as_str();
+    }
+    if !crate::sys::audio::PROBES {
+        return "ok";
+    }
+    let p = crate::sys::audio::probe_sound_server().unwrap_or(Probe::Ok);
+    let mut st = lock(&s.state);
+    if st.is_none() {
+        *st = Some(p);
+        if p != Probe::Ok {
+            eprintln!("sound server: {}", p.as_str());
+            crate::windows::paint::sound_stalled(app, true);
+        }
+    }
+    st.unwrap_or(p).as_str()
 }
 
 /// A window has players (`on`) or none left. Returns what the server last looked like.

@@ -51,7 +51,7 @@ import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
 import { rung, stallLine, stallReason, type Rung } from './stallLadder';
 import { playerIpc } from '../../ipc/player';
 import { type Owed, owePlay, oweToggle } from './soundGate';
-import { soundGate } from './soundGate.svelte';
+import { type GateChange, soundGate } from './soundGate.svelte';
 import { handOff, park } from '../../lib/park';
 import { playRefusal, shownOf, StallWatch, type WatchCounts } from './stallWatch';
 import { isTorn, tornDue, tornStart } from './torn';
@@ -273,7 +273,9 @@ export class Engine {
       this.sight();
     });
     this.offPlayer = soundGate.add();
-    this.offBack = soundGate.onBack((lost) => void this.back(lost));
+    // L165 No pipeline yet: nothing of it waits on the sound server.
+    if (video.networkState === HTMLMediaElement.NETWORK_EMPTY) soundGate.empty(video);
+    this.offBack = soundGate.onChange((c) => void this.changed(c));
     this.off = () => {
       for (const [name, f] of Object.entries(set)) video.removeEventListener(name, f);
       unShown();
@@ -335,25 +337,31 @@ export class Engine {
 
   /** A deliberate pause, e.g. a clip over the rewound stream (Q22 b). */
   pause(): void {
-    if (soundGate.blocked) return void (this.owed = owePlay(this.owed, false));
+    if (this.held) return void (this.owed = owePlay(this.owed, false));
     this.st = askPause(this.st);
     this.video.pause();
   }
 
   /** The user's pause (the player's button, a key). L148 Owed while the sound server doesn't answer. */
   userPause(): void {
-    if (soundGate.blocked) return void (this.owed = oweToggle(this.owed, this.video.paused));
+    if (this.held) return void (this.owed = oweToggle(this.owed, this.video.paused));
     this.video.pause();
   }
 
-  /** L148 The sound server doesn't answer: this player holds its calls (the note shows). */
+  /** L148 The sound server doesn't answer: the note shows. L165 The player holds its calls only
+   *  while its sound sink is on that server (`held`); otherwise it plays without sound. */
   get soundHeld(): boolean {
     return soundGate.blocked && !!this.session;
   }
 
+  /** L148 L165 Calls into this video's sound wait now. */
+  private get held(): boolean {
+    return soundGate.holds(this.video);
+  }
+
   /** V1061-01 Play: a live player decides where it goes on (LivePlayer's play paths). */
   async resume(): Promise<void> {
-    if (soundGate.blocked) return void (this.owed = owePlay(this.owed, true));
+    if (this.held) return void (this.owed = owePlay(this.owed, true));
     const r = resumeStep(this.st, { live: this.live, holding: this.holding, dvr: this.dvr, hasHls: !!this.hls, now: performance.now() });
     this.st = r.s;
     // Played again mid-jump after a pause: the jump plays when it lands.
@@ -383,7 +391,7 @@ export class Engine {
   /** V1061-01/02/05 To the live point of this session, playing when asked. The rewind VOD,
    *  a stopped or missing session reopen the live stream instead. */
   async toLive(play = true): Promise<void> {
-    if (soundGate.blocked) return void (this.owed = { ...this.owed, live: true, play });
+    if (this.held) return void (this.owed = { ...this.owed, live: true, play });
     const r = toLiveStep(this.st);
     if (!r) return;
     clearTimeout(this.stopTimer);
@@ -490,7 +498,7 @@ export class Engine {
       return d;
     }
     // L148 No seek while the sound server doesn't answer.
-    if (soundGate.blocked) return null;
+    if (this.held) return null;
     this.edgeLeft--;
     this.moveIn(d);
     v.currentTime += d;
@@ -502,7 +510,7 @@ export class Engine {
    *  stream's start: placed by the segments' dates. */
   seekIn(t: number): void {
     if (!this.dvr) return;
-    if (soundGate.blocked) return void (this.owed = { ...this.owed, seek: t });
+    if (this.held) return void (this.owed = { ...this.owed, seek: t });
     if (this.replay) {
       const pos = posAt(this.pieces(), this.origin + t * 1000);
       if (pos === null) return;
@@ -567,7 +575,7 @@ export class Engine {
     this.offBack();
     // L151 Linux: the teardown waits on the sound server on the main thread, so a tab switch
     // only stops this one loading; it goes once the new tab's player plays (park.ts handOff).
-    const handoff = platform.os === 'linux' && !soundGate.blocked && this.hls !== null;
+    const handoff = platform.os === 'linux' && !this.held && this.hls !== null;
     if (handoff) {
       this.hls!.stopLoad();
       this.doomed.push(this.hls!);
@@ -591,18 +599,24 @@ export class Engine {
     const hls = this.hls;
     this.hls = null;
     if (!hls) return;
-    if (!soundGate.blocked) return hlsAnchor.retire(hls);
+    if (!this.held) return hlsAnchor.retire(hls);
     hls.stopLoad();
     this.doomed.push(hls);
   }
 
   /** L148 The sound server answers again: what was held goes. L149 After it had been gone the
-   *  player had lost its connection to it (no sound): it gets a new source. */
-  private async back(lost: boolean): Promise<void> {
-    for (const h of this.doomed.splice(0)) h.destroy();
+   *  player had lost its connection to it (no sound): it gets a new source. L165 So does a
+   *  player that started without sound; and on any change, what this video may do now goes
+   *  (e.g. "stalled" to "full": a video with no pipeline yet loads, without sound). */
+  private async changed(c: GateChange): Promise<void> {
+    if (this.gone) return;
+    if (c.back) for (const h of this.doomed.splice(0)) h.destroy();
     const o = this.owed;
+    const reload = c.back && !!this.hls && (c.lost || soundGate.isQuiet(this.video));
+    if ((o.load || reload) && soundGate.holdsLoad(this.video)) return;
+    if (this.held) return;
     this.owed = {};
-    if ((o.load || (lost && this.hls)) && this.session) {
+    if ((o.load || reload) && this.session) {
       if (!this.liveSrc) this.startAt = this.video.currentTime;
       await this.load();
     }
@@ -615,8 +629,14 @@ export class Engine {
   private async load(): Promise<void> {
     const session = this.session;
     if (!session || this.gone) return;
+    // L165 Not on a guess: the first source waits for Rust's first word on the sound server.
+    const known = soundGate.known();
+    if (known) {
+      await known;
+      if (this.session !== session || this.gone) return;
+    }
     // L148 A new source tears the old player down: not while the sound server doesn't answer.
-    if (soundGate.blocked) return void (this.owed = { ...this.owed, load: true });
+    if (soundGate.holdsLoad(this.video)) return void (this.owed = { ...this.owed, load: true });
     const n = ++this.loads;
     this.dropHls();
     this.failure = null;
@@ -630,6 +650,8 @@ export class Engine {
     const Hls = await loadHls();
     // rd-2 A newer load (or start) came meanwhile: it makes the instance, or two would load.
     if (this.session !== session || n !== this.loads || this.gone) return;
+    // L165 The server stopped answering meanwhile.
+    if (soundGate.holdsLoad(this.video)) return void (this.owed = { ...this.owed, load: true });
     this.dropHls();
     // L19 No MediaSource (WebKitGTK without GStreamer's plugins): say so, don't spin.
     if (platform.os === 'linux' && typeof Hls.isSupported === 'function' && !Hls.isSupported()) return this.fail('codecs');
@@ -741,6 +763,8 @@ export class Engine {
       });
     }
     hls.loadSource(this.audioNow ? session.audio : session.url);
+    // L165 The pipeline is built now: with a sound sink on the server only while it answers.
+    soundGate.built(this.video);
     hls.attachMedia(this.video);
   }
 
@@ -857,7 +881,7 @@ export class Engine {
    *  a click (WebKitGTK's autoplay policy): a press on play then plays. V116-17 (d) Every refusal
    *  is kept by name (`diag`); AbortError (a new source or seek replaced it) is expected and quiet. */
   private playNow(v: HTMLVideoElement = this.video): Promise<void> {
-    if (soundGate.blocked) {
+    if (this.held) {
       this.owed = owePlay(this.owed, true);
       return Promise.resolve();
     }
@@ -874,7 +898,7 @@ export class Engine {
   /** V110-F83 One more media-error recovery, if the budget allows. */
   private recoverMedia(): boolean {
     // L148 A recovery reattaches the video (a teardown): once the sound server is back.
-    if (soundGate.blocked) {
+    if (soundGate.holdsLoad(this.video)) {
       this.owed = { ...this.owed, load: true };
       return true;
     }
@@ -884,6 +908,7 @@ export class Engine {
     // V116-17 (e) The recovery reattaches and reloads: it owns the player until media is in
     // again, then the stall clock runs (no reopen on top of it).
     this.loaded = false;
+    soundGate.built(this.video);
     this.hls?.recoverMediaError();
     return true;
   }
@@ -1001,7 +1026,7 @@ export class Engine {
   /** Pauses for our own reasons: the pause event isn't the user's. */
   private quietPause(): void {
     // L148 Skipped while the sound server doesn't answer: what it served (a swap) waits too.
-    if (this.video.paused || soundGate.blocked) return;
+    if (this.video.paused || this.held) return;
     this.st = ownPaused(this.st);
     this.video.pause();
   }
@@ -1068,7 +1093,7 @@ export class Engine {
     this.st = c.s;
     if (!c.check) return;
     // Research s.7 #5: `startPosition` on an EVENT playlist isn't sure to hold.
-    if (soundGate.blocked) return;
+    if (this.held) return;
     if (Math.abs(this.video.currentTime - this.startAt) > 2) this.video.currentTime = this.startAt;
   }
 
@@ -1155,11 +1180,12 @@ export class Engine {
     const took = this.watch.take(counted);
     this.framesAt = shown;
     // L148 No reopen while the sound server doesn't answer (it tears the player down): the
-    // picture holds still until it's back.
+    // picture holds still until it's back. L165 Nor while the gate owes this player its source
+    // (a reopen only owed it again, and asked Twitch for a new session every 75 s).
     const r = stallStep(this.stall, {
       now,
       pos: v.currentTime,
-      active: active && !soundGate.blocked,
+      active: active && !this.held && !this.owed.load,
       ready,
       date,
       edge: this.edgeDate,

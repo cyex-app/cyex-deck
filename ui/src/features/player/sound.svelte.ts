@@ -105,8 +105,9 @@ export function useSound(tile: () => Tile | undefined, hushed: () => boolean = (
     toggleMute: () => change(volume || 0.5, !(muted || tabMuted()), true),
     apply: (video) => {
       // L148 Volume and mute wait while the sound server doesn't answer (WebKitGTK waits on it
-      // for each). Read here, the caller's effect runs again once it's back.
-      if (soundGate.blocked) return;
+      // for each). Read here, the caller's effect runs again once it's back. L165 Only a video whose
+      // sink is on that server waits.
+      if (soundGate.holds(video)) return;
       const s = split(volume);
       video.volume = s.element;
       video.muted = muted || hushed() || tabMuted();

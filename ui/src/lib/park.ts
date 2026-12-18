@@ -60,7 +60,7 @@ export function handOff(el: HTMLMediaElement, release: () => void): void {
   }
   const done = soundGate.add();
   lotFor().add(() => {
-    if (soundGate.blocked) {
+    if (soundGate.holds(el)) {
       park(el, release);
       return done();
     }

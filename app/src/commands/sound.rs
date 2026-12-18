@@ -22,10 +22,17 @@ pub async fn sound_permit(app: AppHandle, on: bool) -> CmdResult<()> {
 }
 
 /// L148 This window has players (`on`) or none left: the sound server is watched while any
-/// window has one. Answers "ok", "stalled" or "gone"; changes come as `sound:server`.
+/// window has one. Answers "ok", "stalled", "full" (L165) or "gone"; changes come as
+/// `sound:server`. L165 Async: the first answer may wait on one probe (up to about 1 s).
 #[tauri::command]
-pub fn sound_server_watch(app: AppHandle, window: tauri::Window, on: bool) -> &'static str {
-    sound::server::watch(&app, window.label(), on)
+pub async fn sound_server_watch(app: AppHandle, window: tauri::Window, on: bool) -> &'static str {
+    let known = sound::server::watch(&app, window.label(), on);
+    if !on {
+        return known;
+    }
+    tauri::async_runtime::spawn_blocking(move || sound::server::current(&app))
+        .await
+        .unwrap_or(known)
 }
 
 /// A sound file from your settings, or the chime (no path): the Play and test buttons.
