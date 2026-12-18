@@ -229,6 +229,14 @@ pub(crate) async fn batch(
     Ok(responses.into_iter().map(unwrap).collect())
 }
 
+/// V116-SG10 Several raw operations in one request, each answer as Twitch sent it (its data
+/// and its errors), for reads whose parts are judged one by one.
+pub(crate) async fn batch_raw(http: &Http, auth: Auth<'_>, ops: &[(&str, Value)]) -> Result<Vec<Response<Value>>> {
+    let body: Vec<Value> = ops.iter().map(|(q, v)| json!({ "query": q, "variables": v })).collect();
+    let req = request(http, auth).json(&body);
+    send_json(req).await
+}
+
 /// V110-U68 Several persisted operations in one request: (name, sha256, variables) each,
 /// answered like [`batch`].
 pub(crate) async fn batch_persisted(

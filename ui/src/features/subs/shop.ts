@@ -4,6 +4,7 @@
 import type { Checkout } from '../../ipc/bindings/Checkout';
 import type { ShopBadge } from '../../ipc/bindings/ShopBadge';
 import type { ShopDeal } from '../../ipc/bindings/ShopDeal';
+import type { ShopPart } from '../../ipc/bindings/ShopPart';
 import type { ShopPrice } from '../../ipc/bindings/ShopPrice';
 import type { ShopTier } from '../../ipc/bindings/ShopTier';
 
@@ -47,6 +48,18 @@ export function primaryLabel(price: ShopPrice | null, plusTax = false): string {
 /** V116-SG1 The header's buttons: only with Twitch's own sign-in and a channel that sells subs. */
 export function headerVisible(account: string | null, twitchSignIn: boolean, sells: boolean | undefined): boolean {
   return account !== null && twitchSignIn && sells === true;
+}
+
+/** V116-SG10 The line for a part of the pop-up that didn't load; the rest still works. */
+export function partLine(part: ShopPart): string {
+  switch (part) {
+    case 'standing':
+      return 'Can’t read your sub right now.';
+    case 'offers':
+      return 'Prices didn’t load. They’re on Twitch’s page.';
+    case 'bundles':
+      return 'Bundle prices didn’t load. They’re on Twitch’s page.';
+  }
 }
 
 export type ShopTab = 'subscribe' | 'gift';

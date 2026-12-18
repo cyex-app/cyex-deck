@@ -59,6 +59,16 @@ const authOnly = () => {
       break;
     }
   }
+  // V116-SG12 A login over another page (Twitch's modal): the fixed box round the card that
+  // covers the window is its backdrop.
+  const cardBox = document.querySelector('.cyex-auth-card');
+  let scrim = null;
+  for (let c = cardBox && cardBox.parentElement; c && c !== document.body; c = c.parentElement) {
+    const r = c.getBoundingClientRect();
+    if (getComputedStyle(c).position === 'fixed' && r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9) { scrim = c; break; }
+  }
+  document.querySelectorAll('.cyex-auth-scrim').forEach((o) => o !== scrim && o.classList.remove('cyex-auth-scrim'));
+  if (scrim) scrim.classList.add('cyex-auth-scrim');
   let card = field;
   for (let i = 0; i < 14 && card.parentElement && card.parentElement !== document.body; i++) {
     card = card.parentElement;

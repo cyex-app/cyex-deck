@@ -40,7 +40,7 @@ fn failed(e: cyex_twitch::Error) -> String {
     if e.is_network() {
         return "Couldn’t reach Twitch.".into();
     }
-    eprintln!("subs shop: {e}");
+    crate::crash::log_line(LOG, &format!("read failed: {e}"));
     "Can’t load subs right now.".into()
 }
 
@@ -64,7 +64,34 @@ pub async fn shop(app: &AppHandle, account: Option<&str>, login: &str, recipient
     if !recipient.is_empty() && !cyex_core::login::is_login(&recipient) {
         return Err("No one by that name.".into());
     }
-    with_auth(app, account, |http, pair| async move { api::shop(&http, gql_auth_or_public(pair.as_ref()), &login, &recipient).await }).await
+    let read = match mock(app)? {
+        // The mocked client sends its own stand-in sign-in; the token here only marks the read
+        // as signed in so every part is asked (it never leaves the mocked client).
+        Some(http) => {
+            let auth = cyex_twitch::gql::Auth { client_id: cyex_twitch::clients::GQL, token: account.map(|_| "mock") };
+            api::shop(&http, auth, &login, &recipient).await
+        }
+        None => {
+            let http = app.state::<Auth>().http.clone();
+            let pair = account.and_then(|a| gql_token(app, a));
+            api::shop(&http, gql_auth_or_public(pair.as_ref()), &login, &recipient).await
+        }
+    };
+    for f in &read.failures {
+        crate::crash::log_line(LOG, &log_text(&login, f));
+    }
+    read.shop.map_err(failed)
+}
+
+/// V116-SG10 What went wrong in a shop read, in `logs\subs.log`.
+const LOG: &str = "subs.log";
+
+/// `shop satxris: ShopOffers failed: service error at user.subscriptionProducts.0.offers`. Twitch's
+/// message and the part only: never a token or an address.
+fn log_text(login: &str, f: &api::Failure) -> String {
+    let how = if f.kept { "kept with an error" } else { "failed" };
+    let at = if f.path.is_empty() { String::new() } else { format!(" at {}", f.path) };
+    format!("shop {login}: {} {how}: {}{at}", f.op, f.message)
 }
 
 /// Whether the channel sells subs, signed out (the header's buttons).
@@ -95,12 +122,77 @@ fn base(app: &AppHandle) -> String {
     }
 }
 
-/// Opens Twitch's checkout for `product` in the account's Twitch window (V116-SG7).
-pub async fn checkout(app: &AppHandle, account: &str, product: &str, c: &api::Checkout) -> Result<(), String> {
+/// V116-SG11 What a click on the primary button did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "CheckoutOpen")]
+pub enum Opened {
+    /// Twitch's page is open in the account's Twitch window.
+    Opened,
+    /// The window isn't signed in to Twitch: nothing opened; the pop-up offers the sign-in.
+    SignIn,
+}
+
+/// V116-SG11 With the window signed in, the page opens; without, nothing does (Twitch would only
+/// show its own login over an empty page).
+pub fn decide(web_session: bool) -> Opened {
+    if web_session { Opened::Opened } else { Opened::SignIn }
+}
+
+/// The checkout address, once the account may use it (V102-20: Twitch's own sign-in on it).
+fn checkout_target(app: &AppHandle, account: &str, product: &str, c: &api::Checkout) -> Result<String, String> {
     let url = api::checkout_url(&base(app), product, c).ok_or("That page isn’t available.")?;
-    // As the other sub pages (V102-20): only with Twitch's own sign-in.
     if !twitch_sign_in(app, account) {
         return Err("Needs Sign in with Twitch on this account.".into());
     }
-    crate::windows::twitch::open_checkout(app, account, &url)
+    Ok(url)
+}
+
+/// Opens Twitch's checkout for `product` in the account's Twitch window (V116-SG7), if that
+/// window is signed in to twitch.tv (V116-SG11, the V113-14 session check).
+pub async fn checkout(app: &AppHandle, account: &str, product: &str, c: &api::Checkout) -> Result<Opened, String> {
+    let url = checkout_target(app, account, product, c)?;
+    let open = decide(crate::windows::twitch::holds_login(app, account).await);
+    if open == Opened::Opened {
+        crate::windows::twitch::open_checkout(app, account, &url)?;
+    }
+    Ok(open)
+}
+
+/// V116-SG11 Twitch's own login in the account's Twitch window (a normal web sign-in: the app
+/// puts no cookie or token in), then the same window goes on to the checkout. `false`: the
+/// window was closed first or it took too long.
+pub async fn checkout_sign_in(app: &AppHandle, account: &str, product: &str, c: &api::Checkout) -> Result<bool, String> {
+    let url = checkout_target(app, account, product, c)?;
+    crate::windows::twitch::connect_then(app, account, Some(&url)).await
+}
+
+/// V116-SG11 Whether the account's Twitch window is signed in to twitch.tv (for "More options
+/// on Twitch", which then signs in with `twitch_connect`).
+pub async fn web_session(app: &AppHandle, account: &str) -> bool {
+    crate::windows::twitch::holds_login(app, account).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sg11_no_page_without_the_web_session() {
+        assert_eq!(decide(false), Opened::SignIn);
+        assert_eq!(decide(true), Opened::Opened);
+    }
+
+    #[test]
+    fn sg10_log_lines_carry_the_part_and_message_only() {
+        let f = api::Failure {
+            op: "ShopOffers",
+            message: "service error".into(),
+            path: "user.subscriptionProducts.0.offers".into(),
+            kept: false,
+        };
+        assert_eq!(log_text("satxris", &f), "shop satxris: ShopOffers failed: service error at user.subscriptionProducts.0.offers");
+        let k = api::Failure { op: "ShopBundles", message: "service error".into(), path: String::new(), kept: true };
+        assert_eq!(log_text("x", &k), "shop x: ShopBundles kept with an error: service error");
+    }
 }
