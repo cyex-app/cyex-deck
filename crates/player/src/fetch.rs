@@ -12,9 +12,9 @@ pub const CODECS: &str = "h264";
 
 /// V116-19 How long the stream's master may take, token and usher together (`Live::master`), and
 /// usher's own limit for it (the client's 20 s gave up on a master that came at 21 s). The player
-/// waits a little longer (`MANIFEST_POLICY`, 60 s), so this answer, an error with its reason,
-/// comes first.
-pub const MASTER_LIMIT: std::time::Duration = std::time::Duration::from_secs(55);
+/// waits a little longer (`MANIFEST_POLICY`, 30 s), so this answer, an error with its reason,
+/// comes first. V116-21 25 s (was 55): the player gives up at 30 s.
+pub const MASTER_LIMIT: std::time::Duration = std::time::Duration::from_secs(25);
 
 /// How a live playlist is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
