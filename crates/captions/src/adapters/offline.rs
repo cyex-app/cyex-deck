@@ -403,6 +403,8 @@ impl OfflineBackend {
         cfg.decoding_method = method.as_ptr();
         cfg.max_active_paths = 4;
         match &m.kind {
+            // Pass 5: a single-file NeMo CTC model (e.g. FastConformer ES CTC) is named by type.
+            OfflineKind::SenseVoice { .. } if m.model_type == "nemo_ctc" => cfg.model.nemo_ctc = p(&a),
             OfflineKind::SenseVoice { .. } => {
                 cfg.model.sense_voice = SenseVoice {
                     model: p(&a),
@@ -537,7 +539,7 @@ impl RecognitionBackend for OfflineBackend {
 
     fn decode(&self, streams: &mut [&mut OfflineStream]) {
         for s in streams.iter_mut() {
-            let t = self.run(s.seg.audio());
+            let t = self.run(s.seg.audio(&self.seg));
             s.seg.set_text(t.trim().to_owned(), &self.seg);
         }
     }

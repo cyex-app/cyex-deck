@@ -24,6 +24,7 @@ export const t = {
   weightNames:['Regular','Semibold','Bold'],
   quality:'Caption quality', standard:'Standard', accurate:'High accuracy',
   accurateHint:'More accurate, uses about 900 MB while captions are on. Best for one or two streams.',
+  loadingAccurate:'Loading high accuracy…',
 };
 let names: Intl.DisplayNames | undefined;
 export function language(tag: string) {
@@ -38,7 +39,9 @@ export function status(s: CaptionStatus) {
   return t[s.source] + ' · ' + from + (s.shown && s.shown !== s.spoken ? ' → ' + language(s.shown) : '');
 }
 /** Pass 4: what the picture says when CC is on but can't caption. Only a stream without sound
- *  gets a line there (it would otherwise look like captions that never come). */
-export function notice(s: CaptionStatus) {
+ *  gets a line there (it would otherwise look like captions that never come). Pass 5: while the
+ *  High accuracy model loads (up to about 15 s from a slow drive) the picture says so too. */
+export function notice(s: CaptionStatus, accurate = false) {
+  if (s.state === 'starting') return accurate ? t.loadingAccurate : '';
   return s.state === 'unavailable' && s.reason === 'noAudio' ? t.noAudioNotice : '';
 }

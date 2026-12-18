@@ -142,14 +142,10 @@ fn p7_setup() {
     let es = by_id("es-fastconformer-1424").unwrap();
     assert_eq!(es.kind, Kind::Segment);
     assert!(es.gated);
-    assert_eq!(
-        es.setup,
-        Setup::Segments {
-            partial_every: 16_000,
-            min_chars: 2,
-            model_type: "nemo_transducer"
-        }
-    );
+    let Setup::Segments { partial_every, min_chars, model_type, .. } = es.setup else {
+        panic!("ES runs on segments");
+    };
+    assert_eq!((partial_every, min_chars, model_type), (16_000, 2, "nemo_transducer"));
     let fr = by_id("fr-zipformer-2023-04-14").unwrap();
     assert!(!fr.gated, "FR runs raw (pass 3: E3-ZFR-r)");
     assert!(fr.encoder.contains(".int8."));
@@ -161,6 +157,25 @@ fn p7_setup() {
     for v in ["standard", "", "ACCURATE", "x"] {
         assert_eq!(Tier::from_setting(v), Tier::Light);
     }
+}
+
+/// ES2 (pass 5): the ES pack keeps 20 s segments with a plain cut (finals as in pass 3) and slows
+/// its partials to every 2 s past 4 s.
+#[test]
+fn es2_segment_setup() {
+    let es = by_id("es-fastconformer-1424").unwrap();
+    assert_eq!(
+        es.setup,
+        Setup::Segments {
+            partial_every: 16_000,
+            min_chars: 2,
+            model_type: "nemo_transducer",
+            max_len: 320_000,
+            cut_search: 0,
+            late_from: 64_000,
+            partial_late: 32_000,
+        }
+    );
 }
 
 /// S4 the language a tile is captioned in.

@@ -3,7 +3,8 @@
 //! `tests/captions/decisions.md` pass 3):
 //!
 //! - Standard (light, default): EN = NeMo streaming FastConformer 480 ms int8 (gated);
-//!   ES = NeMo FastConformer ES 1424 h int8 on VAD segments with 1 s partials (gated);
+//!   ES = NeMo FastConformer ES 1424 h int8 on VAD segments with 1 s partials (gated; pass 5:
+//!   2 s partials past 4 s);
 //!   FR = streaming Zipformer FR 2023-04-14 int8 (raw).
 //! - High accuracy (opt-in): Nemotron 3.5 streaming 560 ms int8, one model for en/es/fr with the
 //!   language set per stream (gated).
@@ -51,6 +52,12 @@ pub enum Setup {
         /// Segment texts with fewer letters/digits are dropped (noise fillers).
         min_chars: usize,
         model_type: &'static str,
+        /// Pass 5: longest segment, quiet-point search before a forced cut, and the slower
+        /// partial cadence for long segments (`adapters::segment::SegConfig`), in samples.
+        max_len: usize,
+        cut_search: usize,
+        late_from: usize,
+        partial_late: usize,
     },
 }
 
@@ -158,6 +165,14 @@ pub const PACKS: &[Pack] = &[
             partial_every: 16_000,
             min_chars: 2,
             model_type: "nemo_transducer",
+            // Pass 5: partials every 2 s past 4 s halve the re-decode work of long segments
+            // (finals unchanged). 10 s segments cut at a pause (max_len 160.000, cut_search
+            // 48.000) would keep the runtime's memory at about 313 MiB instead of 446, but cost
+            // +0.008 WER on V1 eval: off until the owner decides (pass-5 questions.md).
+            max_len: 320_000,
+            cut_search: 0,
+            late_from: 64_000,
+            partial_late: 32_000,
         },
         gated: true,
         dir: "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8",

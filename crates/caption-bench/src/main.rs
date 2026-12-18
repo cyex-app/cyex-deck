@@ -134,6 +134,9 @@ fn pass2(flags: &HashMap<String, String>) -> Result<Pass2, String> {
         seg: cyex_captions::adapters::segment::SegConfig {
             partial_every: ms("partial-ms")?,
             max_len: (num("max-seg-s", 20.0)?.max(1.0) * 16_000.0) as usize,
+            cut_search: ms("cut-search-ms")?,
+            late_from: ms("late-from-ms")?,
+            partial_late: ms("partial-late-ms")?,
         },
         model_language: flags.get("model-language").cloned(),
         itn: !flags.contains_key("no-itn"),
@@ -168,6 +171,16 @@ fn pass2_note(p: &Pass2) -> String {
             p.seg.max_len / 16_000,
             p.itn
         ));
+        if p.seg.cut_search > 0 {
+            v.push(format!("forced cut at the quietest point of the last {} ms", p.seg.cut_search / 16));
+        }
+        if p.seg.late_from > 0 && p.seg.partial_late > 0 {
+            v.push(format!(
+                "partials every {} ms once a segment is {} ms long",
+                p.seg.partial_late / 16,
+                p.seg.late_from / 16
+            ));
+        }
         if !p.stream_options.is_empty() {
             v.push(format!("stream options {:?}", p.stream_options));
         }

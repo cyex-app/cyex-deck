@@ -56,7 +56,7 @@ pub fn load(root: &Path, p: &Pack) -> Result<AnyBackend, BackendError> {
             let kind = OnlineKind::Transducer { encoder, decoder, joiner, tokens };
             AnyBackend::Online(OnlineBackend::new(&rt_dir, &kind, 1, (2.4, 0.8, 20.0), &[], Some(vad))?)
         }
-        Setup::Segments { partial_every, min_chars, model_type } => {
+        Setup::Segments { partial_every, min_chars, model_type, max_len, cut_search, late_from, partial_late } => {
             let m = OfflineModel {
                 kind: OfflineKind::Transducer { encoder, decoder, joiner },
                 tokens,
@@ -67,10 +67,7 @@ pub fn load(root: &Path, p: &Pack) -> Result<AnyBackend, BackendError> {
                 min_chars,
                 model_type: model_type.to_owned(),
             };
-            let seg = SegConfig {
-                partial_every,
-                ..SegConfig::default()
-            };
+            let seg = SegConfig { partial_every, max_len, cut_search, late_from, partial_late };
             AnyBackend::Offline(OfflineBackend::new(&rt_dir, &m, Some(vad), seg)?)
         }
     })

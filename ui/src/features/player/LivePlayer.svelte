@@ -48,6 +48,8 @@
   import CcButton from '../captions/CcButton.svelte';
   import CaptionOverlay from '../captions/CaptionOverlay.svelte';
   import { notice } from '../captions/captionText';
+  import { accurateInstalled } from '../captions/onDevice.svelte';
+  import { quality } from '../captions/preferences';
   import GearButton from './GearButton.svelte';
   import Shell from './Shell.svelte';
   import Stats from './Stats.svelte';
@@ -98,7 +100,8 @@
   // captions pass 2: the real feed taps this player's video.
   const cc = captions(() => tile, globalLook, () => video, feed(() => video?.currentTime ?? 0, () => video), saveTile, saveDefaults);
   // captions pass 4: a stream without sound says so on the picture instead of staying blank.
-  const ccNotice = $derived(notice(cc.status));
+  // captions pass 5: and while the High accuracy model loads.
+  const ccNotice = $derived(notice(cc.status, quality() === 'accurate' && accurateInstalled()));
   const captionSettings = () => void notifyEvents.open({ kind: 'settings', page: 'general' });
   let shell = $state<Shell>();
   let engine = $state<Engine>();
@@ -581,7 +584,7 @@
     ></video>
     <!-- captions-ui -->
     {#if video && !pip && !failure && ((cc.enabled && (cc.text || ccNotice)) || cc.adjusting)}
-      <CaptionOverlay {video} {mini} look={cc.look} text={cc.text || ccNotice} adjusting={cc.adjusting}
+      <CaptionOverlay {video} {mini} look={cc.look} text={ccNotice || cc.text} adjusting={cc.adjusting}
         onchange={(v) => cc.change(v)} close={() => cc.adjusting = false} />
     {/if}
     {#if pip}<PipNotice name={whoName(tile.channel.login, tile.channel.name)} avatar={info?.avatar} />{/if}
