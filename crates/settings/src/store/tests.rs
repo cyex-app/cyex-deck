@@ -59,6 +59,43 @@ fn an_existing_install_stays_on_cyex_dark_or_light() {
     }
 }
 
+/// V116-24 A new install writes the miner with Mining and helper channels off; an install
+/// from before (other files there, no miner file, or a file without the keys) stays on.
+#[test]
+fn v116_24_miner_starts_off_only_for_a_new_install() {
+    use crate::schema::Miner;
+    let tmp = TempDir::new("store-miner-new");
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (mut store, _) = open(tmp.path(), &clock);
+    let m: Miner = store.read(Partition::Miner);
+    assert!(!m.enabled && !m.badges.find_channels);
+    store.flush().unwrap();
+    assert!(tmp.path().join("miner.json").exists());
+    let (store, _) = open(tmp.path(), &clock);
+    let m: Miner = store.read(Partition::Miner);
+    assert!(!m.enabled && !m.badges.find_channels, "after a restart");
+
+    for (name, file, want) in [
+        ("untouched", None, (true, true)),
+        ("bare", Some("{}"), (true, true)),
+        ("stored-off", Some(r#"{"enabled":false,"badges":{"findChannels":false}}"#), (false, false)),
+        ("stored-on", Some(r#"{"enabled":true,"badges":{"findChannels":true}}"#), (true, true)),
+    ] {
+        let tmp = TempDir::new(&format!("store-miner-{name}"));
+        fs::write(tmp.path().join("general.json"), "{}").unwrap();
+        if let Some(json) = file {
+            fs::write(tmp.path().join("miner.json"), json).unwrap();
+        }
+        let (mut store, _) = open(tmp.path(), &clock);
+        let m: Miner = store.read(Partition::Miner);
+        assert_eq!((m.enabled, m.badges.find_channels), want, "{name}");
+        store.flush().unwrap();
+        let (store, _) = open(tmp.path(), &clock);
+        let m: Miner = store.read(Partition::Miner);
+        assert_eq!((m.enabled, m.badges.find_channels), want, "{name} after a restart");
+    }
+}
+
 #[test]
 fn mark_dirty_writes_at_flush() {
     let tmp = TempDir::new("store-mark-dirty");

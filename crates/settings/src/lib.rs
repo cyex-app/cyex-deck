@@ -19,6 +19,8 @@ mod partition;
 mod paths;
 mod rescue;
 pub mod schema;
+/// V116-24
+pub mod services;
 mod store;
 pub mod theme_code;
 mod transfer;

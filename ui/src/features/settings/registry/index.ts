@@ -10,6 +10,7 @@ import { BADGES } from './badges.ts';
 import { CHAT } from './chat.ts';
 import type { Entry } from './entry';
 import { OUTGOING } from './outgoing.ts';
+import { SERVICES } from './services.ts';
 import { STREAMING } from './streaming.ts';
 import { USERCARD } from './usercard.ts';
 import { WATCHING } from './watching.ts';
@@ -17,7 +18,7 @@ import { WATCHING } from './watching.ts';
 export type { Entry } from './entry';
 export { GROUPS, PAGES, pageOf, type Page, type PageId } from './pages.ts';
 
-export const ENTRIES: readonly Entry[] = [...APP, ...ACCOUNT, ...CHAT, ...OUTGOING, ...USERCARD, ...BADGES, ...WATCHING, ...STREAMING];
+export const ENTRIES: readonly Entry[] = [...APP, ...ACCOUNT, ...CHAT, ...OUTGOING, ...USERCARD, ...BADGES, ...WATCHING, ...STREAMING, ...SERVICES];
 
 /** S2 Each hotkey is a result of its own, read from the hotkey list so new ones show up
  * without an entry. Rows on the Hotkeys page carry `hotkey:<action>`. */

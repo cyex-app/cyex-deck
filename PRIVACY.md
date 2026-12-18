@@ -4,12 +4,18 @@ cyex deck has no accounts of its own, no ads, no analytics, no telemetry and no 
 
 The app sends data only to the services listed here. Each one sees your IP address and the app's name and version. The list says what else goes there and how to turn it off. cyex.app and cyex.tv are run by the maker of cyex deck; the others are third parties with their own privacy policies (links at the end).
 
+## Turning services off
+
+The Windows installer shows a page after this notice, "Online services", with a box for each group under "On unless you turn it off". Untick one and the app starts with it off. The page shows on a new install only; updates keep your settings. The same switches are in Settings > Online services, and each service also has its own switches on the pages named below. The Linux packages have no installer page: use Settings > Online services.
+
 ## Needed to watch and chat
 
 - Twitch (twitch.tv, its API, chat, video and picture servers): the channels you open, your chat messages and, once you sign in, your Twitch account. You sign in on Twitch's own page, in your browser or in an app window that shows Twitch's site; your password goes only to Twitch. Twitch pages you open in the app (checkout, payment methods, subscriptions) are Twitch's website. This is the app's job, so it can't be turned off.
 - Emote, badge and avatar pictures load straight from the service that hosts them.
 
 ## On unless you turn it off
+
+Each group here is one switch on the installer page and in Settings > Online services.
 
 - 7TV, BetterTTV, FrankerFaceZ: the IDs of the channels you open, to load their emotes, badges and paints. Settings > Emotes and badges, one switch per service and per kind. 7TV pictures can come from the mirror cdn.lilb.dev instead: Settings > Emotes and badges > 7TV pictures from.
 - 7TV and BetterTTV presence: when you're signed in, your Twitch account and the chat you're in, so other people see your 7TV paint and badges. Settings > Emotes and badges > Send presence to 7TV and BTTV.
@@ -23,7 +29,7 @@ The app sends data only to the services listed here. Each one sees your IP addre
 
 ## Only when you use it
 
-- The miner (Twitch): once you turn on Extra Twitch features for an account (Settings > Accounts), the miner watches channels in the background with that account to collect points and drops: the channels in its list and, for Twitch's watch-time badges, up to 10 live channels per badge that it finds itself. Turn it off with the Mining switch in the Miner view; Settings > Miner > Find channels for badges and Earn badges on their own limit the badge part.
+- The miner (Twitch): off until you turn on Extra Twitch features for an account (Settings > Accounts) and then the Mining switch in the Miner view. While on, it watches the channels in its list in the background with that account to collect points, drops and Twitch's watch-time badges. With Settings > Miner > Find channels for badges (off unless you turn it on) it also finds up to 10 live channels per badge itself. Earn badges on their own limits which badges it goes for.
 - 7TV sign-in (api.7tv.app): only if you connect 7TV to an account. Your 7TV session and the paint and badges you pick. While you wait for 7tv.app to hand over the session, the app listens on 127.0.0.1 for up to 5 minutes. Settings > Accounts > 7TV sign-in, where you can also sign out.
 - cyex cosmetics (api.cyex.app): opening it from the account menu sends your Twitch sign-in token once, so the server can confirm who you are with Twitch. The server doesn't store or log the token. After that, your badge choices, codes and uploads.
 - cyex.tv sign-in (api.cyex.tv): only if you sign in there.

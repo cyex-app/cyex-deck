@@ -15,6 +15,7 @@ auto: boolean,
 picked: Array<string>, 
 /**
  * Look for live channels that can earn a badge when none in the list can. They are
- * shown while they are watched and never saved to the list.
+ * shown while they are watched and never saved to the list. V116-24 Off for a new
+ * install; a stored file without the key keeps the old meaning (on).
  */
 findChannels: boolean, };
