@@ -14,7 +14,7 @@ use ts_rs::TS;
 
 use crate::ads;
 use crate::backup::{self, Backups};
-use crate::fetch::{Fetch, Route};
+use crate::fetch::{Fetch, MASTER_LIMIT, Route};
 use crate::hls::master::{self, Variant};
 use crate::hls::media::{self, Media};
 use crate::replay::Shared;
@@ -61,6 +61,9 @@ struct State {
     variants: Option<Vec<Variant>>,
     /// V114-45 When `prefetch` loaded `variants`, until a master request used them (V114-M31).
     spare: Option<Instant>,
+    /// V116-19 When `prefetch` failed slowly (no answer in time, no connection) and how: the
+    /// master request that waited on it gets the same answer instead of asking usher again.
+    failed: Option<(Instant, Error)>,
     /// What each variant's player got so far.
     out: HashMap<usize, Stitcher>,
     backups: Backups,
@@ -81,6 +84,7 @@ impl<F: Fetch> Live<F> {
             state: Mutex::new(State {
                 variants: None,
                 spare: None,
+                failed: None,
                 out: HashMap::new(),
                 backups,
                 ad: AdState::None,
@@ -123,20 +127,31 @@ impl<F: Fetch> Live<F> {
         let mut st = self.state.lock().await;
         // V114-M31 The prefetched variants serve one request: a reload asks usher again.
         let spare = st.spare.take();
-        let variants = match st.variants.as_ref().filter(|_| reusable(spare, Instant::now())) {
+        let failed = st.failed.take();
+        let now = Instant::now();
+        let variants = match st.variants.as_ref().filter(|_| reusable(spare, now)) {
             Some(v) => v.clone(),
-            None => self.load(&mut st).await?,
+            None => match failed.filter(|(at, _)| reusable(Some(*at), now)) {
+                Some((_, e)) => return Err(e),
+                None => self.load(&mut st).await?,
+            },
         };
         Ok(master::render(&variants, |i| format!("{i}.m3u8")))
     }
 
     /// V114-45 Fetches the token and the variants now, before hls.js asks: its master request
     /// waits on this one (same lock) and reuses what it got. A failure is left to that request,
-    /// and a request that came first leaves nothing to do.
+    /// and a request that came first leaves nothing to do. V116-19 A slow failure (no answer in
+    /// `MASTER_LIMIT`, no connection) is that request's answer too: asking again doubled the wait.
     pub async fn prefetch(&self) {
         let mut st = self.state.lock().await;
-        if st.variants.is_none() && self.load(&mut st).await.is_ok() {
-            st.spare = Some(Instant::now());
+        if st.variants.is_some() {
+            return;
+        }
+        match self.load(&mut st).await {
+            Ok(_) => st.spare = Some(Instant::now()),
+            Err(e) if slow(&e) => st.failed = Some((Instant::now(), again(&e))),
+            Err(_) => {}
         }
     }
 
@@ -230,7 +245,10 @@ impl<F: Fetch> Live<F> {
     }
 
     async fn load(&self, st: &mut State) -> Result<Vec<Variant>> {
-        let text = self.fetch.live_master(&self.login, Route::Main).await?;
+        // V116-19 Token and usher together get `MASTER_LIMIT`; the player waits a little longer.
+        let text = tokio::time::timeout(MASTER_LIMIT, self.fetch.live_master(&self.login, Route::Main))
+            .await
+            .map_err(|_| too_slow())??;
         let variants: Vec<Variant> = master::parse(&text).into_iter().filter(|v| !v.portrait).collect();
         if variants.is_empty() {
             return Err(gone("no qualities"));
@@ -290,6 +308,34 @@ impl<F: Fetch> Live<F> {
 /// V114-45 Variants prefetched at `spare` still serve a master request at `now`.
 fn reusable(spare: Option<Instant>, now: Instant) -> bool {
     spare.is_some_and(|t| now.saturating_duration_since(t) < REUSE)
+}
+
+/// V116-19 No answer within `MASTER_LIMIT`.
+fn too_slow() -> Error {
+    Error::Api {
+        status: 504,
+        message: "Twitch didn't answer in time".into(),
+    }
+}
+
+/// V116-19 A failure that took its time (no answer, no connection): not worth asking again at once.
+fn slow(e: &Error) -> bool {
+    e.is_network() || e.status() == Some(504)
+}
+
+/// V116-19 The same failure for the request that waited on it (`Error` doesn't clone), as the
+/// player reads it (`app/src/player/protocol.rs`).
+fn again(e: &Error) -> Error {
+    let api = |status: u16, message: &str| Error::Api {
+        status,
+        message: message.into(),
+    };
+    match e {
+        Error::Api { status, message } => api(*status, message),
+        Error::Refused(code) => Error::Refused(code.clone()),
+        Error::Network(_) => api(502, "network"),
+        Error::Decode(_) => api(502, "unexpected answer"),
+    }
 }
 
 /// usher's answer for a channel that isn't live.
@@ -439,6 +485,45 @@ mod tests {
         live.prefetch().await;
         live.master().await.unwrap();
         assert_eq!(s.asked.lock().unwrap().len(), 2, "two asks, two usher calls, none for the prefetch");
+    }
+
+    #[tokio::test]
+    async fn v116_19_a_master_asked_while_the_prefetch_runs_waits_for_it() {
+        // hls.js asks while usher is still answering the prefetch: one usher call between them.
+        let s = script();
+        *s.master_wait.lock().unwrap() = Duration::from_millis(80);
+        let live = Live::new(&s, "xqc", OPTIONS);
+        let (_, master) = tokio::join!(live.prefetch(), async {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            live.master().await
+        });
+        assert!(master.is_ok());
+        assert_eq!(*s.asked.lock().unwrap(), ["master:popout"]);
+    }
+
+    #[tokio::test]
+    async fn v116_19_a_slow_failure_is_not_asked_again_at_once() {
+        // The prefetch got no answer in time: the master request that waited on it says so too,
+        // instead of waiting the whole limit again.
+        let s = script();
+        *s.master_status.lock().unwrap() = Some(504);
+        let live = Live::new(&s, "xqc", OPTIONS);
+        live.prefetch().await;
+        let e = live.master().await.unwrap_err();
+        assert_eq!(e.status(), Some(504));
+        assert_eq!(s.asked.lock().unwrap().len(), 1, "one usher call");
+        // A later ask (a retry, Try again) asks usher afresh.
+        *s.master_status.lock().unwrap() = None;
+        assert!(live.master().await.is_ok());
+        assert_eq!(s.asked.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn v116_19_slow_failures() {
+        assert!(slow(&too_slow()));
+        assert!(!slow(&gone("Can not find channel")));
+        assert_eq!(again(&too_slow()).status(), Some(504));
+        assert!(MASTER_LIMIT > Duration::from_secs(20), "more than the client's 20 s");
     }
 
     #[tokio::test]

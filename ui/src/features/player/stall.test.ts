@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { MASTER_WAIT_MS } from './recheck.ts';
 import { CLEAR_CHECKS, CLEAR_NEW_CHECKS, STALL_MS, START_MS, stallStart, stallStep, type StallAction, type StallState } from './stall.ts';
 import { StallWatch } from './stallWatch.ts';
 
@@ -246,4 +247,10 @@ test('V116-17 (c, e) a reopen or media recovery that loads 12 s gets no second t
     [STALL_MS, 'retry'],
     [23_000 + STALL_MS, 'retry'],
   ]);
+});
+
+test('V116-19 a start is not tried again while its master playlist may still come', () => {
+  assert.ok(START_MS > MASTER_WAIT_MS, 'a reopen at 45 s asked a slow master again');
+  const r = sim(MASTER_WAIT_MS, () => 0, { loading: () => true });
+  assert.deepEqual(r.out, []);
 });
