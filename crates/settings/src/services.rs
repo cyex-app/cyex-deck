@@ -1,5 +1,5 @@
 //! V116-24 Optional online services, in groups: one switch each in the installer (fresh
-//! installs) and in Settings › Online services. A group drives existing settings; it adds none.
+//! installs) and in Settings › About › Online services. A group drives existing settings; it adds none.
 //! Off sets every one of its settings off, on sets them back to their defaults (all on).
 //!
 //! The installer writes the choices to [`FIRST_RUN_FILE`] in the app's data folder; the app

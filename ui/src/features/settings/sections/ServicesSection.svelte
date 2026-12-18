@@ -1,6 +1,6 @@
 <!-- V116-24 Online services: one switch per group of optional services, as on the installer's
      page. Off turns each of its settings off; on puts them back on. Changed one by one on their
-     own pages, a group shows "Partly on". -->
+     own pages, a group shows "Partly on". V116-25 A block on Settings › About. -->
 <script lang="ts">
   import Row from '../../../components/Row.svelte';
   import Toggle from '../../../components/Toggle.svelte';
@@ -31,8 +31,8 @@
   }
 </script>
 
-<SectionHead title="Online services" level={2} page="services" />
-<p class="intro">Twitch is always on: the app needs it.</p>
+<SectionHead title="Online services" />
+<p class="intro">Services other than Twitch the app loads from. Off stops it. Twitch is always on: the app needs it.</p>
 
 {#each SERVICE_GROUPS as g (g.id)}
   {@const st = serviceState(values, g)}

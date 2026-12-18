@@ -69,12 +69,13 @@ test('V116-24 a group switch patches only its own settings, per partition', () =
   });
 });
 
-test('V116-24 settings search finds the page', () => {
+test('V116-24/25 settings search finds Online services on About', () => {
+  assert.ok(!PAGES.some((p) => (p.id as string) === 'services'), 'no page of its own');
   const docs = buildIndex([...ENTRIES], PAGES);
   for (const q of ['privacy', 'online services', 'telemetry', 'chat history', '7tv presence', 'update check']) {
     const hits = search(docs, q);
     assert.ok(
-      hits.some((h) => h.page.id === 'services'),
+      hits.some((h) => h.page.id === 'about' && h.entry.id.startsWith('services:')),
       `"${q}" finds Online services`,
     );
   }

@@ -59,7 +59,7 @@ FunctionEnd
 ; no settings folder yet (new or old name), not passive or silent (the in-app update), not
 ; /UPDATE. The choices go to first-run.ini in the app's data folder; the app applies them at
 ; its first start and deletes the file (crates/settings/src/services.rs, same ids).
-; Settings > Online services has the same switches.
+; Settings > About > Online services has the same switches.
 
 ; One row: a box (ticked = on) and what turning it off changes. $CyexSvc_<id> keeps the state
 ; while the user goes back and forth: empty (first visit) counts as ticked.
@@ -139,7 +139,7 @@ FunctionEnd
       Abort
     ${EndIf}
     ${IfThen} $(^RTL) = 1 ${|} nsDialogs::SetRTL $(^RTL) ${|}
-    ${NSD_CreateLabel} 0 0 100% 18u "Twitch is always on: the app needs it. The same switches are in Settings > Online services."
+    ${NSD_CreateLabel} 0 0 100% 18u "Twitch is always on: the app needs it. The same switches are in Settings > About > Online services."
     Pop $0
     !insertmacro CyexServiceRow emotes "7TV, BTTV and FFZ" "Off: only Twitch's own emotes and badges" 22
     !insertmacro CyexServiceRow presence "7TV and BTTV presence" "Off: others don't see your paint or badge" 36
@@ -184,7 +184,7 @@ FunctionEnd
       !insertmacro CyexServiceLine points
       FileClose $9
     ${Else}
-      DetailPrint "Couldn't save the online services choices. Change them in Settings > Online services."
+      DetailPrint "Couldn't save the online services choices. Change them in Settings > About > Online services."
     ${EndIf}
   ${EndIf}
 !macroend
