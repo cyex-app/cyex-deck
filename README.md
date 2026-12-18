@@ -280,6 +280,7 @@ Sign-in tokens never go into files or exports. To start fresh, close the app and
 | The AppImage says "GLIBC_2.39 not found" | It needs Ubuntu 24.04, Mint 22, Debian 13, Fedora 40 or newer. On older systems use the .deb or .rpm. |
 | "Stream stalled" over and over, or "The video stopped." | Install `gstreamer1.0-libav` and `gstreamer1.0-plugins-bad` (`--diagnose` says what's missing). `CYEX_HW_DECODE=1 cyex-deck` uses your GPU's decoder instead of software; try it only if software is too slow. |
 | Blank or flickering window (NVIDIA) | `WEBKIT_DISABLE_DMABUF_RENDERER=1 cyex-deck`. Still blank: also `WEBKIT_DISABLE_COMPOSITING_MODE=1`. |
+| Streams play but there's no sound, while other apps have sound | Your sound server is set up in an unusual way (system-wide PulseAudio, or set in X11 or `client.conf`). Start with `CYEX_SOUND_ROUTE=0 cyex-deck` and tell us if that fixes it. |
 
 Found a bug? [Open an issue](https://github.com/cyex-app/cyex-deck/issues). Say what you did, what happened and what you expected, and add a screenshot if it helps.
 
