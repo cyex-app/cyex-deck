@@ -391,6 +391,21 @@ npm run test:ui
 | `ui/` | The Svelte 5 frontend. |
 | `logo/` | App icon and logo. |
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Applies from the first signed Windows release. Until SignPath Foundation accepts the project, the installer is unsigned. Linux packages aren't signed this way.
+
+| Role | Members |
+|---|---|
+| Committers and reviewers | [seryxx](https://github.com/sery-yx) |
+| Approvers | [seryxx](https://github.com/sery-yx) |
+
+Every release is built on GitHub's own runners from this repository and approved by hand before it's signed.
+
+**Privacy:** cyex deck sends data to other networked systems only as listed in [PRIVACY.md](PRIVACY.md). Twitch is needed to watch and chat. Every other service can be turned off in Settings, or is only reached when you use the feature. The Windows installer shows the same notice before it installs.
+
 ## Licence
 
 Copyright (C) 2026 seryxx.
