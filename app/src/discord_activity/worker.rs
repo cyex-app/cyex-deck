@@ -676,7 +676,7 @@ mod tests {
             assert_eq!(a["details"], "C7");
             assert_eq!(a["buttons"][0]["label"], "Get cyex deck");
         }
-        // Inside the 15 s spacing a clear closes the pipe: Discord drops the activity at once.
+        // Inside the 5 s spacing a clear closes the pipe: Discord drops the activity at once.
         tx.send(Msg::Show(None)).unwrap();
         wait_for(&log, |l| l.closed == 1);
         assert_eq!(log.lock().unwrap().frames.len(), 2);
