@@ -524,6 +524,8 @@ mod tests {
         assert!(!slow(&gone("Can not find channel")));
         assert_eq!(again(&too_slow()).status(), Some(504));
         assert!(MASTER_LIMIT > Duration::from_secs(20), "more than the client's 20 s");
+        // V116-21 Rust answers before the player gives up (`MASTER_WAIT_MS`, 30 s, recheck.ts).
+        assert!(MASTER_LIMIT < Duration::from_secs(30), "before the player's 30 s");
     }
 
     #[tokio::test]

@@ -8,8 +8,8 @@ export const STALL_MS = 10_000;
 /** V116-17 (c) A start, reopen or media recovery that has buffered nothing yet is the loader's to
  *  judge (its own timeouts: the master, then a playlist and a segment), not the 10 s stall clock,
  *  which starts once media is in. A start that hangs without an error is tried again after this.
- *  V116-19 Past the master's wait (60 s) and a little more: at 45 s it reopened a start whose
- *  master was still on its way and asked for it again. */
+ *  V116-19 Past the master's wait and a little more: a reopen before it asked a master that was
+ *  still on its way again. V116-21 30 + 15 = 45 s. */
 export const START_MS = MASTER_WAIT_MS + 15_000;
 /** V110-F62 A frozen picture says "Buffering…" after this, before the stall note at STALL_MS. */
 export const BUFFER_NOTE_MS = 5000;

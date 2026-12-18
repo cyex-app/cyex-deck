@@ -40,6 +40,7 @@ test('V110-F96 a failed master playlist is not asked again by hls.js itself', ()
 test('V116-19 a slow master is waited for, once', () => {
   const d = MANIFEST_POLICY!.default!;
   assert.equal(d.maxLoadTimeMs, MASTER_WAIT_MS);
-  assert.ok(MASTER_WAIT_MS > 55_000, 'longer than Rust’s 55 s for token and usher');
+  assert.ok(MASTER_WAIT_MS > 25_000, 'longer than Rust’s 25 s for token and usher');
+  assert.equal(MASTER_WAIT_MS, 30_000, 'V116-21 the player waits 30 s');
   assert.equal(d.timeoutRetry.maxNumRetry, 0, 'a timeout is not asked again');
 });
