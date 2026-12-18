@@ -50,7 +50,12 @@ fn random_p() -> String {
 /// A playlist. Usher's refusals come back as errors carrying its `error_code`, e.g.
 /// `content_geoblocked`, or its text, e.g. `Can not find channel` (offline).
 pub async fn text(http: &Http, url: &str) -> Result<String> {
-    let body = get(http, url, MAX_PLAYLIST).await?;
+    text_within(http, url, None).await
+}
+
+/// V116-19 `text` with its own time limit instead of the client's 20 s (`None`: the client's).
+pub async fn text_within(http: &Http, url: &str, limit: Option<std::time::Duration>) -> Result<String> {
+    let body = get(http, url, MAX_PLAYLIST, limit).await?;
     String::from_utf8(body).map_err(|_| Error::Api {
         status: 200,
         message: "not text".into(),
@@ -59,15 +64,19 @@ pub async fn text(http: &Http, url: &str) -> Result<String> {
 
 /// A VOD segment.
 pub async fn bytes(http: &Http, url: &str) -> Result<Vec<u8>> {
-    get(http, url, MAX_SEGMENT).await
+    get(http, url, MAX_SEGMENT, None).await
 }
 
 /// V110-F59 Most a playlist or a VOD segment may be; a larger reply is refused.
 const MAX_PLAYLIST: usize = 2 * 1024 * 1024;
 const MAX_SEGMENT: usize = 64 * 1024 * 1024;
 
-async fn get(http: &Http, url: &str, max: usize) -> Result<Vec<u8>> {
-    let mut res = http.0.get(url).send().await.map_err(Error::Network)?;
+async fn get(http: &Http, url: &str, max: usize, limit: Option<std::time::Duration>) -> Result<Vec<u8>> {
+    let mut req = http.0.get(url);
+    if let Some(limit) = limit {
+        req = req.timeout(limit);
+    }
+    let mut res = req.send().await.map_err(Error::Network)?;
     let status = res.status();
     let mut body = Vec::new();
     if res.content_length().is_some_and(|n| n > max as u64) {

@@ -10,6 +10,12 @@ use cyex_twitch::{Error, Http, Result, usher};
 /// variant and backup in one codec; HEVC and AV1 would only add 1440p and up.
 pub const CODECS: &str = "h264";
 
+/// V116-19 How long the stream's master may take, token and usher together (`Live::master`), and
+/// usher's own limit for it (the client's 20 s gave up on a master that came at 21 s). The player
+/// waits a little longer (`MANIFEST_POLICY`, 60 s), so this answer, an error with its reason,
+/// comes first.
+pub const MASTER_LIMIT: std::time::Duration = std::time::Duration::from_secs(55);
+
 /// How a live playlist is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -65,16 +71,23 @@ impl Twitch {
 }
 
 /// Signed in, then signed out if Twitch refuses the token: an offline channel or a
-/// missing VOD isn't worth a second try.
+/// missing VOD isn't worth a second try. V116-19 Nor a timeout or a lost connection: that's no
+/// refusal, and the same wait again only doubled it.
 fn retry_signed_out(e: &Error) -> bool {
-    !matches!(e, Error::Api { status: 404, .. })
+    !matches!(e, Error::Api { status: 404, .. }) && !e.is_network()
+}
+
+/// V116-19 The stream's own master may take `MASTER_LIMIT`; backups keep the client's 20 s (a
+/// break waits on them).
+fn limit(route: Route) -> Option<std::time::Duration> {
+    (route == Route::Main).then_some(MASTER_LIMIT)
 }
 
 impl Fetch for Twitch {
     async fn live_master(&self, login: &str, route: Route) -> Result<String> {
         #[cfg(feature = "mocks")]
         if let Some(base) = &self.mock {
-            return usher::text(&self.http, &mock_master(base, login, route)).await;
+            return usher::text_within(&self.http, &mock_master(base, login, route), limit(route)).await;
         }
         let (http, player) = match route {
             Route::Main => (&self.http, crate::backup::MAIN),
@@ -90,7 +103,7 @@ impl Fetch for Twitch {
             };
             let signed = async {
                 let t = gql::stream_token(http, auth, None, login, player).await?;
-                usher::text(http, &usher::live_url(login, &t, CODECS)).await
+                usher::text_within(http, &usher::live_url(login, &t, CODECS), limit(route)).await
             };
             match signed.await {
                 Err(e) if retry_signed_out(&e) => {}
@@ -98,7 +111,7 @@ impl Fetch for Twitch {
             }
         }
         let token = gql::stream_token(http, Auth::PUBLIC, Some(&self.device_id), login, player).await?;
-        usher::text(http, &usher::live_url(login, &token, CODECS)).await
+        usher::text_within(http, &usher::live_url(login, &token, CODECS), limit(route)).await
     }
 
     async fn vod_master(&self, id: &str) -> Result<String> {
@@ -172,6 +185,9 @@ pub(crate) mod tests {
         pub media: Mutex<HashMap<String, String>>,
         pub asked: Mutex<Vec<String>>,
         pub proxy: bool,
+        /// V116-19 Live masters take this long, and fail with this status when set.
+        pub master_wait: Mutex<std::time::Duration>,
+        pub master_status: Mutex<Option<u16>>,
     }
 
     /// `popout` for the stream, the player type for backups, `proxy`.
@@ -187,6 +203,16 @@ pub(crate) mod tests {
         async fn live_master(&self, _login: &str, route: Route) -> Result<String> {
             let name = route_name(route);
             self.asked.lock().unwrap().push(format!("master:{name}"));
+            let wait = *self.master_wait.lock().unwrap();
+            if !wait.is_zero() {
+                tokio::time::sleep(wait).await;
+            }
+            if let Some(status) = *self.master_status.lock().unwrap() {
+                return Err(Error::Api {
+                    status,
+                    message: "scripted".into(),
+                });
+            }
             self.masters.lock().unwrap().get(name).cloned().ok_or_else(|| gone("Can not find channel"))
         }
 

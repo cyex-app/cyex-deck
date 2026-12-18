@@ -31,13 +31,18 @@ export function offlineDelay(misses: number, hidden: boolean): number | null {
 /** V110-F96 hls.js asked a failing master playlist twice per start (one more try after an error
  *  status, 1 s later) on top of our own rechecks, about 14 asks a minute for a stream whose
  *  playlist fails. A failed ask now ends the start at once; the quick tries (3, 6, 9 s) and the
- *  15 s recheck above do the retrying, and recover within 15 s of the server healing. A hang
- *  still gets one more try. */
+ *  15 s recheck above do the retrying, and recover within 15 s of the server healing.
+ *  V116-19 A slow master is waited for: Rust gives Twitch 55 s (`MASTER_LIMIT`) and answers with
+ *  the reason; the player gives up only after `MASTER_WAIT_MS` and doesn't ask again on a
+ *  timeout (at 20 s it dropped a master that came at 21 s and asked again, each ask waiting
+ *  behind the one before, and never played). */
+export const MASTER_WAIT_MS = 60_000;
+
 export const MANIFEST_POLICY: HlsConfig['manifestLoadPolicy'] = {
   default: {
     maxTimeToFirstByteMs: Infinity,
-    maxLoadTimeMs: 20_000,
-    timeoutRetry: { maxNumRetry: 1, retryDelayMs: 0, maxRetryDelayMs: 0 },
+    maxLoadTimeMs: MASTER_WAIT_MS,
+    timeoutRetry: { maxNumRetry: 0, retryDelayMs: 0, maxRetryDelayMs: 0 },
     errorRetry: { maxNumRetry: 0, retryDelayMs: 0, maxRetryDelayMs: 0 },
   },
 };

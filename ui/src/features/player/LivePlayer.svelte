@@ -139,27 +139,36 @@
   const lowLatency = $derived(settings.v.player.lowLatency && platform.lowLatency);
 
   $effect(() => {
-    if (!video) return;
-    const e = new Engine(video, true, lowLatency);
-    engine = e;
-    // V1061-01 Play after a long pause, or a swept session, opens the stream afresh.
-    e.onreopen = (at) => void start(e, e.choice, login, account, false, at);
-    // V108-N24 A segment Twitch lost is skipped.
-    e.ongone = (uri) => {
-      if (liveId) void playerIpc.replayGone(liveId, uri);
-    };
-    // The setting is where new players start; a change doesn't restart this one.
-    // L146 Right after a hang restart it starts held too, with its own note.
-    frozeHeld = untrack(() => freezeHold.on && !held);
-    void start(e, untrack(() => settings.v.player.quality), login, account, untrack(() => held || freezeHold.on));
-    const ro = new ResizeObserver(([entry]) => e.fit(entry.contentRect.height * devicePixelRatio));
-    ro.observe(video);
-    return () => {
-      ro.disconnect();
-      // A start still on its way must not attach to this engine, or leave its session open.
-      starts.cancel();
-      e.destroy();
-    };
+    const v = video;
+    if (!v) return;
+    const ll = lowLatency;
+    const l = login;
+    const a = account;
+    // V116-20 Only the four above restart the stream. What the engine and `start` read on the
+    // way (the rewind's mode and VOD, the setting's quality, `held`) isn't tracked: the rewind
+    // settling right after the start ran this again and opened the stream twice in the same second.
+    return untrack(() => {
+      const e = new Engine(v, true, ll);
+      engine = e;
+      // V1061-01 Play after a long pause, or a swept session, opens the stream afresh.
+      e.onreopen = (at) => void start(e, e.choice, login, account, false, at);
+      // V108-N24 A segment Twitch lost is skipped.
+      e.ongone = (uri) => {
+        if (liveId) void playerIpc.replayGone(liveId, uri);
+      };
+      // The setting is where new players start; a change doesn't restart this one.
+      // L146 Right after a hang restart it starts held too, with its own note.
+      frozeHeld = freezeHold.on && !held;
+      void start(e, settings.v.player.quality, l, a, held || freezeHold.on);
+      const ro = new ResizeObserver(([entry]) => e.fit(entry.contentRect.height * devicePixelRatio));
+      ro.observe(v);
+      return () => {
+        ro.disconnect();
+        // A start still on its way must not attach to this engine, or leave its session open.
+        starts.cancel();
+        e.destroy();
+      };
+    });
   });
 
   $effect(() => {

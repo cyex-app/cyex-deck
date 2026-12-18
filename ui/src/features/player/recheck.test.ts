@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { MANIFEST_POLICY, QUICK_TRIES, RECHECK_MS, offlineDelay, recheckDelay } from './recheck.ts';
+import { MANIFEST_POLICY, MASTER_WAIT_MS, QUICK_TRIES, RECHECK_MS, offlineDelay, recheckDelay } from './recheck.ts';
 
 const base = { failure: 'network', tries: QUICK_TRIES, listed: true, hidden: false };
 
@@ -35,4 +35,11 @@ test('V110-F96 a failed master playlist is not asked again by hls.js itself', ()
   const d = MANIFEST_POLICY!.default!;
   assert.equal(d.errorRetry.maxNumRetry, 0);
   assert.ok(d.timeoutRetry.maxNumRetry <= 1);
+});
+
+test('V116-19 a slow master is waited for, once', () => {
+  const d = MANIFEST_POLICY!.default!;
+  assert.equal(d.maxLoadTimeMs, MASTER_WAIT_MS);
+  assert.ok(MASTER_WAIT_MS > 55_000, 'longer than Rust’s 55 s for token and usher');
+  assert.equal(d.timeoutRetry.maxNumRetry, 0, 'a timeout is not asked again');
 });
