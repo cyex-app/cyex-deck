@@ -157,6 +157,9 @@ pub enum UiAction {
     Prediction { question: String },
     /// V111-56 `/copy text`: the chat view puts it on the clipboard.
     Copy { text: String },
+    /// V116-SG2 `/sub [channel]`, `/gift [count | name [months]]`: the Subscribe and Gift pop-up
+    /// for `channel`; `args` is the rest of a `/gift` line, read by the pop-up.
+    Shop { gift: bool, channel: String, args: String },
 }
 
 /// S1 Who and what a menu entry was picked on.

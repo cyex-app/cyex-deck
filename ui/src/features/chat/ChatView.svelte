@@ -87,6 +87,8 @@
   import StreakShare from './StreakShare.svelte';
   import type { SendOverride } from './sendOverride';
   import SubDialog from '../subs/SubDialog.svelte';
+  import { parseGift } from '../subs/shop';
+  import { shopState } from '../subs/shopState.svelte';
   import type { TabLook } from '../../ipc/bindings/TabLook';
   import { lookVars } from '../tabs/look';
   import { setEmoteDraw } from '../emotes/emoteDraw';
@@ -326,6 +328,16 @@
     }
     // V111-56 /copy (Chatterino's), typed or from a menu entry.
     else if (a.type === 'copy') void copy(a.text, 'Text');
+    // V116-SG2 /sub, /subscribe, /gift (Rust checked the sign-in and that the channel has subs).
+    else if (a.type === 'shop') {
+      if (!account) return;
+      if (!a.gift) shopState.show(account, a.channel, { tab: 'subscribe' });
+      else {
+        const ask = parseGift(a.args);
+        if ('error' in ask) toast.error(ask.error);
+        else shopState.show(account, a.channel, ask);
+      }
+    }
     else if (a.type === 'popout') {
       if (onpopout) onpopout();
       else toast.info('Only a chat next to a stream pops out.');

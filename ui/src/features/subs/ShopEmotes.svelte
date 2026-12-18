@@ -1,0 +1,94 @@
+<!-- V116-SG6 Every emote a sub unlocks, per tier. Animated ones play only while hovered. -->
+<script lang="ts">
+  import Button from '../../components/Button.svelte';
+  import { tooltip } from '../../components/tooltip.svelte';
+  import type { ShopTier } from '../../ipc/bindings/ShopTier';
+  import { tierLabel } from './labels';
+  import { emoteUrl } from './shop';
+
+  let { tiers, picked, onback }: { tiers: ShopTier[]; picked: string; onback: () => void } = $props();
+
+  let hover = $state('');
+</script>
+
+<div class="view">
+  <Button small variant="ghost" onclick={onback}>Back</Button>
+  {#each tiers as t (t.tier)}
+    <section aria-label={tierLabel(t.tier)}>
+      <h3>
+        {tierLabel(t.tier)} · {t.emotes.length}
+        {#if t.tier < picked}<span class="incl">Included</span>{/if}
+      </h3>
+      {#if t.emotes.length === 0}
+        <p class="none">No emotes in this tier.</p>
+      {:else}
+        <div class="grid">
+          {#each t.emotes as e (e.id)}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <span
+              class="emote"
+              use:tooltip={e.token}
+              onpointerenter={() => (hover = e.id)}
+              onpointerleave={() => hover === e.id && (hover = '')}
+            >
+              <img src={emoteUrl(e.id, e.animated && hover === e.id, true, '3.0')} alt={e.token} width="56" height="56" loading="lazy" />
+            </span>
+          {/each}
+        </div>
+      {/if}
+      {#if t.modifiers.length}<p class="mods">Also: {t.modifiers.map((m) => m.toLowerCase()).join(', ')}</p>{/if}
+    </section>
+  {/each}
+</div>
+
+<style>
+  .view {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  section {
+    width: 100%;
+  }
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+  .incl {
+    color: var(--dim);
+    font-weight: 400;
+    font-size: 0.78rem;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 56px);
+    gap: 6px;
+  }
+  .emote {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .emote img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    /* A picture that doesn't load shows nothing, not its name. */
+    color: transparent;
+  }
+  .none,
+  .mods {
+    margin: 4px 0 0;
+    color: var(--dim);
+    font-size: 0.78rem;
+  }
+</style>

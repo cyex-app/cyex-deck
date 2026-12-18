@@ -130,8 +130,13 @@
     justify-content: space-between;
     padding: 10px 8px 4px 16px;
   }
+  /* V116-SG A long title (a channel name) cuts instead of running out of the box. */
   h2 {
+    min-width: 0;
     margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .body {
     min-height: 0;

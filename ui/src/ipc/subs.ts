@@ -4,6 +4,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
 import type { ChannelSub } from './bindings/ChannelSub';
+import type { Checkout } from './bindings/Checkout';
+import type { Shop } from './bindings/Shop';
+import type { ShopUser } from './bindings/ShopUser';
 import type { MySubs } from './bindings/MySubs';
 import type { Streak } from './bindings/Streak';
 import type { StreakChanged } from './bindings/StreakChanged';
@@ -42,4 +45,19 @@ export const subsIpc = {
   connected: () => invoke<string[]>('twitch_connected'),
   onConnected: (handler: (accounts: string[]) => void) =>
     listen<string[]>('twitch-pages:changed', (e) => handler(e.payload)),
+  /** V116-SG9 What the channel sells and where the account stands (`account` null: signed out). */
+  shop: (account: string | null, login: string, recipient = '') =>
+    invoke<Shop | null>('subs_shop', { account, login, recipient }),
+  /** V116-SG1 Whether the channel sells subs. */
+  sells: (login: string) => invoke<boolean>('subs_sells', { login }),
+  /** V116-SG5 `null`: no such user. */
+  canGift: (account: string, recipient: string, productId: string) =>
+    invoke<boolean | null>('subs_can_gift', { account, recipient, productId }),
+  searchUsers: (text: string) => invoke<ShopUser[]>('subs_search_users', { text }),
+  /** V116-SG7 Twitch's checkout page in the account's Twitch window. Only from the primary button. */
+  checkout: (account: string, product: string, checkout: Checkout) =>
+    invoke<void>('subs_checkout', { account, product, checkout }),
+  /** V116-SG8 The account's Twitch window closed. */
+  onTwitchClosed: (handler: (account: string) => void) =>
+    listen<string>('twitch-window:closed', (e) => handler(e.payload)),
 };

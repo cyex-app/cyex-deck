@@ -195,3 +195,31 @@ async fn discover() {
     assert_eq!(cards.len(), 2);
     println!("xqc last live {:?}", cards[0].last_live);
 }
+
+/// V116-SG Shape check, signed out: the shop's one document still reads (Twitch rejects the
+/// whole query when one field is wrong). Prints counts only.
+#[tokio::test]
+#[ignore = "network"]
+async fn subs_shop_signed_out_shape() {
+    let http = cyex_twitch::Http::new().unwrap();
+    let s = cyex_twitch::gql::sub_shop::shop(&http, cyex_twitch::gql::Auth::PUBLIC, "xqc", "")
+        .await
+        .unwrap()
+        .expect("xqc is there");
+    assert!(!s.tiers.is_empty());
+    assert!(cyex_twitch::gql::sub_shop::sells(&http, cyex_twitch::gql::Auth::PUBLIC, "xqc").await.unwrap());
+    for t in &s.tiers {
+        println!(
+            "{} {}: emotes {}, self {}, gift months {:?}, community {}",
+            t.tier,
+            t.product,
+            t.emotes.len(),
+            t.offers.len(),
+            t.gift_months.iter().map(|o| o.months).collect::<Vec<_>>(),
+            t.community.is_some()
+        );
+    }
+    println!("country {:?}, sub badges {}, gift badges {}", s.country, s.sub_badges.len(), s.gift_badges.len());
+    let users = cyex_twitch::gql::sub_shop::search_users(&http, cyex_twitch::gql::Auth::PUBLIC, "xqc", 8).await.unwrap();
+    println!("search: {}", users.len());
+}
