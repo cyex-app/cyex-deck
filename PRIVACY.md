@@ -23,7 +23,7 @@ To work, the app talks to the services below. Each one sees your IP address and 
 ## Only when you use it
 
 - The miner: collects points and drops for the channels in its list, and for badge campaigns, once you sign in for it. The Mining switch in the Miner view.
-- cyex cosmetics (api.cyex.app): opening it sends your Twitch sign-in token once, to confirm who you are, then your badge choices and codes.
+- cyex cosmetics (api.cyex.app): opening it sends your Twitch sign-in token once, to confirm who you are with Twitch. The server doesn't store or log the token. After that, your badge choices and codes.
 - cyex.tv sign-in (api.cyex.tv): only if you sign in there.
 - Translate (Google, with Microsoft as a fallback): the text of the message you translate, or of every message in a chat you set to translate.
 - GIF picker (GIPHY): what you search for.
