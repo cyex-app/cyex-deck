@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use cyex_auth::secrets::KeyringStore;
 use cyex_auth::secrets::{MemoryStore, SecretStore};
-use cyex_auth::{AccountView, CyextvSessions, SevenTvTokens, TokenKind, Vault, views};
+use cyex_auth::{AccountView, CyextvSessions, SevenTvTokens, TokenKind, TokenState, Vault, views};
 use cyex_settings::Partition;
 use cyex_settings::schema::Accounts;
 use cyex_twitch::Http;
@@ -193,12 +193,31 @@ pub fn helix_scoped(app: &AppHandle, user_id: &str, scope: &str) -> Option<(Stri
 
 fn token(app: &AppHandle, user_id: &str, kind: TokenKind) -> Option<(String, String)> {
     let auth = app.state::<Auth>();
-    auth.vault
-        .state(user_id, kind)
-        .usable()
+    let expires_at = accounts(app).get(user_id).and_then(|a| kind.meta(a)).and_then(|m| m.expires_at);
+    handed_out(auth.vault.state(user_id, kind), expires_at, unix_now())
         .then(|| auth.vault.secret(user_id, kind))
         .flatten()
         .map(|s| (s.access, s.client_id))
+}
+
+/// V116-29 A token is used while it's usable and not past its end: one that ran out a moment
+/// ago (the keeper checks it within a minute) isn't sent, so no read goes out with it and fails.
+fn handed_out(state: TokenState, expires_at: Option<i64>, now: i64) -> bool {
+    state.usable() && expires_at.is_none_or(|t| t > now)
+}
+
+/// V116-29 Why the account has no usable token of `kind`, for a log line ("not added", "ran out",
+/// "refused by Twitch", "not in the Credential Manager"). Never the token itself.
+pub fn why_not(app: &AppHandle, user_id: &str, kind: TokenKind) -> &'static str {
+    let Some(meta) = accounts(app).get(user_id).and_then(|a| kind.meta(a)).cloned() else {
+        return "not added";
+    };
+    match app.state::<Auth>().vault.state(user_id, kind) {
+        TokenState::Invalid => "refused by Twitch or ran out",
+        TokenState::Missing => "not in the Credential Manager",
+        s if !handed_out(s, meta.expires_at, unix_now()) => "ran out",
+        _ => "usable",
+    }
 }
 
 /// After settings were restored from a backup: re-read tokens for the restored list.
@@ -211,4 +230,20 @@ pub fn reload(app: &AppHandle) {
 
 pub fn unix_now() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v116_29_a_token_past_its_end_isnt_sent() {
+        assert!(handed_out(TokenState::Valid, None, 100));
+        assert!(handed_out(TokenState::Valid, Some(101), 100));
+        assert!(!handed_out(TokenState::Valid, Some(100), 100), "ran out this second");
+        assert!(!handed_out(TokenState::Checking, Some(50), 100));
+        assert!(handed_out(TokenState::Offline, Some(200), 100));
+        assert!(!handed_out(TokenState::Invalid, Some(200), 100));
+        assert!(!handed_out(TokenState::Missing, None, 100));
+    }
 }

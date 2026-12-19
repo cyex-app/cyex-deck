@@ -655,7 +655,8 @@ struct RawModifier {
 #[derive(Deserialize)]
 struct RawGifting {
     standard: Option<Vec<Option<OfferBox>>>,
-    community: Option<CommunityBox>,
+    #[serde(default)]
+    community: Communities,
 }
 
 #[derive(Deserialize)]
@@ -666,6 +667,27 @@ struct OfferBox {
 #[derive(Deserialize)]
 struct CommunityBox {
     offer: Option<RawOffer>,
+}
+
+/// V116-26 `gifting.community`: Twitch sends a list (one entry per bundle offer, 24 for seryxx on
+/// 2026/12/18); older captures and the mock send one object. Both, or `null`, read here.
+#[derive(Default)]
+struct Communities(Vec<CommunityBox>);
+
+impl<'de> Deserialize<'de> for Communities {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum OneOrMany {
+            Many(Vec<Option<CommunityBox>>),
+            One(Box<CommunityBox>),
+        }
+        Ok(match Option::<OneOrMany>::deserialize(d)? {
+            None => Self::default(),
+            Some(OneOrMany::One(b)) => Self(vec![*b]),
+            Some(OneOrMany::Many(v)) => Self(v.into_iter().flatten().collect()),
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -826,7 +848,7 @@ impl Raw {
                 p.me = None;
                 p.offers = None;
                 if let Some(g) = p.gifting.as_mut() {
-                    g.community = None;
+                    g.community = Communities::default();
                 }
             }
         }
@@ -854,7 +876,7 @@ impl Raw {
             for p in b.subscription_products.into_iter().flatten() {
                 if let Some(t) = user.subscription_products.iter_mut().flatten().find(|t| t.id == p.id) {
                     t.me = p.me;
-                    let community = p.gifting.and_then(|g| g.community);
+                    let community = p.gifting.map(|g| g.community).unwrap_or_default();
                     match t.gifting.as_mut() {
                         Some(g) => g.community = community,
                         None => t.gifting = Some(RawGifting { standard: None, community }),
@@ -922,7 +944,8 @@ struct BundlesProduct {
 
 #[derive(Deserialize)]
 struct BundlesGifting {
-    community: Option<CommunityBox>,
+    #[serde(default)]
+    community: Communities,
 }
 
 /// The subscriber set by months; `2003` is tier 2 at 3 months.
@@ -960,7 +983,7 @@ impl RawProduct {
         let (gift_months, community) = match self.gifting {
             Some(g) => (
                 months_of(g.standard.unwrap_or_default().into_iter().flatten().filter_map(|b| b.offer)),
-                g.community.and_then(|c| c.offer).and_then(community_of),
+                community_of(g.community.0.into_iter().filter_map(|c| c.offer).collect()),
             ),
             None => (Vec::new(), None),
         };
@@ -1049,29 +1072,32 @@ fn months_of(offers: impl Iterator<Item = RawOffer>) -> Vec<Offer> {
     out
 }
 
-fn community_of(o: RawOffer) -> Option<Community> {
-    o.internal()?;
-    let (min, max) = o
-        .quantity
-        .as_ref()
-        .map(|q| (q.min.unwrap_or(1).max(1), q.max.unwrap_or(100)))
-        .unwrap_or((1, 100));
-    let deals = o
-        .promotions
-        .iter()
-        .flatten()
-        .filter_map(|p| {
-            let percent = p.promo_display.as_ref()?.discount_percent?.round() as u32;
-            let q = p.quantity.as_ref();
-            (percent > 0).then(|| Deal {
-                name: p.name.clone().unwrap_or_default(),
-                min: q.and_then(|q| q.min).unwrap_or(1),
-                max: q.and_then(|q| q.max).unwrap_or(u32::MAX),
-                percent,
-            })
-        })
-        .collect();
-    Some(Community { price: o.price(), min, max: max.max(min), deals })
+/// V116-26 One community gift from every bundle offer Twitch lists: the unit price from the first
+/// one bought with money, the amounts over all of them, every deal once (by amount range).
+fn community_of(offers: Vec<RawOffer>) -> Option<Community> {
+    let money: Vec<&RawOffer> = offers.iter().filter(|o| o.internal().is_some()).collect();
+    let first = money.first()?;
+    let range = |o: &RawOffer| o.quantity.as_ref().map_or((1, 100), |q| (q.min.unwrap_or(1).max(1), q.max.unwrap_or(100)));
+    let min = money.iter().map(|o| range(o).0).min().unwrap_or(1);
+    let max = money.iter().map(|o| range(o).1).max().unwrap_or(100);
+    let mut deals: Vec<Deal> = Vec::new();
+    for p in money.iter().flat_map(|o| o.promotions.iter().flatten()) {
+        let Some(percent) = p.promo_display.as_ref().and_then(|d| d.discount_percent).map(|x| x.round() as u32) else {
+            continue;
+        };
+        let q = p.quantity.as_ref();
+        let deal = Deal {
+            name: p.name.clone().unwrap_or_default(),
+            min: q.and_then(|q| q.min).unwrap_or(1),
+            max: q.and_then(|q| q.max).unwrap_or(u32::MAX),
+            percent,
+        };
+        if percent > 0 && !deals.iter().any(|d| d.min == deal.min && d.max == deal.max) {
+            deals.push(deal);
+        }
+    }
+    deals.sort_by_key(|d| d.min);
+    Some(Community { price: first.price(), min, max: max.max(min), deals })
 }
 
 #[cfg(test)]
@@ -1342,6 +1368,29 @@ mod tests {
         assert_eq!((t("2000").can_gift, t("1000").can_gift), (Some(false), None));
         assert!(!t("1000").gift_months.is_empty(), "the public gift months stay");
         assert_eq!(s.live_followers, Some(12));
+    }
+
+    /// V116-26 The owner's log: "ShopBundles failed: parse: invalid length 24, expected fewer
+    /// elements in array". Twitch sends `gifting.community` as a list; 24 entries (one null) parse.
+    #[test]
+    fn v116_26_community_as_a_list_of_24() {
+        let text = std::fs::read_to_string(format!("{}/tests/fixtures/subs/bundles_24.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["data"]["user"]["subscriptionProducts"][0]["gifting"]["community"].as_array().unwrap().len(), 24);
+        let (s, f) = shop_of(true, with(3, &text));
+        assert!(f.is_empty(), "{f:?}");
+        assert!(s.unread.is_empty());
+        let t1 = s.tiers.iter().find(|t| t.product_id == "404919824").unwrap();
+        let c = t1.community.as_ref().unwrap();
+        assert_eq!((c.min, c.max), (1, 100));
+        assert_eq!(c.price.as_ref().map(|p| (p.currency.as_str(), p.total)), Some(("CHF", 599)));
+        assert_eq!(c.deals.iter().map(|d| (d.min, d.percent)).collect::<Vec<_>>(), [(20, 5), (50, 10)], "each deal once");
+        assert_eq!(t1.can_gift, Some(true));
+        // The one-object shape (older captures, the mock) still reads.
+        let one: Communities = serde_json::from_value(json!({"offer": null})).unwrap();
+        assert_eq!(one.0.len(), 1);
+        let none: Communities = serde_json::from_value(Value::Null).unwrap();
+        assert!(none.0.is_empty());
     }
 
     #[test]
