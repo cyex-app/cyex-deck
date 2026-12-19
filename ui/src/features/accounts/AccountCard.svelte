@@ -1,6 +1,7 @@
 <!-- One account in the account manager (1.23): its two sign-ins, joined chats, default,
-     remove, its Twitch profile (2.2) and its sign-in on Twitch's pages in the app (3.8).
-     A missing sign-in is added to this same account (V102-19). -->
+     remove, its Twitch profile (2.2). A missing sign-in is added to this same account (V102-19).
+     V116-26 Three rows say what's unlocked and how: the Twitch account (added in the browser),
+     Payments and subs (one Twitch sign-in in the app's Twitch window: Unlock), Extra Twitch features. -->
 <script lang="ts">
   import Avatar from '../../components/Avatar.svelte';
   import Button from '../../components/Button.svelte';
@@ -11,6 +12,7 @@
   import { cosmeticsIpc } from '../../ipc/cosmetics';
   import { formatNumber } from '../../lib/format';
   import { subsIpc } from '../../ipc/subs';
+  import { payLine, payUnlocked } from './pay';
   import type { AccountView } from '../../ipc/bindings/AccountView';
   import type { TokenKind } from '../../ipc/bindings/TokenKind';
   import type { TokenView } from '../../ipc/bindings/TokenView';
@@ -30,7 +32,6 @@
   import { signIn } from './signIn.svelte';
   import { twitchPages } from './twitchPages.svelte';
   import { alsoPages } from './alsoPages.svelte';
-  import { twitchLeft } from '../unlock/choice';
   import { unlock } from '../unlock/unlock.svelte';
   import { accountName, missingScopesText, needsSignIn, tokenStatus } from './status';
   import { errorText } from '../../lib/errors';
@@ -45,9 +46,14 @@
   twitchPages.watch();
 
   const TOKENS: { kind: TokenKind; title: string; none: string; tip?: string }[] = [
-    { kind: 'helix', title: 'Twitch sign-in', none: 'Needed for payment methods, subscriptions, blocked terms and chat-mode commands.' },
-    { kind: 'gql', title: 'Extra Twitch features', tip: 'The miner, following, channel points, GIFs, power-ups, votes, raids, badge picking and profile edits.', none: 'Not added. Unlocks the miner, following, channel points, GIFs, power-ups, votes and raids.' },
+    { kind: 'helix', title: 'Twitch account', tip: 'Sign in with Twitch, in your browser. Chat, follows, mod tools and blocked terms.', none: 'Not signed in. Chat, follows, mod tools and blocked terms.' },
+    { kind: 'gql', title: 'Extra Twitch features', tip: 'The miner, following, channel points, GIFs, power-ups, votes, raids, badge picking and profile edits.', none: 'Not added. The miner, following, channel points, GIFs, power-ups, votes and raids.' },
   ];
+  /** V116-26 Payments and subs: the Twitch sign-in and Twitch's login in the app window. */
+  const pages = $derived(twitchPages.has(account.userId));
+  const pay = $derived(payLine(account, pages));
+  const payOpen = $derived(payUnlocked(account, pages));
+  const paying = $derived(unlock.asked?.account === account.userId && unlock.asked.entry === 'twitch');
 
   const conn = $derived(accounts.connectionsOf(account.userId));
   const bothTokens = $derived(account.helix !== null && account.gql !== null);
@@ -93,23 +99,22 @@
     });
   }
 
-  /** First what to unlock (7TV, subscriptions and wallet, or both). Twitch alone: its sign-in
-   * runs right away; GQL alone shows its two options (code or token). */
+  /** V116-26 The Twitch account signs in where "Open in" points (the browser by default); Extra
+   * Twitch features show their two options (code or token). */
   function add(kind: TokenKind) {
-    const left = twitchLeft(account);
-    const alone =
-      kind === 'helix' ? () => void signIn.start('helix', account.userId)
-      : left.length === 1 && left[0] === 'gql' ? () => (unlocking = true)
-      : undefined;
-    unlock.ask('settings', account.userId, { twitchAlone: alone });
+    if (kind === 'helix') void signIn.start('helix', account.userId);
+    else unlocking = true;
   }
 
-  /** V108-7P The prompt's Connect: the same 7TV sign-in (and consent) as the 7TV line. */
-  /** V116-SG14 */
-  async function signInPages() {
+  /** V116-26 Payments and subs: one Twitch sign-in in the app, then the extra features. */
+  function unlockPay() {
+    unlock.ask('twitch', account.userId);
+  }
+
+  /** V116-26 The prompt after Sign in with Twitch: the same Unlock. */
+  function unlockPayFromPrompt() {
     const next = alsoPages.take();
-    await twitchPages.connect(account.userId);
-    next?.();
+    unlock.ask('twitch', account.userId, { after: () => next?.() });
   }
 
   function connectSevenTv() {
@@ -144,24 +149,54 @@
       {#if token}
         {@const status = tokenStatus(token)}
         <span class="status {status.tone}">{status.text}</span>
-        {#if needsSignIn(token)}
-          <Button small disabled={signIn.kind !== null} onclick={() => add(t.kind)}>
-            Sign in again
-          </Button>
-        {/if}
-        {#if bothTokens}
-          <Button small variant="ghost" onclick={() => attempt(() => accountsIpc.removeToken(account.userId, t.kind))}>
-            Remove
-          </Button>
-        {/if}
+        <span class="acts">
+          {#if needsSignIn(token)}
+            <Button small disabled={signIn.kind !== null} onclick={() => add(t.kind)}>
+              Sign in again
+            </Button>
+          {/if}
+          {#if bothTokens}
+            <Button small variant="ghost" onclick={() => attempt(() => accountsIpc.removeToken(account.userId, t.kind))}>
+              Remove
+            </Button>
+          {/if}
+        </span>
       {:else}
         <span class="status muted">{t.none}</span>
-        <Button small disabled={signIn.kind !== null || (t.kind === 'gql' && showUnlock)} onclick={() => add(t.kind)}>
-          {t.kind === 'helix' ? 'Sign in' : 'Add'}
-        </Button>
+        <span class="acts">
+          <Button small disabled={signIn.kind !== null || (t.kind === 'gql' && showUnlock)} onclick={() => add(t.kind)}>
+            {t.kind === 'helix' ? 'Sign in' : 'Add'}
+          </Button>
+        </span>
       {/if}
     </div>
     {#if t.kind === 'gql' && showUnlock}<GqlUnlock {account} onclose={closeUnlock} />{/if}
+    {#if t.kind === 'helix'}
+      <!-- V116-26 -->
+      <div class="line" data-row="pay">
+        <span class="name" use:tooltip={{ label: 'Payments and subs', hint: 'Wallet, subscriptions, Bits, gifting and payment methods. Unlocked once with a Twitch sign-in in the app’s Twitch window.' }}>Payments and subs</span>
+        <span class="status {pay.tone}">{pay.text}</span>
+        <span class="acts">
+          {#if payOpen}
+            <Button
+              small
+              variant="ghost"
+              onclick={() =>
+                attempt(async () => {
+                  await subsIpc.signOut(account.userId);
+                  toast.success('Signed out of Twitch in the app.');
+                })}
+            >
+              Sign out
+            </Button>
+          {:else}
+            <Button small disabled={!!unlock.asked || signIn.kind !== null} onclick={unlockPay}>
+              {paying ? 'Unlocking…' : 'Unlock'}
+            </Button>
+          {/if}
+        </span>
+      </div>
+    {/if}
   {/each}
 
   <!-- V1051-02 -->
@@ -172,17 +207,19 @@
       {#if !account.seventv.consent}Not used{:else if account.seventv.signedIn}{account.seventv.until ? `Signed in until ${account.seventv.until}` : 'Signed in'}{:else if ended}Sign-in ran out{:else}Not signed in{/if}
     </span>
     <!-- V1051-02 A session only counts with consent; Sign out never shows beside "Not used". -->
-    {#if account.seventv.consent && account.seventv.signedIn}
-      <Button small variant="ghost" onclick={() => attempt(() => cosmeticsIpc.signOut(account.userId))}>Sign out</Button>
-    {:else}
-      <Button small disabled={!!unlock.asked} onclick={() => unlock.ask('settings', account.userId)}>
-        {ended ? 'Sign in again' : 'Sign in'}
-      </Button>
-      <Button small variant="ghost" disabled={pasting} onclick={() => (pasting = true)}>Use your browser</Button>
-    {/if}
-    {#if account.seventv.consent}
-      <ConfirmButton label="Withdraw" confirm="Click to withdraw" variant="ghost" onconfirm={withdraw} />
-    {/if}
+    <span class="acts">
+      {#if account.seventv.consent && account.seventv.signedIn}
+        <Button small variant="ghost" onclick={() => attempt(() => cosmeticsIpc.signOut(account.userId))}>Sign out</Button>
+      {:else}
+        <Button small disabled={!!unlock.asked} onclick={() => unlock.ask('seventv', account.userId)}>
+          {ended ? 'Sign in again' : 'Sign in'}
+        </Button>
+        <Button small variant="ghost" disabled={pasting} onclick={() => (pasting = true)}>Use your browser</Button>
+      {/if}
+      {#if account.seventv.consent}
+        <ConfirmButton label="Withdraw" confirm="Click to withdraw" variant="ghost" onconfirm={withdraw} />
+      {/if}
+    </span>
   </div>
 
   <!-- V112-14 cyex.tv's own sign-in, in the browser. -->
@@ -191,11 +228,12 @@
     <!-- V112-23 Coming soon: shown, not usable. -->
     {#if !CYEXTV_READY}
       <span class="status"><SoonTag hint="cyex.tv isn’t open yet." /></span>
-      <Button small disabled>Sign in</Button>
+      <span class="acts"><Button small disabled>Sign in</Button></span>
     {:else}
     <span class="status" class:muted={!account.cyextv.signedIn && !account.cyextv.ended} class:bad={account.cyextv.ended}>
       {#if account.cyextv.signedIn}{account.cyextv.name ? `Signed in as ${account.cyextv.name}` : 'Signed in'}{:else if tvSignIn.waiting === account.userId}Finish in your browser{:else if account.cyextv.ended}Sign-in ran out{:else}Not signed in{/if}
     </span>
+    <span class="acts">
     {#if account.cyextv.signedIn}
       <Button small variant="ghost" onclick={() => attempt(() => cyextvIpc.signOut(account.userId))}>Sign out</Button>
     {:else if tvSignIn.waiting === account.userId}
@@ -203,17 +241,20 @@
     {:else}
       <Button small onclick={() => void tvSignIn.start(account.userId)}>{account.cyextv.ended ? 'Sign in again' : 'Sign in'}</Button>
     {/if}
+    </span>
     {/if}
   </div>
 
   {#if pasting && !(account.seventv.consent && account.seventv.signedIn)}<SevenTvPaste {account} onclose={() => (pasting = false)} />{/if}
 
-  <!-- V116-SG14 -->
+  <!-- V116-SG14 V116-26 Asked once after Sign in with Twitch in the browser. -->
   {#if alsoPages.asking === account.userId}
-    <div class="also" role="group" aria-label="Also sign in on Twitch’s pages?" transition:slide={{ duration: reduced() ? 0 : BASE, easing: cubicOut }}>
-      <span><strong>Also sign in on Twitch’s pages?</strong> Needed once to pay, gift and manage subs here.</span>
-      <Button small variant="primary" disabled={twitchPages.connecting !== null} onclick={signInPages}>Sign in</Button>
-      <Button small variant="ghost" onclick={() => alsoPages.later()}>Not now</Button>
+    <div class="also" role="group" aria-label="Unlock payments and subs too?" transition:slide={{ duration: reduced() ? 0 : BASE, easing: cubicOut }}>
+      <span><strong>Unlock payments and subs too?</strong> Wallet, subscriptions, Bits and gifting need one Twitch sign-in in the app.</span>
+      <span class="acts">
+        <Button small variant="primary" disabled={!!unlock.asked} onclick={unlockPayFromPrompt}>Unlock</Button>
+        <Button small variant="ghost" onclick={() => alsoPages.later()}>Not now</Button>
+      </span>
     </div>
   {/if}
 
@@ -221,8 +262,10 @@
   {#if alsoSevenTv.asking === account.userId}
     <div class="also" role="group" aria-label="Also connect 7TV?" transition:slide={{ duration: reduced() ? 0 : BASE, easing: cubicOut }}>
       <span><strong>Also connect 7TV?</strong> Your paint and badge in chat.</span>
-      <Button small variant="primary" disabled={!!unlock.asked} onclick={connectSevenTv}>Connect</Button>
-      <Button small variant="ghost" onclick={() => alsoSevenTv.later()}>Not now</Button>
+      <span class="acts">
+        <Button small variant="primary" disabled={!!unlock.asked} onclick={connectSevenTv}>Connect</Button>
+        <Button small variant="ghost" onclick={() => alsoSevenTv.later()}>Not now</Button>
+      </span>
     </div>
   {/if}
 
@@ -232,31 +275,6 @@
       {missingScopesText(account.missingScopes.length)}
     </p>
   {/if}
-
-  <!-- V108-04 Twitch's own pages in the app keep their own login. -->
-  <div class="line">
-    <span class="name">Twitch pages</span>
-    {#if twitchPages.has(account.userId)}
-      <span class="status ok">Connected</span>
-      <Button
-        small
-        variant="ghost"
-        onclick={() =>
-          attempt(async () => {
-            await subsIpc.signOut(account.userId);
-            toast.success('Twitch pages signed out.');
-          })}
-      >
-        Sign out
-      </Button>
-    {:else}
-      <!-- V116-SG14 Asked here, at setup, not at checkout. -->
-      <span class="status muted">Not signed in. Sign in once more to pay and manage subs here.</span>
-      <Button small disabled={twitchPages.connecting !== null} onclick={() => twitchPages.connect(account.userId)}>
-        {twitchPages.connecting === account.userId ? 'Waiting for login…' : 'Sign in'}
-      </Button>
-    {/if}
-  </div>
 
   <div class="line">
     <span class="name">Joined chats</span>
@@ -324,6 +342,7 @@
   }
   .also {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin: 2px 0 8px;
@@ -332,8 +351,8 @@
     border: 1px solid var(--accent-border);
     border-radius: var(--radius);
   }
-  .also span {
-    flex: 1;
+  .also > span:first-child {
+    flex: 1 1 220px;
     min-width: 0;
     color: var(--muted);
     font-size: 0.82rem;
@@ -343,13 +362,23 @@
     font-size: 0.875rem;
     margin-right: 4px;
   }
+  /* V116-26 A narrow card wraps: the buttons go under the status, never past the card's edge. */
   .line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 4px 10px;
     min-height: 34px;
+    padding: 3px 0;
     border-top: 1px solid var(--border);
     transition: background var(--fast);
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
   }
   .line.lit {
     background: var(--accent-dim);
@@ -360,8 +389,10 @@
     font-weight: 600;
   }
   .status {
-    flex: 1;
+    flex: 1 1 180px;
+    min-width: 0;
     font-size: 0.85rem;
+    overflow-wrap: anywhere;
   }
   .ok {
     color: var(--text);

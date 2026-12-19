@@ -1,7 +1,7 @@
 // V110-U66 The ⋯ menu in a chat's header. In a tiled tab the tile's rows join it, in the
 // Tab group (the same rows as the tile's own ⋯ menu). V111-10 New default order.
 
-import type { TokenKind } from '../../../ipc/bindings/TokenKind';
+import type { Lock } from '../../../lib/gate.ts';
 import type { MenuEntry } from '../../menuItems.ts';
 import { filtersEntry } from '../filtersRow.ts';
 import { group, item, type MenuDef, SEP } from '../types.ts';
@@ -15,7 +15,7 @@ export interface MoreCtx {
   recording: boolean;
   searchHint?: string;
   /** An account is in this chat: Subscribe shows (greyed out with `lock` until the account can). */
-  subscribe: null | { lock: TokenKind | null; unlock(): void; run(): void };
+  subscribe: null | { lock: Lock | null; unlock(): void; run(): void };
   overlay: Act | null;
   translating: boolean;
   muted: boolean;

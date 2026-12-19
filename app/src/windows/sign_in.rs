@@ -85,6 +85,8 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
     let nav_app = app.clone();
     let nav_label = label.clone();
     let pop_app = app.clone();
+    // V116-26 The login mock (mocks builds only) loads here too: the in-app sign-in's stand-in.
+    let mock = super::twitch::site(app).mock;
     let dir = match &profile {
         Profile::Account(id) => super::twitch::profile_dir(app, id),
         Profile::Private => None,
@@ -101,7 +103,7 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
         }))
         .background_color(theme::background(app))
         .on_navigation(move |u| {
-            let ok = allowed(u);
+            let ok = allowed(u) || super::twitch::on_mock(u, mock.as_deref());
             if !ok && u.scheme() == "https" {
                 let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
             }

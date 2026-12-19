@@ -41,10 +41,11 @@ class SignInFlow {
     savePlace(place);
   }
 
-  /** `true` once signed in. `quiet`: the caller shows how it went (no toasts, no GQL offer). */
-  async start(kind: TokenKind, userId: string | null = null, quiet = false): Promise<boolean> {
+  /** `true` once signed in. `quiet`: the caller shows how it went (no toasts, no GQL offer).
+   * `at`: V116-26 where it opens instead of "Open in" (the Unlock: the account's app window). */
+  async start(kind: TokenKind, userId: string | null = null, quiet = false, at?: Place): Promise<boolean> {
     const run = ++this.run;
-    const place = this.place;
+    const place = at ?? this.place;
     this.kind = kind;
     this.forUser = userId;
     this.code = null;
