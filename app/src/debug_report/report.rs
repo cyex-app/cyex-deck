@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use super::recording::Recording;
 use super::redact::Redactor;
 
 /// Lines kept from the end of each log.
@@ -27,8 +28,8 @@ pub struct Inputs {
     pub screens: Vec<String>,
     pub recording: bool,
     pub logs: Option<PathBuf>,
-    /// The recording's text (both files).
-    pub diagnostics: String,
+    /// The recording (both files): summary over all of it, newest lines in full.
+    pub diagnostics: Recording,
     pub health: Vec<String>,
     /// (partition, value) of every settings file.
     pub settings: Vec<(String, Value)>,
@@ -38,7 +39,7 @@ pub struct Inputs {
 pub fn assemble(i: &Inputs, r: &Redactor) -> String {
     let logs = i.logs.as_deref().map(log_files).unwrap_or_default();
     let crashes = i.logs.as_deref().map(crash_notes).unwrap_or_default();
-    let diag_lines = i.diagnostics.lines().count();
+    let diag_lines = i.diagnostics.total;
     let settings: Vec<(String, Value)> = i
         .settings
         .iter()
@@ -58,6 +59,14 @@ pub fn assemble(i: &Inputs, r: &Redactor) -> String {
         if diag_lines == 0 { "none".to_owned() } else { format!("{diag_lines} lines") },
         if i.recording { "on" } else { "off" }
     );
+    if i.diagnostics.left_out() > 0 {
+        let _ = writeln!(
+            out,
+            "  (newest {} lines in full, {} older lines left out; the summary counts all of them)",
+            i.diagnostics.tail.len(),
+            i.diagnostics.left_out()
+        );
+    }
     if logs.is_empty() {
         let _ = writeln!(out, "- Logs: none");
     }
@@ -72,6 +81,14 @@ pub fn assemble(i: &Inputs, r: &Redactor) -> String {
         "Left out: sign-ins, tokens, cookies, client ids, emails, IP addresses, your user folder, chat text and full web addresses. Names show as codes like #a1b2c3 that only match inside this report."
     );
 
+    let summary = i.diagnostics.summary();
+    if !summary.is_empty() {
+        let _ = writeln!(out, "\nSummary");
+        for l in &summary {
+            let _ = writeln!(out, "- {}", r.text(l));
+        }
+    }
+
     section(&mut out, "System");
     let _ = writeln!(out, "{}", r.text(i.system.trim_end()));
     for s in &i.screens {
@@ -82,7 +99,7 @@ pub fn assemble(i: &Inputs, r: &Redactor) -> String {
     if diag_lines == 0 {
         let _ = writeln!(out, "(nothing recorded: turn on Settings › About › Debug report › Record diagnostics)");
     } else {
-        let _ = writeln!(out, "{}", r.text(i.diagnostics.trim_end()));
+        let _ = writeln!(out, "{}", r.text(&i.diagnostics.tail.join("\n")));
     }
 
     for (name, lines) in &logs {
@@ -204,7 +221,7 @@ mod tests {
             screens: vec!["2560x1440 at 150 %".into()],
             recording: true,
             logs: Some(dir.clone()),
-            diagnostics: "{\"k\":\"usage\",\"cpu\":1.2}\n{\"k\":\"net\",\"host\":\"twitch-gql\",\"status\":502}\n".into(),
+            diagnostics: Recording::from_lines(["{\"k\":\"usage\",\"cpu\":1.2}".to_owned(), "{\"k\":\"net\",\"host\":\"twitch-gql\",\"status\":502}".to_owned()]),
             health: vec!["IRC streamerlogin: 2 reconnects".into()],
             settings: vec![
                 ("general".into(), json!({"chatFontSize": 15, "recentSearches": ["mychannel"]})),
@@ -226,5 +243,32 @@ mod tests {
             assert!(!out.contains(gone), "{gone} left in");
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_full_recording_makes_a_small_report() {
+        let mut lines = Vec::new();
+        let mut bytes = 0;
+        let mut i = 0u64;
+        while bytes < 5 * 1024 * 1024 {
+            let l = match i % 50 {
+                0 => r#"{"t":"2026/12/19 10:00:00.000","k":"stall","line":"stall login=streamerlogin ms=1000 buf=0.1 frags=1:50/2600,2:60/300 pl=adv lt=0/0 vis=v"}"#.to_owned(),
+                1 => r#"{"t":"2026/12/19 10:00:00.000","k":"net","host":"twitch-gql","status":502,"ms":800}"#.to_owned(),
+                _ => format!(r#"{{"t":"2026/12/19 10:00:00.000","k":"usage","cpu":2.0,"cpuCore":30.0,"memMB":400,"procs":6,"n":{i}}}"#),
+            };
+            bytes += l.len() + 1;
+            lines.push(l);
+            i += 1;
+        }
+        let stalls = lines.iter().filter(|l| l.contains("\"stall\"")).count();
+        let i = Inputs { diagnostics: Recording::from_lines(lines), recording: true, ..Default::default() };
+        let out = assemble(&i, &Redactor::new(["streamerlogin".to_owned()]));
+        assert!(out.len() < 1024 * 1024, "{} bytes", out.len());
+        assert!(out.contains(&format!("Stalls: {stalls}, {stalls}.0 s in all, longest 1.0 s, {stalls} with a segment load over 2 s")), "{}", &out[..2000]);
+        assert!(out.contains("older lines left out"));
+        assert!(out.contains("CPU (% of the machine): avg 2.0, max 2.0"));
+        assert!(out.find("Summary").unwrap() < out.find("== System ==").unwrap());
+        assert!(!out.contains("streamerlogin"));
+        assert!(out.matches("\"k\":\"usage\"").count() <= super::super::recording::TAIL_LINES);
     }
 }

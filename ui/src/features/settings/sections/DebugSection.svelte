@@ -48,7 +48,7 @@
   setting="general.diagnostics"
   label="Record diagnostics"
   hint={on
-    ? `Recording cyex deck’s own activity on this PC: CPU and memory, stutters, player and sound events, failed requests. ${formatBytes(bytes)} so far, 5 MB at most.`
+    ? `Recording cyex deck’s own activity on this PC: CPU and memory, stutters, player and sound events, failed requests. ${formatBytes(bytes)} so far, 50 MB at most.`
     : "Records only cyex deck’s own activity on this PC. Off by default."}
 >
   <Toggle label="Record diagnostics" checked={on} onchange={(v) => settings.patch('general', { diagnostics: v })} />

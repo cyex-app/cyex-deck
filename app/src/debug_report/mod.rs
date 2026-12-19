@@ -1,5 +1,5 @@
 //! V116-42 Debug report (Settings › About › Debug report). Off by default. While "Record
-//! diagnostics" is on, the app writes its own activity to `logs\diagnostics.jsonl` (5 MB at
+//! diagnostics" is on, the app writes its own activity to `logs\diagnostics.jsonl` (50 MB at
 //! most, rotated): every 10 s the CPU and memory of its own processes, UI stutters, player
 //! and sound events, failed requests (host category and status only), panics and window
 //! visibility. Off: no sampling, no file, one atomic load where an event would go.
@@ -7,6 +7,7 @@
 //! system facts, the recording, the logs' last lines and the settings, all redacted.
 //! Nothing is sent anywhere; the user chooses whether to send the file.
 
+mod recording;
 mod redact;
 mod report;
 mod rolling;
@@ -219,7 +220,7 @@ fn write_report(config: &Path, downloads: Option<PathBuf>, screens: Vec<String>,
         system: sys,
         screens,
         recording: is_on(),
-        diagnostics: path().map(|p| rolling::read_all(&p)).unwrap_or_default(),
+        diagnostics: path().map(|p| recording::Recording::read(&p)).unwrap_or_default(),
         logs: logs.clone(),
         health,
         settings: report::settings_files(config),
