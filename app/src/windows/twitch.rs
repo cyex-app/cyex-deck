@@ -700,6 +700,23 @@ fn is_payment(url: &Url) -> bool {
     .any(|d| host_is(url, d))
 }
 
+/// V116-31 Twitch's own logo keeps Twitch purple on every theme: the skin recolours the brand
+/// variables and `currentColor`, so the logo's links, figures and glyphs get the colour (and the
+/// brand variables) back, at a higher specificity than the skin's rules.
+const TWITCH_LOGO: &str = concat!(
+    "html body :is(a[aria-label=\"Twitch Home\"], a[data-a-target=\"home-link\"], ",
+    "[data-a-target=\"top-nav-twitch-logo\"], [class*=\"logo\" i]:is(a, figure, div, span)) ",
+    "{ color: #9146FF !important; --color-fill-brand: #9146FF !important; ",
+    "--color-twitch-purple: #9146FF !important; --color-twitch-purple-9: #9146FF !important; ",
+    "--color-accent: #9146FF !important; } ",
+    "html body :is(a[aria-label=\"Twitch Home\"], a[data-a-target=\"home-link\"], ",
+    "[data-a-target=\"top-nav-twitch-logo\"], [class*=\"logo\" i], svg[aria-label=\"Twitch\"]) svg, ",
+    "html body :is(a[aria-label=\"Twitch Home\"], a[data-a-target=\"home-link\"], ",
+    "[data-a-target=\"top-nav-twitch-logo\"], [class*=\"logo\" i]) svg :is(path, g, polygon), ",
+    "html body svg[aria-label=\"Twitch\"], html body svg[aria-label=\"Twitch\"] path ",
+    "{ fill: #9146FF !important; } "
+);
+
 /// V107-Mz: the Bits page (`/bits`) shows only the packages: the info text, FAQ, banner and
 /// promo callouts go. Twitch's own stable `bits-landing-page*` class names, no hashed ones;
 /// they only exist on that page, so no path check is needed.
@@ -918,7 +935,7 @@ pub fn skin_for(look: &ThemeLook, mock: Option<&str>) -> String {
     let css = format!(
         "html:root, html body, html body .tw-root--theme-dark, html body .tw-root--theme-light,          [class*=\"ScTokenOverrideCSSVars\"], [class*=\"ScAccentRegionCssVars\"],          [class*=\"ScCoreButton\"] {{ {vars} }}          html body {{ background: {bg} !important; }}          .top-nav, [data-a-target=\"top-nav-container\"], #side-nav, [data-test-selector=\"side-nav\"],          .side-nav, #twilight-sticky-footer-root, .persistent-player {{ display: none !important; }}"
     );
-    let css = format!("{css} {BITS_ONLY} {} {}", super::login::CSS, modal_css(theme, bg, elevated, border));
+    let css = format!("{css} {BITS_ONLY} {} {} {TWITCH_LOGO}", super::login::CSS, modal_css(theme, bg, elevated, border));
     let css = serde_json::to_string(&css).unwrap_or_default();
     // V116-SG12 The login mock's host too, in mocks builds only.
     let host = serde_json::to_string(mock.unwrap_or("")).unwrap_or_default();
@@ -1082,6 +1099,9 @@ mod tests {
         assert!(js.contains("aria-label*=") && js.contains("authOnly") && js.contains("sign ?up|create"));
         // V116-SG12 Twitch only, unless a mock host is named.
         assert!(js.contains("const mock = \"\";"));
+        // V116-31 The logo keeps Twitch purple, on both themes.
+        assert!(js.contains("a[aria-label=\\\"Twitch Home\\\"]") && js.contains("fill: #9146FF !important"));
+        assert!(TWITCH_LOGO.matches('{').count() == TWITCH_LOGO.matches('}').count());
         assert!(skin_for(&look, Some("127.0.0.1:5310")).contains("const mock = \"127.0.0.1:5310\";"));
     }
 

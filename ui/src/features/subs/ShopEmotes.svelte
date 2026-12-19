@@ -1,12 +1,18 @@
-<!-- V116-SG6 Every emote a sub unlocks, per tier. Animated ones play only while hovered. -->
+<!-- V116-SG6 Every emote a sub unlocks, per tier. Animated ones play unless motion is reduced (then on hover). -->
 <script lang="ts">
   import Button from '../../components/Button.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import type { ShopTier } from '../../ipc/bindings/ShopTier';
   import { tierLabel } from './labels';
-  import { emoteUrl } from './shop';
+  import { focus } from '../../lib/focus.svelte';
+  import { reduced } from '../../lib/motion';
+  import { emotePlays, emoteUrl } from './shop';
 
   let { tiers, picked, onback }: { tiers: ShopTier[]; picked: string; onback: () => void } = $props();
+
+  // V116-32 Chat's rule: moving unless Reduce motion is on (or the window is out of focus and
+  // chat is set to stand still then); then a hover plays it.
+  const still = $derived(reduced() || focus.still);
 
   let hover = $state('');
 </script>
@@ -31,7 +37,7 @@
               onpointerenter={() => (hover = e.id)}
               onpointerleave={() => hover === e.id && (hover = '')}
             >
-              <img src={emoteUrl(e.id, e.animated && hover === e.id, true, '3.0')} alt={e.token} width="56" height="56" loading="lazy" />
+              <img src={emoteUrl(e.id, emotePlays(e.animated, still, hover === e.id), true, '3.0')} alt={e.token} width="56" height="56" loading="lazy" />
             </span>
           {/each}
         </div>
