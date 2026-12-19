@@ -151,6 +151,8 @@
       e.ongone = (uri) => {
         if (liveId) void playerIpc.replayGone(liveId, uri);
       };
+      // V116-40 Live stalls over 300 ms go to logs\player.log.
+      e.onstall = (id, line) => void playerIpc.log(id, line);
       // The setting is where new players start; a change doesn't restart this one.
       void start(e, settings.v.player.quality, l, a, held);
       const ro = new ResizeObserver(([entry]) => e.fit(entry.contentRect.height * devicePixelRatio));

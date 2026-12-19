@@ -262,6 +262,11 @@ fn open(
     }
 }
 
+/// V116-40 The channel a live session plays (lower case), for the stall log.
+pub fn live_login(app: &AppHandle, id: &str) -> Option<String> {
+    lock(app).get(id)?.live.as_ref().map(|(l, _)| l.clone())
+}
+
 pub fn close(app: &AppHandle, id: &str) {
     lock(app).remove(id);
     prune_replays(app);
