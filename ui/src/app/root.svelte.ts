@@ -80,7 +80,8 @@ export function useRootEffects(): void {
   $effect(() => guardNativeMenu());
   // V110-F83 A link nobody routed never takes the window away.
   $effect(() => guardLinks());
-  $effect(() => (settings.v.general.smoothScroll ? startSmoothScroll() : undefined));
+  // V116-33 Settings always glide; Smooth scrolling adds every other area.
+  $effect(() => startSmoothScroll(settings.v.general.smoothScroll));
   $effect(() => focus.start());
   $effect(() => density.start());
   $effect(() => streamer.start());

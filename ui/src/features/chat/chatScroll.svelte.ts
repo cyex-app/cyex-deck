@@ -2,7 +2,7 @@
 // The list tells it what happened (scrolls, wheel, hover, keys, menus); it says whether chat
 // follows, is paused, how many lines came since, which lines are drawn, and what the list
 // should do (go to the bottom, draw older lines). The DOM, the slide Animation and the
-// ResizeObserver stay in MessageList.
+// ResizeObserver stay in MessageList (V116-34 the slide's spring: slide.ts).
 //
 // Rules:
 // - Only the user leaves the bottom (wheel up, keys, the scrollbar, a jump). Anything else
@@ -19,7 +19,6 @@
 // - The first placement at the bottom ignores the pause (v1.07 t1): a chat that opens under a
 //   resting mouse still starts at its newest line.
 
-import { glideMs } from './glide.ts';
 import { around, CAP, endOf, FIRST, hold, nearTop, newer, older, SHRINK_MS, startOf, WINDOW, type From } from './lineWindow.ts';
 
 type Item = { id: string; ts: number };
@@ -133,8 +132,6 @@ export class ChatScroll<T extends Item = Item> {
   #top = 0;
   /** Where the mouse last was, to tell a real move from one Chromium sends after a scroll. */
   #at: string | undefined;
-  #lastLines = -Infinity;
-  #slideEnds = 0;
   /** What `#settle` last saw, to act on changes only. */
   #seen = { following: true, paused: false, from: null as From };
 
@@ -355,21 +352,6 @@ export class ChatScroll<T extends Item = Item> {
   /** The list jumped to a line: following would snap straight back down. */
   jumped(): void {
     this.#follow(false);
-  }
-
-  /**
-   * V103-12 How long new lines slide, in ms (glide.ts); 0 just shows them. `carry`: the lines
-   * grew while a slide played (`playing`), which keeps its end time.
-   */
-  glide(distance: number, viewport: number, carry: boolean, playing: boolean): number {
-    if (!(distance >= 1)) return 0;
-    const now = this.#clock.now();
-    const ms = carry
-      ? Math.min(playing ? this.#slideEnds - now : 0, glideMs(distance, viewport, Infinity))
-      : glideMs(distance, viewport, now - this.#lastLines);
-    if (!carry) this.#lastLines = now;
-    if (ms > 0) this.#slideEnds = now + ms;
-    return ms;
   }
 
   /** V110-U6 The page is visible again: a window waiting out SHRINK_MS (its timer was held back

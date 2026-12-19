@@ -299,18 +299,6 @@ test('an empty chat that is left counts nothing', () => {
   assert.equal(s.fresh, 0);
 });
 
-test('a slide never outlasts the gap since the last lines, and carries its end', () => {
-  const { s, clock } = setup();
-  assert.equal(s.glide(24, 600, false, false) > 0, true);
-  clock.advance(100);
-  assert.equal(s.glide(24, 600, false, false), 100);
-  clock.advance(40);
-  // Grew while that slide played: only what's left of it.
-  assert.equal(s.glide(10, 600, true, true), 60);
-  assert.equal(s.glide(10, 600, true, false), 0);
-  assert.equal(s.glide(0.5, 600, false, false), 0);
-});
-
 test('typing lets a hover pause go until the mouse really moves (V108-C04)', () => {
   const { s } = setup(400, { pauseOnHover: true, pauseStillTenths: 0 });
   s.landed();

@@ -351,7 +351,8 @@
   </div>
 {/snippet}
 
-<div class="settings" bind:this={root}>
+<!-- V116-33 Settings always glide (smoothScroll.ts). -->
+<div class="settings" data-glide bind:this={root}>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (arrow keys of the buttons inside) -->
   <nav bind:this={nav} use:quietScroll use:measure onkeydown={navkey}>
     {@render searchBox('side')}

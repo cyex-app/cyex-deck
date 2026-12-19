@@ -22,9 +22,9 @@
   import { formatDate, formatNumber } from '../../lib/format';
   import { composing } from '../../lib/keys';
   import { pillIn, reduced } from '../../lib/motion';
-  import { EASE_OUT_CUBIC } from '../../lib/scrollMath';
   import { settings } from '../../lib/settings.svelte';
-  import { stopScroll } from '../../lib/smoothScroll';
+  import { glidingToEnd, stopScroll } from '../../lib/smoothScroll';
+  import { at as slideAt, keyframes, type Slide, start as slideFrom } from './slide';
   import { slideMs, stepShare } from './jumpSlide';
   import { streamer } from '../../lib/streamer.svelte';
   import { toast } from '../../lib/toast.svelte';
@@ -193,8 +193,9 @@
   type Mark = { el: Element; top: number };
   /** Where the newest line showed before new ones were put in. */
   let before: Mark | null = null;
-  /** The slide playing, when it ends, and when lines last came (all `performance.now()`). */
+  /** The slide playing, and V116-34 its spring (offset and velocity) to carry on from. */
   let slide: Animation | null = null;
+  let spring: Slide | null = null;
 
   $effect.pre(() => {
     void room.messages;
@@ -232,11 +233,12 @@
       else if (!follow) return measure();
       const at = back || woke ? null : (before ?? (c.smoothNewMessages ? mark() : null));
       before = null;
-      const top = list?.scrollTop;
       toBottom();
       if (scrolls()) scroll.landed();
-      // Nothing new on screen (a filtered line): a playing slide goes on.
-      if (at && list?.scrollTop !== top) glide(at);
+      // V116-34 By how far the lines really moved: with the drawn window full, lines in at the
+      // bottom and out at the top leave scrollTop where it was. Nothing moved (a filtered
+      // line): a playing slide goes on.
+      if (at) glide(at);
       watchNewest();
     });
   });
@@ -246,10 +248,10 @@
   // that's playing takes the growth along for the rest of its time.
   const grown = new ResizeObserver(() => {
     if (!following || paused || !list || away()) return;
-    const at = slide ? mark() : null;
-    const top = list.scrollTop;
+    // V116-34 Growth slides in too (on the playing slide's spring), instead of jumping.
+    const at = c.smoothNewMessages ? mark() : null;
     toBottom();
-    if (at && list.scrollTop !== top) glide(at, true);
+    if (at) glide(at);
   });
   onDestroy(() => grown.disconnect());
 
@@ -265,25 +267,38 @@
   }
 
   /** V103-12 Already at the bottom: the lines move from where `at` showed, on the
-   * compositor (a transform), so scrolling and stick-to-bottom never wait on it. Fast
-   * chats skip or shorten it (glide.ts). `carry` keeps the playing slide's end time. */
-  function glide(at: Mark, carry = false) {
-    const playing = !!slide;
+   * compositor (a transform), so scrolling and stick-to-bottom never wait on it. V116-34 On a
+   * spring (slide.ts): lines that come mid-slide add to it without losing its speed. More than
+   * half the chat at once just shows. */
+  function glide(at: Mark) {
+    if (!lines || !list || !at.el.isConnected || reduced()) return stopGlide();
+    // Both tops are drawn with the playing slide's offset, so this is how far the lines moved.
+    const moved = at.top - at.el.getBoundingClientRect().top;
+    if (!(Math.abs(moved) >= 1)) return;
+    const now = performance.now();
+    const was = spring ? slideAt(spring, now) : { x: 0, v: 0 };
     stopGlide();
-    if (!lines || !list || !at.el.isConnected || reduced()) return;
-    const distance = at.top - at.el.getBoundingClientRect().top;
-    const ms = scroll.glide(distance, list.clientHeight, carry, playing);
-    if (ms <= 0) return;
-    slide = lines.animate([{ transform: `translateY(${distance}px)` }, { transform: 'none' }], {
-      duration: ms,
-      easing: EASE_OUT_CUBIC,
-    });
+    const distance = was.x + moved;
+    if (distance > list.clientHeight / 2) return;
+    spring = slideFrom(distance, was.v, now);
+    const k = keyframes(spring);
+    slide = lines.animate(
+      k.offsets.map((y) => ({ transform: `translateY(${y}px)` })),
+      { duration: k.ms, easing: 'linear' },
+    );
+    const mine = slide;
+    mine.onfinish = () => {
+      if (slide !== mine) return;
+      slide = null;
+      spring = null;
+    };
   }
 
   /** The user scrolls or jumps: the lines go where they really are. */
   function stopGlide() {
     slide?.cancel();
     slide = null;
+    spring = null;
   }
 
   // V108-C05 The list's own height changed: the message box grew with a long message or a
@@ -452,6 +467,8 @@
 
   function toBottom() {
     letGo();
+    // V116-34 A wheel glide headed for the bottom keeps to it by itself: one owner of scrollTop.
+    if (list && glidingToEnd(list)) return measure();
     if (list) {
       stopScroll(list);
       list.scrollTop = list.scrollHeight;
@@ -1104,6 +1121,8 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_mouse_events_have_key_events, a11y_no_noninteractive_tabindex -->
   <div
     class="list"
+    data-glide="carry"
+    style:overflow-anchor={sticks && c.smoothNewMessages ? 'none' : null}
     class:sep={c.separators}
     class:reserve={scroll.pill}
     bind:this={list}
@@ -1127,7 +1146,9 @@
     data-arrows
     aria-live="off"
   >
-    <div bind:this={lines}>
+    <!-- V116-34 The slide moves the lines with a transform; clipped here, so a slide never
+         lengthens the list (it did: the end moved under stick-to-bottom every frame). -->
+    <div class="slide-clip"><div bind:this={lines}>
       {#each drawn as m (m.id)}
         {#if dayStarts.has(m.id)}<DateRow label={formatDate(new Date(m.ts))} />{/if}
         <!-- V110-A-idea One line that throws shows a plain row; the rest of the chat keeps going. The boundary adds no element. -->
@@ -1137,7 +1158,7 @@
         </svelte:boundary>
         {#if m.id === lastRead && m.id !== shown.at(-1)?.id}<hr class="last-read" />{/if}
       {/each}
-    </div>
+    </div></div>
   </div>
   {#if c.scrollMarks}<ScrollMarks bind:this={marks} {list} {lines} messages={drawn} />{/if}
   <!-- V108-F54 The picked line, read out once as it is picked. -->
@@ -1161,6 +1182,9 @@
 </div>
 
 <style>
+  .slide-clip {
+    overflow: clip;
+  }
   /* V102-17 min-width 0: as a flex item of the chat's body it would otherwise be as wide as
      the widest line that can't wrap (a reply's one-line "Replying to …" header), and every
      line in a narrow chat got that width and was cut off on the right. */

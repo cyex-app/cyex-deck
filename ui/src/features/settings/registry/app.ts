@@ -32,7 +32,7 @@ export const APP: Entry[] = [
     id: 'general.smoothScroll',
     page: 'general',
     label: 'Smooth scrolling',
-    description: 'The mouse wheel glides instead of jumping, everywhere in the app.',
+    description: 'The mouse wheel glides instead of jumping, everywhere in the app. Settings always glide.',
     keywords: ['scroll', 'scrolling', 'smooth', 'glide', 'wheel', 'mouse', 'animation', 'chatterino'],
   },
   {
