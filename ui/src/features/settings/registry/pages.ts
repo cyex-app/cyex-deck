@@ -62,7 +62,7 @@ export const GROUPS = [
   },
   {
     label: 'About',
-    pages: [{ id: 'about', label: 'About', icon: 'info', hint: 'Version, updates, online services and connection health.' }],
+    pages: [{ id: 'about', label: 'About', icon: 'info', hint: 'Version, updates, online services, connection health and debug report.' }],
   },
 ] as const satisfies readonly { label: string; pages: readonly { id: string; label: string; icon: IconName; hint: string }[] }[];
 

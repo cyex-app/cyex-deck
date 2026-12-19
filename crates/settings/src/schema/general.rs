@@ -41,6 +41,9 @@ pub struct General {
     /// V116-10 Discord activity while you watch. Off by default. The V108-N26 key
     /// `discordPresence` (never in a release) is ignored: sharing needs a fresh yes.
     pub discord: DiscordActivity,
+    /// V116-42 Settings › About › Debug report: the app records its own activity into a local
+    /// file for a report the user chooses to send. Off by default, also on existing installs.
+    pub diagnostics: bool,
 }
 
 impl Default for General {
@@ -61,6 +64,7 @@ impl Default for General {
             recent_searches: Vec::new(),
             chatterino_offered: false,
             discord: DiscordActivity::default(),
+            diagnostics: false,
         }
     }
 }

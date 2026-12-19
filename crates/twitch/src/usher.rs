@@ -76,8 +76,20 @@ async fn get(http: &Http, url: &str, max: usize, limit: Option<std::time::Durati
     if let Some(limit) = limit {
         req = req.timeout(limit);
     }
-    let mut res = req.send().await.map_err(Error::Network)?;
+    // V116-42 Failed playlists and segments for the debug report: host category, status, ms.
+    let t0 = std::time::Instant::now();
+    let failed = |status: u16| {
+        let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
+        cyex_core::netlog::failed(&host, status, t0.elapsed().as_millis() as u64);
+    };
+    let mut res = req.send().await.map_err(|e| {
+        failed(0);
+        Error::Network(e)
+    })?;
     let status = res.status();
+    if !status.is_success() {
+        failed(status.as_u16());
+    }
     let mut body = Vec::new();
     if res.content_length().is_some_and(|n| n > max as u64) {
         return Err(too_big(status.as_u16()));

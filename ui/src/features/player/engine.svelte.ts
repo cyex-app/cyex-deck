@@ -49,6 +49,8 @@ import { hlsAnchor } from './hlsAnchor';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
 import { playRefusal, StallWatch, type WatchCounts } from './stallWatch';
 import { isTorn, tornDue, tornStart } from './torn';
+import { rec } from '../../lib/debugRecord.svelte';
+import { hostKind } from './hostKind';
 
 let hlsModule: Promise<typeof HlsType> | null = null;
 
@@ -207,6 +209,9 @@ export class Engine {
   private gone = false;
   /** v1.07 A load error since the last loaded segment. */
   private erred = false;
+  /** V116-42 When the current load began (ms), until its first frame; for the debug report. */
+  private loadAt: number | null = null;
+  private wasMuted: boolean | null = null;
 
   constructor(
     private readonly video: HTMLVideoElement,
@@ -223,6 +228,11 @@ export class Engine {
       },
       playing: () => {
         this.endStall();
+        // V116-42 Start to first frame.
+        if (this.loadAt !== null) {
+          rec('first-frame', { ms: Math.round(performance.now() - this.loadAt), live: this.liveSrc, path: this.hls ? 'hls.js (MSE)' : 'native' });
+          this.loadAt = null;
+        }
         this.played = true;
         this.playing = true;
         this.waiting = false;
@@ -257,6 +267,12 @@ export class Engine {
       },
       // Q21 a The rewind VOD ran out after the stream ended.
       ended: () => this.dvr && this.fail('offline'),
+      // V116-42 The element's own errors, and sound switched on or off.
+      error: () => rec('media-error', { code: video.error?.code ?? 0, message: (video.error?.message ?? '').slice(0, 120) }),
+      volumechange: () => {
+        if (this.wasMuted !== null && this.wasMuted !== video.muted) rec('sound', { muted: video.muted });
+        this.wasMuted = video.muted;
+      },
       enterpictureinpicture: () => this.sight(),
       leavepictureinpicture: () => this.sight(),
     };
@@ -560,6 +576,7 @@ export class Engine {
     this.planned.clear();
     this.tornAt = null;
     this.played = false;
+    this.loadAt = performance.now();
     this.endSn = null;
     this.stallLog.cancel();
     const Hls = await loadHls();
@@ -624,6 +641,8 @@ export class Engine {
     });
     hls.on(Hls.Events.LEVEL_SWITCHED, (_, d) => {
       if (!this.replay) this.level = d.level;
+      const l = hls.levels[d.level];
+      rec('quality', { to: l ? (l.height ? levelName(l) : 'audio') : d.level, auto: hls.autoLevelEnabled });
     });
     // qd-2 The discontinuity the play head is in.
     hls.on(Hls.Events.FRAG_CHANGED, (_, d) => (this.playCc = d.frag.cc));
@@ -637,6 +656,8 @@ export class Engine {
     });
     hls.on(Hls.Events.ERROR, (_, d) => {
       if (!d.fatal) this.erred = true;
+      // V116-42 Host kind and status only, never the address.
+      rec('player-error', { type: d.type, details: d.details, fatal: d.fatal, status: d.response?.code ?? 0, host: hostKind(d.frag?.url ?? d.url ?? '') });
       this.watchError(Hls, d);
       this.onError(Hls, d);
     });
@@ -1188,3 +1209,4 @@ function waitFor(el: EventTarget, ev: string, ms: number): Promise<boolean> {
     el.addEventListener(ev, on);
   });
 }
+

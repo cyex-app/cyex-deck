@@ -19,6 +19,7 @@ mod crash;
 mod cyex;
 mod cyextv;
 mod dashboard;
+mod debug_report;
 mod discord;
 mod discord_activity;
 mod emotes;
@@ -88,6 +89,10 @@ fn main() {
         eprintln!("test build: set {} to a test data folder", paths::DATA_DIR_VAR);
         std::process::exit(2);
     }
+    // V116-42 `--report`: the debug report without the app, for when it won't start.
+    if debug_report::asked() {
+        std::process::exit(debug_report::cli());
+    }
     runtime();
     let builder = tauri::Builder::default();
     // Must be the first plugin: a second launch focuses the running app instead.
@@ -118,6 +123,8 @@ fn main() {
             paths::migrate(handle);
             paths::remove_old_env(handle);
             settings::init(handle)?;
+            // V116-42 Recording only when the user turned it on.
+            debug_report::init(handle);
             sound::init(handle);
             theme::init(handle);
             streamer::init(handle);

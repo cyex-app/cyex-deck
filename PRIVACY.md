@@ -4,6 +4,10 @@ cyex deck has no accounts of its own, no ads, no analytics, no telemetry and no 
 
 The app sends data only to the services listed here. Each one sees your IP address and the app's name and version. The list says what else goes there and how to turn it off. cyex.app and cyex.tv are run by the maker of cyex deck; the others are third parties with their own privacy policies (links at the end).
 
+## Debug report
+
+Settings > About > Debug report is off until you turn it on. While on, the app records its own activity (CPU and memory, stutters, player and sound events, failed requests) into a file in its logs folder on your PC, 5 MB at most. Save report writes one file to your Downloads folder with that recording, the logs and system details, with sign-ins, tokens, names, emails, IP addresses and chat left out. Nothing is sent: you choose whether to send the file to the developer.
+
 ## Turning services off
 
 The Windows installer shows a page after this notice, "Online services", with a box for each group under "On unless you turn it off". Untick one and the app starts with it off. The page shows on a new install only; updates keep your settings. The same switches are in Settings > About > Online services, and each service also has its own switches on the pages named below. The Linux packages have no installer page: use Settings > About > Online services.

@@ -520,6 +520,8 @@ impl Settings {
             crate::sound::on_settings(app);
             // V116-10
             crate::discord_activity::refresh(app);
+            // V116-42
+            crate::debug_report::on_settings(app);
         }
         if changed.iter().any(|(p, _)| *p == Partition::Hotkeys) {
             crate::hotkeys::apply(app);

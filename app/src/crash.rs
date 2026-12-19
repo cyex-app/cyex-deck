@@ -46,6 +46,8 @@ pub fn install(local: &Path) {
         let backtrace = readable(std::backtrace::Backtrace::force_capture().to_string());
         let now = OffsetDateTime::now_utc().to_offset(offset);
         let text = note(&message, &place, &thread, &backtrace, now);
+        // V116-42 The debug report's recording, while it is on.
+        crate::debug_report::record("panic", serde_json::json!({ "place": &place, "thread": &thread }));
         if let Err(e) = write(&dir, now, &text) {
             eprintln!("crash: note not written: {e}");
         }

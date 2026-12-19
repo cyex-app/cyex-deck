@@ -68,7 +68,10 @@ pub fn player_playing(app: AppHandle, login: String) -> bool {
 #[tauri::command]
 pub fn player_stall(app: AppHandle, id: String, line: String) {
     let login = player::live_login(&app, &id);
-    crate::crash::log_line("player.log", &stall_text(login.as_deref(), &line));
+    let text = stall_text(login.as_deref(), &line);
+    // V116-42 The debug report's recording too, while it is on.
+    crate::debug_report::record("stall", serde_json::json!({ "line": &text }));
+    crate::crash::log_line("player.log", &text);
 }
 
 /// V116-40 Login (letters, digits, `_` only) and the line on one line: control characters

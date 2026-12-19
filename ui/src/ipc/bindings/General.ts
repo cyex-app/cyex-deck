@@ -69,4 +69,9 @@ chatterinoOffered: boolean,
  * V116-10 Discord activity while you watch. Off by default. The V108-N26 key
  * `discordPresence` (never in a release) is ignored: sharing needs a fresh yes.
  */
-discord: DiscordActivity, };
+discord: DiscordActivity, 
+/**
+ * V116-42 Settings › About › Debug report: the app records its own activity into a local
+ * file for a report the user chooses to send. Off by default, also on existing installs.
+ */
+diagnostics: boolean, };
