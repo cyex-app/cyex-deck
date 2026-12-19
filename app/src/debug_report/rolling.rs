@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// Both files together at most this (bytes).
-pub const CAP: u64 = 5 * 1024 * 1024;
+pub const CAP: u64 = 50 * 1024 * 1024;
 
 pub fn old(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
@@ -29,6 +29,7 @@ pub fn append(path: &Path, line: &str, cap: u64) -> std::io::Result<()> {
 }
 
 /// Both files' text, oldest first.
+#[cfg(test)]
 pub fn read_all(path: &Path) -> String {
     let mut s = fs::read_to_string(old(path)).unwrap_or_default();
     s.push_str(&fs::read_to_string(path).unwrap_or_default());

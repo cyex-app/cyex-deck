@@ -92,28 +92,72 @@ impl Redactor {
         RUN.replace_all(&s, "[hidden]").into_owned()
     }
 
-    /// Settings without anything personal: sign-ins gone, lists only counted, names coded,
-    /// secrets hidden, the rest of the text through `text`.
+    /// Settings without anything personal: sign-ins gone, lists only counted, secrets hidden.
+    /// Allow-list: a string or object key stays only when it is a known setting word (a field
+    /// name or enum value from the bindings), a colour or a number; free text (window titles,
+    /// names, paths, map keys like `chat/<login>`) keeps its known words and codes the rest.
     pub fn settings(&self, key: &str, v: &Value) -> Value {
         let k = key.to_ascii_lowercase();
         const HIDE: &[&str] = &["token", "secret", "password", "cookie", "auth", "email", "code", "webhook", "key", "proxy", "phrase", "message", "text", "note"];
-        const NAME: &[&str] = &["login", "user", "channel", "name", "account", "nick"];
         match v {
             Value::Object(m) => Value::Object(
                 m.iter()
                     .filter(|(k, _)| !k.eq_ignore_ascii_case("accounts"))
-                    .map(|(k, v)| (k.clone(), self.settings(k, v)))
+                    .map(|(k, v)| (self.free(k), self.settings(k, v)))
                     .collect(),
             ),
             Value::Array(a) => Value::String(format!("[{} items]", a.len())),
             Value::String(s) if s.is_empty() => Value::String(String::new()),
             Value::String(_) if HIDE.iter().any(|h| k.contains(h)) && !k.contains("font") => Value::String("[hidden]".into()),
-            Value::String(s) if NAME.iter().any(|h| k.contains(h)) && !k.contains("font") => Value::String(self.code(s)),
             Value::String(s) if s.chars().count() > 64 => Value::String("[text]".into()),
-            Value::String(s) => Value::String(self.text(s)),
+            // A font family is no one's name, and it matters for rendering bugs.
+            Value::String(s) if k.contains("font") => Value::String(self.text(s)),
+            // A title or name is never a colour or number: `#abc123` there is a channel.
+            Value::String(s) if k == "title" || k == "label" || k.ends_with("name") => Value::String(self.words(s)),
+            Value::String(s) => Value::String(self.free(s)),
             other => other.clone(),
         }
     }
+
+    /// A settings string or key: whole known word, colour or number as is; otherwise each
+    /// word kept when known, else coded (a leading `#` goes into the code).
+    fn free(&self, s: &str) -> String {
+        if safe_shape(s) || known(s) { s.to_owned() } else { self.words(s) }
+    }
+
+    fn words(&self, s: &str) -> String {
+        WORD.replace_all(s, |c: &Captures| {
+            let w = c[0].trim_start_matches('#');
+            if known(w) || w.bytes().all(|b| b.is_ascii_digit()) { c[0].to_owned() } else { self.code(w) }
+        })
+        .into_owned()
+    }
+}
+
+/// Field names and enum values of every settings type (from the TypeScript bindings at build time).
+static VOCAB: &[&str] = include!(concat!(env!("OUT_DIR"), "/report_vocab.rs"));
+/// Words in the app's own window titles and key names (panels.ts, the mod view's panels).
+const UI_WORDS: &[&str] = &[
+    "tab", "chat", "user", "roles", "thread", "recording", "mod", "view", "stream", "manager", "whispers", "overlay", "plugin",
+    "console", "activity", "automod", "queue", "banned", "users", "blocked", "terms", "mass", "actions", "mods", "in", "poll",
+    "prediction", "reward", "requests", "suspicious", "unban", "viewers", "my", "assigned", "cyex", "deck", "ctrl", "shift",
+    "alt", "meta", "enter", "escape", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+    // Pop-out routes (`chat/<id>`, `modpanel/<login>/<id>`) and mod view panel ids.
+    "room", "usercard", "modview", "modpanel", "streammanager", "smpanel", "rolesmgr", "chatters", "rewards", "watched",
+];
+static KNOWN: LazyLock<std::collections::HashSet<String>> =
+    LazyLock::new(|| VOCAB.iter().chain(UI_WORDS).map(|w| w.to_lowercase()).collect());
+static WORD: LazyLock<Regex> = LazyLock::new(|| re(r"#?[\p{L}\p{N}_]+"));
+static SAFE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[0-9][0-9.,:x% +-]{0,23}|F[0-9]{1,2})$"));
+
+fn known(w: &str) -> bool {
+    KNOWN.contains(&w.to_lowercase())
+}
+
+/// A colour (`#145aff`), a number, size or version (`1920x1080`, `0.1.14`), a function key.
+fn safe_shape(s: &str) -> bool {
+    SAFE.is_match(s)
 }
 
 /// `text` with every whole-word, any-case `word` (lowercase) replaced by `with`.
@@ -263,9 +307,56 @@ mod tests {
         assert_eq!(out["chatFontSize"], 15);
         assert_eq!(out["recentSearches"], "[2 items]");
         assert!(out.get("accounts").is_none());
-        assert_eq!(out["discord"]["webhookUrl"], "[hidden]");
+        // An unknown key is coded too; its value is still hidden by the key's meaning.
+        assert!(out["discord"].as_object().unwrap().values().any(|v| v == "[hidden]"), "{s}");
         assert_eq!(out["updates"]["skip"], "0.1.14");
-        assert!(out["lastChannel"].as_str().unwrap().starts_with('#'));
+    }
+
+    #[test]
+    fn free_text_in_settings_is_coded() {
+        let r = Redactor::new(Vec::new());
+        let names = ["plantedone", "plantedtwo", "plantedroom", "abc123", "Plantedthree", "plantedgroup", "plantedhost", "PlantedDir", "plantedfour", "Grüßname"];
+        let v = json!({
+            "panels": {
+                "chat/plantedone": {"title": "plantedone chat", "pinned": true, "geometry": {"x": -5, "y": 10, "width": 380, "height": 680, "maximized": false, "scale": 1.5}},
+                "modpanel/plantedtwo/mass": {"title": "Mass actions · plantedtwo"},
+                "tab/plantedfour": {"title": "plantedfour"},
+                "room": {"title": "#abc123"},
+                "thread": {"title": "Thread · #plantedroom"},
+                "overlay/x": {"title": "Grüßname overlay"},
+            },
+            "layouts": [{"name": "Plantedthree"}],
+            "active": "plantedgroup",
+            "accents": {"plantedone": "#ff0000"},
+            "obs": {"folder": "D:\\PlantedDir\\clips"},
+            "uploader": {"url": "https://plantedhost.example/up", "formField": "file"},
+            "theme": "dark",
+            "tabBarSide": "top",
+            "accent": "#145aff",
+            "zoom": 100,
+            "chatPosition": "right",
+            "skip": "0.1.14",
+        });
+        let out = r.settings("windows", &v);
+        let s = out.to_string();
+        for n in names {
+            assert!(!s.to_lowercase().contains(&n.to_lowercase()), "{n} in {s}");
+        }
+        let p = &out["panels"];
+        let chat = p.as_object().unwrap().iter().find(|(k, _)| k.starts_with("chat/#")).expect("chat key coded").1;
+        assert_eq!(chat["title"], format!("{} chat", r.code("plantedone")));
+        assert_eq!(chat["geometry"]["width"], 380);
+        assert_eq!(chat["pinned"], true);
+        let mass = p.as_object().unwrap().iter().find(|(k, _)| k.starts_with("modpanel/#") && k.ends_with("/mass")).unwrap_or_else(|| panic!("modpanel key in {s}")).1;
+        assert_eq!(mass["title"], format!("Mass actions · {}", r.code("plantedtwo")));
+        assert_eq!(p["room"]["title"], r.code("abc123"));
+        assert_eq!(p["thread"]["title"], format!("Thread · {}", r.code("plantedroom")));
+        for (k, want) in [("theme", json!("dark")), ("tabBarSide", json!("top")), ("accent", json!("#145aff")), ("zoom", json!(100)), ("chatPosition", json!("right")), ("skip", json!("0.1.14"))] {
+            assert_eq!(out[k], want, "{k}");
+        }
+        assert_eq!(out["layouts"], "[1 items]");
+        assert_eq!(out["uploader"]["formField"], "file");
+        assert!(out["accents"].as_object().unwrap().values().all(|v| v == "#ff0000"));
     }
 
     #[test]

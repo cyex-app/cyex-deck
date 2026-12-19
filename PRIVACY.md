@@ -6,7 +6,7 @@ The app sends data only to the services listed here. Each one sees your IP addre
 
 ## Debug report
 
-Settings > About > Debug report is off until you turn it on. While on, the app records its own activity (CPU and memory, stutters, player and sound events, failed requests) into a file in its logs folder on your PC, 5 MB at most. Save report writes one file to your Downloads folder with that recording, the logs and system details, with sign-ins, tokens, names, emails, IP addresses and chat left out. Nothing is sent: you choose whether to send the file to the developer.
+Settings > About > Debug report is off until you turn it on. While on, the app records its own activity (CPU and memory, stutters, player and sound events, failed requests) into a file in its logs folder on your PC, 50 MB at most. Save report writes one file to your Downloads folder with that recording, the logs and system details, with sign-ins, tokens, names, emails, IP addresses and chat left out. Nothing is sent: you choose whether to send the file to the developer.
 
 ## Turning services off
 
