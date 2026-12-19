@@ -23,6 +23,7 @@
   import { formatNumber } from '../../lib/format';
   import { everyShown } from '../../lib/awake';
   import { toast } from '../../lib/toast.svelte';
+  import { gate } from '../../lib/gate.svelte';
   import { months as monthsText, standing, tierLabel } from './labels';
   import type { TierPick } from './shop';
   import {
@@ -414,6 +415,13 @@
       </div>
     </div>
     {#if note}<p class="note" role="status">{note}</p>{/if}
+    <!-- V116-29 Read signed out for this account (no usable Extra Twitch features): say so. -->
+    {#if account && !shop.signedIn}
+      <p class="note locked" role="status">
+        <span>Your prices and your sub show once payments and subs are unlocked.</span>
+        <Button small variant="link" onclick={() => gate.ask('pay', account)}>Unlock</Button>
+      </p>
+    {/if}
     <Segmented label="Subscribe or gift" options={SELF_TABS} value={tab} onchange={(v) => {
       tab = v;
       // The tier stays if it can be bought on this tab, else the first that can.
@@ -564,11 +572,12 @@
 
     {#if signIn}
       <div class="step" role="status" bind:this={stepBox}>
-        <p class="step-title">Sign in to Twitch once to pay here.</p>
-        <p class="hint">Twitch’s login opens in its own window. It stays signed in after.</p>
+        <!-- V116-26 The same words and the same sign-in as Payments and subs on the account. -->
+        <p class="step-title">Payments and subs aren’t unlocked in the app yet.</p>
+        <p class="hint">One Twitch sign-in in the app’s Twitch window. It stays signed in, then Twitch’s page opens.</p>
         {#if signInNote}<p class="err">{signInNote}</p>{/if}
         <div class="row">
-          <Button small variant="primary" disabled={signingIn} onclick={signInNow}>{signingIn ? 'Waiting for Twitch…' : 'Sign in'}</Button>
+          <Button small variant="primary" disabled={signingIn} onclick={signInNow}>{signingIn ? 'Waiting for Twitch…' : 'Unlock'}</Button>
           <Button small variant="link" onclick={() => (signIn = null)}>Not now</Button>
         </div>
       </div>
@@ -622,6 +631,14 @@
     background: var(--surface);
     border-radius: var(--radius);
     font-size: 0.85rem;
+  }
+  .note.locked {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 10px;
+    color: var(--muted);
   }
   .row {
     display: flex;

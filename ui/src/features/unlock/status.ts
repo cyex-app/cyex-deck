@@ -3,6 +3,7 @@
 import type { SevenTvStage } from '../../ipc/bindings/SevenTvStage';
 import type { SignIn } from '../../ipc/bindings/SignIn';
 import type { Part } from './choice';
+import { PAY_NOTES } from '../accounts/pay.ts';
 
 export type StepState = 'waiting' | 'running' | 'done' | 'failed';
 
@@ -20,6 +21,8 @@ export interface Context {
   code?: string | null;
   /** Twitch's sign-in page is open. */
   opened?: boolean;
+  /** V116-26 The Payments and subs step running now: Twitch's login in the app, or the extra features. */
+  phase?: 'login' | 'extra' | null;
 }
 
 export function statusOf(part: Part, state: StepState, c: Context = {}): Status {
@@ -34,11 +37,19 @@ export function statusOf(part: Part, state: StepState, c: Context = {}): Status 
     if (c.stage === 'hidden') return { lead: 'Connecting to 7TV…', detail: 'With your Twitch sign-in. This takes a few seconds.' };
     return { lead: 'Opening the 7TV window…', detail: '' };
   }
-  if (state === 'done') return { lead: 'Subscriptions and wallet are unlocked.', detail: '' };
-  if (state === 'failed') return { lead: 'Couldn’t unlock subscriptions and wallet.', detail: c.note || 'The sign-in didn’t finish.' };
-  if (state === 'waiting') return { lead: 'Subscriptions and wallet next.', detail: '' };
+  if (state === 'done') return { lead: 'Payments and subs are unlocked.', detail: '' };
+  // V116-26 The login went through, only the extra features' Authorize didn't.
+  if (state === 'failed' && c.note === PAY_NOTES.extra) return { lead: 'Payments and subs are unlocked.', detail: c.note };
+  if (state === 'failed') return { lead: 'Couldn’t unlock payments and subs.', detail: c.note || 'The sign-in didn’t finish.' };
+  if (state === 'waiting') return { lead: 'Payments and subs next.', detail: '' };
+  // V116-26 The second step runs in the window that is signed in now: no password, one click.
+  if (c.phase === 'extra') {
+    return c.code
+      ? { lead: 'Click Authorize in the Twitch window.', detail: `Extra Twitch features, code ${c.code}. No password needed.` }
+      : { lead: 'Opening Extra Twitch features…', detail: 'In the same Twitch window.' };
+  }
   if (c.code) return { lead: `Approve ${c.code} in the Twitch window.`, detail: 'Then come back here.' };
-  if (c.opened) return { lead: 'Finish signing in on Twitch.', detail: '' };
+  if (c.opened) return { lead: 'Sign in to Twitch in the app window.', detail: 'Once. It stays signed in for payments and subs.' };
   return { lead: 'Opening Twitch…', detail: '' };
 }
 

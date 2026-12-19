@@ -2,13 +2,11 @@
 // Pure, so a test can read the order.
 
 import type { MenuEntry } from '../../components/menuItems';
-import type { TokenKind } from '../../ipc/bindings/TokenKind';
+import type { Lock } from '../../lib/gate';
 
 export interface AccountRows {
-  /** The Twitch-page rows are greyed out until Sign in with Twitch; the flag says which. */
-  walletLock: TokenKind | null;
-  /** Twitch's own pages need their own login once: show Connect. */
-  connect: (() => void) | null;
+  /** V116-26 The Twitch-page rows wait for Payments and subs (`pay`), unlocked once in the app. */
+  walletLock: Lock | null;
   ask(): void;
   onmanage(): void;
   onsubs(): void;
@@ -31,10 +29,6 @@ export function accountRows(a: AccountRows): MenuEntry[] {
           { label: 'Subscriptions', icon: 'gift', run: a.onsubs },
           { label: 'Get Bits', icon: 'bits', run: a.bits },
           { label: 'Payment methods', icon: 'card', run: a.wallet },
-          // V108-04 These pages keep their own Twitch login.
-          ...(a.connect
-            ? [{ label: 'Connect Twitch pages', icon: 'login', note: 'Log in once for the wallet, subscriptions and Bits', run: a.connect } satisfies MenuEntry]
-            : []),
         ],
       };
   return [

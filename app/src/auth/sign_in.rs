@@ -45,6 +45,10 @@ pub async fn sign_in_device(
 ) -> Result<SignedIn, AuthError> {
     let place = open::effective(place);
     let auth = app.state::<Auth>();
+    // V116-26 A mocks run with the Twitch login mock never opens twitch.tv/activate in the app.
+    if place == Place::App && crate::windows::twitch::site(app).mock.is_some() {
+        return Err(AuthError::Listener("Test run: the code sign-in doesn’t open here.".into()));
+    }
     let client_id = device::client_for(kind);
     let cancel = auth.begin_sign_in();
     let mine = cancel.clone();
@@ -86,16 +90,27 @@ pub async fn sign_in_browser(
         // Bound first: a taken port fails before any page opens.
         let listener = browser::Listener::bind()?;
         let state = browser::new_state();
-        let url = browser::authorize_url(clients::SIGN_IN, &state);
+        let mock = crate::windows::twitch::site(app).mock;
+        let (url, mocked) = sign_in_page(&state, place, user_id.is_some(), mock.as_deref());
         let page = Page::new(place, &url, user_id);
         auth.set_page(page.clone());
-        open::open(app, &page).map_err(AuthError::Listener)?;
+        if mocked {
+            crate::windows::sign_in::open(app, &url, user_id).map_err(AuthError::Listener)?;
+        } else {
+            open::open(app, &page).map_err(AuthError::Listener)?;
+        }
         on_start();
         let access = tauri::async_runtime::spawn_blocking(move || {
             listener.wait(&state, browser::TIMEOUT, || *cancel.borrow())
         })
         .await
         .map_err(|e| AuthError::Listener(e.to_string()))??;
+        if mocked {
+            // V116-26 The login mock's stand-in: the window, its login and the cookie are real,
+            // the token isn't, so nothing is checked with Twitch or kept.
+            drop(access);
+            return mock_signed_in(app, user_id);
+        }
         let secret = Secret {
             access,
             refresh: None,
@@ -107,6 +122,31 @@ pub async fn sign_in_browser(
     after_app_window(app, place, user_id, &result).await;
     ended(app, &mine);
     result
+}
+
+/// V116-26 Twitch's sign-in page for Sign in with Twitch, and whether it's the login mock's
+/// stand-in: only an app-window sign-in for an account that's here, in a mocks build with
+/// `CYEX_TWITCH_LOGIN_MOCK` (`mock` is `None` in every other build), so a test never opens
+/// id.twitch.tv. `mock`: the mock's `127.0.0.1:<port>`.
+fn sign_in_page(state: &str, place: Place, for_account: bool, mock: Option<&str>) -> (String, bool) {
+    match mock {
+        Some(host) if place == Place::App && for_account => (
+            format!(
+                "http://{host}/oauth2/authorize?response_type=token&redirect_uri={}&state={}",
+                browser::encode_component(browser::REDIRECT),
+                browser::encode_component(state)
+            ),
+            true,
+        ),
+        _ => (browser::authorize_url(clients::SIGN_IN, state), false),
+    }
+}
+
+/// V116-26 The stand-in's result: the account it ran for, nothing stored.
+fn mock_signed_in(app: &AppHandle, user_id: Option<&str>) -> Result<SignedIn, AuthError> {
+    let id = user_id.ok_or(AuthError::NoAccount)?;
+    let a = accounts(app).get(id).cloned().ok_or(AuthError::NoAccount)?;
+    Ok(SignedIn { user_id: a.user_id, display_name: a.display_name })
 }
 
 /// V108-K1 An app-window sign-in that went through keeps its Twitch login with the account.
@@ -260,4 +300,22 @@ fn forget(app: &AppHandle, user_id: &str, kind: TokenKind) -> Result<(), String>
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v116_26_only_a_mocked_app_window_sign_in_leaves_twitch() {
+        let (real, mocked) = sign_in_page("s1", Place::App, true, None);
+        assert!(!mocked && open::allowed(&real) && real.starts_with("https://id.twitch.tv/oauth2/authorize?"));
+        let (m, mocked) = sign_in_page("s1", Place::App, true, Some("127.0.0.1:5321"));
+        assert!(mocked);
+        assert!(m.starts_with("http://127.0.0.1:5321/oauth2/authorize?response_type=token&redirect_uri=http%3A%2F%2Flocalhost%3A17563%2Fauth&state=s1"));
+        assert!(!m.contains("twitch.tv"));
+        // The browser, or a new account, never gets the stand-in.
+        assert!(!sign_in_page("s1", Place::Browser, true, Some("127.0.0.1:5321")).1);
+        assert!(!sign_in_page("s1", Place::App, false, Some("127.0.0.1:5321")).1);
+    }
 }

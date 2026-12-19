@@ -268,6 +268,11 @@ pub(crate) fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &s
 /// Posts the fragment back, clears it from the address bar, says how it went.
 const PAGE: &str = r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>cyex deck</title><style>:root{color-scheme:dark light}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;background:#141414;color:#e8e8e8}@media(prefers-color-scheme:light){body{background:#f5f5f4;color:#1b1b1b}}p{margin:0}</style></head><body><p id="m">Signing in…</p><script>(async()=>{const m=document.getElementById('m');const h=location.hash;history.replaceState(null,'',location.pathname);try{const r=await fetch('/token',{method:'POST',headers:{'Content-Type':'text/plain'},body:h});const t=await r.text();m.textContent=t==='ok'?'Signed in. You can close this tab.':t==='denied'?'Sign-in cancelled. You can close this tab.':'This sign-in is old. Start again in cyex deck.'}catch(e){m.textContent='cyex deck isn’t waiting for this. Start again there.'}})()</script></body></html>"#;
 
+/// Percent-encodes a query value (unreserved characters stay), as `authorize_url` does.
+pub fn encode_component(s: &str) -> String {
+    encode(s)
+}
+
 pub(crate) fn encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {

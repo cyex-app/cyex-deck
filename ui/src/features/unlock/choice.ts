@@ -6,6 +6,7 @@ import type { Place } from '../../ipc/bindings/Place';
 import type { SelectError } from '../../ipc/bindings/SelectError';
 import type { TokenKind } from '../../ipc/bindings/TokenKind';
 import { needsSignIn } from '../accounts/status.ts';
+import { payLeft } from '../accounts/pay.ts';
 
 export type Part = 'seventv' | 'twitch';
 /** Where the sign-in started: the 7TV menu (and a pick there or in chat), a subscription or
@@ -35,7 +36,7 @@ export type Plan =
 
 const LABEL: Record<Part, string> = {
   seventv: '7TV — your paint and badge',
-  twitch: 'Subscriptions and wallet — subs, payment methods, the miner, channel points',
+  twitch: 'Payments and subs — wallet, subscriptions, Bits, gifting, payment methods',
 };
 
 /** The part an entry is about (ticked first); Settings is about neither. */
@@ -70,8 +71,10 @@ export function twitchLeft(a: Pick<AccountView, 'helix' | 'gql'>): TokenKind[] {
   return out;
 }
 
-export function doneOf(a: Pick<AccountView, 'helix' | 'gql' | 'seventv'>): Done {
-  return { seventv: a.seventv.consent && a.seventv.signedIn, twitch: twitchLeft(a).length === 0 };
+/** V116-26 `pages`: the account's Twitch window holds Twitch's login. Payments and subs are done
+ * with it, the Twitch sign-in and Extra Twitch features (`pay.ts`). */
+export function doneOf(a: Pick<AccountView, 'features' | 'gql' | 'seventv'>, pages: boolean): Done {
+  return { seventv: a.seventv.consent && a.seventv.signedIn, twitch: payLeft(a, pages).length === 0 };
 }
 
 /** 7TV's consent shows (and the sign-in click gives it) when 7TV is picked without one. */
@@ -89,8 +92,9 @@ export function sevenTvShared(place: Place): boolean {
  * Twitch login is kept in the app already (its Twitch pages are connected). */
 export function sessionLine(place: Place, parts: Part[], session: boolean): string | null {
   if (session || !parts.includes('seventv')) return null;
+  // V116-26 Payments and subs sign in in the app wherever "Open in" points: 7TV follows.
+  if (parts.includes('twitch')) return 'You sign in to Twitch once, in the app. The next step uses the same login.';
   if (place === 'browser') return '7TV can’t use your browser’s login. Sign in to Twitch once in its window; the app keeps it.';
-  if (parts.includes('twitch')) return 'You sign in to Twitch once. The next step uses the same login.';
   return null;
 }
 
@@ -99,7 +103,7 @@ export function order(parts: Part[]): Part[] {
   return (['twitch', 'seventv'] as const).filter((p) => parts.includes(p));
 }
 
-export const PART_NAME: Record<Part, string> = { seventv: '7TV', twitch: 'Subscriptions and wallet' };
+export const PART_NAME: Record<Part, string> = { seventv: '7TV', twitch: 'Payments and subs' };
 
 
 /** A paint, badge or combo pick that needs a 7TV sign-in first: the pop-up asks for it.

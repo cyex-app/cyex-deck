@@ -386,7 +386,9 @@
       // V102-20 Greyed out with its flag until the account can.
       subscribe: account
         ? {
-            lock: lockFor(accounts.can('wallet', account), 'helix') ?? lockFor(accounts.can('subs', account), 'gql'),
+            // V116-26 Without the Twitch sign-in: "Payments and subs" and its Unlock; the shop asks for
+            // the app window's login itself at Continue.
+            lock: lockFor(accounts.can('wallet', account), 'pay') ?? lockFor(accounts.can('subs', account), 'gql'),
             unlock: () => unlock.ask('twitch', account),
             run: () => (subscribing = true),
           }

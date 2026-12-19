@@ -1,0 +1,570 @@
+{
+ "data": {
+  "user": {
+   "id": "193799217",
+   "liveFollowerGiftRecipientsCount": 3,
+   "subscriptionProducts": [
+    {
+     "id": "404919824",
+     "self": {
+      "canGiftInChannel": true
+     },
+     "gifting": {
+      "community": [
+       {
+        "offer": {
+         "id": "c0",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": [
+          {
+           "name": "Make it rain",
+           "promoDisplay": {
+            "discountPercent": 5
+           },
+           "quantity": {
+            "min": 20,
+            "max": 49
+           }
+          },
+          {
+           "name": "Be the hero",
+           "promoDisplay": {
+            "discountPercent": 10
+           },
+           "quantity": {
+            "min": 50,
+            "max": 100
+           }
+          }
+         ]
+        }
+       },
+       {
+        "offer": {
+         "id": "c1",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": [
+          {
+           "name": "Make it rain",
+           "promoDisplay": {
+            "discountPercent": 5
+           },
+           "quantity": {
+            "min": 20,
+            "max": 49
+           }
+          }
+         ]
+        }
+       },
+       {
+        "offer": {
+         "id": "c2",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": [
+          {
+           "name": "Make it rain",
+           "promoDisplay": {
+            "discountPercent": 5
+           },
+           "quantity": {
+            "min": 20,
+            "max": 49
+           }
+          }
+         ]
+        }
+       },
+       {
+        "offer": {
+         "id": "c3",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c4",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       null,
+       {
+        "offer": {
+         "id": "c6",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c7",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c8",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c9",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c10",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c11",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c12",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c13",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c14",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c15",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c16",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c17",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c18",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c19",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c20",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c21",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c22",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       },
+       {
+        "offer": {
+         "id": "c23",
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 599,
+             "total": 599
+            }
+           }
+          }
+         },
+         "quantity": {
+          "min": 1,
+          "max": 100
+         },
+         "promotions": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

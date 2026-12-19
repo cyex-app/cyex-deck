@@ -8,15 +8,16 @@
 </script>
 
 {#if pageGate.ask}
-  <Dialog title="Sign in to Twitch" width={400} onclose={() => pageGate.close()}>
-    <p class="lead">Sign in to Twitch once to pay and manage subs here.</p>
-    <p class="hint">Twitch’s login opens in its own window. It stays signed in after.</p>
+  <!-- V116-26 The same words and the same sign-in as Payments and subs on the account. -->
+  <Dialog title="Unlock payments and subs" width={400} onclose={() => pageGate.close()}>
+    <p class="lead">Payments and subs aren’t unlocked in the app yet.</p>
+    <p class="hint">One Twitch sign-in in the app’s Twitch window. It stays signed in, then Twitch’s page opens.</p>
     {#if pageGate.note}<p class="err" role="status">{pageGate.note}</p>{/if}
     {#snippet footer()}
       <span class="grow"></span>
       <Button variant="ghost" onclick={() => pageGate.close()}>Not now</Button>
       <Button variant="primary" disabled={pageGate.busy} onclick={() => void pageGate.signIn()}>
-        {pageGate.busy ? 'Waiting for Twitch…' : 'Sign in'}
+        {pageGate.busy ? 'Waiting for Twitch…' : 'Unlock'}
       </Button>
     {/snippet}
   </Dialog>

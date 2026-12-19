@@ -74,6 +74,12 @@ pub async fn shop(app: &AppHandle, account: Option<&str>, login: &str, recipient
         None => {
             let http = app.state::<Auth>().http.clone();
             let pair = account.and_then(|a| gql_token(app, a));
+            // V116-29 Signed out for want of a token: said in the log, so a shop without its
+            // prices has a line saying why.
+            if let (Some(a), None) = (account, &pair) {
+                let why = crate::auth::why_not(app, a, cyex_auth::TokenKind::Gql);
+                crate::crash::log_line(LOG, &signed_out_text(&login, why));
+            }
             api::shop(&http, gql_auth_or_public(pair.as_ref()), &login, &recipient).await
         }
     };
@@ -92,6 +98,11 @@ fn log_text(login: &str, f: &api::Failure) -> String {
     let how = if f.kept { "kept with an error" } else { "failed" };
     let at = if f.path.is_empty() { String::new() } else { format!(" at {}", f.path) };
     format!("shop {login}: {} {how}: {}{at}", f.op, f.message)
+}
+
+/// `shop vixi: read signed out (Extra Twitch features ran out): ShopStanding, ShopOffers, ShopBundles not asked`.
+fn signed_out_text(login: &str, why: &str) -> String {
+    format!("shop {login}: read signed out (Extra Twitch features {why}): ShopStanding, ShopOffers, ShopBundles not asked")
 }
 
 /// Whether the channel sells subs, signed out (the header's buttons).
@@ -194,5 +205,13 @@ mod tests {
         assert_eq!(log_text("satxris", &f), "shop satxris: ShopOffers failed: service error at user.subscriptionProducts.0.offers");
         let k = api::Failure { op: "ShopBundles", message: "service error".into(), path: String::new(), kept: true };
         assert_eq!(log_text("x", &k), "shop x: ShopBundles kept with an error: service error");
+    }
+
+    #[test]
+    fn v116_29_a_signed_out_read_says_why() {
+        assert_eq!(
+            signed_out_text("vixi", "ran out"),
+            "shop vixi: read signed out (Extra Twitch features ran out): ShopStanding, ShopOffers, ShopBundles not asked"
+        );
     }
 }

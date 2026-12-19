@@ -39,11 +39,11 @@
     <strong>Add Extra Twitch features</strong>
     <span>The miner, following, channel points, GIFs and power-ups.</span>
   </div>
-  <div class="way">
+  <!-- V116-27 One grid: both buttons share a column (one right edge, one width), the field is a
+       button's height. -->
+  <form class="ways" onsubmit={submit}>
     <span>Approve a code on Twitch as {account.displayName}.</span>
     <Button small disabled={signIn.kind !== null} onclick={() => signIn.start('gql', account.userId)}>Get a code</Button>
-  </div>
-  <form class="way" onsubmit={submit}>
     <input
       class="field mono"
       type="password"
@@ -77,19 +77,22 @@
     gap: 2px;
   }
   .head span,
-  .way span {
+  .ways span {
     color: var(--muted);
     font-size: 0.82rem;
   }
-  .way {
-    display: flex;
+  .ways {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
   }
-  .way span,
-  .way input {
-    flex: 1;
+  .ways > :global(button) {
+    justify-self: stretch;
+  }
+  .ways input {
     min-width: 0;
+    height: 27px;
   }
   .mono {
     font-family: var(--font-mono);
