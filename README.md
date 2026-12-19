@@ -244,12 +244,12 @@ Global hotkeys (show or hide the app, streamer mode, overlay click-through) are 
 
 | What | Windows | Linux |
 |---|---|---|
-| Settings, one file per area, with daily backups kept for 3 days | `%APPDATA%\cyex-deck\settings\` | `~/.config/cyex-deck/` |
-| Plugins, recordings, fonts, wallpapers, miner stats | `%APPDATA%\cyex-deck\` | `~/.local/share/cyex-deck/` |
-| OBS text files (the folder can be changed) | `%APPDATA%\cyex-deck\stream-status\` | `~/.local/share/cyex-deck/stream-status/` |
+| Settings, one file per area, with daily backups kept for 3 days | `%APPDATA%\cyex-deck\settings\` | `~/.config/cyex-deck/settings/` |
+| Plugins, recordings, fonts, wallpapers, miner stats | `%APPDATA%\cyex-deck\` | `~/.config/cyex-deck/` |
+| OBS text files (the folder can be changed) | `%APPDATA%\cyex-deck\stream-status\` | `~/.config/cyex-deck/stream-status/` |
 | Sign-in tokens | Windows Credential Manager | The desktop keyring |
-
-| Twitch's pages in the app | `%LOCALAPPDATA%\cyex-deck\twitch\` | `~/.local/share/cyex-deck/` |
+| Logs and crash notes | `%LOCALAPPDATA%\cyex-deck\logs\` | `~/.local/share/cyex-deck/logs/` |
+| Twitch's pages in the app | `%LOCALAPPDATA%\cyex-deck\twitch\` | `~/.local/share/cyex-deck/twitch/` |
 | Browser cache | `%LOCALAPPDATA%\app.cyex.deck\` | `~/.local/share/app.cyex.deck/` |
 
 Sign-in tokens never go into files or exports. To start fresh, close the app and delete these folders. **Settings → Backup and sharing** restores a daily backup.
@@ -287,7 +287,7 @@ Found a bug? [Open an issue](https://github.com/cyex-app/cyex-deck/issues). Say 
 
 ## Plugins
 
-A plugin is a folder in `%APPDATA%\cyex-deck\plugins\<name>\` (`~/.local/share/cyex-deck/plugins/<name>/` on Linux) with an `info.json` and an `init.lua`. **Settings → Plugins** turns them on, shows each one's settings and has a console (`>_`) with its log and a Lua prompt.
+A plugin is a folder in `%APPDATA%\cyex-deck\plugins\<name>\` (`~/.config/cyex-deck/plugins/<name>/` on Linux) with an `info.json` and an `init.lua`. **Settings → Plugins** turns them on, shows each one's settings and has a console (`>_`) with its log and a Lua prompt.
 
 ```json
 {

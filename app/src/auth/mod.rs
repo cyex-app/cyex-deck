@@ -243,15 +243,23 @@ fn handed_out(state: TokenState, expires_at: Option<i64>, now: i64) -> bool {
 }
 
 /// V116-29 Why the account has no usable token of `kind`, for a log line ("not added", "ran out",
-/// "refused by Twitch", "not in the Credential Manager"). Never the token itself.
+/// "refused by Twitch", "not in the Credential Manager" / Linux "not in the keyring"). Never the
+/// token itself.
 pub fn why_not(app: &AppHandle, user_id: &str, kind: TokenKind) -> &'static str {
     let Some(meta) = accounts(app).get(user_id).and_then(|a| kind.meta(a)).cloned() else {
         return "not added";
     };
-    match app.state::<Auth>().vault.state(user_id, kind) {
+    why_text(app.state::<Auth>().vault.state(user_id, kind), meta.expires_at, unix_now(), cfg!(windows))
+}
+
+/// `why_not`'s words for a token that was added. `windows`: the store is the Credential Manager,
+/// else the desktop's keyring (Secret Service).
+fn why_text(state: TokenState, expires_at: Option<i64>, now: i64, windows: bool) -> &'static str {
+    match state {
         TokenState::Invalid => "refused by Twitch or ran out",
-        TokenState::Missing => "not in the Credential Manager",
-        s if !handed_out(s, meta.expires_at, unix_now()) => "ran out",
+        TokenState::Missing if windows => "not in the Credential Manager",
+        TokenState::Missing => "not in the keyring",
+        s if !handed_out(s, expires_at, now) => "ran out",
         _ => "usable",
     }
 }
@@ -281,5 +289,14 @@ mod tests {
         assert!(handed_out(TokenState::Offline, Some(200), 100));
         assert!(!handed_out(TokenState::Invalid, Some(200), 100));
         assert!(!handed_out(TokenState::Missing, None, 100));
+    }
+
+    #[test]
+    fn v116_29_why_names_the_systems_store() {
+        assert_eq!(why_text(TokenState::Missing, None, 100, true), "not in the Credential Manager");
+        assert_eq!(why_text(TokenState::Missing, None, 100, false), "not in the keyring");
+        assert_eq!(why_text(TokenState::Invalid, None, 100, false), "refused by Twitch or ran out");
+        assert_eq!(why_text(TokenState::Valid, Some(100), 100, false), "ran out");
+        assert_eq!(why_text(TokenState::Valid, Some(200), 100, true), "usable");
     }
 }
