@@ -103,7 +103,7 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
         }))
         .background_color(theme::background(app))
         .on_navigation(move |u| {
-            let ok = allowed(u) || super::twitch::on_mock(u, mock.as_deref());
+            let ok = window_allows(u, mock.as_deref());
             if !ok && u.scheme() == "https" {
                 let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
             }
@@ -214,6 +214,13 @@ fn forget(label: &str) {
     }
 }
 
+/// What the sign-in window loads: `allowed`, and in a mocks build with the Twitch login mock
+/// (`mock`: its `127.0.0.1:<port>`) the mock's pages, V116-26's stand-in sign-in. One rule for
+/// `on_navigation` and Linux's top-frame guard (L52).
+fn window_allows(u: &Url, mock: Option<&str>) -> bool {
+    allowed(u) || super::twitch::on_mock(u, mock)
+}
+
 fn allowed(u: &Url) -> bool {
     let twitch = u.scheme() == "https" && u.host_str().is_some_and(|h| h == "twitch.tv" || h.ends_with(".twitch.tv"));
     twitch || is_redirect(u) || u.scheme() == "about"
@@ -255,5 +262,18 @@ mod tests {
         assert!(!allowed(&u("http://evil.example:17563/auth")));
         assert!(!allowed(&u("http://www.twitch.tv/activate")));
         assert!(!allowed(&u("https://twitch.tv.evil.example/")));
+    }
+
+    #[test]
+    fn v116_26_the_login_mock_loads_only_when_named() {
+        let mock = Some("127.0.0.1:5331");
+        assert!(window_allows(&u("http://127.0.0.1:5331/oauth2/authorize?response_type=token"), mock));
+        assert!(window_allows(&u("http://127.0.0.1:5331/login?next=x"), mock));
+        assert!(window_allows(&u("https://id.twitch.tv/oauth2/authorize?x"), mock));
+        assert!(window_allows(&u("http://localhost:17563/auth#access_token=a"), None));
+        // No mock named (every real build), or another port: refused.
+        assert!(!window_allows(&u("http://127.0.0.1:5331/login"), None));
+        assert!(!window_allows(&u("http://127.0.0.1:5332/login"), mock));
+        assert!(!window_allows(&u("https://127.0.0.1:5331/login"), mock));
     }
 }
