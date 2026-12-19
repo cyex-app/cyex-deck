@@ -52,6 +52,7 @@
   import { shopState, type ShopOpen } from './shopState.svelte';
 
   let { open }: { open: ShopOpen } = $props();
+  shopState.follow();
   const account = $derived(open.account);
   const login = $derived(open.login);
   /** What opened it: read once (the pop-up is re-made for a new open). */
@@ -261,7 +262,7 @@
   async function go() {
     if (!tier || blocked) return;
     try {
-      const r = await subsIpc.checkout(account, tier.product, checkoutNow());
+      const r = await subsIpc.checkout(account, tier.product, checkoutNow(), shop?.channelId ?? '', login);
       if (r === 'signIn') {
         stopPolls?.();
         waiting = false;
@@ -293,7 +294,7 @@
     signInNote = '';
     try {
       if (signIn === 'checkout' && tier) {
-        if (await subsIpc.checkoutSignIn(account, tier.product, checkoutNow())) {
+        if (await subsIpc.checkoutSignIn(account, tier.product, checkoutNow(), shop?.channelId ?? '', login)) {
           signIn = null;
           waiting = true;
           watch();
@@ -336,11 +337,15 @@
   }
 
   let unlisten: (() => void) | undefined;
+  let unlistenChanged: (() => void) | undefined;
   void subsIpc.onTwitchClosed((a) => a === account && waiting && void recheck()).then((u) => (unlisten = u));
+  // V116-38 A checkout for this channel ended: the standing reads again (a gift's too).
+  void subsIpc.onChanged((c) => c.account === account && c.login === login && void recheck()).then((u) => (unlistenChanged = u));
   onDestroy(() => {
     stopPolls?.();
     clearTimeout(searchTimer);
     unlisten?.();
+    unlistenChanged?.();
   });
 
   async function more() {

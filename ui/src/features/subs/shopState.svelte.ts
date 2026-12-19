@@ -18,7 +18,25 @@ class ShopState {
   sells = $state<Record<string, boolean>>({});
   /** Login → tier now ("1000"), set after a read; the header says "Subscribed". */
   subbed = $state<Record<string, string | null>>({});
+  /** V116-38 Goes up when a checkout ended: the Subscriptions page reads again. */
+  changed = $state(0);
   private asking = new Set<string>();
+  private following = false;
+
+  /** V116-38 After a checkout (subscribe, resub, gift) the channel's standing and the
+   *  Subscriptions page read again; the account's emotes are read in Rust. Once per page. */
+  follow() {
+    if (this.following) return;
+    this.following = true;
+    void subsIpc
+      .onChanged((c) => {
+        const key = `${c.account}:${c.login.toLowerCase()}`;
+        delete this.subbed[key];
+        this.checkSub(c.account, c.login);
+        this.changed++;
+      })
+      .catch(() => (this.following = false));
+  }
 
   show(account: string, login: string, ask: ShopAsk, note?: string) {
     this.open = { account, login: login.toLowerCase(), ask, note };

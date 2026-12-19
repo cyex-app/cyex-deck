@@ -174,8 +174,10 @@ pub async fn subs_checkout(
     account: String,
     product: String,
     checkout: cyex_twitch::gql::sub_shop::Checkout,
+    channel_id: String,
+    login: String,
 ) -> CmdResult<subs::shop::Opened> {
-    subs::shop::checkout(&app, &account, &product, &checkout).await
+    subs::shop::checkout(&app, &account, &product, &checkout, (&channel_id, &login)).await
 }
 
 /// V116-SG11 Twitch's login in the account's Twitch window, then the checkout there. Only from
@@ -186,8 +188,10 @@ pub async fn subs_checkout_sign_in(
     account: String,
     product: String,
     checkout: cyex_twitch::gql::sub_shop::Checkout,
+    channel_id: String,
+    login: String,
 ) -> CmdResult<bool> {
-    subs::shop::checkout_sign_in(&app, &account, &product, &checkout).await
+    subs::shop::checkout_sign_in(&app, &account, &product, &checkout, (&channel_id, &login)).await
 }
 
 /// V116-SG11 Whether the account's Twitch window is signed in to twitch.tv.
