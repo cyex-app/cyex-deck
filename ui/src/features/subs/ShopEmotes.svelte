@@ -1,6 +1,6 @@
 <!-- V116-SG6 Every emote a sub unlocks, per tier. Animated ones play unless motion is reduced (then on hover). -->
 <script lang="ts">
-  import Button from '../../components/Button.svelte';
+  import Icon from '../../components/Icon.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import type { ShopTier } from '../../ipc/bindings/ShopTier';
   import { tierLabel } from './labels';
@@ -18,7 +18,9 @@
 </script>
 
 <div class="view">
-  <Button small variant="ghost" onclick={onback}>Back</Button>
+  <!-- V116-36 A clear way back: chevron + text, its chevron's ink lined up with the tier
+       headings and the emote grid below (the button's padding sits in a negative margin). -->
+  <button class="back" type="button" onclick={onback}><Icon name="chevronLeft" size={14} /><span>Back</span></button>
   {#each tiers as t (t.tier)}
     <section aria-label={tierLabel(t.tier)}>
       <h3>
@@ -37,7 +39,14 @@
               onpointerenter={() => (hover = e.id)}
               onpointerleave={() => hover === e.id && (hover = '')}
             >
-              <img src={emoteUrl(e.id, emotePlays(e.animated, still, hover === e.id), true, '3.0')} alt={e.token} width="56" height="56" loading="lazy" />
+              <img
+                src={emoteUrl(e.id, emotePlays(e.animated, still, hover === e.id), true, '3.0')}
+                alt={e.token}
+                width="56"
+                height="56"
+                loading="lazy"
+                onerror={(ev) => ((ev.currentTarget as HTMLImageElement).style.visibility = 'hidden')}
+              />
             </span>
           {/each}
         </div>
@@ -53,6 +62,33 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 27px;
+    /* The chevron's ink starts 5 px into its 14 px box: 4 px padding + 5 px = the 9 px pulled
+       back, so the ink sits on the content edge. */
+    margin-left: -9px;
+    padding: 0 9px 0 4px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 600;
+    transition:
+      background var(--fast),
+      color var(--fast);
+  }
+  .back:hover {
+    background: var(--surface-hover);
+  }
+  /* Pressed at once (ka-4). */
+  .back:active {
+    opacity: 0.6;
+    transition: none;
   }
   section {
     width: 100%;
@@ -88,7 +124,7 @@
     width: 48px;
     height: 48px;
     object-fit: contain;
-    /* A picture that doesn't load shows nothing, not its name. */
+    /* A picture that doesn't load shows nothing, not its name or a broken-image mark (onerror). */
     color: transparent;
   }
   .none,

@@ -161,11 +161,13 @@ fn checkout_target(app: &AppHandle, account: &str, product: &str, c: &api::Check
 
 /// Opens Twitch's checkout for `product` in the account's Twitch window (V116-SG7), if that
 /// window is signed in to twitch.tv (V116-SG11, the V113-14 session check).
-pub async fn checkout(app: &AppHandle, account: &str, product: &str, c: &api::Checkout) -> Result<Opened, String> {
+/// V116-38 `channel` (id, login): what is read again once the checkout ends.
+pub async fn checkout(app: &AppHandle, account: &str, product: &str, c: &api::Checkout, channel: (&str, &str)) -> Result<Opened, String> {
     let url = checkout_target(app, account, product, c)?;
     let open = decide(crate::windows::twitch::holds_login(app, account).await);
     if open == Opened::Opened {
         crate::windows::twitch::open_checkout(app, account, &url)?;
+        super::after::watch(app, account, channel.0, channel.1);
     }
     Ok(open)
 }
@@ -173,9 +175,13 @@ pub async fn checkout(app: &AppHandle, account: &str, product: &str, c: &api::Ch
 /// V116-SG11 Twitch's own login in the account's Twitch window (a normal web sign-in: the app
 /// puts no cookie or token in), then the same window goes on to the checkout. `false`: the
 /// window was closed first or it took too long.
-pub async fn checkout_sign_in(app: &AppHandle, account: &str, product: &str, c: &api::Checkout) -> Result<bool, String> {
+pub async fn checkout_sign_in(app: &AppHandle, account: &str, product: &str, c: &api::Checkout, channel: (&str, &str)) -> Result<bool, String> {
     let url = checkout_target(app, account, product, c)?;
-    crate::windows::twitch::connect_then(app, account, Some(&url)).await
+    let ok = crate::windows::twitch::connect_then(app, account, Some(&url)).await?;
+    if ok {
+        super::after::watch(app, account, channel.0, channel.1);
+    }
+    Ok(ok)
 }
 
 /// V116-SG11 Whether the account's Twitch window is signed in to twitch.tv (for "More options

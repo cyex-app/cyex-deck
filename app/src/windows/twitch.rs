@@ -50,6 +50,49 @@ fn checkout_url(url: &str, mock: Option<&str>) -> Result<Url, String> {
     Ok(parsed)
 }
 
+/// V116-38 Where a checkout in the Twitch window is: still on it (the products page, Twitch's
+/// login, a payment provider), finished (a success or thank-you address), or gone to another
+/// Twitch page. Only the address is read; nothing on the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckoutStage {
+    Checkout,
+    Done,
+    Left,
+}
+
+const DONE_PARTS: [&str; 8] = ["success", "thank-you", "thankyou", "thanks", "confirmation", "complete", "completed", "receipt"];
+const DONE_VALUES: [&str; 4] = ["success", "succeeded", "complete", "completed"];
+
+pub fn checkout_stage(url: &Url, mock: Option<&str>) -> CheckoutStage {
+    if !(is_twitch(url) || on_mock(url, mock)) {
+        // A payment provider, about:blank, Twitch's sign-in pages elsewhere: still paying.
+        return CheckoutStage::Checkout;
+    }
+    let path = url.path().to_ascii_lowercase();
+    let done_part = path.split('/').any(|p| DONE_PARTS.contains(&p));
+    let done_query = url.query_pairs().any(|(k, v)| {
+        matches!(k.as_ref(), "status" | "result" | "purchase" | "checkout") && DONE_VALUES.contains(&v.to_ascii_lowercase().as_str())
+    });
+    if done_part || done_query {
+        return CheckoutStage::Done;
+    }
+    let host = url.host_str().unwrap_or("");
+    let signing_in = host.starts_with("passport.")
+        || host.starts_with("id.")
+        || ["/login", "/signup", "/passport", "/oauth2", "/two_factor"].iter().any(|p| path.starts_with(p));
+    if path.starts_with("/products/") || signing_in {
+        CheckoutStage::Checkout
+    } else {
+        CheckoutStage::Left
+    }
+}
+
+/// V116-38 Where the account's Twitch window is in a checkout; `None`: the window is closed.
+pub fn checkout_now(app: &AppHandle, account: &str) -> Option<CheckoutStage> {
+    let w = app.get_webview_window(&format!("{PREFIX}{account}"))?;
+    Some(w.url().map_or(CheckoutStage::Checkout, |u| checkout_stage(&u, site(app).mock.as_deref())))
+}
+
 /// V116-SG8 Sent with the account when its Twitch window closes: the sub pop-up reads again.
 pub const CLOSED_EVENT: &str = "twitch-window:closed";
 
@@ -700,21 +743,24 @@ fn is_payment(url: &Url) -> bool {
     .any(|d| host_is(url, d))
 }
 
-/// V116-31 Twitch's own logo keeps Twitch purple on every theme: the skin recolours the brand
-/// variables and `currentColor`, so the logo's links, figures and glyphs get the colour (and the
-/// brand variables) back, at a higher specificity than the skin's rules.
+/// V116-31 V116-35 Twitch's own logo keeps Twitch's colours on every theme. The skin recolours
+/// the brand variables and `color`, which Twitch's glitch logo reads for its body and eyes; inside
+/// the logo's link they go back to Twitch purple, so its own markup paints itself (body and eyes
+/// purple, the face white). Only the parts Twitch's animated logo names get a fill, never every
+/// path: forcing all of them filled the face too. The home link and the nav logo only, nothing
+/// else with "logo" in a class name.
 const TWITCH_LOGO: &str = concat!(
     "html body :is(a[aria-label=\"Twitch Home\"], a[data-a-target=\"home-link\"], ",
-    "[data-a-target=\"top-nav-twitch-logo\"], [class*=\"logo\" i]:is(a, figure, div, span)) ",
+    "[data-a-target=\"top-nav-twitch-logo\"]) ",
     "{ color: #9146FF !important; --color-fill-brand: #9146FF !important; ",
     "--color-twitch-purple: #9146FF !important; --color-twitch-purple-9: #9146FF !important; ",
-    "--color-accent: #9146FF !important; } ",
+    "--color-accent: #9146FF !important; --color-text-link: #9146FF !important; } ",
     "html body :is(a[aria-label=\"Twitch Home\"], a[data-a-target=\"home-link\"], ",
-    "[data-a-target=\"top-nav-twitch-logo\"], [class*=\"logo\" i], svg[aria-label=\"Twitch\"]) svg, ",
+    "[data-a-target=\"top-nav-twitch-logo\"]) svg :is([class*=\"ScBody\"], [class*=\"ScEyes\"]) ",
+    "{ fill: #9146FF !important; } ",
     "html body :is(a[aria-label=\"Twitch Home\"], a[data-a-target=\"home-link\"], ",
-    "[data-a-target=\"top-nav-twitch-logo\"], [class*=\"logo\" i]) svg :is(path, g, polygon), ",
-    "html body svg[aria-label=\"Twitch\"], html body svg[aria-label=\"Twitch\"] path ",
-    "{ fill: #9146FF !important; } "
+    "[data-a-target=\"top-nav-twitch-logo\"]) svg [class*=\"ScFace\"] ",
+    "{ fill: #FFFFFF !important; } "
 );
 
 /// V107-Mz: the Bits page (`/bits`) shows only the packages: the info text, FAQ, banner and
@@ -986,6 +1032,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn v116_38_checkout_stage_from_the_address() {
+        use CheckoutStage::*;
+        let at = |u: &str| checkout_stage(&u.parse().unwrap(), Some("127.0.0.1:5310"));
+        assert_eq!(at("https://www.twitch.tv/products/vixi/ticket?months=1"), Checkout);
+        assert_eq!(at("https://www.twitch.tv/login?redirect=x"), Checkout);
+        assert_eq!(at("https://passport.twitch.tv/two_factor"), Checkout);
+        assert_eq!(at("https://www.paypal.com/checkoutnow?token=x"), Checkout);
+        assert_eq!(at("about:blank"), Checkout);
+        assert_eq!(at("https://www.twitch.tv/products/vixi/ticket/success"), Done);
+        assert_eq!(at("https://www.twitch.tv/products/vixi?status=success"), Done);
+        assert_eq!(at("https://www.twitch.tv/subs/vixi/thank-you"), Done);
+        assert_eq!(at("https://www.twitch.tv/subs/vixi/Confirmation"), Done);
+        assert_eq!(at("http://127.0.0.1:5310/products/vixi/success"), Done);
+        assert_eq!(at("https://www.twitch.tv/vixi"), Left);
+        assert_eq!(at("https://www.twitch.tv/"), Left);
+        // Not Twitch: never "done", whatever the address says; plain http is no Twitch page.
+        assert_eq!(at("https://example.com/success"), Checkout);
+        assert_eq!(at("http://www.twitch.tv/products/vixi/success"), Checkout);
+        assert_eq!(at("http://127.0.0.1:9999/products/vixi/success"), Checkout);
+    }
+
+    #[test]
     fn session_cookie_is_found() {
         let yes = r#"{"cookies":[{"name":"unique_id","domain":".twitch.tv","value":"x"},{"name":"auth-token","domain":".twitch.tv","value":"abc"}]}"#;
         assert_eq!(has_session(yes, "twitch.tv"), Some(true));
@@ -1099,8 +1167,12 @@ mod tests {
         assert!(js.contains("aria-label*=") && js.contains("authOnly") && js.contains("sign ?up|create"));
         // V116-SG12 Twitch only, unless a mock host is named.
         assert!(js.contains("const mock = \"\";"));
-        // V116-31 The logo keeps Twitch purple, on both themes.
-        assert!(js.contains("a[aria-label=\\\"Twitch Home\\\"]") && js.contains("fill: #9146FF !important"));
+        // V116-31 V116-35 The logo keeps Twitch's colours, on both themes: the brand variables
+        // back inside its link, the body and eyes purple, the face white; no rule fills every
+        // path, and nothing else with "logo" in a class is touched.
+        assert!(js.contains("a[aria-label=\\\"Twitch Home\\\"]") && js.contains("--color-fill-brand: #9146FF !important"));
+        assert!(TWITCH_LOGO.contains("[class*=\"ScFace\"] { fill: #FFFFFF !important; }"));
+        assert!(!TWITCH_LOGO.contains(":is(path, g, polygon)") && !TWITCH_LOGO.contains("[class*=\"logo\" i]"));
         assert!(TWITCH_LOGO.matches('{').count() == TWITCH_LOGO.matches('}').count());
         assert!(skin_for(&look, Some("127.0.0.1:5310")).contains("const mock = \"127.0.0.1:5310\";"));
     }

@@ -69,6 +69,8 @@
   $effect(() => {
     if (subsShown && tile.account) shopState.checkSub(tile.account, login);
   });
+  // V116-38 "Subscribed" updates after a checkout.
+  shopState.follow();
 </script>
 
 <!-- The header drags a tile in a tiled tab (U3); its buttons stay clickable. -->

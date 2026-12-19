@@ -6,6 +6,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { ChannelSub } from './bindings/ChannelSub';
 import type { Checkout } from './bindings/Checkout';
 import type { CheckoutOpen } from './bindings/CheckoutOpen';
+import type { SubsChanged } from './bindings/SubsChanged';
 import type { Shop } from './bindings/Shop';
 import type { ShopUser } from './bindings/ShopUser';
 import type { MySubs } from './bindings/MySubs';
@@ -56,11 +57,11 @@ export const subsIpc = {
     invoke<boolean | null>('subs_can_gift', { account, recipient, productId }),
   searchUsers: (text: string) => invoke<ShopUser[]>('subs_search_users', { text }),
   /** V116-SG7 Twitch's checkout page in the account's Twitch window. Only from the primary button. */
-  checkout: (account: string, product: string, checkout: Checkout) =>
-    invoke<CheckoutOpen>('subs_checkout', { account, product, checkout }),
+  checkout: (account: string, product: string, checkout: Checkout, channelId: string, login: string) =>
+    invoke<CheckoutOpen>('subs_checkout', { account, product, checkout, channelId, login }),
   /** V116-SG11 Twitch's login in the account's Twitch window, then the checkout there. Only from Sign in. */
-  checkoutSignIn: (account: string, product: string, checkout: Checkout) =>
-    invoke<boolean>('subs_checkout_sign_in', { account, product, checkout }),
+  checkoutSignIn: (account: string, product: string, checkout: Checkout, channelId: string, login: string) =>
+    invoke<boolean>('subs_checkout_sign_in', { account, product, checkout, channelId, login }),
   /** V116-SG14 Twitch's login in the account's Twitch window, then the page there. Only from Sign in. */
   pageSignIn: (account: string, kind: TwitchPage, login: string | null = null) =>
     invoke<boolean>('twitch_page_sign_in', { account, kind, login }),
@@ -69,4 +70,6 @@ export const subsIpc = {
   /** V116-SG8 The account's Twitch window closed. */
   onTwitchClosed: (handler: (account: string) => void) =>
     listen<string>('twitch-window:closed', (e) => handler(e.payload)),
+  /** V116-38 A checkout in the Twitch window ended (finished, left or closed): read again. */
+  onChanged: (handler: (c: SubsChanged) => void) => listen<SubsChanged>('subs:changed', (e) => handler(e.payload)),
 };
