@@ -66,7 +66,7 @@ pub fn player_playing(app: AppHandle, login: String) -> bool {
 
 /// V116-40 One live stall line from the player in `logs\player.log`, the session's login in front.
 #[tauri::command]
-pub fn player_log(app: AppHandle, id: String, line: String) {
+pub fn player_stall(app: AppHandle, id: String, line: String) {
     let login = player::live_login(&app, &id);
     crate::crash::log_line("player.log", &stall_text(login.as_deref(), &line));
 }
