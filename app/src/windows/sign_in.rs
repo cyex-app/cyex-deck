@@ -86,6 +86,8 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
     let pop_app = app.clone();
     // V116-26 The login mock (mocks builds only) loads here too: the in-app sign-in's stand-in.
     let mock = super::twitch::site(app).mock;
+    #[cfg(not(windows))]
+    let top_mock = mock.clone();
     let dir = match &profile {
         Profile::Account(id) => super::twitch::profile_dir(app, id),
         Profile::Private => None,
@@ -124,9 +126,10 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
         })
         .on_new_window(move |u, features| super::twitch::popup(&pop_app, u, features));
     // L52 The top frame stays on Twitch and the redirect (`frame_nav` lets iframes through).
+    // V116-26 The same rule as `on_navigation`: under the login mock its http pages stay too.
     #[cfg(not(windows))]
     let builder = {
-        let top = super::TopGuard::new(allowed, true);
+        let top = super::TopGuard::new(move |u: &Url| window_allows(u, top_mock.as_deref()), true);
         builder.on_page_load(move |w, p| top.seen(&w, &p))
     };
     let window = builder.build().map_err(|e| e.to_string())?;
