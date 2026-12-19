@@ -6,6 +6,7 @@ import {
   askProblem,
   badgeNow,
   badgesFor,
+  emotePlays,
   benefitLine,
   bundleOf,
   checkoutOf,
@@ -200,4 +201,12 @@ test('SG13 community: the bundle total for the amount, each tier its own deals',
   assert.equal(tierPriceText(tier({ community: null }), n(5)), '');
   assert.equal(bundleOf(null, 5), null);
   assert.equal(tierPriceText(tier({ community: { price: chf(123456), min: 1, max: 1000, deals: [] } }), n(1000)), 'CHF 1.234.560,00');
+});
+
+// V116-32
+test("emotePlays: animated moves unless still, a hover plays it", () => {
+  assert.equal(emotePlays(true, false, false), true);
+  assert.equal(emotePlays(true, true, false), false);
+  assert.equal(emotePlays(true, true, true), true);
+  assert.equal(emotePlays(false, false, true), false);
 });

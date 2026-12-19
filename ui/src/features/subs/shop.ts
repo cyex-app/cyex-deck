@@ -216,6 +216,12 @@ export function emoteUrl(id: string, animated: boolean, dark: boolean, scale: '1
   return `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(id)}/${animated ? 'default' : 'static'}/${dark ? 'dark' : 'light'}/${scale}`;
 }
 
+/** V116-32 Whether a shop emote plays: an animated one always does, as in chat, unless motion is
+ *  reduced (OS setting) or chat's "only while focused" has it still: then only under the pointer. */
+export function emotePlays(animated: boolean, still: boolean, hovered: boolean): boolean {
+  return animated && (!still || hovered);
+}
+
 /** Remembered per account on this PC (V116-SG5). */
 const ANON_KEY = 'cyex.subs.giftAnonymous';
 
