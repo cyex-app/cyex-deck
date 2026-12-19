@@ -13,19 +13,23 @@ import { tune } from './tuning.ts';
 /** s of samples the spare buffer is judged over: two segments' worth of swing. */
 export const STEER_WINDOW = 4;
 /** Least buffer over the window above which it speeds up, and the one it settles back to 1× at.
- *  V108-LL4 0.9/0.5 (was 1.2/0.8): about 0.35 s closer, 0 stalls in 180 s runs; 0.7/0.35 stalled. */
-export const SPARE_FAST = 0.9;
-export const SPARE_DONE = 0.5;
-/** Least buffer under which it slows down, and the one it settles back to 1× at (was 0.4/0.7). */
-export const SPARE_LOW = 0.25;
-export const SPARE_SAFE = 0.4;
+ *  V108-LL4 0.9/0.5 (was 1.2/0.8): about 0.35 s closer, 0 stalls in 180 s runs; 0.7/0.35 stalled.
+ *  V116-40 Every band +0.25 s (owner: more buffer, +0.5 s too much): Twitch's segments often come
+ *  0.7-1.6 s late, 21 stalls in 25 min on illojuan with 0.5-0.9 s spare (2026/12/19). */
+export const SPARE_FAST = 1.15;
+export const SPARE_DONE = 0.75;
+/** Least buffer under which it slows down, and the one it settles back to 1× at (was 0.4/0.7;
+ *  V116-40 0.25/0.4 + 0.25). */
+export const SPARE_LOW = 0.5;
+export const SPARE_SAFE = 0.65;
 export const RATE_FAST = 1.05;
 export const RATE_SLOW = 0.95;
 /** V108-LL6, V111-38 s of spare added per dry run or near-dry reading, and the most it adds.
  *  V111-38 replaces V111-34's fixed 1 s at 1080p and up: a large level that arrives on time keeps
  *  the small spare, one that runs thin earns up to the same 1 s in steps. */
-export const MARGIN_STEP = 0.25;
-export const MARGIN_MAX = 1;
+/** V116-40 0.3 per stall up to 1.5 s (was 0.25 up to 1 s): 0.25 s steps couldn't cover 1-9 s delays. */
+export const MARGIN_STEP = 0.3;
+export const MARGIN_MAX = 1.5;
 /** V111-38 A reading under this (s buffered) while steering counts as a dry run: the margin
  *  grows before the picture stops, not after. Under SPARE_LOW, so the usual swing never reaches it. */
 export const NEAR_DRY = 0.1;
@@ -38,7 +42,9 @@ export const BUMP_GAP = STEER_WINDOW;
  *  And only if the step wasn't used: the least reading over those CALM s stayed MARGIN_STEP over
  *  NEAR_DRY (a step less would not have run near dry), else the count starts again. Mock, late
  *  segments every 30 s: without that rule it stepped down between them and stalled again. */
-export const CALM = 60;
+/** V116-40 300 s (was 60): the margin was gone within 1-4 min and the next late segment stalled
+ *  again, the owner's "every couple of minutes". Now a stall's step stays 5 min, the cap 25 min. */
+export const CALM = 300;
 /** V108-LL6 s at 1× before it speeds up again: the speed changed every few seconds at the band's
  *  edge (fast, 1×, slow within a second before a stall). */
 export const REST = 3;

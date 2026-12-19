@@ -156,6 +156,8 @@
       e.ongone = (uri) => {
         if (liveId) void playerIpc.replayGone(liveId, uri);
       };
+      // V116-40 Live stalls over 300 ms go to logs\player.log.
+      e.onstall = (id, line) => void playerIpc.log(id, line);
       // The setting is where new players start; a change doesn't restart this one.
       // L146 Right after a hang restart it starts held too, with its own note.
       frozeHeld = freezeHold.on && !held;

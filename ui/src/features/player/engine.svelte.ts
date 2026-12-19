@@ -44,6 +44,7 @@ import { type Choice, levelFor, levelName, lowestLevel } from './quality';
 import { recoverMedia } from './mediaRecover';
 import { Steer } from './steer';
 import { tune } from './tuning';
+import { longTasks, StallLog, watchLongTasks } from './stallLog';
 import { exposeLive, ll7Old, streamFmp4 } from './fmp4Stream';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
 import { hlsAnchor } from './hlsAnchor';
@@ -121,6 +122,8 @@ export class Engine {
   onreopen: ((at: number | null) => void) | null = null;
   /** V108-N24 A replay segment Twitch no longer has. */
   ongone: ((uri: string) => void) | null = null;
+  /** V116-40 A live stall over 300 ms: its line for `logs\player.log` (session id, line). */
+  onstall: ((id: string, line: string) => void) | null = null;
 
   private hls: HlsType | null = null;
   private H: typeof HlsType | null = null;
@@ -137,6 +140,12 @@ export class Engine {
   private pauseTick: ReturnType<typeof setInterval> | undefined;
   /** V108-LL2 */
   private readonly steer = new Steer();
+  /** V116-40 Stalls for `logs\player.log`; what it read before one. */
+  private readonly stallLog = new StallLog();
+  private lastAhead = Number.NaN;
+  private endSn: number | null = null;
+  /** V116-40 This load has played: a `waiting` from now on is a stall, not the start. */
+  private played = false;
   /** V111-32 s a Live press would gain now (the button works at "Live" from DRIFT_GAIN). */
   gain = $state(0);
   /** V111-32 After a Live press (low latency): until when, and how many more moves, it may go
@@ -236,15 +245,21 @@ export class Engine {
         this.onPlay();
       },
       playing: () => {
+        this.endStall();
+        this.played = true;
         this.playing = true;
         this.waiting = false;
         this.loaded = true;
         this.st = landed(this.st);
       },
-      pause: () => this.onPause(),
+      pause: () => {
+        this.stallLog.cancel();
+        this.onPause();
+      },
       waiting: () => {
         // V108-LL6 Ran dry while steering (not a seek): keep more spare on this stream.
         if (this.steer.steering && !video.seeking) this.steer.dry(performance.now() / 1000);
+        this.beginStall();
         this.waiting = true;
         this.checkTorn();
         this.checkGone();
@@ -255,7 +270,10 @@ export class Engine {
         this.tick();
       },
       // V116-17 Seeks (ours, hls.js's nudges and hole skips) are no play.
-      seeking: () => this.watch.seeking(),
+      seeking: () => {
+        this.stallLog.cancel();
+        this.watch.seeking();
+      },
       seeked: () => {
         this.watch.seeked(video.currentTime, performance.now());
         this.tick();
@@ -647,6 +665,9 @@ export class Engine {
     this.playCc = null;
     this.planned.clear();
     this.tornAt = null;
+    this.played = false;
+    this.endSn = null;
+    this.stallLog.cancel();
     const Hls = await loadHls();
     // rd-2 A newer load (or start) came meanwhile: it makes the instance, or two would load.
     if (this.session !== session || n !== this.loads || this.gone) return;
@@ -718,6 +739,7 @@ export class Engine {
     hls.on(Hls.Events.FRAG_CHANGED, (_, d) => (this.playCc = d.frag.cc));
     hls.on(Hls.Events.LEVEL_UPDATED, (_, d) => {
       this.lastUpdate = performance.now();
+      if (this.hls === hls) this.endSn = d.details.endSN;
       // qd-3 The newest content the playlist has (program date time), for the stall check.
       const last = d.details.fragments.at(-1);
       if (this.liveSrc && last?.programDateTime != null) this.edgeDate = last.programDateTime + last.duration * 1000;
@@ -735,7 +757,10 @@ export class Engine {
     });
     // v1.07 hls.js steps down a quality on a load error and stays there: once a segment
     // loads again, the picked quality comes back (it stayed at 160p after a blip).
-    hls.on(Hls.Events.FRAG_LOADED, () => {
+    hls.on(Hls.Events.FRAG_LOADED, (_, d) => {
+      // V116-40 First byte and whole load (ms) of the last segments, for the stall log.
+      const l = d.frag.stats.loading;
+      if (this.liveSrc && this.hls === hls && typeof d.frag.sn === 'number') this.stallLog.frag({ sn: d.frag.sn, ttfb: l.first - l.start, load: l.end - l.start });
       if (!this.erred || this.hls !== hls) return;
       this.erred = false;
       this.apply(true);
@@ -1120,6 +1145,7 @@ export class Engine {
       if (!this.replay) {
         this.time = v.currentTime;
         this.bufferedEnd = end ?? 0;
+        this.lastAhead = end === null ? 0 : end - v.currentTime;
       } else if (date !== null) {
         this.time = (date - this.origin) / 1000;
         this.bufferedEnd = end === null ? this.time : this.time + (end - v.currentTime);
@@ -1142,6 +1168,32 @@ export class Engine {
     const g = held ? 0 : Math.round(liveGain(this.behind, jump) * 10) / 10;
     if (g !== this.gain) this.gain = g;
     this.steerRate();
+  }
+
+  /** V116-40 It stopped while playing live (not a seek, a pause or the start): a stall begins. */
+  private beginStall(): void {
+    const v = this.video;
+    if (!this.liveSrc || this.replay || !this.played || v.seeking || v.paused || this.adBreak || this.holding || !this.hls) return;
+    watchLongTasks();
+    this.stallLog.begin({ at: performance.now(), buf: this.lastAhead, rate: v.playbackRate, margin: this.steer.margin, endSn: this.endSn });
+  }
+
+  /** V116-40 It plays again: one line if the stall was long enough. */
+  private endStall(): void {
+    if (!this.stallLog.open) return;
+    const hls = this.hls;
+    const lvl = hls?.levels[hls.currentLevel];
+    const line = this.stallLog.end(
+      {
+        at: performance.now(),
+        endSn: this.endSn,
+        quality: lvl ? (lvl.height ? levelName(lvl) : 'audio') : '?',
+        live: hls ? broadcastLatency(Date.now(), hls.playingDate?.getTime()) : null,
+        visible: !this.out && !this.pageHidden,
+      },
+      longTasks(),
+    );
+    if (line && this.session) this.onstall?.(this.session.id, line);
   }
 
   /** V108-LL2 Low latency at live: the speed creeps it closer while the buffer has spare seconds

@@ -12,7 +12,11 @@ import {
   RATE_FAST,
   RATE_SLOW,
   REST,
+  SPARE_DONE,
+  SPARE_FAST,
   SPARE_KEEP,
+  SPARE_LOW,
+  SPARE_SAFE,
   Steer,
 } from './steer.ts';
 
@@ -33,13 +37,13 @@ test('V108-LL2 fast settles back to 1x once the spare is used up', () => {
   const s = new Steer();
   feed(s, 0, 6, 1.7);
   assert.equal(feed(s, 6, 8, 1.0), RATE_FAST, 'still spare: keeps going');
-  assert.equal(feed(s, 8, 14, 0.3), 1);
+  assert.equal(feed(s, 8, 14, 0.6), 1);
 });
 
 test('V108-LL2 a thin buffer slows down until it is safe again', () => {
   const s = new Steer();
   assert.equal(feed(s, 0, 6, 0.2), RATE_SLOW);
-  assert.equal(feed(s, 6, 12, 0.3), RATE_SLOW, 'between low and safe: stays slow');
+  assert.equal(feed(s, 6, 12, 0.55), RATE_SLOW, 'between low and safe: stays slow');
   assert.equal(feed(s, 12, 18, 0.7), 1);
 });
 
@@ -60,10 +64,12 @@ test('V108-LL6 after a dry run it keeps more spare: no speed up at a spare that 
   const s = new Steer();
   s.dry(0);
   assert.equal(s.margin, MARGIN_STEP);
-  // 1.1 s spare: fast before (over 0.9), now under 0.9 + 0.25 and over 0.25 + 0.25.
-  assert.equal(feed(s, 0, 10, 1.1), 1);
-  // 0.45 s spare is thin now: it slows down to build the margin back.
-  assert.equal(feed(s, 10, 20, 0.45), RATE_SLOW);
+  // 1.3 s spare: fast before (over 1.15), now under 1.15 + 0.3 and over 0.5 + 0.3.
+  assert.equal(feed(s, 0, 10, 1.3), 1);
+  const t = new Steer();
+  t.dry(0);
+  // 0.7 s spare is thin now: it slows down to build the margin back.
+  assert.equal(feed(t, 0, 10, 0.7), RATE_SLOW);
 });
 
 test('V108-LL6 the margin adds up to a cap and survives a reset', () => {
@@ -80,7 +86,7 @@ test('V108-LL6 back at 1x it rests before speeding up again', () => {
   assert.equal(s.rate, RATE_FAST);
   // Spare used up: back to 1x at t≈8.
   let t = 6;
-  for (; s.rate !== 1; t += 0.25) s.step(t, 0.45);
+  for (; s.rate !== 1; t += 0.25) s.step(t, 0.6);
   const back = t;
   // Plenty again at once: it waits REST s at 1x first.
   for (; t < back + REST - 0.5; t += 0.25) assert.equal(s.step(t, 2), 1);
@@ -92,7 +98,7 @@ test('V108-LL6 a thin buffer still slows down at once, rest or not', () => {
   const s = new Steer();
   feed(s, 0, 6, 1.7);
   let t = 6;
-  for (; s.rate !== 1; t += 0.25) s.step(t, 0.45);
+  for (; s.rate !== 1; t += 0.25) s.step(t, 0.6);
   for (const end = t + 0.5; t < end; t += 0.25) s.step(t, 0.1);
   assert.equal(s.rate, RATE_SLOW);
 });
@@ -103,18 +109,18 @@ test('V108-P10 out of sight it slows down to keep AWAY_SPARE more, back in sight
   assert.equal(feed(s, 0, 6, 1.7), RATE_FAST);
   s.away = true;
   assert.equal(feed(s, 6, 12, 1.7), RATE_SLOW, 'out of sight 1.7 s is thin');
-  assert.equal(feed(s, 12, 18, 0.5 + AWAY_SPARE), 1, 'the extra spare is there: 1x, no speed up');
+  assert.equal(feed(s, 12, 18, SPARE_KEEP + AWAY_SPARE), 1, 'the extra spare is there: 1x, no speed up');
   s.away = false;
-  assert.equal(feed(s, 18, 30, 0.5 + AWAY_SPARE), RATE_FAST, 'in sight again: the extra goes');
+  assert.equal(feed(s, 18, 30, SPARE_KEEP + AWAY_SPARE), RATE_FAST, 'in sight again: the extra goes');
 });
 
 test('V108-P10 the away spare is not a dry-run margin: it neither wears off nor stays after', () => {
   const s = new Steer();
   s.away = true;
-  feed(s, 0, 6, 0.5);
+  feed(s, 0, 6, 0.7);
   assert.equal(s.margin, 0);
   s.away = false;
-  assert.equal(feed(s, 6, 12, 0.5), 1);
+  assert.equal(feed(s, 6, 12, 0.7), 1);
 });
 
 /** Feeds a steady `ahead` (progressive loads: the buffer hardly swings), every 0.25 s. */
@@ -166,14 +172,14 @@ test('V111-38 a stream that keeps running thin earns up to MARGIN_MAX, no more',
 
 test('V111-38 calm play takes a step off every CALM s, down to 0', () => {
   const s = new Steer();
-  for (let i = 0; i < 4; i++) s.dry(i * BUMP_GAP);
+  for (let i = 0; i < 5; i++) s.dry(i * BUMP_GAP);
   assert.equal(s.margin, MARGIN_MAX);
   steady(s, 20, 20 + CALM - 1, 1.5);
   assert.equal(s.margin, MARGIN_MAX, 'not yet');
   steady(s, 20 + CALM - 1, 20 + CALM + 1, 1.5);
   assert.equal(s.margin, MARGIN_MAX - MARGIN_STEP, 'one step after CALM s');
-  steady(s, 20 + CALM + 1, 20 + 5 * CALM, 1.5);
-  assert.equal(s.margin, 0);
+  steady(s, 20 + CALM + 1, 20 + 5 * CALM + 2, 1.5);
+  assert.ok(s.margin < 1e-9);
 });
 
 test('V111-38 a step that was used stays: no step off while the least reading came close', () => {
@@ -219,7 +225,7 @@ test('V111-38 the margin raises the bands like the dry-run margin did', () => {
   const s = new Steer();
   for (let i = 0; i < 4; i++) s.dry(i * BUMP_GAP);
   assert.equal(steady(s, 20, 26, 0.6), RATE_SLOW, '0.6 s is thin with 1 s earned');
-  assert.equal(steady(s, 26, 40, 0.6 + MARGIN_MAX), 1);
+  assert.equal(steady(s, 26, 40, SPARE_KEEP + s.margin), 1);
 });
 
 test('V111-38 the Live press lands mid-band plus the margin, and steering leaves it there', () => {
@@ -232,4 +238,58 @@ test('V111-38 the Live press lands mid-band plus the margin, and steering leaves
   assert.equal(steady(s, 0, 20, SPARE_KEEP), 1, 'no speed up or slow down right after');
   s.dry(30);
   assert.ok(Math.abs(edgeJump(aheads, s.keep)! - (3 - SPARE_KEEP - MARGIN_STEP)) < 1e-9, 'keeps what the stream earned');
+});
+
+test('V116-40 every band sits 0.25 s higher than V108-LL4 (owner: +0.5 s too much)', () => {
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
+  near(SPARE_LOW, 0.25 + 0.25);
+  near(SPARE_SAFE, 0.4 + 0.25);
+  near(SPARE_DONE, 0.5 + 0.25);
+  near(SPARE_FAST, 0.9 + 0.25);
+  near(SPARE_KEEP, 0.7 + 0.25);
+  const s = new Steer();
+  assert.equal(steady(s, 0, 20, 0.6), 1, '0.6 s is still in the 1x band');
+  assert.equal(steady(new Steer(), 0, 20, 0.45), RATE_SLOW, '0.45 s was 1x, now thin');
+  assert.equal(feed(new Steer(), 0, 8, 1.7), RATE_FAST);
+});
+
+test('V116-40 a stall adds 0.3 s, up to 1.5 s', () => {
+  const s = new Steer();
+  s.dry(0);
+  assert.equal(MARGIN_STEP, 0.3);
+  assert.ok(Math.abs(s.margin - 0.3) < 1e-9);
+  for (let i = 1; i < 5; i++) s.dry(i * BUMP_GAP);
+  assert.ok(Math.abs(s.margin - 1.5) < 1e-9, 'five stalls reach the cap');
+  for (let i = 5; i < 10; i++) s.dry(i * BUMP_GAP);
+  assert.equal(s.margin, MARGIN_MAX);
+  assert.equal(MARGIN_MAX, 1.5);
+});
+
+test('V116-40 a step stays 300 s of clean play, the cap 25 min', () => {
+  assert.equal(CALM, 300);
+  const s = new Steer();
+  s.dry(0);
+  steady(s, 1, 1 + 299, 1.5);
+  assert.ok(Math.abs(s.margin - 0.3) < 1e-9, 'still there after 299 s');
+  steady(s, 300, 302, 1.5);
+  assert.ok(s.margin < 1e-9, 'off after 300 s');
+  const c = new Steer();
+  for (let i = 0; i < 5; i++) c.dry(i * BUMP_GAP);
+  steady(c, 20, 20 + 4 * CALM + 1, 1.5);
+  assert.ok(Math.abs(c.margin - MARGIN_STEP) < 1e-9, 'four steps off after 20 min');
+  steady(c, 20 + 4 * CALM + 1, 20 + 5 * CALM + 1, 1.5);
+  assert.ok(c.margin < 1e-9, 'all off after 25 min');
+});
+
+test('V116-40 a late segment every 150 s keeps the margin it earned (it wore off between them before)', () => {
+  const s = new Steer();
+  steady(s, 0, 6, 1);
+  let t = 6;
+  for (let i = 0; i < 4; i++) {
+    s.dry(t);
+    // 150 s of clean play at a comfortable buffer: under CALM, nothing comes off.
+    steady(s, t + 0.25, t + 150, 1 + s.margin);
+    t += 150;
+  }
+  assert.ok(Math.abs(s.margin - 4 * MARGIN_STEP) < 1e-9, `margin ${s.margin}`);
 });

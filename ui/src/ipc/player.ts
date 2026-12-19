@@ -38,6 +38,8 @@ export const playerIpc = {
   log: (line: string) => invoke<void>('player_log', { line }),
   /** V103-07 Another player plays this channel now, in any window. */
   playing: (login: string) => invoke<boolean>('player_playing', { login }),
+  /** V116-40 One stall line for `logs\player.log`; Rust puts the session's login in front. */
+  log: (id: string, line: string) => invoke<void>('player_log', { id, line }),
   /** V109-F73 Ready, still being made, failed or gone. */
   clip: (slug: string) => invoke<ClipLookup>('player_clip', { slug }),
   video: (id: string) => invoke<Video | null>('player_video', { id }),

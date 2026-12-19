@@ -450,6 +450,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         #[cfg(feature = "mocks")]
         standing::dev_standing,
         player::player_playing,
+        player::player_log,
         player::player_clip,
         player::player_video,
         player::player_storyboard,
