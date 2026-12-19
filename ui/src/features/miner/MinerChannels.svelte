@@ -66,9 +66,16 @@
   const helpers = $derived(((miner.status?.channels ?? []) as Helper[]).filter((c) => c.helperFor));
   const dropKeys = $derived(uniqueKeys(miner.status?.drops ?? [], (d) => d.name + d.game));
   // V107-R8 While off, what the view's own lookup found.
-  const info = $derived(
-    idle ? miner.peeked : new Map((miner.status?.channels ?? []).map((c) => [c.id, c])),
-  );
+  // V117-11 Running, skipped follows aren't in the status: their looked-up rows fill in.
+  const info = $derived.by(() => {
+    if (idle) return miner.peeked;
+    const m = new Map((miner.status?.channels ?? []).map((c) => [c.id, c]));
+    for (const c of s.skip) {
+      const p = miner.peeked.get(c.id);
+      if (p && !m.has(c.id)) m.set(c.id, p);
+    }
+    return m;
+  });
   // V107-R8b Runs again when a channel is added: Rust looks up just the new ones.
   const listed = $derived([...s.starred, ...s.channels, ...s.skip].map((c) => c.id).join());
   $effect(() => {

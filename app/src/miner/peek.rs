@@ -33,6 +33,17 @@ fn ids(s: &cyex_settings::schema::Miner) -> Vec<String> {
         .collect()
 }
 
+/// V117-11 What a lookup covers: all listed channels while the miner is off. Running, the
+/// status already has every mined channel, so only the skipped ones (not in it) are asked for,
+/// in the same batched lookup (100 ids per request) and the same cache.
+fn wanted(s: &cyex_settings::schema::Miner, running: bool) -> Vec<String> {
+    if !running {
+        return ids(s);
+    }
+    let mut seen = HashSet::new();
+    s.skip.iter().filter(|c| seen.insert(c.id.clone())).map(|c| c.id.clone()).collect()
+}
+
 fn mined(c: MinerChannel) -> MinedChannel {
     MinedChannel {
         live: c.stream.is_some(),
@@ -119,11 +130,11 @@ fn begin(ids: &[String]) -> Start {
 }
 
 pub async fn peek(app: &AppHandle) -> Vec<MinedChannel> {
-    if lock(app).account.is_some() {
-        // Running: the status has all of it.
+    let running = lock(app).account.is_some();
+    let ids = wanted(&settings(app), running);
+    if running && ids.is_empty() {
         return Vec::new();
     }
-    let ids = ids(&settings(app));
     match begin(&ids) {
         Start::Cached(list) => return list,
         Start::New(new) => return peek_new(app, new).await,
@@ -179,6 +190,34 @@ mod tests {
             ..MinerSettings::default()
         };
         assert_eq!(ids(&s), ["1", "2", "3"]);
+    }
+
+    /// V117-11 Running, only the skipped channels are looked up (the status has the rest),
+    /// each once.
+    #[test]
+    fn v117_11_running_looks_up_only_skipped_ones() {
+        let s = MinerSettings {
+            starred: vec![ch("1")],
+            channels: vec![ch("2")],
+            skip: vec![ch("3"), ch("4"), ch("3")],
+            ..MinerSettings::default()
+        };
+        assert_eq!(wanted(&s, true), ["3", "4"]);
+        assert_eq!(wanted(&s, false), ["1", "2", "3", "4"]);
+    }
+
+    /// V117-11 A cache from the running lookup (skipped only) leaves the rest to ask for when
+    /// the miner stops; already asked ones are not asked twice.
+    #[test]
+    fn v117_11_cached_skipped_ones_are_not_asked_again() {
+        let c = Some(Cache {
+            at: Instant::now(),
+            list: Vec::new(),
+            asked: HashSet::from(["3".to_string(), "4".to_string()]),
+        });
+        let all = vec!["1".to_string(), "3".to_string(), "4".to_string()];
+        assert_eq!(unasked(&c, &all), ["1"]);
+        assert!(unasked(&c, &["3".to_string(), "4".to_string()]).is_empty());
     }
 
     #[test]
