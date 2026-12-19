@@ -334,11 +334,26 @@ const MAX_BODY: usize = 32 << 20;
 /// V110-F85 [`limited`] with a running size limit: `Error::Api` 413 once the body passes
 /// `max`, without having buffered more than `max` plus one chunk. Errors never carry the URL.
 async fn limited_to(req: RequestBuilder, max: usize) -> (Result<Vec<u8>>, Option<RateLimit>) {
-    let mut res = match req.send().await {
+    // V116-42 The host and the time, for the debug report's failed requests (no URL kept).
+    let (client, req) = req.build_split();
+    let req = match req {
         Ok(r) => r,
         Err(e) => return (Err(Error::Network(e.without_url())), None),
     };
+    let host = req.url().host_str().unwrap_or("").to_owned();
+    let t0 = std::time::Instant::now();
+    let failed = |status: u16| cyex_core::netlog::failed(&host, status, t0.elapsed().as_millis() as u64);
+    let mut res = match client.execute(req).await {
+        Ok(r) => r,
+        Err(e) => {
+            failed(0);
+            return (Err(Error::Network(e.without_url())), None);
+        }
+    };
     let status = res.status();
+    if !status.is_success() {
+        failed(status.as_u16());
+    }
     let limit = RateLimit::read(res.headers());
     if res.content_length().is_some_and(|n| n > max as u64) {
         return (Err(too_big()), limit);

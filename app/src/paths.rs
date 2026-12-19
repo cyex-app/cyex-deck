@@ -251,6 +251,26 @@ fn pick(app: &AppHandle) -> Result<Dirs, String> {
     choose(std::env::var_os(DATA_DIR_VAR).as_deref(), &bases(app)?, os())
 }
 
+/// V116-42 The folders from the environment alone, for `cyex-deck --report` (no Tauri).
+pub fn env_dirs() -> Result<Dirs, String> {
+    #[cfg(windows)]
+    let bases = {
+        let var = |k: &str| std::env::var_os(k).map(PathBuf::from).ok_or_else(|| format!("{k} isn’t set."));
+        Bases::windows(&var("APPDATA")?, &var("LOCALAPPDATA")?)
+    };
+    #[cfg(not(windows))]
+    let bases = {
+        let var = |k: &str| std::env::var_os(k);
+        Bases::linux(
+            var("XDG_CONFIG_HOME").as_deref(),
+            var("XDG_DATA_HOME").as_deref(),
+            var("XDG_CACHE_HOME").as_deref(),
+            var("HOME").as_deref(),
+        )?
+    };
+    choose(std::env::var_os(DATA_DIR_VAR).as_deref(), &bases, os())
+}
+
 const fn os() -> Os {
     if cfg!(windows) { Os::Windows } else { Os::Linux }
 }

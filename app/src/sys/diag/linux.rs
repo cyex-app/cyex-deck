@@ -369,6 +369,11 @@ fn gstreamer(out: &mut String) {
 
 /// Prints the report to stdout. `main` exits after it.
 pub fn run() {
+    print!("{}", text());
+}
+
+/// V116-42 The report's text, also the debug report's system part.
+pub fn text() -> String {
     let mut out = String::new();
     let w = webkit_version();
     let kind = install_kind(std::env::var("APPIMAGE").ok().as_deref(), &exe());
@@ -435,5 +440,5 @@ pub fn run() {
     let others = other_pids();
     let _ = writeln!(out, "other cyex deck processes: {}", if others.is_empty() { "none".into() } else { others.join(", ") });
     let _ = writeln!(out, "logs: {}", logs_dir().map(|d| d.display().to_string()).unwrap_or_else(|| "-".into()));
-    print!("{out}");
+    out
 }

@@ -16,6 +16,7 @@
   import { STORE } from '../../accounts/cyexBadges';
   import SectionHead from '../SectionHead.svelte';
   import ConnectionHealth from './ConnectionHealth.svelte';
+  import DebugSection from './DebugSection.svelte';
   import ServicesSection from './ServicesSection.svelte';
 
   let version = $state('');
@@ -138,6 +139,9 @@
 
 <!-- V116-25 Online services live here (was its own page under App). -->
 <ServicesSection />
+
+<!-- V116-42 -->
+<DebugSection />
 
 <SectionHead title="cyex" />
 <!-- V109-B02 -->

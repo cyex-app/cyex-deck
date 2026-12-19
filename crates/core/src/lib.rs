@@ -6,6 +6,7 @@ pub mod color;
 pub mod health;
 pub mod login;
 pub mod markdown;
+pub mod netlog;
 pub mod number;
 pub mod palette;
 pub mod pool;

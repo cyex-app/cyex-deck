@@ -30,6 +30,7 @@ pub mod process;
 pub mod render;
 pub mod shortcuts;
 pub mod thumb;
+pub mod usage;
 pub mod webview;
 pub mod workarea;
 

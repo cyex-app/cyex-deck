@@ -19,6 +19,7 @@ mod crash;
 mod cyex;
 mod cyextv;
 mod dashboard;
+mod debug_report;
 mod discord;
 mod discord_activity;
 mod emotes;
@@ -104,6 +105,10 @@ fn main() {
         sys::diag::run();
         return;
     }
+    // V116-42 `--report`: the debug report without the app, for when it won't start (no start-log line).
+    if debug_report::asked() {
+        std::process::exit(debug_report::cli());
+    }
     sys::diag::log_start();
     // V111-25 A mocks build never runs on the real settings: without a test data folder it
     // stops before it reads or writes anything (an agent's test run once started without one).
@@ -152,6 +157,8 @@ fn main() {
             paths::migrate(handle);
             paths::remove_old_env(handle);
             settings::init(handle)?;
+            // V116-42 Recording only when the user turned it on.
+            debug_report::init(handle);
             sound::init(handle);
             sound::server::init(handle);
             theme::init(handle);

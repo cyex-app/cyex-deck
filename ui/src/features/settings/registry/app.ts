@@ -146,6 +146,20 @@ export const APP: Entry[] = [
     keywords: ['release notes', 'changelog', 'changes', 'whats new', 'update', 'version', 'github'],
   },
   {
+    id: 'general.diagnostics',
+    page: 'about',
+    label: 'Record diagnostics',
+    description: 'Records what cyex deck does on this PC, for a report you can send. Off by default.',
+    keywords: ['debug', 'diagnostics', 'report', 'log', 'logs', 'bug', 'stutter', 'lag', 'buffering', 'problem', 'support', 'telemetry'],
+  },
+  {
+    id: 'about:debugReport',
+    page: 'about',
+    label: 'Save report',
+    description: 'One file in Downloads with the recording, logs and system details, sign-ins left out.',
+    keywords: ['debug', 'report', 'diagnostics', 'log', 'logs', 'bug', 'send', 'export', 'support', 'problem'],
+  },
+  {
     id: 'about:badge',
     page: 'about',
     label: 'cyex badges',

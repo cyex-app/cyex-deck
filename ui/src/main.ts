@@ -12,6 +12,7 @@ import { chatxIpc } from './ipc/chatx';
 import { accounts } from './lib/accounts.svelte';
 import { showCrashNote } from './lib/crashNote';
 import { showKeyringNote } from './lib/keyringNote';
+import { startDiagnostics } from './lib/debugRecord.svelte';
 import { installFindBlock } from './lib/findKey';
 import { loadPlatform, platform } from './lib/platform';
 import { settings } from './lib/settings.svelte';
@@ -36,6 +37,8 @@ async function start(): Promise<void> {
   await freezeHold.load();
 
   const target = document.getElementById('app')!;
+  // V116-42 The debug report's watchers, only while Record diagnostics is on.
+  startDiagnostics();
 
   // C17 Translations go to the Windows language unless Settings says otherwise.
   if (!panelRoute) chatxIpc.setLanguage(navigator.language).catch(() => {});
