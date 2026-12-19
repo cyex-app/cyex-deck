@@ -37,7 +37,7 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "cyex-deck";
-  version = "0.1.14";
+  version = "0.1.15";
 
   # The tag pads the patch to 2 digits (0.1.5 -> v0.1.05, release.ps1); the .deb keeps the semver.
   src = fetchurl {
@@ -47,7 +47,7 @@ stdenv.mkDerivation (finalAttrs: {
         tag = "v${lib.elemAt v 0}.${lib.elemAt v 1}.${lib.fixedWidthNumber 2 (lib.toInt (lib.elemAt v 2))}";
       in
       "https://github.com/cyex-app/cyex-deck/releases/download/${tag}/cyex-deck_${finalAttrs.version}_amd64.deb";
-    hash = "sha256-KZ7cfSi9UeXSp4XZ9a5Un0B8yhK8BPnL6u+8Oxm+XxI=";
+    hash = "sha256-+fPhSHvCQLiB24t+w1YAdfH/+vAFBLI3CULDl++b550=";
   };
 
   nativeBuildInputs = [
