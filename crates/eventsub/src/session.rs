@@ -28,6 +28,16 @@ const BACKOFF: cyex_core::backoff::Backoff = cyex_core::backoff::Backoff::new(
 const SLACK: Duration = Duration::from_secs(5);
 /// V110-F52 A session must live this long before its drop restarts the backoff.
 const STABLE: Duration = Duration::from_secs(60);
+/// V117-03 Twitch's close code for a socket with no subscription 10 s after its welcome.
+const UNUSED_CODE: u16 = 4003;
+/// V117-03 The wait after such a close: its owner had nothing to follow or every subscribe was
+/// refused (a 429 cap). Minutes, not the minute cap, so a refused subscribe isn't sent again
+/// every 80 s for as long as the app runs.
+const UNUSED: cyex_core::backoff::Backoff = cyex_core::backoff::Backoff::new(
+    Duration::from_secs(5 * 60),
+    Duration::from_secs(60),
+    Duration::from_secs(30 * 60),
+);
 
 type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
@@ -81,6 +91,7 @@ async fn run(mut stop: watch::Receiver<()>, out: mpsc::UnboundedSender<Out>) {
             continue;
         };
         let started = Instant::now();
+        let mut unused = false;
         let mut keepalive = Duration::from_secs(10);
         // Only Twitch's own messages count as signs of life, not pings.
         let mut deadline = Instant::now() + keepalive + SLACK;
@@ -92,7 +103,11 @@ async fn run(mut stop: watch::Receiver<()>, out: mpsc::UnboundedSender<Out>) {
             };
             let text = match frame {
                 Some(Ok(Message::Text(t))) => t,
-                Some(Ok(Message::Close(_)) | Err(_)) | None => break,
+                Some(Ok(Message::Close(frame))) => {
+                    unused = frame.is_some_and(|f| u16::from(f.code) == UNUSED_CODE);
+                    break;
+                }
+                Some(Err(_)) | None => break,
                 Some(Ok(_)) => continue,
             };
             deadline = Instant::now() + keepalive + SLACK;
@@ -132,8 +147,8 @@ async fn run(mut stop: watch::Receiver<()>, out: mpsc::UnboundedSender<Out>) {
             }
         }
         let _ = out.send(Out::Lost);
-        cyex_core::health::note("EventSub", "dropped");
-        backoff = next(if started.elapsed() >= STABLE { Duration::ZERO } else { backoff });
+        cyex_core::health::note("EventSub", if unused { "unused" } else { "dropped" });
+        backoff = wait_after(backoff, started.elapsed(), unused);
     }
 }
 
@@ -180,6 +195,14 @@ fn next(backoff: Duration) -> Duration {
     BACKOFF.next(backoff)
 }
 
+/// The wait before connecting again after a session that lived `lived`.
+fn wait_after(prev: Duration, lived: Duration, unused: bool) -> Duration {
+    if unused {
+        return UNUSED.next(if prev >= UNUSED.first { prev } else { Duration::ZERO });
+    }
+    next(if lived >= STABLE { Duration::ZERO } else { prev })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,6 +213,23 @@ mod tests {
         assert_eq!(keepalive_for(30), Duration::from_secs(30));
         assert_eq!(keepalive_for(u64::MAX), Duration::from_secs(600));
         assert!(Instant::now().checked_add(keepalive_for(u64::MAX) + SLACK).is_some());
+    }
+
+    #[test]
+    fn v117_03_an_unused_socket_waits_minutes_not_the_minute_cap() {
+        let mut wait = Duration::ZERO;
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            wait = wait_after(wait, Duration::from_secs(10), true);
+            seen.push(wait);
+        }
+        assert!(seen[0] >= Duration::from_secs(300) && seen[0] <= Duration::from_secs(360), "{seen:?}");
+        assert!(seen[1] >= Duration::from_secs(600), "{seen:?}");
+        assert!(seen.iter().all(|w| *w <= Duration::from_secs(30 * 60) * 5 / 4), "{seen:?}");
+        // A plain drop after an unused close starts the short backoff again once stable.
+        assert!(wait_after(wait, STABLE, false) <= Duration::from_secs(3));
+        // Before: every 60-75 s plus Twitch's 10 s, forever.
+        assert!(wait_after(Duration::from_secs(60), Duration::from_secs(10), false) <= Duration::from_secs(75));
     }
 
     #[test]

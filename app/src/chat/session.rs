@@ -644,7 +644,8 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
         crate::feeds::activity::seen(app, channel, m);
     }
     for (m, outcome) in outcomes {
-        if outcome.pings() && !muted {
+        // V117-04 Not for a line nobody can find (a room only the miner sits in, a feed without a tab).
+        if outcome.pings() && !muted && super::ping::visible(app, channel, None, &outcome.routes) {
             mention::notify(app, channel, &m, &outcome, false);
         }
         if !outcome.routes.is_empty() {

@@ -3,6 +3,19 @@
 //! Chatterino's link resolver (D8) and our own (V110-U70), translation (C17) and logs.cyex.app
 //! (1.36, its firehose V104-02).
 
+// V117-02 `println!` and `eprintln!` that never panic when the stream is closed (a launcher
+// that went away): they shadow std's for the whole crate. See `cyex_core::stdio`.
+#[allow(unused_macros)]
+macro_rules! eprintln {
+    () => { ::cyex_core::stdio::err_line(format_args!("")) };
+    ($($t:tt)*) => { ::cyex_core::stdio::err_line(format_args!($($t)*)) };
+}
+#[allow(unused_macros)]
+macro_rules! println {
+    () => { ::cyex_core::stdio::out_line(format_args!("")) };
+    ($($t:tt)*) => { ::cyex_core::stdio::out_line(format_args!($($t)*)) };
+}
+
 mod call;
 pub mod breaker;
 pub mod channel_input;
