@@ -28,6 +28,8 @@ pub struct Chapter {
     pub detail: String,
     /// The category's box art.
     pub art: Option<String>,
+    /// V117-15 A game change (the details carry a game); false for a named moment like "Boss fight".
+    pub game: bool,
 }
 
 /// V117-06 A stretch of a VOD whose sound Twitch muted.
@@ -96,6 +98,7 @@ fn parse_chapters(moments: Option<Moments>) -> Vec<Chapter> {
         .filter_map(|e| e.node)
         .filter_map(|n| {
             let game = n.details.and_then(|d| d.game);
+            let is_game = game.is_some();
             let title = Some(n.description.unwrap_or_default().trim().to_owned())
                 .filter(|t| !t.is_empty())
                 .or_else(|| game.as_ref().map(|g| g.display_name.clone()))
@@ -107,6 +110,7 @@ fn parse_chapters(moments: Option<Moments>) -> Vec<Chapter> {
                 title,
                 detail: n.sub_description.unwrap_or_default().trim().to_owned(),
                 art: game.and_then(|g| g.box_art_url).filter(|u| u.starts_with("https://")),
+                game: is_game,
             })
         })
         .collect();
@@ -221,6 +225,8 @@ mod tests {
         assert_eq!(c.len(), 2, "a moment with no name is left out");
         assert_eq!((c[0].title.as_str(), c[0].art.clone(), c[0].length), ("Fortnite", None, 0.0));
         assert_eq!((c[1].title.as_str(), c[1].detail.as_str()), ("Boss fight", "round 2"));
+        // V117-15 A game change without box art is still a game; a named moment is not.
+        assert_eq!((c[0].game, c[1].game), (true, false));
     }
 
     #[test]

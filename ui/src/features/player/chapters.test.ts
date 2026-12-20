@@ -5,7 +5,7 @@ import type { Chapter } from '../../ipc/bindings/Chapter.ts';
 import { setAppClock } from '../../lib/format.ts';
 import { barSpan, boundaries, chapterAt, chapterMarks, chapterRows, mutedSpans, tipCentre } from './chapters.ts';
 
-const ch = (id: string, start: number, over: Partial<Chapter> = {}): Chapter => ({ id, start, length: 0, title: id, detail: '', art: null, ...over });
+const ch = (id: string, start: number, over: Partial<Chapter> = {}): Chapter => ({ id, start, length: 0, title: id, detail: '', art: null, game: true, ...over });
 const list = [ch('a', 0), ch('b', 600), ch('c', 4000)];
 
 test('a second is in the last chapter that started by then', () => {
@@ -70,9 +70,16 @@ test('category marks skip the first chapter and say what and when', () => {
   const start = new Date(2026, 11, 19, 20, 30).toISOString();
   const m = chapterMarks(list, 5000, start);
   assert.equal(m.length, 1, 'the one past the end is left out');
-  assert.deepEqual(m[0], { id: 0, t: 3600, kind: 'category', text: 'Category: Marvel Rivals', art: 'https://x/b.jpg', when: '2026/12/19 21:30' });
+  assert.deepEqual(m[0], { id: 0, t: 3600, kind: 'category', text: 'Category: Marvel Rivals', art: 'https://x/b.jpg', game: true, when: '2026/12/19 21:30' });
   assert.equal(chapterMarks(list, 10000, null)[1].when, '', 'no start, no wall clock');
   assert.deepEqual(chapterMarks([ch('a', 0)], 1000, start), []);
+});
+
+// V117-15
+test('a moment that is not a game change is labelled Moment, a game change Category', () => {
+  const list = [ch('a', 0), ch('b', 100, { title: 'Boss fight', game: false }), ch('c', 200, { title: 'Fortnite' })];
+  const m = chapterMarks(list, 1000, null);
+  assert.deepEqual(m.map((x) => [x.text, x.game]), [['Moment: Boss fight', false], ['Category: Fortnite', true]]);
 });
 
 // V117-07

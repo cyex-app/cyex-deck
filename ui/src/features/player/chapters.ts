@@ -66,6 +66,8 @@ export function mutedSpans(parts: readonly MutedPart[], duration: number): { lef
 /** V117-07 A category change on the bar: its icon (box art, else a game pad) and its hover text. */
 export interface ChapterMark extends BarMark {
   art: string | null;
+  /** V117-15 A game change (gamepad, "Category:"); false for a named moment (flag, "Moment:"). */
+  game: boolean;
   /** The wall-clock time it happened, "2026/12/19 21:04"; empty when the start isn't known. */
   when: string;
 }
@@ -81,8 +83,9 @@ export function chapterMarks(list: readonly Chapter[], duration: number, started
             id: i,
             t: c.start,
             kind: 'category',
-            text: `Category: ${c.title}`,
+            text: `${c.game ? 'Category' : 'Moment'}: ${c.title}`,
             art: c.art,
+            game: c.game,
             when: Number.isFinite(t0) ? `${formatDate(new Date(t0 + c.start * 1000))} ${formatTime(new Date(t0 + c.start * 1000))}` : '',
           },
         ]
