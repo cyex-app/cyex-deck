@@ -114,7 +114,7 @@
     {/each}
   </ol>
 </Row>
-<Row setting="chat.hiddenEmotes" label="Hidden emotes" hint="Right-click an emote in chat to hide it. Hidden ones show as text." stacked>
+<Row setting="chat.hiddenEmotes" label="Hidden emotes" hint="Right-click an emote in chat to hide it. Hidden ones show as text.">
   {#if c.hiddenEmotes.length}
     <div class="chips">
       {#each c.hiddenEmotes as e (`${e.source}:${e.id}`)}
@@ -197,7 +197,9 @@
   .chips {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 6px;
+    max-width: 360px;
   }
   .chip {
     display: inline-flex;

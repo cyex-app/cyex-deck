@@ -92,7 +92,6 @@
   setting="browse.hiddenCategories"
   label="Hidden categories"
   hint={b.hiddenCategories.length ? 'Left out of Discover. Channels you follow still show on Home.' : 'None. Right-click a category in Discover and pick Hide category.'}
-  stacked={b.hiddenCategories.length > 0}
 >
   {#if b.hiddenCategories.length}
     <div class="hid">
@@ -112,7 +111,6 @@
   setting="browse.hiddenTags"
   label="Hidden tags"
   hint="Live streams with one of these tags are left out of Home and Discover."
-  stacked={b.hiddenTags.length > 0}
 >
   <form
     onsubmit={(e) => {
@@ -121,26 +119,24 @@
     }}
   >
     <input
-      class="field"
+      class="field tag"
       maxlength="40"
       aria-label="Add a tag to hide"
       placeholder={b.hiddenTags.length >= MAX_HIDDEN_TAGS ? 'List is full' : 'Add a tag'}
       disabled={b.hiddenTags.length >= MAX_HIDDEN_TAGS}
       bind:value={newTag} />
   </form>
-  {#if b.hiddenTags.length}
-    <div class="hid">
-      {#each b.hiddenTags as t (t)}
-        <button
-          class="hide"
-          aria-label="Show {t} again"
-          onclick={() => void settings.patch('browse', { hiddenTags: b.hiddenTags.filter((x) => x !== t) })}
-        >
-          {t}<Icon name="x" size={12} />
-        </button>
-      {/each}
-    </div>
-  {/if}
+  {#snippet below()}
+    {#each b.hiddenTags as t (t)}
+      <button
+        class="hide"
+        aria-label="Show {t} again"
+        onclick={() => void settings.patch('browse', { hiddenTags: b.hiddenTags.filter((x) => x !== t) })}
+      >
+        {t}<Icon name="x" size={12} />
+      </button>
+    {/each}
+  {/snippet}
 </Row>
 
 <WatchedCategories />
@@ -148,11 +144,15 @@
 <ResetSection partition="general" page="general" />
 
 <style>
+  .tag {
+    width: 280px;
+    max-width: 100%;
+  }
   .hid {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 4px;
-    margin-top: 6px;
   }
   .hide {
     display: flex;

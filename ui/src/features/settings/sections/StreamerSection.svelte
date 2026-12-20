@@ -68,8 +68,18 @@
 </Row>
 
 {#if s.when === 'auto'}
-  <Row setting="general.streamer.apps" label="Streaming apps" hint="Their program file names, like obs64.exe." stacked>
-    <div class="apps">
+  <Row setting="general.streamer.apps" label="Streaming apps" hint="Their program file names, like obs64.exe.">
+    <input
+      class="field"
+      placeholder="Add an app"
+      aria-label="Add an app"
+      bind:value={adding}
+      aria-invalid={badName}
+      oninput={() => (badName = false)}
+      onkeydown={(e) => enterKey(e) && addApp()}
+      onblur={addApp}
+    />
+    {#snippet below()}
       {#each s.apps as app (app)}
         <span class="chip" use:tooltip={{ label: app, when: () => app.length > 20 }}
           ><span class="name">{app}</span><button aria-label="Remove {app}" onclick={() => patch({ apps: s.apps.filter((a) => a !== app) })}
@@ -77,18 +87,8 @@
           ></span
         >
       {/each}
-      <input
-        class="field"
-        placeholder="Add an app"
-        aria-label="Add an app"
-        bind:value={adding}
-        aria-invalid={badName}
-        oninput={() => (badName = false)}
-        onkeydown={(e) => enterKey(e) && addApp()}
-        onblur={addApp}
-      />
-    </div>
-    <p class="problem" aria-live="polite">{badName ? APP_NAME_PROBLEM : ''}</p>
+      <p class="problem" aria-live="polite">{badName ? APP_NAME_PROBLEM : ''}</p>
+    {/snippet}
   </Row>
 {/if}
 
@@ -107,12 +107,8 @@
     color: var(--dim);
     font-size: var(--text-hint);
   }
-  .apps {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
+  .field {
+    width: 240px;
     max-width: 100%;
   }
   /* V110-F101 A long name cuts off inside the chip instead of widening the page. */
@@ -123,8 +119,9 @@
     white-space: nowrap;
   }
   .problem {
-    margin: 4px 0 0;
-    min-height: 1lh;
+    flex: 1 0 100%;
+    margin: 0;
+    text-align: right;
     color: var(--red);
     font-size: var(--text-hint);
   }

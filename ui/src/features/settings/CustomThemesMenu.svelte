@@ -87,7 +87,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 28px;
+    height: 30px;
     /* V106 a-3 A fixed width: picking a theme with a longer name doesn't move the row. */
     width: 180px;
     color: var(--text);

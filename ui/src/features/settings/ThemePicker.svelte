@@ -182,10 +182,13 @@
     height: 6px;
     border-radius: var(--radius-sm);
   }
+  /* V117-10 The link field and its button sit on the right, like every other input. */
   .tools {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
+    width: 100%;
     gap: 8px;
   }
   /* Forced colours: the preview keeps its own colours; the pick gets a Highlight frame. */

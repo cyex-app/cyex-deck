@@ -125,13 +125,7 @@
 
 <SectionHead title="Moderation" level={2} page="moderation" />
 
-<Row setting="chat.timeoutPresets" label="Timeout buttons" hint="Quick durations in chat and on user cards. Up to 8." stacked>
-  {#each c.timeoutPresets as secs (secs)}
-    <span class="chip">
-      {formatDuration(secs)}
-      <button aria-label="Remove {formatDuration(secs)}" onclick={() => removePreset(secs)}>×</button>
-    </span>
-  {/each}
+<Row setting="chat.timeoutPresets" label="Timeout buttons" hint="Quick durations in chat and on user cards. Up to 8.">
   {#if c.timeoutPresets.length < 8}
     <form
       onsubmit={(e) => {
@@ -151,6 +145,14 @@
     </form>
   {/if}
   {#if presetError}<span class="field-error" role="alert">{presetError}</span>{/if}
+  {#snippet below()}
+    {#each c.timeoutPresets as secs (secs)}
+      <span class="chip">
+        {formatDuration(secs)}
+        <button aria-label="Remove {formatDuration(secs)}" onclick={() => removePreset(secs)}>×</button>
+      </span>
+    {/each}
+  {/snippet}
 </Row>
 <!-- V110-M23 Lengths for the mode menus and the ad picker in the stream manager. -->
 <ModePresets
@@ -360,7 +362,7 @@
   }
   .add {
     width: 130px;
-    height: 28px;
+    height: 30px;
   }
   /* V107-R22 Typed lengths: a refusal reads in red next to its field. */
   .field.bad,

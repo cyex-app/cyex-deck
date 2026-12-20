@@ -78,7 +78,6 @@
   setting="general.sound.streamsDevice"
   label="Streams play on"
   hint="Streams, VODs, clips and stories. Pick it here so it sticks after updates."
-  stacked
 >
   <span class="pair">
     {@render picker('Streams play on', s.streamsDevice, (d) => patch({ streamsDevice: d }))}
@@ -87,7 +86,7 @@
   </span>
 </Row>
 
-<Row setting="general.sound.soundsDevice" label="Other sounds play on" hint="Mentions, highlights, live alerts and whispers." stacked>
+<Row setting="general.sound.soundsDevice" label="Other sounds play on" hint="Mentions, highlights, live alerts and whispers.">
   <span class="pair">
     {@render picker('Other sounds play on', s.soundsDevice, (d) => patch({ soundsDevice: d }))}
     <IconButton icon="play" label="Play a test sound" onclick={() => void soundIpc.play(null).catch(() => toast.error('Couldn’t play the sound.'))} />
@@ -110,7 +109,8 @@
   /* Both lists end at the column's edge, whether or not the test button is there. */
   .pair {
     display: flex;
-    width: 100%;
+    flex: 0 1 340px;
+    min-width: 0;
     gap: 4px;
     align-items: center;
   }

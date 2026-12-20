@@ -417,7 +417,7 @@
 <Row setting="chat.suggestStyle" label="Suggestions" hint="Emote suggestions after a colon. A row sits above the box; Tab and the arrow keys move, Enter picks.">
   <Segmented label="Suggestions" options={SUGGEST} value={c.suggestStyle} onchange={(v) => settings.patch('chat', { suggestStyle: v })} />
 </Row>
-<Row setting="chat.quickReplies" label="Quick replies" hint="Up to 20 phrases, in a menu next to the message box. A click puts one in the box; it never sends." stacked>
+<Row setting="chat.quickReplies" label="Quick replies" hint="Up to 20 phrases, in a menu next to the message box. A click puts one in the box; it never sends.">
   <div class="replies">
     {#each c.quickReplies as reply, i (i)}
       <div class="reply">
@@ -519,8 +519,8 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    width: 100%;
-    max-width: 420px;
+    width: 360px;
+    max-width: 100%;
   }
   .reply {
     display: flex;
@@ -532,7 +532,7 @@
     flex: 1;
     width: 100%;
     min-width: 0;
-    height: 28px;
+    height: 30px;
   }
   /* The add field ends where the rows' fields end (gap 4 + the 20 px ×). */
   .replies form {

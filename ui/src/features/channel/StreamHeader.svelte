@@ -109,13 +109,7 @@
       <span class="meta">Offline</span>
     {/if}
   </div>
-  <nav aria-label="Channel pages">
-    {#each PAGES as p (p.kind)}
-      <button class:on={current === p.kind} aria-label={p.label} use:tooltip={p.label} onclick={() => onpage({ kind: p.kind })}>
-        <Icon name={p.icon} size={14} /><span class="name">{p.label}</span>
-      </button>
-    {/each}
-  </nav>
+  <!-- V117-08 What only some users see sits left of the always-present pages, so those never move. -->
   {#if subsShown && tile.account}
     {@const account = tile.account}
     <div class="subs">
@@ -132,6 +126,13 @@
       </button>
     </div>
   {/if}
+  <nav aria-label="Channel pages">
+    {#each PAGES as p (p.kind)}
+      <button class:on={current === p.kind} aria-label={p.label} use:tooltip={p.label} onclick={() => onpage({ kind: p.kind })}>
+        <Icon name={p.icon} size={14} /><span class="name">{p.label}</span>
+      </button>
+    {/each}
+  </nav>
   {@render actions?.()}
 </header>
 

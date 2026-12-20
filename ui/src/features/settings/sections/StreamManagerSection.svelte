@@ -74,13 +74,15 @@
 <Row setting="streammanager.obs.enabled" label="Write status files" hint="Updated about every 30 seconds while the stream manager is open.">
   <Toggle label="Write status files" checked={obs.enabled} onchange={(on) => void settings.patch('streammanager', { obs: { enabled: on } })} />
 </Row>
-<Row setting="streammanager.obs.folder" label="Folder" hint="Where the files go. Default: a stream-status folder next to your settings." stacked>
+<Row setting="streammanager.obs.folder" label="Folder" hint="Where the files go. Default: a stream-status folder next to your settings.">
   <div class="folder">
     <Button small icon="folder" onclick={pick}>Select folder</Button>
     <Button small icon="popout" onclick={() => void smIpc.obsOpen().catch((e) => toast.error(errorText(e)))}>Open folder</Button>
     {#if obs.folder}<IconButton icon="undo" label="Use default folder" hint="Back to the stream-status folder next to the settings." size={14} onclick={() => void settings.patch('streammanager', { obs: { folder: '' } })} />{/if}
   </div>
-  {#if folder}<p class="path" bind:this={pathEl} use:tooltip={{ label: folder, when: cut }}>{folder}</p>{/if}
+  {#snippet below()}
+    {#if folder}<p class="path" bind:this={pathEl} use:tooltip={{ label: folder, when: cut }}>{folder}</p>{/if}
+  {/snippet}
 </Row>
 
 <p class="note">In OBS, add a “Text (GDI+)” source, tick “Read from file” and pick one of these files.</p>
@@ -111,7 +113,9 @@
     flex-wrap: wrap;
   }
   .path {
-    margin: 4px 0 0;
+    margin: 0;
+    max-width: 100%;
+    text-align: right;
     font-size: var(--text-hint);
     color: var(--dim);
     font-family: var(--font-mono);
