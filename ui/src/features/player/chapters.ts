@@ -89,3 +89,13 @@ export function chapterMarks(list: readonly Chapter[], duration: number, started
       : [],
   );
 }
+
+/** V117-07 Where the hover tip's centre goes (px from the bar's left): under the pointer, but
+ *  held so the whole tip (the storyboard picture included) stays between the bar's edges.
+ *  A tip wider than the bar sits in the middle. */
+export function tipCentre(x: number, bar: number, tip: number): number {
+  if (!(bar > 0)) return 0;
+  const half = Math.max(0, tip) / 2;
+  if (half * 2 >= bar) return bar / 2;
+  return Math.min(Math.max(x, half), bar - half);
+}

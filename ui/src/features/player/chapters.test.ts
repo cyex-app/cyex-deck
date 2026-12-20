@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { Chapter } from '../../ipc/bindings/Chapter.ts';
 import { setAppClock } from '../../lib/format.ts';
-import { barSpan, boundaries, chapterAt, chapterMarks, chapterRows, mutedSpans } from './chapters.ts';
+import { barSpan, boundaries, chapterAt, chapterMarks, chapterRows, mutedSpans, tipCentre } from './chapters.ts';
 
 const ch = (id: string, start: number, over: Partial<Chapter> = {}): Chapter => ({ id, start, length: 0, title: id, detail: '', art: null, ...over });
 const list = [ch('a', 0), ch('b', 600), ch('c', 4000)];
@@ -73,4 +73,16 @@ test('category marks skip the first chapter and say what and when', () => {
   assert.deepEqual(m[0], { id: 0, t: 3600, kind: 'category', text: 'Category: Marvel Rivals', art: 'https://x/b.jpg', when: '2026/12/19 21:30' });
   assert.equal(chapterMarks(list, 10000, null)[1].when, '', 'no start, no wall clock');
   assert.deepEqual(chapterMarks([ch('a', 0)], 1000, start), []);
+});
+
+// V117-07
+test('the hover tip stays inside the bar at both ends', () => {
+  assert.equal(tipCentre(500, 1000, 160), 500, 'in the middle: under the pointer');
+  assert.equal(tipCentre(0, 1000, 160), 80, 'at 0 %: half the tip in');
+  assert.equal(tipCentre(10, 1000, 160), 80);
+  assert.equal(tipCentre(1000, 1000, 160), 920, 'at 100 %: half the tip from the end');
+  assert.equal(tipCentre(990, 1000, 160), 920);
+  assert.equal(tipCentre(80, 1000, 160), 80);
+  assert.equal(tipCentre(100, 100, 160), 50, 'wider than the bar: centred');
+  assert.equal(tipCentre(5, 0, 160), 0, 'no width yet');
 });

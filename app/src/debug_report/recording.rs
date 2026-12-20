@@ -168,7 +168,11 @@ impl Summary {
                 }
             }
             "net" => {
-                let key = format!("{} {}", tag(m.get("host").unwrap_or(&Value::Null)), tag(m.get("status").unwrap_or(&Value::Null)));
+                let mut key = format!("{} {}", tag(m.get("host").unwrap_or(&Value::Null)), tag(m.get("status").unwrap_or(&Value::Null)));
+                // V117-03 A Helix 429: bucket or cap.
+                if let Some(kind) = m.get("kind") {
+                    key = format!("{key} {}", tag(kind));
+                }
                 *self.net.entry(key).or_default() += 1;
             }
             "player-error" | "media-error" => {
@@ -204,6 +208,7 @@ mod tests {
             r#"{"t":"2026/12/19 10:03:00.000","k":"ui","longTasks":3,"longestMs":240}"#,
             r#"{"t":"2026/12/19 10:04:00.000","k":"net","host":"twitch-gql","status":502,"ms":800}"#,
             r#"{"t":"2026/12/19 10:04:01.000","k":"net","host":"twitch-gql","status":502,"ms":800}"#,
+            r#"{"t":"2026/12/19 10:04:02.000","k":"net","host":"twitch-api","status":429,"ms":90,"kind":"bucket","msg":"Too many requests"}"#,
             r#"{"t":"2026/12/19 10:05:00.000","k":"quality","to":"720p60","auto":true}"#,
             r#"{"t":"2026/12/19 10:06:00.000","k":"panic","place":"x"}"#,
         ]
@@ -216,7 +221,7 @@ mod tests {
         assert!(s.contains("UI long tasks: 3, longest 240 ms"), "{s}");
         assert!(s.contains("CPU (% of the machine): avg 2.0, max 3.0 (2 samples)"), "{s}");
         assert!(s.contains("Memory (MB): min 300, avg 400, max 500"), "{s}");
-        assert!(s.contains("Failed requests: twitch-gql 502 ×2"), "{s}");
+        assert!(s.contains("Failed requests: twitch-api 429 bucket ×1, twitch-gql 502 ×2"), "{s}");
         assert!(s.contains("Quality switches: 1"));
         assert!(s.contains("Crashes (panics): 1"));
         assert_eq!(r.left_out(), 0);

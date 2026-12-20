@@ -6,10 +6,31 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static ON: AtomicBool = AtomicBool::new(false);
-static SINK: OnceLock<fn(&'static str, u16, u64)> = OnceLock::new();
+/// The app's recorder: host category, status, ms, detail.
+pub type Sink = fn(&'static str, u16, u64, Option<Detail>);
+
+static SINK: OnceLock<Sink> = OnceLock::new();
+
+/// V117-03 More about a Helix 429: which kind, and Twitch's short message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Detail {
+    /// `bucket` (no points left) or `cap` (points left: an EventSub cost cap); None: Twitch sent no limit headers.
+    pub kind: Option<&'static str>,
+    /// Twitch's own message, cut to 120 characters. The report redacts it like other text.
+    pub msg: String,
+}
+
+/// The longest message kept.
+const MSG_MAX: usize = 120;
+
+impl Detail {
+    pub fn new(kind: Option<&'static str>, msg: &str) -> Self {
+        Self { kind, msg: msg.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MSG_MAX).collect() }
+    }
+}
 
 /// Where failures go (the app's recorder). Set once.
-pub fn set_sink(f: fn(&'static str, u16, u64)) {
+pub fn set_sink(f: Sink) {
     let _ = SINK.set(f);
 }
 
@@ -24,11 +45,16 @@ pub fn is_on() -> bool {
 
 /// A request to `host` failed with `status` (0: no answer) after `ms`.
 pub fn failed(host: &str, status: u16, ms: u64) {
+    failed_with(host, status, ms, None);
+}
+
+/// [`failed`] with what is known about it (V117-03). Build the detail only when `is_on()`.
+pub fn failed_with(host: &str, status: u16, ms: u64, detail: Option<Detail>) {
     if !is_on() {
         return;
     }
     if let Some(f) = SINK.get() {
-        f(category(host), status, ms);
+        f(category(host), status, ms, detail);
     }
 }
 
@@ -83,10 +109,18 @@ mod tests {
     }
 
     #[test]
+    fn v117_03_a_detail_message_is_flattened_and_cut() {
+        let d = Detail::new(Some("cap"), &format!("too   many\nrequests {}", "x".repeat(300)));
+        assert_eq!(d.kind, Some("cap"));
+        assert!(d.msg.starts_with("too many requests x"));
+        assert_eq!(d.msg.chars().count(), 120);
+    }
+
+    #[test]
     fn off_sends_nothing() {
         use std::sync::atomic::AtomicU32;
         static N: AtomicU32 = AtomicU32::new(0);
-        fn sink(_: &'static str, _: u16, _: u64) {
+        fn sink(_: &'static str, _: u16, _: u64, _: Option<Detail>) {
             N.fetch_add(1, Ordering::Relaxed);
         }
         set_sink(sink);

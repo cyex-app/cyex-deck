@@ -6,7 +6,7 @@
   import type { Chapter } from '../../ipc/bindings/Chapter';
   import type { MutedPart } from '../../ipc/bindings/MutedPart';
   import type { Storyboard } from '../../ipc/bindings/Storyboard';
-  import { boundaries, chapterAt, chapterMarks, mutedSpans } from './chapters';
+  import { boundaries, chapterAt, chapterMarks, mutedSpans, tipCentre } from './chapters';
   import { type BarMark, isClick, markAt } from './seekMarks';
   import { clock } from './time';
 
@@ -44,6 +44,9 @@
   let hover = $state<number | null>(null);
   let dragging = $state(false);
   let asked = false;
+  // V117-07 The bar's and the tip's widths, so the tip (picture included) stays inside the bar.
+  let barW = $state(0);
+  let tipW = $state(0);
 
   const shown = $derived(dragging && hover !== null ? hover : time);
   const frac = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0);
@@ -114,6 +117,7 @@
 <div
   class="seek"
   bind:this={track}
+  bind:clientWidth={barW}
   role="slider"
   tabindex="-1"
   aria-label="Seek"
@@ -153,7 +157,7 @@
     <div class="knob" class:on={hover !== null || dragging} class:neutral={tone === 'neutral'}></div>
   </div>
   {#if hover !== null}
-    <div class="tip" class:high={cats.length > 0} style:left={pct(hover)}>
+    <div class="tip" class:high={cats.length > 0} bind:clientWidth={tipW} style:left="{tipCentre(frac(hover) * barW, barW, tipW)}px">
       {#if preview}
         <div
           class="thumb"
