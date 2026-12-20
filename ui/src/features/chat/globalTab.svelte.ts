@@ -1,6 +1,6 @@
 // V108-GM The Global mentions tab in the title bar: its feed's name and what came while it
 // wasn't shown. V116-02 Counted by line, by the same rule as feed tabs (feedNews.ts `unseen`):
-// a line the list lets go of (Mentions took it, V114-44) isn't counted.
+// a line that leaves the list leaves the count (V117-16: Mentions having it no longer takes it out).
 
 import { tabsIpc } from '../../ipc/tabs';
 import { unseen } from '../tabs/feedNews';

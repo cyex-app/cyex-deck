@@ -40,9 +40,6 @@ pub struct Ctx<'a> {
     pub ts: i64,
     /// The sender's recent message times, this one included. `None`: not counted (history).
     pub recent: Option<&'a VecDeque<i64>>,
-    /// V116-13 The chat is open in the app (a tab or a chat window): Global mentions rows
-    /// highlight here.
-    pub home: bool,
 }
 
 /// `login`: names of channels, where a typed `#` or `@` isn't part of the name. Category names

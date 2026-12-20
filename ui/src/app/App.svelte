@@ -84,6 +84,7 @@
   import { decodeSound } from '../lib/sound';
   import { lazy } from '../lib/lazy';
   import { toast } from '../lib/toast.svelte';
+  import { watchTwitchBusy } from '../lib/twitchBusy';
   import { currentWindow } from '../lib/window.svelte';
   import { chatJump } from '../features/chat/chatJump.svelte';
   import DuplicatesDialog from '../features/settings/highlights/DuplicatesDialog.svelte';
@@ -423,6 +424,12 @@
   // V1051-01 Rust plays the app's sounds; this window decodes a sound file the first time.
   $effect(() => {
     const off = soundIpc.onDecode((d) => void decodeSound(d));
+    return () => void off.then((f) => f());
+  });
+
+  // V117-18 An action waiting for Twitch's request budget says so.
+  $effect(() => {
+    const off = watchTwitchBusy();
     return () => void off.then((f) => f());
   });
 
@@ -801,7 +808,7 @@
         <IconButton
           icon="at"
           label="Global mentions"
-          hint={globalTab.unread ? `${globalTab.unread} new` : 'Mentions of you in chats you aren’t in.'}
+          hint={globalTab.unread ? `${globalTab.unread} new` : 'Your global words, from every chat.'}
           active={over === 'mentions'}
           onclick={() => toggleOver('mentions')}
         />

@@ -5,8 +5,9 @@
 //! the channel open; a GQL-only account gets nothing. A join also reads the running session
 //! once. Per-channel subscriptions follow the channel registry (`Known` / `Gone`, V107-R16).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use cyex_eventsub::events::{SharedChat, Who, parse_shared};
 use cyex_eventsub::session::{self, Out, Session};
@@ -69,6 +70,10 @@ struct Current {
 /// a 429. Three channels take 9; the tabs' chats opened first get them, the miner's never.
 const MAX_CHANNELS: usize = 3;
 
+/// V117-17 A chat counts as shown (or as hidden again) once it has stayed so this long, so
+/// flipping through tabs doesn't move subscriptions around.
+const SETTLE: Duration = Duration::from_secs(2);
+
 /// A channel with a room open.
 #[derive(Default)]
 struct Chan {
@@ -83,6 +88,12 @@ struct Chan {
     slot: bool,
     /// V117-03 When it was opened; earlier ones keep their slot.
     order: u64,
+    /// V117-17 A view shows this chat on screen (settled: see [`SETTLE`]). Shown chats get the
+    /// slots first.
+    shown: bool,
+    /// V117-17 The newer state a view change moved to, and since when; it becomes `shown` after
+    /// [`SETTLE`].
+    pending: Option<(bool, Instant)>,
 }
 
 struct Sock {
@@ -101,12 +112,42 @@ struct Inner {
     opened: u64,
 }
 
-/// V117-03 Which of `account`'s channels gain a slot and which lose theirs: the tabs' chats in the
-/// order they were opened, at most [`MAX_CHANNELS`]. Marks them; returns the logins.
+/// V117-17 Moves each chat's `shown` to what the views show now, once that has held for
+/// [`SETTLE`]. Returns the accounts with a change and when the next pending change is due.
+fn settle(chans: &mut HashMap<String, Chan>, visible: &HashSet<String>, now: Instant) -> (Vec<String>, Option<Instant>) {
+    let (mut accounts, mut due): (Vec<String>, Option<Instant>) = (Vec::new(), None);
+    for (login, c) in chans.iter_mut() {
+        let raw = visible.contains(login);
+        if raw == c.shown {
+            c.pending = None;
+            continue;
+        }
+        let since = match c.pending {
+            Some((to, since)) if to == raw => since,
+            _ => now,
+        };
+        if now.saturating_duration_since(since) >= SETTLE {
+            c.shown = raw;
+            c.pending = None;
+            if !accounts.contains(&c.account) {
+                accounts.push(c.account.clone());
+            }
+        } else {
+            c.pending = Some((raw, since));
+            let at = since + SETTLE;
+            due = Some(due.map_or(at, |d| d.min(at)));
+        }
+    }
+    (accounts, due)
+}
+
+/// V117-03 Which of `account`'s channels gain a slot and which lose theirs: the tabs' chats on
+/// screen first, then in the order they were opened, at most [`MAX_CHANNELS`] (V117-17). Marks
+/// them; returns the logins.
 fn rebalance(chans: &mut HashMap<String, Chan>, account: &str) -> (Vec<String>, Vec<String>) {
-    let mut wanted: Vec<(&String, u64)> =
-        chans.iter().filter(|(_, c)| c.account == account && c.tab).map(|(l, c)| (l, c.order)).collect();
-    wanted.sort_by_key(|(_, order)| *order);
+    let mut wanted: Vec<(&String, (bool, u64))> =
+        chans.iter().filter(|(_, c)| c.account == account && c.tab).map(|(l, c)| (l, (!c.shown, c.order))).collect();
+    wanted.sort_by_key(|(_, rank)| *rank);
     let wanted: Vec<String> = wanted.into_iter().take(MAX_CHANNELS).map(|(l, _)| l.clone()).collect();
     let (mut gain, mut lose) = (Vec::new(), Vec::new());
     for (login, c) in chans.iter_mut().filter(|(_, c)| c.account == account) {
@@ -184,6 +225,7 @@ async fn attach(app: &AppHandle, login: String, id: String, generation: u64) {
     let Some(account) = account_for(app, &login) else { return };
     // V117-03 The miner's own chats are never followed (nobody reads them).
     let tab = crate::tabs::chat_logins(app).contains(&login);
+    let shown = super::shown::visible_logins(app).contains(&login);
     let session_id = {
         let shared = app.state::<Shared>();
         let mut inner = shared.lock();
@@ -191,7 +233,7 @@ async fn attach(app: &AppHandle, login: String, id: String, generation: u64) {
             return;
         }
         inner.opened += 1;
-        let chan = Chan { id: id.clone(), account: account.clone(), tab, order: inner.opened, ..Chan::default() };
+        let chan = Chan { id: id.clone(), account: account.clone(), tab, shown, order: inner.opened, ..Chan::default() };
         inner.chans.insert(login.clone(), chan);
         let (gain, _) = rebalance(&mut inner.chans, &account);
         if !gain.contains(&login) {
@@ -211,11 +253,15 @@ async fn attach(app: &AppHandle, login: String, id: String, generation: u64) {
 pub fn on_tabs(app: &AppHandle) {
     let Some(shared) = app.try_state::<Shared>() else { return };
     let tabs = crate::tabs::chat_logins(app);
+    // V117-17 Read before our lock: it takes the chat's.
+    let visible = super::shown::visible_logins(app);
     let mut gained = Vec::new();
     let mut dropped = Vec::new();
+    let due;
     {
         let mut inner = shared.lock();
-        let mut accounts: Vec<String> = Vec::new();
+        let (mut accounts, soon) = settle(&mut inner.chans, &visible, Instant::now());
+        due = soon;
         for (login, c) in inner.chans.iter_mut() {
             let tab = tabs.contains(login);
             if c.tab != tab {
@@ -247,6 +293,14 @@ pub fn on_tabs(app: &AppHandle) {
                 inner.socks.insert(account.clone(), sock);
             }
         }
+    }
+    // V117-17 A view change not yet held for SETTLE: look again then.
+    if let Some(at) = due {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep_until(at.into()).await;
+            on_tabs(&app);
+        });
     }
     for (account, subs) in dropped {
         unsubscribe_later(app, account, subs);
@@ -626,5 +680,55 @@ mod tests {
         chans.get_mut("a").unwrap().tab = false;
         assert_eq!(rebalance(&mut chans, "me"), (vec!["e".to_owned()], vec!["a".to_owned()]));
         assert_eq!(slotted(&chans), ["c", "d", "e", "other"]);
+    }
+
+    /// V117-17 Chats on screen take the slots before the tab order does.
+    #[test]
+    fn v117_17_chats_on_screen_get_the_places_first() {
+        let mut chans = HashMap::new();
+        for (i, l) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {
+            chans.insert(l.to_owned(), chan("me", true, i as u64));
+        }
+        chans.insert("mined".into(), chan("me", false, 0));
+        chans.get_mut("mined").unwrap().shown = true;
+        for l in ["d", "e"] {
+            chans.get_mut(l).unwrap().shown = true;
+        }
+        let (gain, lose) = rebalance(&mut chans, "me");
+        // d and e are on screen, then a by tab order; the miner's never.
+        assert_eq!((gain, lose), (vec!["a".to_owned(), "d".into(), "e".into()], vec![]));
+        // b comes on screen: it takes the place of the first hidden one (a).
+        chans.get_mut("b").unwrap().shown = true;
+        assert_eq!(rebalance(&mut chans, "me"), (vec!["b".to_owned()], vec!["a".to_owned()]));
+        assert_eq!(slotted(&chans), ["b", "d", "e"]);
+    }
+
+    /// V117-17 A change in what is on screen counts after SETTLE, not before.
+    #[test]
+    fn v117_17_a_view_change_settles_after_two_seconds() {
+        let mut chans = HashMap::new();
+        chans.insert("a".to_owned(), chan("me", true, 0));
+        chans.insert("b".to_owned(), chan("me", true, 1));
+        let t = Instant::now();
+        let vis: HashSet<String> = ["b".to_owned()].into();
+        let (accounts, due) = settle(&mut chans, &vis, t);
+        assert!(accounts.is_empty() && !chans["b"].shown);
+        assert_eq!(due, Some(t + SETTLE));
+        // Still short of SETTLE.
+        let (accounts, _) = settle(&mut chans, &vis, t + SETTLE - Duration::from_millis(1));
+        assert!(accounts.is_empty() && !chans["b"].shown);
+        // Flipped away and back meanwhile: starts over.
+        settle(&mut chans, &HashSet::new(), t + Duration::from_secs(1));
+        let (_, due) = settle(&mut chans, &vis, t + Duration::from_secs(1));
+        assert_eq!(due, Some(t + Duration::from_secs(1) + SETTLE));
+        let (accounts, due) = settle(&mut chans, &vis, t + Duration::from_secs(1) + SETTLE);
+        assert_eq!(accounts, ["me"]);
+        assert!(chans["b"].shown && due.is_none());
+        // Leaving the screen settles the same way.
+        let (accounts, _) = settle(&mut chans, &HashSet::new(), t + Duration::from_secs(4));
+        assert!(accounts.is_empty() && chans["b"].shown);
+        let (accounts, _) = settle(&mut chans, &HashSet::new(), t + Duration::from_secs(6));
+        assert_eq!(accounts, ["me"]);
+        assert!(!chans["b"].shown);
     }
 }

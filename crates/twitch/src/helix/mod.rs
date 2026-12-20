@@ -13,6 +13,7 @@ pub mod goals;
 pub mod gueststar;
 // V117-03 The shared points bucket every Helix call waits on.
 pub(crate) mod limit;
+pub use limit::{as_user, on_busy};
 pub mod moderated;
 pub mod moderation;
 pub mod modes;

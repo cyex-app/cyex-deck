@@ -9,6 +9,8 @@
 //! straight from Twitch, not through logs.cyex.app (which lags a little, and gets Twitch's
 //! chat delay where you'd skip it). Whichever copy of a message comes first counts; later
 //! ones are dropped by id, and one alert gap covers every path.
+//! V117-16 Every match lands where global mentions go, whatever channel it came from (a tabbed
+//! one too) and whether the chat's own Mentions has it as well; one ping per message.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -28,7 +30,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 use ts_rs::TS;
 
-use super::overlap::{self, Overlap};
+use super::overlap::Overlap;
 use crate::settings::Settings;
 
 const EVENT: &str = "mentions:global";
@@ -76,7 +78,7 @@ struct Shared {
     gate: Mutex<Gate>,
     /// V111-12 The reader for chat lines (open chats and role reads), made on first use.
     irc: Mutex<Option<Reader>>,
-    /// V114-44 What Mentions and the global destination each have, so one leaves it out.
+    /// V117-16 Messages a chat's own highlight pinged, so the global copy doesn't ping again.
     overlap: Mutex<Overlap>,
 }
 
@@ -138,23 +140,14 @@ pub fn irc_line(app: &AppHandle, raw: &str) {
     irc.get_or_insert_with(|| Reader::new(app.clone())).line(shared, raw);
 }
 
-/// V114-44 An open chat put this message in Mentions (`routes`). With a Mentions tab, the
-/// global destination leaves it out, or lets go of the copy it showed first.
-pub fn direct_mention(app: &AppHandle, id: &str, routes: &[String]) {
+/// V117-16 A chat's own highlight pinged this message: its global copy (shown all the same)
+/// doesn't ping again.
+pub fn chat_pinged(app: &AppHandle, id: &str) {
     let Some(global) = app.try_state::<Global>() else { return };
     let shared = &global.shared;
-    if !shared.active.load(Ordering::Acquire) || !overlap::to_mentions(routes) || !mentions_tab(app) {
-        return;
+    if shared.active.load(Ordering::Acquire) {
+        shared.overlap.lock().unwrap_or_else(|p| p.into_inner()).chat_pinged(id, Instant::now());
     }
-    let shown = shared.overlap.lock().unwrap_or_else(|p| p.into_inner()).direct(id, Instant::now());
-    let dest = shared.dest.lock().unwrap_or_else(|p| p.into_inner()).clone();
-    if shown && let Some(dest) = dest {
-        super::feeds::remove_id(app, &dest, id);
-    }
-}
-
-fn mentions_tab(app: &AppHandle) -> bool {
-    overlap::mentions_tab(&app.state::<Settings>().read(Partition::Tabs))
 }
 
 pub fn status(app: &AppHandle) -> GlobalStatus {
@@ -343,17 +336,12 @@ fn mention_of(
     Some((m, room))
 }
 
-/// V116-11 Takes `dest` (where global mentions go) out of `routes` when the line's channel is
-/// open in the app: a tab's chat or a chat window has it, so it isn't news from elsewhere.
-/// `open` is asked only when `dest` is there. True when it was taken out.
-fn keep_home(routes: &mut Vec<String>, dest: Option<&str>, open: impl FnOnce() -> bool) -> bool {
-    let Some(dest) = dest.map(str::trim) else { return false };
-    let is_dest = |r: &String| r.trim().eq_ignore_ascii_case(dest);
-    if !routes.iter().any(is_dest) || !open() {
-        return false;
-    }
-    routes.retain(|r| !is_dest(r));
-    true
+/// V117-16 Where a match goes and whether it may ping. The row's tab choice lands in `dest`
+/// (V108-GM) whatever channel the line came from, a tabbed one too (V116-11 left those out),
+/// and whether the chat's own Mentions has it or not (V114-44 left those out). It pings
+/// unless the chat's own highlight pinged this message already.
+fn settle(routes: Vec<String>, dest: Option<&str>, overlap: &mut Overlap, id: &str, now: Instant) -> (Vec<String>, bool) {
+    (place(routes, dest), overlap.may_ping(id, now))
 }
 
 /// What a reader keeps between lines: one for the firehose, one for chat lines.
@@ -422,24 +410,17 @@ impl Reader {
         }
         let m = Arc::new(m);
         // V107-H16 V108-GM The global tab (or its feed) when the row asks for it, plus any feed of its own.
-        out.routes = place(std::mem::take(&mut out.routes), self.dest.as_deref());
-        // V116-11 A channel open in the app keeps its mentions: its tab and chat have them, the
-        // Global mentions list doesn't. The row's own feeds and alerts stay.
-        keep_home(&mut out.routes, self.dest.as_deref(), || super::tabbed::open(&self.app, room.as_deref(), channel));
-        // V114-44 Already in Mentions from an open chat: not in the global tab too, no second alert.
-        let dest = self.dest.as_deref();
-        let wants = dest.is_some_and(|d| out.routes.iter().any(|r| r.trim().eq_ignore_ascii_case(d.trim())));
-        let tab = wants && mentions_tab(&self.app);
-        let mut lap = shared.overlap.lock().unwrap_or_else(|p| p.into_inner());
-        let left_out = overlap::leave_out(&mut out.routes, dest, tab, &mut lap, &m.id, Instant::now());
-        drop(lap);
+        // V117-16 Tabbed channel or not, in Mentions too or not; one ping per message.
+        let (routes, may_ping) = {
+            let mut lap = shared.overlap.lock().unwrap_or_else(|p| p.into_inner());
+            settle(std::mem::take(&mut out.routes), self.dest.as_deref(), &mut lap, &m.id, Instant::now())
+        };
+        out.routes = routes;
         super::feeds::route_global(&self.app, channel, &m, &out.routes);
-        if left_out {
-            return;
-        }
         // C27 Silent chats stay silent here too; pings come at most every few seconds.
         // V117-04 A row going only to a feed without a tab pings nothing.
-        if out.pings()
+        if may_ping
+            && out.pings()
             && !rules.muted(channel)
             && super::ping::visible(&self.app, channel, room.as_deref(), &out.routes)
             && shared.gate.lock().unwrap_or_else(|p| p.into_inner()).alert(Instant::now())
@@ -538,27 +519,44 @@ mod tests {
         assert!(matched(&LINE.replace("seryxx", "someone"), "9", "").is_none());
     }
 
-    // V116-11 The owner's case: a global row (a word, not your name) matched in a tabbed
-    // channel. Its Global mentions copy is left out, its own feed stays; untabbed, it lands.
+    // V117-16 The owner's rule (replaces V116-11's test, where a tabbed channel's match was left
+    // out of Global mentions, and V114-44's, where Mentions having it left it out): the V116-11
+    // case, a global word in a tabbed channel whose own highlight also matched (Mentions). It
+    // lands in Global mentions and its own feed, and plays once whichever path comes first.
     #[test]
-    fn v116_11_a_tabbed_channel_keeps_its_global_mentions() {
+    fn v117_16_a_tabbed_match_shows_in_both_places_and_pings_once() {
         let rows = [row("cyex", true, ""), row("satorino", true, "Deck")];
         let text = "I just have 7tv satorino and cyex";
-        let routes = |open: bool| {
-            let mut r = place(routes(&rows, text).unwrap(), Some(TAB_FEED));
-            let left = keep_home(&mut r, Some(TAB_FEED), || open);
-            (r, left)
+        let t = Instant::now();
+        // `played`: mention::notify's one sound per message id.
+        let chat = |o: &mut Overlap, played: &mut VecDeque<(String, Instant)>| {
+            let fresh = super::super::mention::remember(played, "m1", t);
+            o.chat_pinged("m1", t);
+            u8::from(fresh)
         };
-        assert_eq!(routes(true), (vec!["Deck".to_owned()], true), "tabbed");
-        assert_eq!(routes(false), (vec![TAB_FEED.to_owned(), "Deck".to_owned()], false), "not tabbed");
-        // Only asked when it matters: no destination, or the row goes to its own feed only.
-        let mut r = vec!["Deck".to_owned()];
-        assert!(!keep_home(&mut r, None, || unreachable!()));
-        assert!(!keep_home(&mut r, Some(TAB_FEED), || unreachable!()));
-        assert_eq!(r, ["Deck"]);
+        let global = |o: &mut Overlap, played: &mut VecDeque<(String, Instant)>| {
+            let (r, may_ping) = settle(routes(&rows, text).unwrap(), Some(TAB_FEED), o, "m1", t);
+            assert_eq!(r, [TAB_FEED, "Deck"], "Global mentions has it, tabbed or not");
+            u8::from(may_ping && super::super::mention::remember(played, "m1", t))
+        };
+        for chat_first in [true, false] {
+            let (mut o, mut played) = (Overlap::default(), VecDeque::new());
+            let mut plays = 0;
+            if chat_first {
+                plays += chat(&mut o, &mut played);
+            }
+            plays += global(&mut o, &mut played);
+            if !chat_first {
+                plays += chat(&mut o, &mut played);
+            }
+            assert_eq!(plays, 1, "chat first: {chat_first}");
+        }
+        // Only the global list matched (no chat ping): it lands and pings.
+        let (r, may_ping) = settle(routes(&rows, text).unwrap(), Some(TAB_FEED), &mut Overlap::default(), "m2", t);
+        assert_eq!((r.len(), may_ping), (2, true));
     }
 
-    // V116-11 The channel's id comes along for the tabbed check (a renamed channel keeps it).
+    // V116-11 The channel's id comes along for the open-chat check (V117-04 pings; a renamed channel keeps it).
     #[test]
     fn v116_11_a_match_knows_its_channel_id() {
         let set = MentionSet::new(&[row("seryxx", true, "")]);

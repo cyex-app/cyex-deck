@@ -249,24 +249,11 @@ pub fn remove(app: &AppHandle, name: &str, keys: &[String]) {
     soon(app, &feeds);
 }
 
-/// V114-44 Takes every copy of a message out of a feed, as a Clear would.
 /// V117-04 Whether a window shows feed `name` now (a pop-out or a tab's view).
 pub fn viewed(app: &AppHandle, name: &str) -> bool {
     app.try_state::<Feeds>().is_some_and(|f| {
         f.feeds.lock().unwrap_or_else(|p| p.into_inner()).get(&key(name)).is_some_and(|feed| !feed.views.is_empty())
     })
-}
-
-pub fn remove_id(app: &AppHandle, name: &str, id: &str) {
-    let Some(feeds) = app.try_state::<Feeds>() else { return };
-    let keys: Vec<String> = {
-        let map = feeds.feeds.lock().unwrap_or_else(|p| p.into_inner());
-        let Some(feed) = map.get(&key(name)) else { return };
-        feed.lines.iter().filter(|l| l.message.id == id).map(line_key).collect()
-    };
-    if !keys.is_empty() {
-        remove(app, name, &keys);
-    }
 }
 
 /// Removes the lines with these keys; returns the keys that were there.
@@ -394,84 +381,6 @@ mod tests {
         m.id = id.into();
         l.message = Arc::new(m);
         l
-    }
-
-    /// The main window's rule (feedNews.ts `unseen`): a line counts from its news until it leaves.
-    fn counted(unseen: &mut Vec<String>, news: Option<FeedNews>) {
-        let Some(n) = news else { return };
-        unseen.retain(|k| !n.removed.contains(k));
-        unseen.extend(n.added);
-    }
-
-    #[derive(Clone, Copy, Debug)]
-    enum Order {
-        /// The open chat's copy reaches Mentions first (the usual case).
-        ChatFirst,
-        /// logs.cyex.app's firehose beats the chat.
-        FirehoseFirst,
-    }
-
-    /// V116-02 The Global mentions badge counted a line that the list then let go of (V114-44:
-    /// a mention in a tabbed chat is left out where a Mentions tab exists; when the firehose
-    /// came first, its copy was shown, counted, then taken out). Every combination: the count
-    /// is what the list has. Both paths run as `global::Reader::matched` and `direct_mention` do.
-    #[test]
-    fn v116_02_the_count_is_what_the_list_has() {
-        use super::super::overlap::{self, Overlap};
-        use std::time::{Duration, Instant};
-        const DEST: &str = "Global mentions";
-        let mut cases = 0;
-        for on in [true, false] {
-            for tab in [true, false] {
-                for dest in [Some(DEST), Some("pings"), None] {
-                    // None: not in a tabbed chat. `to_mentions`: the chat's own rules put it in
-                    // Mentions (your name) or not (a word only the global list has).
-                    for chat in [None, Some(Order::ChatFirst), Some(Order::FirehoseFirst)] {
-                        for to_mentions in [true, false] {
-                            let (mut feed, mut o, mut unseen) = (Feed::default(), Overlap::default(), Vec::new());
-                            let t = Instant::now();
-                            let global = |feed: &mut Feed, o: &mut Overlap| {
-                                let mut routes: Vec<String> = dest.iter().map(|d| (*d).to_owned()).collect();
-                                let _ = overlap::leave_out(&mut routes, dest, tab && dest.is_some(), o, "m1", t);
-                                if !routes.is_empty() {
-                                    feed.add(line_id("m1"));
-                                }
-                            };
-                            let direct = |feed: &mut Feed, o: &mut Overlap| {
-                                if !to_mentions || !tab {
-                                    return;
-                                }
-                                if o.direct("m1", t + Duration::from_millis(5)) {
-                                    feed.take_out(&["c/m1".to_owned()]);
-                                }
-                            };
-                            if on {
-                                match chat {
-                                    None => global(&mut feed, &mut o),
-                                    Some(Order::ChatFirst) => {
-                                        direct(&mut feed, &mut o);
-                                        counted(&mut unseen, feed.take_news("g"));
-                                        global(&mut feed, &mut o);
-                                    }
-                                    Some(Order::FirehoseFirst) => {
-                                        global(&mut feed, &mut o);
-                                        counted(&mut unseen, feed.take_news("g"));
-                                        direct(&mut feed, &mut o);
-                                    }
-                                }
-                            }
-                            counted(&mut unseen, feed.take_news("g"));
-                            let listed = on && dest.is_some() && !(tab && chat.is_some() && to_mentions);
-                            let case = format!("on {on} tab {tab} dest {dest:?} chat {chat:?} to_mentions {to_mentions}");
-                            assert_eq!(feed.lines.len(), usize::from(listed), "list: {case}");
-                            assert_eq!(unseen.len(), feed.lines.len(), "count: {case}");
-                            cases += 1;
-                        }
-                    }
-                }
-            }
-        }
-        assert_eq!(cases, 72);
     }
 
     /// V116-02 News not sent yet loses a line that left; a line past the cap leaves the count too.

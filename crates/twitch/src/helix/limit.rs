@@ -5,11 +5,15 @@
 //! twice at once is sent once. A 429 with points left is something else (an EventSub cap):
 //! that one comes back as it is, never retried.
 //!
+//! V117-18 A user's action (any write, or a read inside [`as_user`]) that waits longer than
+//! [`BUSY_AFTER`] for room tells the app (`on_busy`), which shows a small note until it goes.
+//!
 //! Every Helix request goes through [`crate::http`]'s `limited_to`, which hands them here.
 
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -30,6 +34,25 @@ const MIN_WAIT: Duration = Duration::from_millis(250);
 const RETRIES: u32 = 3;
 /// How often a call waiting for room looks again.
 const POLL: Duration = Duration::from_millis(100);
+/// V117-18 A user's call that waits this long for room is reported as busy.
+const BUSY_AFTER: Duration = Duration::from_secs(2);
+
+tokio::task_local! {
+    /// V117-18 The call in this task is the user's own.
+    static USER: bool;
+}
+
+/// V117-18 Runs `f` as the user's own action: a wait for room inside it is reported ([`on_busy`]).
+/// Writes (ban, follow, timeout...) count without this; reads a user asked for need it.
+pub async fn as_user<F: Future>(f: F) -> F::Output {
+    USER.scope(true, f).await
+}
+
+/// V117-18 Called with `true` when the first user's call has waited past [`BUSY_AFTER`], with
+/// `false` when none waits any more.
+pub fn on_busy(f: impl Fn(bool) + Send + Sync + 'static) {
+    *locked(&LIMITER.on_busy) = Some(Arc::new(f));
+}
 
 /// Which bucket a request draws on: the host, the client id and the sign-in, hashed (the token
 /// itself is never kept). `None`: not a Helix request.
@@ -105,10 +128,65 @@ type Shared = (std::result::Result<Arc<[u8]>, (u16, String)>, Option<RateLimit>)
 /// GETs in flight by bucket and URL; waiting copies watch the first one.
 type Flying = HashMap<(u64, String), watch::Receiver<Option<Shared>>>;
 
-#[derive(Default)]
+type BusyFn = Arc<dyn Fn(bool) + Send + Sync>;
+
 pub(crate) struct Limiter {
     buckets: Mutex<HashMap<u64, Bucket>>,
     flying: Mutex<Flying>,
+    /// V117-18 How long a user's call may wait before it is reported.
+    busy_after: Duration,
+    on_busy: Mutex<Option<BusyFn>>,
+    /// V117-18 User calls reported as waiting now.
+    busy: Mutex<u32>,
+}
+
+impl Default for Limiter {
+    fn default() -> Self {
+        Self {
+            buckets: Mutex::default(),
+            flying: Mutex::default(),
+            busy_after: BUSY_AFTER,
+            on_busy: Mutex::default(),
+            busy: Mutex::default(),
+        }
+    }
+}
+
+/// V117-18 A user's call reported as waiting; ends the report when dropped.
+struct Waiting<'a>(&'a Limiter);
+
+impl Limiter {
+    fn waiting(&self) -> Waiting<'_> {
+        let first = {
+            let mut n = locked(&self.busy);
+            *n += 1;
+            *n == 1
+        };
+        if first {
+            self.tell(true);
+        }
+        Waiting(self)
+    }
+
+    fn tell(&self, busy: bool) {
+        let f = locked(&self.on_busy).clone();
+        if let Some(f) = f {
+            f(busy);
+        }
+    }
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        let last = {
+            let mut n = locked(&self.0.busy);
+            *n = n.saturating_sub(1);
+            *n == 0
+        };
+        if last {
+            self.0.tell(false);
+        }
+    }
 }
 
 static LIMITER: std::sync::LazyLock<Limiter> = std::sync::LazyLock::new(Limiter::default);
@@ -178,13 +256,25 @@ enum Turn<'a> {
 }
 
 impl Limiter {
-    async fn admit(&self, key: u64) {
+    async fn admit(&self, key: u64, user: bool) {
+        let started = Instant::now();
+        let mut waiting = None;
         loop {
             let at = locked(&self.buckets).entry(key).or_default().admit(Instant::now());
             match at {
                 None => return,
-                // Looks again now and then: a fresher answer may have made room.
-                Some(at) => tokio::time::sleep_until(at.min(Instant::now() + POLL * 10).into()).await,
+                Some(at) => {
+                    // V117-18 Waited past the limit: the user's call is reported until it goes.
+                    if user && waiting.is_none() && started.elapsed() >= self.busy_after {
+                        waiting = Some(self.waiting());
+                    }
+                    // Looks again now and then: a fresher answer may have made room.
+                    let mut wake = at.min(Instant::now() + POLL * 10);
+                    if user && waiting.is_none() {
+                        wake = wake.min(started + self.busy_after);
+                    }
+                    tokio::time::sleep_until(wake.into()).await;
+                }
             }
         }
     }
@@ -208,10 +298,10 @@ impl Limiter {
     }
 
     /// Sends `req` within the bucket, again after the reset on a 429 from an empty bucket.
-    async fn run(&self, client: &reqwest::Client, req: reqwest::Request, key: u64, max: usize) -> (Result<Vec<u8>>, Option<RateLimit>) {
+    async fn run(&self, client: &reqwest::Client, req: reqwest::Request, key: u64, max: usize, user: bool) -> (Result<Vec<u8>>, Option<RateLimit>) {
         let mut tries = 0;
         loop {
-            self.admit(key).await;
+            self.admit(key, user).await;
             let slot = Slot { limiter: self, key, open: true };
             let Some(copy) = (tries < RETRIES).then(|| req.try_clone()).flatten() else {
                 let out = once(client, req, max).await;
@@ -227,8 +317,10 @@ impl Limiter {
     }
 
     pub(crate) async fn send(&self, client: &reqwest::Client, req: reqwest::Request, key: u64, max: usize) -> (Result<Vec<u8>>, Option<RateLimit>) {
+        // V117-18 Writes are the user's actions; reads only inside `as_user`.
+        let user = req.method() != reqwest::Method::GET || USER.try_with(|u| *u).unwrap_or(false);
         if req.method() != reqwest::Method::GET {
-            return self.run(client, req, key, max).await;
+            return self.run(client, req, key, max, user).await;
         }
         let lead = match self.turn((key, req.url().to_string())) {
             Turn::Lead(lead) => lead,
@@ -240,10 +332,10 @@ impl Limiter {
                     return (body, limit);
                 }
                 // The first copy failed on the network or was dropped: this one goes itself.
-                return self.run(client, req, key, max).await;
+                return self.run(client, req, key, max, user).await;
             }
         };
-        let out = self.run(client, req, key, max).await;
+        let out = self.run(client, req, key, max, user).await;
         lead.finish(&out);
         out
     }
