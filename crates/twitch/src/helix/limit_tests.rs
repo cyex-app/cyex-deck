@@ -182,3 +182,61 @@ async fn v117_03_a_cancelled_call_gives_its_place_back() {
     }
     assert_eq!(locked(&limiter.buckets)[&key].in_flight, 0);
 }
+
+/// V117-18 Watches a limiter's busy reports: (busy, time since start).
+fn watch_busy(limiter: &Limiter) -> Arc<Mutex<Vec<(bool, Duration)>>> {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let (log, t0) = (seen.clone(), Instant::now());
+    *locked(&limiter.on_busy) = Some(Arc::new(move |busy| locked(&log).push((busy, t0.elapsed()))));
+    seen
+}
+
+/// The bucket for `key` is empty for the next `wait`.
+fn empty_for(limiter: &Limiter, key: u64, wait: Duration) {
+    let mut buckets = locked(&limiter.buckets);
+    let b = buckets.entry(key).or_default();
+    b.remaining = Some(0);
+    b.reset_at = Some(Instant::now() + wait);
+}
+
+#[tokio::test]
+async fn v117_18_a_user_call_waiting_past_the_threshold_is_reported() {
+    let (base, _) = mock(vec![reply("200 OK", 700, now_unix() + 60, USER)], Duration::ZERO).await;
+    let limiter = Limiter { busy_after: Duration::from_millis(250), ..Limiter::default() };
+    let seen = watch_busy(&limiter);
+    let client = reqwest::Client::new();
+    empty_for(&limiter, 1, Duration::from_millis(700));
+    // A write is the user's own action.
+    let req = client.post(format!("{base}/helix/x")).build().unwrap();
+    let t0 = Instant::now();
+    let (out, _) = limiter.send(&client, req, 1, 1024).await;
+    assert!(out.is_ok());
+    assert!(t0.elapsed() >= Duration::from_millis(700), "it did wait");
+    let seen = locked(&seen).clone();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert!(seen[0].0 && seen[0].1 >= Duration::from_millis(250), "reported only after the threshold: {seen:?}");
+    assert!(seen[0].1 < Duration::from_millis(600), "and not at the end of the wait: {seen:?}");
+    assert!(!seen[1].0 && seen[1].1 >= Duration::from_millis(700), "cleared when it goes: {seen:?}");
+}
+
+#[tokio::test]
+async fn v117_18_a_short_wait_and_background_reads_are_not_reported() {
+    let (base, _) = mock(vec![reply("200 OK", 700, now_unix() + 60, USER)], Duration::ZERO).await;
+    let limiter = Limiter { busy_after: Duration::from_millis(400), ..Limiter::default() };
+    let seen = watch_busy(&limiter);
+    let client = reqwest::Client::new();
+    // A user's call that waits less than the threshold.
+    empty_for(&limiter, 1, Duration::from_millis(150));
+    let req = client.post(format!("{base}/helix/x")).build().unwrap();
+    limiter.send(&client, req, 1, 1024).await.0.unwrap();
+    // A background read waits longer than the threshold: no report.
+    empty_for(&limiter, 2, Duration::from_millis(600));
+    let req = client.get(format!("{base}/helix/x")).build().unwrap();
+    limiter.send(&client, req, 2, 1024).await.0.unwrap();
+    assert!(locked(&seen).is_empty(), "{:?}", locked(&seen));
+    // The same read inside `as_user` is the user's own.
+    empty_for(&limiter, 3, Duration::from_millis(600));
+    let req = client.get(format!("{base}/helix/y")).build().unwrap();
+    as_user(limiter.send(&client, req, 3, 1024)).await.0.unwrap();
+    assert_eq!(locked(&seen).iter().map(|(b, _)| *b).collect::<Vec<_>>(), [true, false]);
+}

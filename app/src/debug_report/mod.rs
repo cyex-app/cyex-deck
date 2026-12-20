@@ -1,7 +1,7 @@
 //! V116-42 Debug report (Settings › About › Debug report). Off by default. While "Record
 //! diagnostics" is on, the app writes its own activity to `logs\diagnostics.jsonl` (50 MB at
 //! most, rotated): every 10 s the CPU and memory of its own processes, UI stutters, player
-//! and sound events, failed requests (host category and status only), panics and window
+//! and sound events, failed requests (host category and status; for a Twitch API 429 its kind and short message, redacted), panics and window
 //! visibility. Off: no sampling, no file, one atomic load where an event would go.
 //! "Save report" (or `cyex-deck --report`) writes one text file to Downloads with the
 //! system facts, the recording, the logs' last lines and the settings, all redacted.
@@ -106,8 +106,23 @@ fn stamp(t: OffsetDateTime, line: bool) -> String {
     }
 }
 
-fn net_failed(host: &'static str, status: u16, ms: u64) {
-    record("net", json!({ "host": host, "status": status, "ms": ms }));
+fn net_failed(host: &'static str, status: u16, ms: u64, detail: Option<cyex_core::netlog::Detail>) {
+    record("net", net_line(host, status, ms, detail));
+}
+
+/// V117-03 A failed request's line: a Helix 429 also says which kind and Twitch's message
+/// (the report's text pass redacts it like the rest).
+fn net_line(host: &str, status: u16, ms: u64, detail: Option<cyex_core::netlog::Detail>) -> Value {
+    let mut v = json!({ "host": host, "status": status, "ms": ms });
+    if let (Some(d), Some(m)) = (detail, v.as_object_mut()) {
+        if let Some(kind) = d.kind {
+            m.insert("kind".into(), kind.into());
+        }
+        if !d.msg.is_empty() {
+            m.insert("msg".into(), d.msg.into());
+        }
+    }
+    v
 }
 
 /// Every 10 s while on: CPU (% of the whole machine and of one core) and private memory of
@@ -307,6 +322,19 @@ fn cli_dirs() -> Result<crate::paths::Dirs, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v117_03_a_429_line_has_its_kind_and_a_redacted_message() {
+        use cyex_core::netlog::Detail;
+        let line = net_line("twitch-api", 429, 90, Some(Detail::new(Some("bucket"), "Too many requests for saraname")));
+        assert_eq!(line["kind"], "bucket");
+        let text = redact::Redactor::new(["saraname".to_owned()]).text(&line.to_string());
+        assert!(text.contains("Too many requests for"), "{text}");
+        assert!(!text.contains("saraname"), "{text}");
+        // No detail, no extra fields.
+        let plain = net_line("twitch-gql", 502, 5, None);
+        assert!(plain.get("kind").is_none() && plain.get("msg").is_none());
+    }
 
     #[test]
     fn off_records_nothing() {

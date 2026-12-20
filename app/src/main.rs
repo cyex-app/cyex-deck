@@ -37,6 +37,7 @@ mod discord;
 mod discord_activity;
 mod emotes;
 mod feeds;
+mod helix_busy;
 mod hermes;
 mod hotkeys;
 mod icons;
@@ -184,6 +185,7 @@ fn main() {
             cosmetics::init(handle);
             emotes::edit::init(handle);
             plugins::init(handle);
+            helix_busy::init(handle);
             chat::init(handle);
             tabs::init(handle);
             commands::highlights::init(handle);

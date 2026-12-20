@@ -428,7 +428,7 @@ fn chimes(n: &Notifications, quiet: bool) -> bool {
 fn alert(app: &AppHandle, n: &Notifications, card: ChannelCard, message: Option<String>, mark: Mark, discord: bool) {
     let quiet = crate::streamer::hides(app, |s| s.no_notifications);
     if chimes(n, quiet) && !crate::tabs::mute::hushes_id(app, &card.id) {
-        crate::sound::alert(app, None);
+        crate::sound::alert_live(app); // V117-20 its own chime, not the mention ping
     }
     // V114-38 Your own Discord webhook, when one is set.
     if discord && !matches!(mark, Mark::Switched(_)) {

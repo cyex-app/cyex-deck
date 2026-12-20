@@ -6,7 +6,7 @@
   import type { Chapter } from '../../ipc/bindings/Chapter';
   import type { MutedPart } from '../../ipc/bindings/MutedPart';
   import type { Storyboard } from '../../ipc/bindings/Storyboard';
-  import { boundaries, chapterAt, chapterMarks, mutedSpans } from './chapters';
+  import { boundaries, chapterAt, chapterMarks, mutedSpans, tipCentre } from './chapters';
   import { type BarMark, isClick, markAt } from './seekMarks';
   import { clock } from './time';
 
@@ -44,6 +44,9 @@
   let hover = $state<number | null>(null);
   let dragging = $state(false);
   let asked = false;
+  // V117-07 The bar's and the tip's widths, so the tip (picture included) stays inside the bar.
+  let barW = $state(0);
+  let tipW = $state(0);
 
   const shown = $derived(dragging && hover !== null ? hover : time);
   const frac = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0);
@@ -114,6 +117,7 @@
 <div
   class="seek"
   bind:this={track}
+  bind:clientWidth={barW}
   role="slider"
   tabindex="-1"
   aria-label="Seek"
@@ -145,7 +149,7 @@
   </div>
   {#each cats as c (c.id)}
     <i class="cat" class:on={catHit === c} style:left={pct(c.t)} aria-hidden="true">
-      {#if c.art}<img src={c.art} alt="" draggable="false" />{:else}<Icon name="gamepad" size={12} />{/if}
+      {#if c.art}<img src={c.art} alt="" draggable="false" />{:else}<Icon name={c.game ? 'gamepad' : 'flag'} size={12} />{/if}
     </i>
   {/each}
   <!-- d-8 The thumb, while hovering or dragging. -->
@@ -153,7 +157,7 @@
     <div class="knob" class:on={hover !== null || dragging} class:neutral={tone === 'neutral'}></div>
   </div>
   {#if hover !== null}
-    <div class="tip" class:high={cats.length > 0} style:left={pct(hover)}>
+    <div class="tip" class:high={cats.length > 0} bind:clientWidth={tipW} style:left="{tipCentre(frac(hover) * barW, barW, tipW)}px">
       {#if preview}
         <div
           class="thumb"
@@ -163,8 +167,18 @@
           style:background-position="-{preview.x}px -{preview.y}px"
         ></div>
       {/if}
-      {#if hit}<span class="mark-text">{hit.text}</span>{/if}
-      {#if chapter && !catHit}<span class="mark-text chapter">{chapter.title}</span>{/if}
+      {#if hit}
+        <span class="mark-text">
+          {#if catHit?.art}<span class="art" aria-hidden="true"><img src={catHit.art} alt="" draggable="false" /></span>{/if}
+          <span class="txt">{hit.text}</span>
+        </span>
+      {/if}
+      {#if chapter && !catHit}
+        <span class="mark-text chapter">
+          {#if chapter.art}<span class="art" aria-hidden="true"><img src={chapter.art} alt="" draggable="false" /></span>{/if}
+          <span class="txt">{chapter.title}</span>
+        </span>
+      {/if}
       {#if hush && !hit}<span class="mark-text hush">Muted</span>{/if}
       <span>{catHit?.when ? `${catHit.when} · ` : ''}{tip(hit?.t ?? hover)}</span>
     </div>
@@ -346,10 +360,35 @@
     font-variant-numeric: tabular-nums;
   }
   .tip .mark-text {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     max-width: 260px;
+  }
+  .tip .txt {
+    padding: 0;
+    background: none;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* V117-14 The game's box art in the tip: its space is held (14 x 19, the box art's 3:4) before the image arrives. */
+  .tip .art {
+    flex: none;
+    width: 14px;
+    height: 19px;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--on-video) 18%, transparent);
+  }
+  .tip .art img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    user-select: none;
   }
   .tip .chapter {
     color: var(--on-video-dim, var(--on-video));

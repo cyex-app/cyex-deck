@@ -66,6 +66,8 @@ export function mutedSpans(parts: readonly MutedPart[], duration: number): { lef
 /** V117-07 A category change on the bar: its icon (box art, else a game pad) and its hover text. */
 export interface ChapterMark extends BarMark {
   art: string | null;
+  /** V117-15 A game change (gamepad, "Category:"); false for a named moment (flag, "Moment:"). */
+  game: boolean;
   /** The wall-clock time it happened, "2026/12/19 21:04"; empty when the start isn't known. */
   when: string;
 }
@@ -81,11 +83,22 @@ export function chapterMarks(list: readonly Chapter[], duration: number, started
             id: i,
             t: c.start,
             kind: 'category',
-            text: `Category: ${c.title}`,
+            text: `${c.game ? 'Category' : 'Moment'}: ${c.title}`,
             art: c.art,
+            game: c.game,
             when: Number.isFinite(t0) ? `${formatDate(new Date(t0 + c.start * 1000))} ${formatTime(new Date(t0 + c.start * 1000))}` : '',
           },
         ]
       : [],
   );
+}
+
+/** V117-07 Where the hover tip's centre goes (px from the bar's left): under the pointer, but
+ *  held so the whole tip (the storyboard picture included) stays between the bar's edges.
+ *  A tip wider than the bar sits in the middle. */
+export function tipCentre(x: number, bar: number, tip: number): number {
+  if (!(bar > 0)) return 0;
+  const half = Math.max(0, tip) / 2;
+  if (half * 2 >= bar) return bar / 2;
+  return Math.min(Math.max(x, half), bar - half);
 }
