@@ -232,12 +232,16 @@ pub fn allow_speaker_choice(window: &tauri::WebviewWindow, allow: bool, done: im
 #[cfg(not(windows))]
 pub fn allow_speaker_choice(_window: &tauri::WebviewWindow, _allow: bool, _done: impl FnOnce() + Send + 'static) {}
 
-/// V105-18 Windows 11's small rounded corners (4 px) for pop-ups. Windows 10 ignores it.
+/// Windows 10 ignores the preference. Pop-ups (None) always use the small frame.
 #[cfg(windows)]
-pub fn small_corners(window: &tauri::WebviewWindow) {
-    use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUNDSMALL, DwmSetWindowAttribute};
+pub fn set_corners(window: &tauri::WebviewWindow, look: Option<cyex_settings::schema::Corners>) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT, DWMWCP_ROUND, DWMWCP_ROUNDSMALL, DwmSetWindowAttribute};
     let Ok(hwnd) = window.hwnd() else { return };
-    let pref = DWMWCP_ROUNDSMALL;
+    let pref = match look {
+        None => DWMWCP_ROUNDSMALL,
+        Some(cyex_settings::schema::Corners::Sharp) => DWMWCP_DEFAULT,
+        Some(cyex_settings::schema::Corners::Rounded) => DWMWCP_ROUND,
+    };
     // SAFETY: a live window handle and a 4-byte value of the attribute's type.
     let _ = unsafe {
         DwmSetWindowAttribute(
@@ -250,7 +254,8 @@ pub fn small_corners(window: &tauri::WebviewWindow) {
 }
 
 #[cfg(not(windows))]
-pub fn small_corners(_window: &tauri::WebviewWindow) {}
+// Linux frames are controlled by the compositor.
+pub fn set_corners(_window: &tauri::WebviewWindow, _look: Option<cyex_settings::schema::Corners>) {}
 
 #[cfg(all(test, windows))]
 mod tests {

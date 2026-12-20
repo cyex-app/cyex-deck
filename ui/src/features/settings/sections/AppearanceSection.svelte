@@ -145,6 +145,15 @@
   <Toggle label="Sample" checked={true} onchange={() => {}} />
 </div>
 
+<Row setting="appearance.corners" label="Corners" hint="Sharp or rounded, everywhere in the app.">
+  <Segmented
+    label="Corners"
+    options={[{ value: 'sharp', label: 'Sharp', cornerPreview: 'sharp' }, { value: 'rounded', label: 'Rounded', cornerPreview: 'rounded' }] as const}
+    value={a.corners}
+    onchange={(corners) => settings.patch('appearance', { corners })}
+  />
+</Row>
+
 <Row setting="appearance.zoom" label="Zoom" hint="Pop-outs follow. Overlays keep their own size.">
   <Segmented
     label="Zoom"

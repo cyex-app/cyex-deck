@@ -165,9 +165,7 @@ pub fn open_panel(app: &AppHandle, route: &str, title: &str, size: Option<(f64, 
         let open = open_panels(app).len();
         geometry::cascade_from_main(app, &window, open)?;
     }
-    if super::usercard::is_popup(route) {
-        crate::sys::small_corners(&window);
-    }
+    super::apply_corners(app, &window, Some(route));
     app.state::<PanelRegistry>()
         .lock()
         .insert(label, route.to_owned());

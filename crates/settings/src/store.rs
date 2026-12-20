@@ -334,6 +334,10 @@ impl Store {
     pub fn patch(&mut self, p: Partition, patch: &Value) -> Result<&Value> {
         let mut value = self.values[&p].clone();
         merge_patch(&mut value, patch);
+        // A page reset is explicit. Only a missing field on disk means the legacy look.
+        if p == Partition::Appearance && patch.get("corners").is_some_and(Value::is_null) {
+            value["corners"] = p.default_value()["corners"].clone();
+        }
         self.set(p, value)
     }
 

@@ -100,8 +100,28 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     icons::apply(&main.as_ref().window());
     crate::sys::frame::attach(&main);
     paint::watch(&main);
+    apply_corners(app, &main, None);
     main.show()?;
     Ok(())
+}
+
+fn apply_corners(app: &AppHandle, window: &tauri::WebviewWindow, route: Option<&str>) {
+    if route.is_some_and(overlay::is_overlay) {
+        return;
+    }
+    let popup = route.is_some_and(usercard::is_popup);
+    let look = (!popup).then(|| app.state::<Settings>().read::<cyex_settings::schema::Appearance>(Partition::Appearance).corners);
+    crate::sys::set_corners(window, look);
+}
+
+pub fn refresh_corners(app: &AppHandle) {
+    for (label, window) in app.webview_windows() {
+        if label == MAIN {
+            apply_corners(app, &window, None);
+        } else if let Some(route) = route_of(app, &label) {
+            apply_corners(app, &window, Some(&route));
+        }
+    }
 }
 
 pub fn show_main(app: &AppHandle) {

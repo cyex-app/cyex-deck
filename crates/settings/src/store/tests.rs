@@ -1563,3 +1563,24 @@ fn v115_l3_a_refused_write_keeps_the_copy() {
     store.patch(Partition::General, &json!({"chatFontSize": 13})).unwrap();
     assert_eq!(store.read::<General>(Partition::General).chat_font_size, 13);
 }
+
+#[test]
+fn corners_preserve_old_files_and_reset_to_the_install_default() {
+    use crate::schema::Corners;
+    let tmp = TempDir::new("store-corners");
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (mut store, _) = open(tmp.path(), &clock);
+    let p = Partition::Appearance;
+    assert_eq!(store.read::<Appearance>(p).corners, Corners::Rounded);
+    let old: Appearance = serde_json::from_str("{}").unwrap();
+    assert_eq!(old.corners, Corners::Sharp);
+    for value in ["sharp", "rounded"] {
+        store.patch(p, &json!({"corners": value})).unwrap();
+        assert_eq!(serde_json::to_value(store.read::<Appearance>(p)).unwrap()["corners"], value);
+    }
+    store.patch(p, &json!({"corners": "sharp"})).unwrap();
+    store.patch(p, &json!({"corners": null})).unwrap();
+    assert_eq!(store.read::<Appearance>(p).corners, Corners::Rounded);
+    store.patch(p, &json!({"corners": "sharp"})).unwrap();
+    assert_eq!(store.reset(p)["corners"], "rounded");
+}
