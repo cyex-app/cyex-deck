@@ -8,7 +8,7 @@ import type { CyexView } from './bindings/CyexView';
 
 export type { CyexEquipped, CyexHistory, CyexMe, CyexPics, CyexView };
 
-/** V109-B02 cyex cosmetics of one account (api.cyex.app, with the account's own Twitch sign-in). */
+/** V109-B02 cyex cosmetics of one account (api.cyex.app; V117-25 the session comes from Twitch's ID token). */
 export const cyexIpc = {
   view: (account: string) => invoke<CyexView>('cyex_view', { account }),
   /** Rejects with the message to show. */

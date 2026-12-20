@@ -66,7 +66,7 @@ pub(super) fn init(app: &AppHandle) {
     sync(app);
 }
 
-fn wanted(app: &AppHandle) -> bool {
+pub(crate) fn wanted(app: &AppHandle) -> bool {
     app.state::<crate::settings::Settings>()
         .read::<ChatSettings>(Partition::Chat)
         .badges

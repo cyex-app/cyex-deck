@@ -23,6 +23,8 @@ pub enum Step {
     Pages,
     /// 7TV's own sign-in window.
     SevenTv,
+    /// V117-25 cyex cosmetics' Twitch check (an ID token): the same rule as 7TV's.
+    Cyex,
 }
 
 /// Where the step's Twitch page opens.
@@ -60,8 +62,8 @@ pub fn runs(step: Step, place: Place, known: bool, held: bool) -> Runs {
         }
         // V113-14 Whenever the profile holds a login, whatever "Open in" says (was: only when
         // the Twitch pages were marked connected).
-        Step::SevenTv if known && held => Runs::Profile,
-        Step::SevenTv => Runs::Private,
+        Step::SevenTv | Step::Cyex if known && held => Runs::Profile,
+        Step::SevenTv | Step::Cyex => Runs::Private,
     }
 }
 
@@ -69,7 +71,7 @@ pub fn keep(runs: Runs, step: Step) -> Keep {
     match (runs, step) {
         (Runs::Browser, _) => Keep::Nothing,
         // 7TV borrowed a login that was there already.
-        (Runs::Profile, Step::SevenTv) => Keep::Nothing,
+        (Runs::Profile, Step::SevenTv | Step::Cyex) => Keep::Nothing,
         (Runs::Profile, _) => Keep::Confirm,
         (Runs::Private, _) => Keep::Adopt,
     }
@@ -159,7 +161,27 @@ mod tests {
     }
 
     use Place::{App, Browser};
-    use Step::{Extra, Pages, SevenTv, SignIn};
+    use Step::{Cyex, Extra, Pages, SevenTv, SignIn};
+
+    #[test]
+    fn v117_25_the_cyex_check_after_an_app_sign_in_asks_nothing() {
+        let mut w = World::default();
+        assert_eq!(w.step(SignIn, App, "1"), Runs::Private);
+        // Expired cyex session later: hidden in the profile, no login typed.
+        assert_eq!(w.step(Cyex, App, "1"), Runs::Profile);
+        assert_eq!(w.logins, 1);
+        // A code sign-in kept no login: the check asks once, then it's kept.
+        let mut c = World::with(&["2"]);
+        assert_eq!(c.step(Cyex, App, "2"), Runs::Private);
+        assert_eq!(c.step(Cyex, App, "2"), Runs::Profile);
+        assert_eq!(c.step(SevenTv, App, "2"), Runs::Profile);
+        assert_eq!(c.logins, 1);
+        // Another user's login in the profile goes.
+        c.other_user(Cyex, App, "2");
+        assert_eq!(c.step(Cyex, App, "2"), Runs::Private);
+        // The browser sign-in's place doesn't matter for it.
+        assert_eq!(runs(Cyex, Browser, true, true), Runs::Profile);
+    }
 
     #[test]
     fn app_window_everything_in_order_is_one_login() {

@@ -13,7 +13,7 @@
 //! pages in it get the login skin (only what signing in needs) and the window fits the login
 //! card; 7TV's own landing page shows a plain "Connecting" line instead of its site.
 
-mod silent;
+pub(super) mod silent;
 
 use std::collections::HashSet;
 use std::sync::Mutex;

@@ -170,7 +170,8 @@ pub fn sign_out(app: &AppHandle, account: &str) -> Result<(), String> {
     let open = app
         .get_webview_window(&format!("{PREFIX}{account}"))
         .or_else(|| super::sign_in::in_profile(app, account))
-        .or_else(|| super::seventv::in_profile(app, account));
+        .or_else(|| super::seventv::in_profile(app, account))
+        .or_else(|| super::twitch_check::in_profile(app, account));
     if let Some(w) = &open {
         w.clear_all_browsing_data().map_err(|e| e.to_string())?;
     }

@@ -35,7 +35,7 @@ Each group here is one switch on the installer page and in Settings > About > On
 
 - The miner (Twitch): off until you turn on Extra Twitch features for an account (Settings > Accounts) and then the Mining switch in the Miner view. While on, it watches the channels in its list in the background with that account to collect points, drops and Twitch's watch-time badges. With Settings > Miner > Find channels for badges (off unless you turn it on) it also finds up to 10 live channels per badge itself. Earn badges on their own limits which badges it goes for.
 - 7TV sign-in (api.7tv.app): only if you connect 7TV to an account. Your 7TV session and the paint and badges you pick. While you wait for 7tv.app to hand over the session, the app listens on 127.0.0.1 for up to 5 minutes. Settings > Accounts > 7TV sign-in, where you can also sign out.
-- cyex cosmetics (api.cyex.app): opening it from the account menu sends your Twitch sign-in token once, so the server can confirm who you are with Twitch. The server doesn't store or log the token. After that, your badge choices, codes and uploads.
+- cyex cosmetics (api.cyex.app): to use cyex cosmetics the app sends api.cyex.app a signed proof of your Twitch user ID from Twitch (an ID token, made for this one request), never a Twitch token. It comes with Sign in with Twitch, or from Twitch the first time you open cyex cosmetics. After that, your badge choices, codes and uploads.
 - cyex.tv sign-in (api.cyex.tv): only if you sign in there.
 - Translate (Google, with Microsoft as a fallback): the text of the message you translate, or of every message in a chat you set to translate.
 - GIF picker (GIPHY): what you search for.

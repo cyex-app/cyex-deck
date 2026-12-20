@@ -159,8 +159,10 @@ pub enum CyexView {
     Ready { me: Box<CyexMe>, kinds: Vec<CyexKind> },
     /// Offline, or the server is down.
     Offline,
-    /// V109-B16 The account has no Helix token (Sign in with Twitch), only the code sign-in.
-    NoToken,
-    /// V109-B16 The server refused the account's Helix token.
+    /// V117-25 Twitch's check wasn't finished (window closed, declined).
+    Unconfirmed,
+    /// V117-25 Twitch answered for another Twitch user than the account.
+    OtherUser,
+    /// V117-25 The server didn't take Twitch's answer.
     Refused,
 }

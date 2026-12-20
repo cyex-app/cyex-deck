@@ -92,7 +92,7 @@ mod tests {
     fn only_twitch_sign_in_pages() {
         assert!(allowed("https://www.twitch.tv/activate?device-code=ABCDEFGH"));
         assert!(allowed("https://twitch.tv/activate/"));
-        assert!(allowed(&cyex_auth::browser::authorize_url("abc", "s")));
+        assert!(allowed(&cyex_auth::browser::authorize_url("abc", "s", "n")));
         assert!(!allowed("http://www.twitch.tv/activate?device-code=A"));
         assert!(!allowed("https://www.twitch.tv/settings"));
         assert!(!allowed("https://www.twitch.tv:444/activate"));

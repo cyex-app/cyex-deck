@@ -25,6 +25,7 @@ mod error;
 pub mod inspect;
 pub mod keeper;
 mod kind;
+pub mod oidc;
 pub mod paste;
 pub mod roster;
 pub mod scopes;

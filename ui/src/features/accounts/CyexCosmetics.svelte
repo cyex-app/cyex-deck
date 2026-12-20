@@ -1,5 +1,5 @@
 <!-- V109-B02/B03 cyex cosmetics of one account. No sign-in of its own: the app gets a cyex session
-     with the account's Twitch sign-in. The chat preview on top with the store link, then the
+     from Twitch's ID token (V117-25: from Sign in with Twitch, else Twitch's check window). The chat preview on top with the store link, then the
      badges, a code behind a link. Nothing to set: one line and "Open store". Changes save at once
      and roll back with the error.
      V109-B08 The badges sit inline, like the 7TV badge page: "Badge" (one one-time badge as row
@@ -22,8 +22,7 @@
   import { toast } from '../../lib/toast.svelte';
   import ItemGrid from '../cosmetics/ItemGrid.svelte';
   import Reason from './Reason.svelte';
-  import { signInNeed } from './cyexSignIn';
-  import { signIn } from './signIn.svelte';
+  import { checkNeed } from './cyexSignIn';
   import {
     filterRows,
     gridHeight,
@@ -103,14 +102,8 @@
     }
   }
 
-  const need = $derived(view ? signInNeed(view) : null);
-  const waiting = $derived(signIn.kind === 'helix' && signIn.forUser === account.userId);
-
-  /** V109-B16 The app's Sign in with Twitch for this account; the editor loads when it's done. */
-  async function signInHere() {
-    const id = account.userId;
-    if (await signIn.start('helix', id) && id === account.userId) await load();
-  }
+  // V117-25 No cyex session yet: trying again opens Twitch's check once more.
+  const need = $derived(view ? checkNeed(view) : null);
 
   async function load() {
     loading = true;
@@ -335,11 +328,7 @@
   {:else if need}
     <div class="box state">
       <span class="note">{need.text}</span>
-      {#if waiting}
-        <Button small onclick={() => signIn.cancel()}>Cancel</Button>
-      {:else}
-        <Button small variant="primary" disabled={signIn.kind !== null} onclick={() => void signInHere()}>{need.button}</Button>
-      {/if}
+      <Button small variant="primary" disabled={loading} onclick={() => void load()}>{need.button}</Button>
     </div>
   {:else if me && nothingToSet(me)}
     <div class="box">

@@ -287,7 +287,7 @@ export function plusGate(fetch: () => Promise<CyexView>, now: () => number = Dat
       if (pending) return pending;
       const p: Promise<PlusCheck> = fetch().then(
         (v) => {
-          if (v.state !== 'ready') return { kind: 'error', message: (v.state === 'noToken' || v.state === 'refused') ? 'Sign in again to check cyex Plus.' : CHECK_FAILED };
+          if (v.state !== 'ready') return { kind: 'error', message: v.state !== 'offline' ? 'Confirm it’s you on Twitch to check cyex Plus.' : CHECK_FAILED };
           keep(v);
           return { kind: v.me.plus.active ? 'open' : 'locked', fetched: v };
         },

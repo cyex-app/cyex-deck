@@ -12,6 +12,7 @@ pub mod session;
 pub mod seventv;
 pub mod sign_in;
 pub mod twitch;
+pub mod twitch_check;
 mod usercard;
 pub mod zoom;
 

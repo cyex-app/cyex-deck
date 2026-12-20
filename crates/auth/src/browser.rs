@@ -2,6 +2,7 @@
 //! secret) with `clients::SIGN_IN`, redirected to a one-shot listener on 127.0.0.1.
 //! Twitch puts the token in the URL fragment, which never reaches a server, so the page
 //! the listener serves posts `location.hash` back to it.
+//! V117-25 It asks for Twitch's ID token too (`openid`): cyex cosmetics send that, never a token.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -34,14 +35,29 @@ pub fn new_state() -> String {
 }
 
 /// Twitch's sign-in page for `client_id` with the Helix scopes. `force_verify=false`: a
-/// browser already signed in to Twitch just approves.
-pub fn authorize_url(client_id: &str, state: &str) -> String {
+/// browser already signed in to Twitch just approves. V117-25 With `openid` and `nonce`,
+/// Twitch's ID token comes back next to the token (`token+id_token`).
+pub fn authorize_url(client_id: &str, state: &str, nonce: &str) -> String {
+    let scope: Vec<&str> = scopes::HELIX.iter().copied().chain(["openid"]).collect();
     format!(
-        "{AUTHORIZE}?response_type=token&client_id={}&redirect_uri={}&scope={}&state={}&force_verify=false",
+        "{AUTHORIZE}?response_type=token+id_token&client_id={}&redirect_uri={}&scope={}&state={}&nonce={}&force_verify=false",
         encode(client_id),
         encode(REDIRECT),
-        encode(&scopes::HELIX.join(" ")),
+        encode(&scope.join(" ")),
         encode(state),
+        encode(nonce),
+    )
+}
+
+/// V117-25 Twitch's page for only an ID token (`openid`, no token, no other scope): proof of
+/// which Twitch user is signed in, for cyex cosmetics. Approves on its own once allowed.
+pub fn id_token_url(client_id: &str, state: &str, nonce: &str) -> String {
+    format!(
+        "{AUTHORIZE}?response_type=id_token&client_id={}&redirect_uri={}&scope=openid&state={}&nonce={}&force_verify=false",
+        encode(client_id),
+        encode(REDIRECT),
+        encode(state),
+        encode(nonce),
     )
 }
 
@@ -53,15 +69,19 @@ pub fn is_authorize_url(url: &str) -> bool {
 /// What the redirect's fragment says.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Fragment {
-    Token { access: String, state: String },
+    /// V117-25 `id_token`: Twitch's ID token when one was asked for and has the right shape.
+    Token { access: String, state: String, id_token: Option<String> },
+    /// V117-25 Only an ID token (`response_type=id_token`).
+    IdToken { id_token: String, state: String },
     /// `error=access_denied` and the like.
     Error { error: String, state: String },
 }
 
-/// Reads `#access_token=…&state=…` (the leading `#` is optional).
+/// Reads `#access_token=…&id_token=…&state=…` (the leading `#` is optional).
 pub fn parse_fragment(raw: &str) -> Option<Fragment> {
     let raw = raw.trim().trim_start_matches('#');
     let mut access = None;
+    let mut id_token = None;
     let mut state = None;
     let mut error = None;
     for pair in raw.split('&') {
@@ -69,19 +89,29 @@ pub fn parse_fragment(raw: &str) -> Option<Fragment> {
         let v = decode(v)?;
         match k {
             "access_token" => access = Some(v),
+            "id_token" => id_token = Some(v),
             "state" => state = Some(v),
             "error" => error = Some(v),
             _ => {}
         }
     }
     let state = state?;
-    match (access, error) {
-        (_, Some(error)) => Some(Fragment::Error { error, state }),
-        (Some(access), None) if !access.is_empty() && access.bytes().all(|b| b.is_ascii_alphanumeric()) => {
-            Some(Fragment::Token { access, state })
+    // A malformed ID token is left out; the token itself still counts.
+    let id_token = id_token.filter(|t| crate::oidc::shape_ok(t));
+    match (access, id_token, error) {
+        (_, _, Some(error)) => Some(Fragment::Error { error, state }),
+        (Some(access), id_token, None) if !access.is_empty() && access.bytes().all(|b| b.is_ascii_alphanumeric()) => {
+            Some(Fragment::Token { access, state, id_token })
         }
+        (None, Some(id_token), None) => Some(Fragment::IdToken { id_token, state }),
         _ => None,
     }
+}
+
+/// What a browser sign-in got: the token and, V117-25, Twitch's ID token when it came along.
+pub struct Granted {
+    pub access: String,
+    pub id_token: Option<String>,
 }
 
 /// The listener for one sign-in, on 127.0.0.1 only.
@@ -110,7 +140,7 @@ impl Listener {
     /// Serves the page and waits for its post. Returns the token once one with `state`
     /// arrives; the listener is consumed, so the port closes then. Blocking: run it off the
     /// async runtime. `cancelled` is asked about 10 times a second.
-    pub fn wait(self, state: &str, timeout: Duration, cancelled: impl Fn() -> bool) -> Result<String, AuthError> {
+    pub fn wait(self, state: &str, timeout: Duration, cancelled: impl Fn() -> bool) -> Result<Granted, AuthError> {
         let deadline = Instant::now() + timeout;
         loop {
             if cancelled() {
@@ -137,7 +167,7 @@ impl Listener {
     }
 
     /// One request. `Some` ends the sign-in.
-    fn serve(&self, mut stream: TcpStream, state: &str) -> Option<Result<String, AuthError>> {
+    fn serve(&self, mut stream: TcpStream, state: &str) -> Option<Result<Granted, AuthError>> {
         let _ = stream.set_nonblocking(false);
         let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
         let Some(req) = read_request(&stream) else {
@@ -160,9 +190,9 @@ impl Listener {
                     return None;
                 }
                 match parse_fragment(&req.body) {
-                    Some(Fragment::Token { access, state: s }) if s == state => {
+                    Some(Fragment::Token { access, state: s, id_token }) if s == state => {
                         respond(&mut stream, "200 OK", "text/plain", "ok");
-                        Some(Ok(access))
+                        Some(Ok(Granted { access, id_token }))
                     }
                     Some(Fragment::Error { error, state: s }) if s == state => {
                         respond(&mut stream, "200 OK", "text/plain", "denied");
@@ -317,12 +347,19 @@ mod tests {
 
     #[test]
     fn url_has_client_redirect_scopes_and_state() {
-        let u = authorize_url("abc123", "s1");
+        let u = authorize_url("abc123", "s1", "n1");
         assert!(is_authorize_url(&u));
-        assert!(u.starts_with("https://id.twitch.tv/oauth2/authorize?response_type=token&client_id=abc123&"));
+        assert!(u.starts_with("https://id.twitch.tv/oauth2/authorize?response_type=token+id_token&client_id=abc123&"));
         assert!(u.contains("&redirect_uri=http%3A%2F%2Flocalhost%3A17563%2Fauth&"));
         assert!(u.contains("&scope=chat%3Aedit%20chat%3Aread%20"));
-        assert!(u.ends_with("&state=s1&force_verify=false"));
+        assert!(u.contains("%20openid&state="), "V117-25 openid last, with the Helix scopes");
+        assert!(u.ends_with("&state=s1&nonce=n1&force_verify=false"));
+        let i = id_token_url("abc123", "s/2", "n+2");
+        assert!(is_authorize_url(&i));
+        assert_eq!(
+            i,
+            "https://id.twitch.tv/oauth2/authorize?response_type=id_token&client_id=abc123&redirect_uri=http%3A%2F%2Flocalhost%3A17563%2Fauth&scope=openid&state=s%2F2&nonce=n%2B2&force_verify=false"
+        );
         assert!(!is_authorize_url("https://id.twitch.tv/oauth2/authorizeX?a"));
         assert!(!is_authorize_url("https://evil.example/?https://id.twitch.tv/oauth2/authorize?"));
     }
@@ -338,8 +375,25 @@ mod tests {
     fn fragments_parse() {
         assert_eq!(
             parse_fragment("#access_token=abc123&scope=chat%3Aread+chat%3Aedit&state=xyz&token_type=bearer"),
-            Some(Fragment::Token { access: "abc123".into(), state: "xyz".into() })
+            Some(Fragment::Token { access: "abc123".into(), state: "xyz".into(), id_token: None })
         );
+        // V117-25 With Twitch's ID token, or only that.
+        assert_eq!(
+            parse_fragment("#access_token=abc123&id_token=aGk.eyJzdWIiOiIxIn0.c2ln&scope=openid&state=xyz&token_type=bearer"),
+            Some(Fragment::Token { access: "abc123".into(), state: "xyz".into(), id_token: Some("aGk.eyJzdWIiOiIxIn0.c2ln".into()) })
+        );
+        assert_eq!(
+            parse_fragment("id_token=aGk.eyJzdWIiOiIxIn0.c2ln&state=xyz"),
+            Some(Fragment::IdToken { id_token: "aGk.eyJzdWIiOiIxIn0.c2ln".into(), state: "xyz".into() })
+        );
+        assert_eq!(
+            parse_fragment("#access_token=abc&id_token=not%20a%20jwt&state=s"),
+            Some(Fragment::Token { access: "abc".into(), state: "s".into(), id_token: None }),
+            "a malformed ID token is left out"
+        );
+        assert_eq!(parse_fragment("#id_token=a.b&state=s"), None, "two parts");
+        assert_eq!(parse_fragment(&format!("#id_token=a.{}.c&state=s", "b".repeat(5000))), None, "too long");
+        assert_eq!(parse_fragment("#id_token=a.b.c"), None, "no state");
         assert_eq!(
             parse_fragment("error=access_denied&error_description=The+user+denied&state=xyz"),
             Some(Fragment::Error { error: "access_denied".into(), state: "xyz".into() })
@@ -372,7 +426,7 @@ mod tests {
     fn start(state: &'static str, timeout: Duration) -> (u16, std::thread::JoinHandle<Result<String, AuthError>>) {
         let l = Listener::bind_on(0).unwrap();
         let port = l.port();
-        (port, std::thread::spawn(move || l.wait(state, timeout, || false)))
+        (port, std::thread::spawn(move || l.wait(state, timeout, || false).map(|g| g.access)))
     }
 
     #[test]
@@ -406,7 +460,7 @@ mod tests {
         let flag = Arc::new(AtomicBool::new(false));
         let l = Listener::bind_on(0).unwrap();
         let f = flag.clone();
-        let t = std::thread::spawn(move || l.wait("s", Duration::from_secs(10), || f.load(Ordering::Relaxed)));
+        let t = std::thread::spawn(move || l.wait("s", Duration::from_secs(10), || f.load(Ordering::Relaxed)).map(|g| g.access));
         flag.store(true, Ordering::Relaxed);
         assert!(matches!(t.join().unwrap(), Err(AuthError::Cancelled)));
     }

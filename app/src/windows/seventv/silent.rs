@@ -10,14 +10,14 @@ const HIDDEN_FOR: Duration = Duration::from_secs(10);
 /// A consent page still there this long after it loaded waits for the user.
 const CONSENT_AFTER: Duration = Duration::from_secs(2);
 
-pub(super) enum Seen<'a> {
+pub(in crate::windows) enum Seen<'a> {
     Went(&'a Url),
     Loaded(&'a Url),
     CalledBack,
 }
 
 #[derive(Debug, Default)]
-pub(super) struct Silent {
+pub(in crate::windows) struct Silent {
     /// V113-14 The Twitch login mock's `127.0.0.1:<port>` (mocks builds), read like Twitch.
     twitch_mock: Option<String>,
     shown: bool,
@@ -46,7 +46,7 @@ fn is_authorize(url: &Url, mock: Option<&str>) -> bool {
 }
 
 impl Silent {
-    pub(super) fn new(twitch_mock: Option<String>) -> Self {
+    pub(in crate::windows) fn new(twitch_mock: Option<String>) -> Self {
         Self {
             twitch_mock,
             ..Self::default()
@@ -54,7 +54,7 @@ impl Silent {
     }
 
     /// `true`: show the window now.
-    pub(super) fn seen(&mut self, e: Seen<'_>, t: Duration) -> bool {
+    pub(in crate::windows) fn seen(&mut self, e: Seen<'_>, t: Duration) -> bool {
         let mock = self.twitch_mock.clone();
         let mock = mock.as_deref();
         match e {
@@ -69,7 +69,7 @@ impl Silent {
         self.tick(t)
     }
 
-    pub(super) fn tick(&mut self, t: Duration) -> bool {
+    pub(in crate::windows) fn tick(&mut self, t: Duration) -> bool {
         let waiting = self.consent_at.is_some_and(|at| t >= at + CONSENT_AFTER);
         let slow = !self.called_back && t >= HIDDEN_FOR;
         if waiting || slow { self.show() } else { false }

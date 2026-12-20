@@ -221,9 +221,9 @@ test('V109-B04 slot 2 gate: a fresh look first, 30 s cache, failures stay shut',
   answer = async () => ({ state: 'offline' });
   assert.equal((await gate.check()).kind, 'error');
   assert.equal(calls, 5);
-  answer = async () => ({ state: 'noToken' });
+  answer = async () => ({ state: 'unconfirmed' });
   const nt = await gate.check();
-  assert.ok(nt.kind === 'error' && nt.message.includes('Sign in'));
+  assert.ok(nt.kind === 'error' && nt.message.includes('Confirm it’s you'));
   // The editor's own load counts as a look.
   const g2 = plusGate(async () => (calls++, ready(true)), () => t);
   g2.seen(ready(false));
