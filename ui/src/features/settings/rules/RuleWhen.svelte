@@ -188,7 +188,7 @@
     overflow: hidden;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-control);
+    border-radius: var(--r-compact);
     color: var(--muted);
     font-size: var(--text-hint);
     white-space: nowrap;

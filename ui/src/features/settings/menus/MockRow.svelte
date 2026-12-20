@@ -207,7 +207,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--r-control);
+    border-radius: var(--r-compact);
     color: var(--muted);
   }
   .row:hover .more,

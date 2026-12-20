@@ -391,7 +391,7 @@
     height: 20px;
     padding: 0 3px 0 7px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-control);
+    border-radius: var(--r-compact);
     background: var(--elevated);
     color: var(--text);
     font-size: 0.72rem;

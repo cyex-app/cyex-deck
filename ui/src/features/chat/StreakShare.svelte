@@ -200,7 +200,7 @@
     padding: 0 8px;
     background: none;
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-control);
+    border-radius: var(--r-compact);
     color: var(--text);
     font: inherit;
     font-weight: 600;
@@ -228,7 +228,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--r-control);
+    border-radius: var(--r-compact);
     color: var(--dim);
   }
   .icon:hover {

@@ -388,7 +388,7 @@
     padding: 0 6px;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--r-control);
+    border-radius: var(--r-compact);
     color: inherit;
     font: inherit;
     text-decoration: underline dotted var(--dim);

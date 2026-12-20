@@ -104,7 +104,7 @@
     overflow: hidden;
     background: none;
     border: 0 solid color-mix(in srgb, var(--on-video) 60%, transparent);
-    border-radius: var(--r-control);
+    border-radius: var(--r-compact);
     color: color-mix(in srgb, var(--on-video) 85%, transparent);
     font-size: 0.72rem;
     font-weight: 600;
