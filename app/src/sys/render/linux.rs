@@ -1,9 +1,15 @@
 //! The Linux side of `render` (L123, L137); the rules are in `mod.rs`.
 
+use std::sync::OnceLock;
+
+/// V117-01 The switches `tune_renderer` set itself, for `--diagnose` and the debug report.
+static SET: OnceLock<Vec<&'static str>> = OnceLock::new();
+
 /// L123 Turns WebKit's DMABUF renderer off when there is no GPU render node (see
-/// `dmabuf_off`). L137 Then NVIDIA's driver workarounds (`nvidia_switch`). Called first in
-/// `main`, while the app has one thread.
+/// `dmabuf_off`). L137 Then NVIDIA's driver workarounds (`nvidia_switch`, V117-01
+/// `nvidia_video_switch`). Called first in `main`, while the app has one thread.
 pub fn tune_renderer() {
+    let mut set_here = Vec::new();
     let nodes = std::fs::read_dir("/dev/dri")
         .map(|d| {
             d.flatten()
@@ -16,17 +22,26 @@ pub fn tune_renderer() {
         eprintln!("render: no GPU render node, so WebKit draws without its DMABUF renderer");
         // SAFETY: called at the top of main, before any other thread exists.
         unsafe { std::env::set_var(super::DMABUF_OFF, "1") };
+        set_here.push(super::DMABUF_OFF);
     }
-    if !super::nvidia(&drm_cards()) {
-        return;
+    if super::nvidia(&drm_cards()) {
+        let set = |k: &str| std::env::var_os(k).is_some();
+        let wayland = crate::sys::workarea::on_wayland();
+        let session = super::nvidia_switch(wayland, set(super::DMABUF_OFF), set(super::NV_EXPLICIT_SYNC_OFF));
+        let video = super::nvidia_video_switch(set(super::DMABUF_SINK_OFF));
+        for var in [session, video].into_iter().flatten() {
+            eprintln!("render: NVIDIA driver, so {var}=1");
+            // SAFETY: as above, before any other thread exists.
+            unsafe { std::env::set_var(var, "1") };
+            set_here.push(var);
+        }
     }
-    let set = |k: &str| std::env::var_os(k).is_some();
-    let wayland = crate::sys::workarea::on_wayland();
-    if let Some(var) = super::nvidia_switch(wayland, set(super::DMABUF_OFF), set(super::NV_EXPLICIT_SYNC_OFF)) {
-        eprintln!("render: NVIDIA driver, so {var}=1");
-        // SAFETY: as above, before any other thread exists.
-        unsafe { std::env::set_var(var, "1") };
-    }
+    let _ = SET.set(set_here);
+}
+
+/// V117-01 The `--diagnose` line naming the workarounds `tune_renderer` set.
+pub fn workarounds() -> String {
+    super::workaround_line(SET.get().map(Vec::as_slice).unwrap_or_default())
 }
 
 /// L137 Each `/sys/class/drm/cardN/device`'s PCI vendor and driver name (connectors such as

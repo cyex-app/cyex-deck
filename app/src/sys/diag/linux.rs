@@ -425,6 +425,7 @@ pub fn text() -> String {
         "WEBKIT_DISABLE_DMABUF_RENDERER",
         "WEBKIT_DISABLE_COMPOSITING_MODE",
         "WEBKIT_GST_DISABLE_GL_SINK",
+        "WEBKIT_GST_DMABUF_SINK_DISABLED",
         "__NV_DISABLE_EXPLICIT_SYNC",
         media::HW_DECODE_VAR,
         "GST_PLUGIN_FEATURE_RANK",
@@ -437,6 +438,15 @@ pub fn text() -> String {
             let _ = writeln!(out, "  {k}={v}");
         }
     }
+    // V117-01 Which of these the app set itself, in words (the report hides long names), and
+    // whether GStreamer 1.28's glupload can hand frames on as udmabuf (the green-picture path).
+    let _ = writeln!(out, "{}", crate::sys::render::workarounds());
+    let udmabuf = match std::fs::OpenOptions::new().read(true).write(true).open("/dev/udmabuf") {
+        Ok(_) => "usable",
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "missing",
+        Err(_) => "no access",
+    };
+    let _ = writeln!(out, "udmabuf: {udmabuf}");
     let others = other_pids();
     let _ = writeln!(out, "other cyex deck processes: {}", if others.is_empty() { "none".into() } else { others.join(", ") });
     let _ = writeln!(out, "logs: {}", logs_dir().map(|d| d.display().to_string()).unwrap_or_else(|| "-".into()));
