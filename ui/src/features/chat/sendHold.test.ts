@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { MIN_GAP_MS, SendHold } from './sendHold.ts';
+import { RAMP_MS, REPEAT_MS, SendHold } from './sendHold.ts';
 
 /** A fake clock and Rust's pacer: sends get turns `gap` apart. The keydown's own send is done
  *  once queued; a repeat once written at its turn, unless its hold ended first (then dropped). */
@@ -97,7 +97,7 @@ test('the first Enter sends at once; repeats follow the pacer, not key repeat', 
   await r.advance(3000);
   // One repeat at a time, each once the last went out: 1100, 2200 (3300 still waiting).
   assert.equal(sends(r.log), 3);
-  assert.ok(r.log.includes('send @1100 (asked @330)'));
+  assert.ok(r.log.includes('send @1100 (asked @500)'));
   assert.ok(r.log.includes('send @2200 (asked @1100)'));
 });
 
@@ -131,25 +131,39 @@ test('Ctrl up while a repeat waits: that one is the last, then the box clears', 
   assert.equal(r.hold.enterDown(false, true), true);
   r.hold.enterUp();
   await r.advance(5000);
-  assert.deepEqual(r.log, ['send first @0', 'send @1100 (asked @330)', 'clear @1100']);
+  assert.deepEqual(r.log, ['send first @0', 'send @1100 (asked @500)', 'clear @1100']);
 });
 
 test('Ctrl up between sends: one plain send that clears the box', async () => {
   const r = rig(0);
   r.hold.enterDown(true, false);
   await r.advance(100);
-  // Mods: no pacer wait, so the hold waits MIN_GAP_MS itself.
+  // Mods: no pacer wait, so the hold waits RAMP_MS itself.
   assert.equal(sends(r.log), 1);
   r.hold.ctrlUp();
   await r.advance(5000);
   assert.deepEqual(r.log, ['send first @0', 'last @100']);
 });
 
-test('without a pacer wait, repeats keep MIN_GAP_MS apart', async () => {
+test('V117-24 without a pacer wait: a ramp, then key-repeat speed', async () => {
   const r = rig(0);
   r.hold.enterDown(true, false);
-  await r.advance(MIN_GAP_MS * 3 + 10);
-  assert.equal(sends(r.log), 4);
+  await r.advance(RAMP_MS - 1);
+  assert.equal(sends(r.log), 1, 'nothing more during the ramp');
+  await r.advance(1 + REPEAT_MS * 3);
+  assert.equal(sends(r.log), 5);
+  await r.advance(1000 - (RAMP_MS + REPEAT_MS * 3));
+  assert.ok(sends(r.log) >= 15, `fast after the ramp: ${sends(r.log)}`);
+});
+
+test('V117-24 at full speed, Enter up stops it at once', async () => {
+  const r = rig(0);
+  r.hold.enterDown(true, false);
+  await r.advance(1000);
+  const n = sends(r.log);
+  r.hold.enterUp();
+  await r.advance(5000);
+  assert.equal(sends(r.log), n);
 });
 
 test('Ctrl seen up on a repeat (its keyup went elsewhere) counts as Ctrl up', async () => {

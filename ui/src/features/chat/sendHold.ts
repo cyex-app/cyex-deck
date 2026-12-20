@@ -1,11 +1,15 @@
-// V116-14 Holding Ctrl+Enter sends the box's line again and again, at the pace sends can go out:
-// the keydown sends at once, then one repeat at a time, the next only once the last was written
-// (Rust's pacer spaces them, about one a second; mods, VIPs and the broadcaster at most every
-// MIN_GAP_MS). Key-repeat events never send. Enter up stops it at once and drops a repeat still
-// waiting for its turn; Ctrl up first sends the line one last time and clears the box.
+// V116-14 Holding Ctrl+Enter sends the box's line again and again: the keydown sends at once,
+// then one repeat at a time, the next only once the last was written. V117-24 It feels like the
+// key repeat it replaced: a RAMP_MS pause after the first line, then a line every REPEAT_MS
+// where Twitch lets them through (mods, VIPs, the broadcaster; Rust's window stops it at 99 in
+// 30 s). A normal chatter's repeats wait for Rust's pacer, about one a second. Key-repeat events
+// never send. Enter up stops it at once and drops a repeat still waiting for its turn; Ctrl up
+// first sends the line one last time and clears the box.
 
-/** Fastest repeat: Twitch takes about 100 lines in 30 s from a mod, VIP or broadcaster. */
-export const MIN_GAP_MS = 330;
+/** Pause before the first repeat, as the keyboard's own repeat delay. */
+export const RAMP_MS = 500;
+/** Then a repeat this often, as fast as key repeat (about 30 a second). */
+export const REPEAT_MS = 33;
 
 export interface HoldPorts {
   /** One send of the box's line, keeping it, as part of hold `id`. `first`: the keydown's own,
@@ -113,7 +117,7 @@ export class SendHold {
     if (id !== this.#id || this.#phase !== 'holding') return;
     // An error says why in the box; don't hammer.
     if (!ok) return this.#spend();
-    const wait = Math.max(0, MIN_GAP_MS - (this.#p.now() - this.#startedAt));
+    const wait = Math.max(0, (first ? RAMP_MS : REPEAT_MS) - (this.#p.now() - this.#startedAt));
     this.#timer = this.#p.later(wait, () => void this.#fire(false));
   }
 
