@@ -38,3 +38,14 @@ test('SVG corners preserve Sharp, honor overrides and cap small rectangles', () 
   assert.equal(roundIcon('x',shape,true),shape.replace('rx="1" ry="1.5"','rx="2" ry="2.5"').replace('rx="2"/>','rx="3"/>').replace('rx="2"/>','rx="1.2"/>'));
   assert.equal(roundIcon('x',shape,true,{x:'custom'}),'custom');
 });
+
+test('Rounded Stats days and Whisper threads use inset list highlights', () => {
+  const stats = readFileSync('ui/src/features/stats/layout.css', 'utf8');
+  const threads = readFileSync('ui/src/features/whispers/WhispersView.svelte', 'utf8');
+  const row = stats.match(/:root\[data-corners='rounded'\] \.stats button:is\(\.row, \.day\)[^{]*\{([^}]+)/)?.[1] ?? '';
+  assert.match(row, /margin-inline: 4px/);
+  assert.ok(row.includes('padding-inline: calc(var(--st-row-pad) - 4px)'));
+  assert.ok(row.includes('border-radius: var(--r-inner)'));
+  const thread = threads.match(/\.thread \{([^}]+)/)?.[1] ?? '';
+  assert.ok(thread.includes('border-radius: var(--r-inner-3)'));
+});

@@ -296,7 +296,7 @@
     padding: 7px 8px;
     background: none;
     border: 0;
-    border-radius: var(--r-surface);
+    border-radius: var(--r-inner-3);
     text-align: left;
   }
   .thread:hover {
