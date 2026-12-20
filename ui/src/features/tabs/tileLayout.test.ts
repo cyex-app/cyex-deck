@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { leaf, leaves, move, split, type Split } from '../../lib/panels.ts';
-import { chatSideOf, shareOf, tileTree, turnedShares } from './tileLayout.ts';
+import { chatSideIn, chatSideOf, shareOf, tileTree, turnedShares } from './tileLayout.ts';
 
 const parts = { stream: true, chat: true, modview: false, side: 'right' as const, ratio: 0.28, modRow: true, modShare: 0.5 };
 
@@ -42,4 +42,17 @@ test('turned round, the stream keeps its 16:9 height above the chat', () => {
   assert.equal(Math.round(chat * 700), 700 - Math.round((420 * 9) / 16));
   assert.ok(Math.abs(stream + chat - 1) < 1e-9);
   assert.equal(turnedShares(split('row', [leaf('a'), leaf('b')]) as Split, { w: 1, h: 1 }), null);
+});
+
+test('V117-22 the chat side of the stream is found in any layout, hand-made too', () => {
+  for (const side of ['left', 'right', 'top', 'bottom'] as const) {
+    assert.equal(chatSideIn(tileTree({ ...parts, side })), side);
+    assert.equal(chatSideIn(tileTree({ ...parts, side, modview: true })), side, 'mod view in the stream area');
+  }
+  const three = tileTree({ ...parts, modview: true });
+  // The chat dropped under the mod view (left of the stream) is left of the stream.
+  assert.equal(chatSideIn(move(three, 'chat', 'modview', 'bottom')), 'left');
+  assert.equal(chatSideIn(move(three, 'chat', 'stream', 'top')), 'top');
+  assert.equal(chatSideIn(tileTree({ ...parts, chat: false })), null);
+  assert.equal(chatSideIn(tileTree({ ...parts, stream: false })), null);
 });

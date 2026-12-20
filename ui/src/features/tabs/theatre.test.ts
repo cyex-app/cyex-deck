@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { chatHiddenIn, chatToggle, escLeaves, headerHidden, REST_MS, stillHere, theatreTarget, toggled } from './theatre.ts';
+import { chatHiddenIn, chatToggle, chatToggleIcon, escLeaves, headerHidden, REST_MS, stillHere, theatreTarget, toggled } from './theatre.ts';
 
 const tiles = [
   { id: 'a', player: false },
@@ -88,4 +88,14 @@ test('V110-B11 the chat button fades after 1 s of rest and is square and see-thr
   assert.ok(src.includes('setTimeout(() => (resting = true), REST_MS)'), 'rests after REST_MS');
   assert.ok(src.includes('.body:hover .chat-toggle:not(.resting)'), 'hidden while resting');
   assert.ok(src.includes('border-radius: var(--radius);'), 'square corners');
+});
+
+test('V117-22 the chat button points into the chat on any side, and back out of it', () => {
+  assert.equal(chatToggleIcon('Hide chat', 'right'), 'arrowRightToBar');
+  assert.equal(chatToggleIcon('Show chat', 'right'), 'arrowLeftToBar');
+  assert.equal(chatToggleIcon('Hide chat', 'left'), 'arrowLeftToBar');
+  assert.equal(chatToggleIcon('Hide chat', 'top'), 'arrowUpToBar');
+  assert.equal(chatToggleIcon('Show chat', 'top'), 'arrowDownToBar');
+  assert.equal(chatToggleIcon('Hide chat', 'bottom'), 'arrowDownToBar');
+  assert.equal(chatToggleIcon('Show chat', 'bottom'), 'arrowUpToBar');
 });

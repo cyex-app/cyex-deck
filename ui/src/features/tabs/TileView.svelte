@@ -62,7 +62,7 @@
   import { tileCtx } from './menus';
   import TileActions from './TileActions.svelte';
   import { chatRoute, DEFAULT_RATIO, tabs, tiles } from './tabs.svelte';
-  import { chatSideOf, shareOf, TILE_PANELS, tileMin, tileTree, turnedShares } from './tileLayout';
+  import { chatSideIn, chatSideOf, shareOf, TILE_PANELS, tileMin, tileTree, turnedShares } from './tileLayout';
   import { whoName } from '../../lib/who.svelte';
 
   interface Props {
@@ -290,6 +290,10 @@
     chatKept ? tileTree({ stream: streamIn, chat: true, modview: modShown, side: shownSide, ratio, modRow, modShare }) : null,
   );
 
+  /** V117-22 The chat's side of the stream as laid out (a hand-made layout too), so the player's
+   * Hide chat button sits on that edge; while the chat is away, where it comes back. */
+  const chatAt = $derived(chatSideIn(shown) ?? chatSideIn(keptTree) ?? (custom ? chatSideIn(own?.base ?? null) : null) ?? shownSide);
+
   // V103-07 This tile's player over the mod view's stream panel, following it around.
   let hostRect = $state<Rect | null>(null);
   $effect(() => {
@@ -509,6 +513,7 @@
         onbringchat={chatPopped ? () => tabs.dockChat(tile.id) : undefined}
         bare={slot !== null}
         {popout}
+        {chatAt}
       />
     {:else}
       {@render beside()}

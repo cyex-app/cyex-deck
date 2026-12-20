@@ -70,5 +70,15 @@ export function chatToggle(
   return current !== null && hidden ? 'Show chat' : 'Hide chat';
 }
 
+/** V117-22 The Hide chat arrow runs into the chat's side; Show chat points back at the stream. */
+export function chatToggleIcon(
+  label: 'Hide chat' | 'Show chat',
+  side: 'left' | 'right' | 'top' | 'bottom',
+): 'arrowLeftToBar' | 'arrowRightToBar' | 'arrowUpToBar' | 'arrowDownToBar' {
+  const toward = { left: 'arrowLeftToBar', right: 'arrowRightToBar', top: 'arrowUpToBar', bottom: 'arrowDownToBar' } as const;
+  const away = { left: 'arrowRightToBar', right: 'arrowLeftToBar', top: 'arrowDownToBar', bottom: 'arrowUpToBar' } as const;
+  return (label === 'Hide chat' ? toward : away)[side];
+}
+
 /** V110-B11 How long the pointer may rest on the player before the Hide chat / Show chat button fades out. */
 export const REST_MS = 1000;
