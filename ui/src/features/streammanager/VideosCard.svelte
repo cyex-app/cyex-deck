@@ -299,7 +299,7 @@
     width: 80px;
     aspect-ratio: 16 / 9;
     overflow: hidden;
-    border-radius: var(--r-inner);
+    border-radius: var(--r-surface-2);
     background: var(--elevated-2);
   }
   /* A narrow panel gives the words the room. */

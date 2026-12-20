@@ -168,7 +168,7 @@
   .pic {
     position: relative;
     overflow: hidden;
-    border-radius: var(--r-inner-3);
+    border-radius: var(--r-surface);
   }
   .pic {
     align-self: flex-start;

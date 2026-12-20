@@ -395,7 +395,7 @@
   }
   .thumb {
     border: 1px solid color-mix(in srgb, var(--on-video) 50%, transparent);
-    border-radius: var(--r-inner-3);
+    border-radius: var(--r-surface);
     background-repeat: no-repeat;
   }
 </style>

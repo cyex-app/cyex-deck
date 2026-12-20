@@ -115,21 +115,21 @@
   .media .card {
     gap: 4px;
   }
-  .thumb {
+  .blob.thumb {
     aspect-ratio: 16 / 9;
     width: 100%;
-    border-radius: var(--r-inner-3);
+    border-radius: var(--r-surface-2);
   }
   .info {
     display: flex;
     gap: 10px;
     min-width: 0;
   }
-  .av {
+  .blob.av {
     flex: none;
     width: 32px;
     height: 32px;
-    border-radius: 50%;
+    border-radius: var(--r-avatar-2);
   }
   .text {
     display: flex;

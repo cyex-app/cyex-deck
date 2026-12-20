@@ -319,7 +319,7 @@
     height: 20px;
     padding: 0 3px 0 7px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-compact);
+    border-radius: var(--r-chip);
     background: var(--elevated);
     font-size: 0.72rem;
     white-space: nowrap;

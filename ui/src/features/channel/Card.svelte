@@ -51,7 +51,7 @@
     position: relative;
     aspect-ratio: 16 / 9;
     background: var(--surface);
-    border-radius: var(--r-inner-3);
+    border-radius: var(--r-surface);
     overflow: hidden;
   }
   img {

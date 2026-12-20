@@ -576,7 +576,7 @@
   .avatar {
     width: 16px;
     height: 16px;
-    border-radius: var(--r-fixed-3);
+    border-radius: var(--r-avatar);
   }
   .grid {
     display: flex;

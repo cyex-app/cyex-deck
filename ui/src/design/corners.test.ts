@@ -49,3 +49,42 @@ test('Rounded Stats days and Whisper threads use inset list highlights', () => {
   const thread = threads.match(/\.thread \{([^}]+)/)?.[1] ?? '';
   assert.ok(thread.includes('border-radius: var(--r-inner-3)'));
 });
+
+test('Profile pictures and story rings use the avatar token', () => {
+  const css = readFileSync('ui/src/design/tokens.css', 'utf8');
+  const [sharp, rounded] = css.split(":root[data-corners='rounded']");
+  assert.match(sharp, /--r-avatar: 3px/);
+  assert.match(rounded, /--r-avatar: 50%/);
+  for (const path of ['components/Avatar', 'features/player/StoryRing', 'features/emotes/EmoteMenu', 'features/usercard/Header']) {
+    assert.ok(readFileSync('ui/src/' + path + '.svelte', 'utf8').includes('border-radius: var(--r-avatar)'), path);
+  }
+});
+
+test('Stream, VOD and clip previews clip hover zoom and match their loading shape', () => {
+  for (const path of ['features/browse/StreamCard', 'features/channel/Card', 'components/Loading']) {
+    const source = readFileSync('ui/src/' + path + '.svelte', 'utf8');
+    const box = source.match(/\.(?:pic|thumb) \{([^}]+)\}/)?.[1] ?? '';
+    if (path === 'components/Loading') {
+      // A later generic .blob rule must not override the loading picture or avatar.
+      assert.ok(source.includes('.blob.thumb {') && source.includes('.blob.av {'));
+      assert.ok(box.includes('border-radius: var(--r-surface-2)'));
+      assert.ok(source.includes('border-radius: var(--r-avatar-2)'));
+    } else {
+      assert.ok(box.includes('border-radius: var(--r-surface)'), path);
+    }
+    if (path !== 'components/Loading') assert.match(box, /overflow: hidden/, path);
+  }
+});
+
+test('Channel controls and tags become pills only in Rounded', () => {
+  const css = readFileSync('ui/src/design/tokens.css', 'utf8');
+  const [sharp, rounded] = css.split(":root[data-corners='rounded']");
+  assert.ok(sharp.includes('--r-chip: 3px'));
+  assert.ok(rounded.includes('--r-chip: var(--r-pill)'));
+  const read = (name: string) => readFileSync('ui/src/' + name + '.svelte', 'utf8');
+  assert.equal(read('features/channel/StreamHeader').match(/border-radius: var\(--r-chip\)/g)?.length, 2);
+  for (const name of ['features/browse/StreamCard', 'components/FilterChips', 'features/streammanager/InfoCard']) {
+    assert.ok(read(name).includes('border-radius: var(--r-chip)'), name);
+  }
+  assert.ok(!read('components/Button').includes('--r-chip'));
+});

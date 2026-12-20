@@ -229,7 +229,7 @@
     padding: 0 7px;
     background: none;
     border: 0;
-    border-radius: var(--r-inner-3);
+    border-radius: var(--r-chip);
     color: var(--muted);
     font-size: 0.78rem;
     font-weight: 600;
@@ -269,7 +269,7 @@
     padding: 0 7px;
     background: none;
     border: 0;
-    border-radius: var(--r-control);
+    border-radius: var(--r-chip);
     color: var(--muted);
     font-size: 0.78rem;
     font-weight: 600;
@@ -278,6 +278,19 @@
   .sub-btn:hover {
     background: var(--surface-hover);
     color: var(--text);
+  }
+  :global([data-corners='rounded']) .sub-btn {
+    background: var(--surface);
+    padding-inline: 6px;
+  }
+  :global([data-corners='rounded']) .sub-btn:hover {
+    background: var(--surface-hover);
+  }
+  @container (min-width: 721px) {
+    :global([data-corners='rounded']) .sub-btn:first-child,
+    :global([data-corners='rounded']) nav button {
+      padding-inline: 10px;
+    }
   }
   @container (max-width: 720px) {
     .subs .name {

@@ -299,7 +299,7 @@
     width: 60px;
     height: 60px;
     overflow: hidden;
-    border-radius: var(--r-control);
+    border-radius: var(--r-avatar);
   }
   .blur :global(.avatar) {
     filter: blur(12px);

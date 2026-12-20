@@ -29,7 +29,7 @@
     padding: 1px 8px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: var(--r-control);
+    border-radius: var(--r-chip);
     color: var(--dim);
     font-size: 0.72rem;
     cursor: pointer;

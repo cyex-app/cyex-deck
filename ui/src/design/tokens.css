@@ -82,8 +82,11 @@
   /* Roles with a numeric suffix retain that exact Sharp radius. */
   --r-pill-8: 8px;
   --r-fixed-3: 3px;
+  --r-avatar: 3px;
+  --r-avatar-2: 2px;
   --r-control: 3px;
   --r-compact: 3px;
+  --r-chip: 3px;
   --r-inner: 2px;
   --r-inner-3: 3px;
   --r-preview-sharp: 1px;
@@ -156,8 +159,11 @@
 
 :root[data-corners='rounded'] {
   --r-pill-8: 999px;
+  --r-avatar: 50%;
+  --r-avatar-2: 50%;
   --r-control: 7px;
   --r-compact: 6px;
+  --r-chip: var(--r-pill);
   --r-inner: 5px;
   --r-inner-3: 5px;
   --r-hair: 2px;

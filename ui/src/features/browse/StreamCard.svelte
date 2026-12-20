@@ -100,7 +100,7 @@
     padding: 0;
     background: var(--surface);
     border: 0;
-    border-radius: var(--r-inner-3);
+    border-radius: var(--r-surface);
     overflow: hidden;
   }
   .picked .pic {
@@ -217,12 +217,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     padding: 0 7px;
-    /* V110-A16 A chip: 3 px corners, 24 px tall. */
+    /* V110-A16 Keep the tag height stable in both looks. */
     height: 24px;
     line-height: 22px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--r-control);
+    border-radius: var(--r-chip);
     color: var(--muted);
     font-size: 0.72rem;
   }
