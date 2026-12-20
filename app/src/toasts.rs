@@ -107,7 +107,7 @@ pub fn show(app: &AppHandle, pop: Pop) {
                 image: avatar.as_deref(),
                 button: pop.action.as_ref().map(|(label, _)| label.as_str()),
             };
-            let shown = notify::show(&toast, move |click| {
+            let on_click = move |click| {
                 // The body gives no button; a button press opens the action's target.
                 let what = match (click, &action) {
                     (Click::Button, Some((_, o))) => o.clone(),
@@ -117,13 +117,44 @@ pub fn show(app: &AppHandle, pop: Pop) {
                     windows::show_main(&click_app);
                 }
                 let _ = click_app.emit_to(MAIN, OPEN_EVENT, what);
-            });
-            if let Err(e) = shown {
+            };
+            // V117-21 Linux without a notification daemon (bare Hyprland or sway): the same
+            // words as an in-app card instead of nothing.
+            #[cfg(target_os = "linux")]
+            if !notify::deliver(&toast, on_click) {
+                in_app(&app, &pop);
+            }
+            #[cfg(not(target_os = "linux"))]
+            if let Err(e) = notify::show(&toast, on_click) {
                 eprintln!("toasts: {e}");
             }
         })
         .await;
     });
+}
+
+/// V117-21 The pop-up as a card in the app's corner. A live alert already drew its own card
+/// (the one with a tab button) when that kind is on, so it isn't drawn twice.
+#[cfg(target_os = "linux")]
+fn in_app(app: &AppHandle, pop: &Pop) {
+    use cyex_settings::Partition;
+    use cyex_settings::schema::Notifications;
+    if pop.action.is_some() {
+        let n: Notifications = app.state::<crate::settings::Settings>().read(Partition::Notifications);
+        if n.cards.live {
+            return;
+        }
+    }
+    crate::cards::show(
+        app,
+        crate::cards::Card {
+            kind: crate::cards::Kind::Notice,
+            title: pop.title.clone(),
+            text: pop.text.clone(),
+            image: pop.avatar.clone(),
+            open: pop.open.clone(),
+        },
+    );
 }
 
 /// V106-35 Whether the main window's taskbar button is flashing.

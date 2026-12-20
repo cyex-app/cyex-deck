@@ -399,6 +399,8 @@ pub fn text() -> String {
         None => "not checked (tcp server)",
     };
     let _ = writeln!(out, "sound server (PulseAudio / pipewire-pulse): {sound}");
+    // V117-21 Whether pop-ups have a desktop daemon to go through, or show as in-app cards.
+    let _ = writeln!(out, "{}", crate::sys::notify::status_line());
     let path_of = |n: &str| on_path(n).map(|p| p.display().to_string()).unwrap_or_else(|| "not found".into());
     let libfuse2 = ["/lib/x86_64-linux-gnu/libfuse.so.2", "/usr/lib/x86_64-linux-gnu/libfuse.so.2", "/usr/lib64/libfuse.so.2", "/usr/lib/libfuse.so.2"]
         .iter()

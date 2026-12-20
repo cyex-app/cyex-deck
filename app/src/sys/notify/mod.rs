@@ -26,6 +26,7 @@ pub enum Click {
 }
 
 /// Shows `toast`; `on_click` runs on the OS's thread when it's clicked. Silent.
+#[cfg_attr(not(windows), allow(dead_code))] // V117-21 Linux goes through `deliver`.
 pub fn show(toast: &Toast<'_>, on_click: impl Fn(Click) + Send + 'static) -> Result<(), String> {
     imp::show(toast, on_click)
 }
@@ -165,10 +166,173 @@ impl<H> Waiting<H> {
     }
 }
 
+/// V117-21 How long "no notification daemon" is believed before the bus is asked again.
+#[cfg(any(target_os = "linux", test))]
+const RECHECK: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// V117-21 What was last learnt about the notification daemon.
+#[cfg(any(target_os = "linux", test))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Seen {
+    Unknown,
+    /// Something answers on the bus (its name, for the debug report).
+    Up(String),
+    /// None found, or a send failed, at that moment.
+    Down(std::time::Instant),
+}
+
+/// V117-21 Where one toast went.
+#[cfg(any(target_os = "linux", test))]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Via {
+    /// The desktop's notification daemon took it.
+    System,
+    /// No daemon (bare Hyprland or sway without mako or dunst): the caller draws an in-app card.
+    InApp,
+}
+
+/// V117-21 The notification daemon, asked once and remembered. Down is believed for `RECHECK`,
+/// so a missing daemon costs one cheap bus question every 30 s at most, not one per toast.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) struct Watch {
+    seen: std::sync::Mutex<Seen>,
+}
+
+#[cfg(any(target_os = "linux", test))]
+impl Watch {
+    pub(crate) const fn new() -> Self {
+        Watch { seen: std::sync::Mutex::new(Seen::Unknown) }
+    }
+
+    fn get(&self) -> Seen {
+        self.seen.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    fn set(&self, s: Seen) {
+        *self.seen.lock().unwrap_or_else(|p| p.into_inner()) = s;
+    }
+
+    /// The daemon's name when it is believed up, else asks `probe` (unless it was found
+    /// missing less than `RECHECK` ago). Never holds the lock over `probe`.
+    pub(crate) fn daemon(&self, now: std::time::Instant, probe: impl FnOnce() -> Option<String>) -> Option<String> {
+        match self.get() {
+            Seen::Up(name) => Some(name),
+            Seen::Down(at) if now.saturating_duration_since(at) < RECHECK => None,
+            Seen::Down(_) | Seen::Unknown => match probe() {
+                Some(name) => {
+                    self.set(Seen::Up(name.clone()));
+                    Some(name)
+                }
+                None => {
+                    self.set(Seen::Down(now));
+                    None
+                }
+            },
+        }
+    }
+
+    /// Sends through the daemon when there is one; a missing daemon or a failed send means
+    /// `InApp` (and the next toast asks again after `RECHECK`).
+    pub(crate) fn deliver(
+        &self,
+        now: std::time::Instant,
+        probe: impl FnOnce() -> Option<String>,
+        send: impl FnOnce() -> Result<(), String>,
+    ) -> Via {
+        if self.daemon(now, probe).is_none() {
+            return Via::InApp;
+        }
+        match send() {
+            Ok(()) => Via::System,
+            Err(e) => {
+                eprintln!("notify: {e}");
+                self.set(Seen::Down(now));
+                Via::InApp
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+static WATCH: Watch = Watch::new();
+
+/// V117-21 Shows `toast` through the notification daemon; false when there is none (or the send
+/// failed), so the caller shows its in-app card instead. Blocking bus calls: call it off the UI thread.
+#[cfg(target_os = "linux")]
+pub fn deliver(toast: &Toast<'_>, on_click: impl Fn(Click) + Send + 'static) -> bool {
+    WATCH.deliver(std::time::Instant::now(), imp::daemon_name, || imp::show(toast, on_click)) == Via::System
+}
+
+/// V117-21 The debug report's line: "notifications: mako" or "notifications: none, in-app cards".
+#[cfg(target_os = "linux")]
+pub fn status_line() -> String {
+    match WATCH.daemon(std::time::Instant::now(), imp::daemon_name) {
+        Some(name) => format!("notifications: {name}"),
+        None => "notifications: none, in-app cards".to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
     use std::path::PathBuf;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn v117_21_a_daemon_present_sends_through_the_system() {
+        let w = Watch::new();
+        let sent = Cell::new(0);
+        let via = w.deliver(Instant::now(), || Some("mako".into()), || {
+            sent.set(sent.get() + 1);
+            Ok(())
+        });
+        assert_eq!((via, sent.get()), (Via::System, 1));
+        assert_eq!(w.get(), Seen::Up("mako".into()));
+    }
+
+    #[test]
+    fn v117_21_no_daemon_means_an_in_app_card_and_no_send() {
+        let w = Watch::new();
+        let sent = Cell::new(0);
+        let via = w.deliver(Instant::now(), || None, || {
+            sent.set(1);
+            Ok(())
+        });
+        assert_eq!((via, sent.get()), (Via::InApp, 0));
+    }
+
+    #[test]
+    fn v117_21_a_send_error_falls_back_and_marks_the_daemon_down() {
+        let w = Watch::new();
+        let t = Instant::now();
+        assert_eq!(w.deliver(t, || Some("dunst".into()), || Err("gone".into())), Via::InApp);
+        assert!(matches!(w.get(), Seen::Down(_)));
+        // Believed down until RECHECK: no probe, no send.
+        let probed = Cell::new(false);
+        let via = w.deliver(t + Duration::from_secs(5), || { probed.set(true); Some("dunst".into()) }, || Ok(()));
+        assert_eq!((via, probed.get()), (Via::InApp, false));
+    }
+
+    #[test]
+    fn v117_21_a_daemon_that_starts_later_is_found_after_the_recheck() {
+        let w = Watch::new();
+        let t = Instant::now();
+        assert_eq!(w.deliver(t, || None, || Ok(())), Via::InApp);
+        let later = t + RECHECK + Duration::from_secs(1);
+        assert_eq!(w.deliver(later, || Some("mako".into()), || Ok(())), Via::System);
+    }
+
+    #[test]
+    fn v117_21_a_known_daemon_is_not_asked_again() {
+        let w = Watch::new();
+        let t = Instant::now();
+        w.deliver(t, || Some("mako".into()), || Ok(()));
+        let probed = Cell::new(false);
+        let via = w.deliver(t, || { probed.set(true); None }, || Ok(()));
+        assert_eq!((via, probed.get()), (Via::System, false));
+        assert_eq!(w.daemon(t, || None).as_deref(), Some("mako"));
+    }
 
     #[test]
     fn l140_a_click_after_the_insert_runs_its_handler() {

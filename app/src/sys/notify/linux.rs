@@ -109,6 +109,44 @@ fn listen(signals: MessageIterator, pending: &Pending, conn: &Connection) {
     }
 }
 
+/// V117-21 The notification daemon's name when one can take a toast: the process that owns
+/// the bus name (its `comm`, e.g. "mako"), or "on demand" when the bus can start one. None on
+/// a bare compositor. One or two bus calls, each bounded by `CALL_TIMEOUT`.
+pub(crate) fn daemon_name() -> Option<String> {
+    let conn = &bus().ok()?.conn;
+    let owner = name_owner(conn, DEST);
+    if let Some(owner) = owner {
+        let pid = conn
+            .call_method(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                Some("org.freedesktop.DBus"),
+                "GetConnectionUnixProcessID",
+                &owner.as_str(),
+            )
+            .ok()
+            .and_then(|m| m.body().deserialize::<u32>().ok());
+        let comm = pid
+            .and_then(|p| std::fs::read_to_string(format!("/proc/{p}/comm")).ok())
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
+        return Some(comm.unwrap_or_else(|| "running".into()));
+    }
+    // Mako, dunst and others are often started by the bus on the first call.
+    let activatable = conn
+        .call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "ListActivatableNames",
+            &(),
+        )
+        .ok()
+        .and_then(|m| m.body().deserialize::<Vec<String>>().ok())
+        .is_some_and(|names| names.iter().any(|n| n == DEST));
+    activatable.then(|| "starts on demand".into())
+}
+
 pub fn buttons_supported() -> bool {
     bus().is_ok_and(|b| b.actions)
 }
