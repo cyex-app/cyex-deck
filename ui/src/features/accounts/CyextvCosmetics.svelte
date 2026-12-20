@@ -154,7 +154,7 @@
   .box {
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .box.state {
     display: flex;
@@ -197,7 +197,7 @@
     padding: 4px 8px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--text);
     text-align: left;
     transition: border-color var(--fast);

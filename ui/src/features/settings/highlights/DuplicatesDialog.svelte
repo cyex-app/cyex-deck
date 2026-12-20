@@ -111,7 +111,7 @@
     max-height: 240px;
     overflow-y: auto;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   li {
     display: flex;

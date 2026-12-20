@@ -1279,7 +1279,7 @@
     padding: 0 12px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     box-shadow: var(--shadow-pop);
     font-size: 0.8rem;
     font-weight: 600;

@@ -62,7 +62,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .ring {
     box-shadow: inset 0 0 0 2px var(--dim);
@@ -72,6 +72,6 @@
   }
   .ring :global(.avatar),
   .plain :global(.avatar) {
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
   }
 </style>

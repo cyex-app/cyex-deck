@@ -33,7 +33,7 @@
     padding: 0;
     background: var(--border-strong);
     border: 0;
-    border-radius: var(--radius-pill);
+    border-radius: var(--r-pill);
     transition: background var(--fast);
   }
   /* Light mode: the off track must read against white. */
@@ -57,7 +57,7 @@
     left: 9px;
     width: 2px;
     height: 8px;
-    border-radius: 1px;
+    border-radius: var(--r-hair);
     background: var(--accent-ink);
   }
   .toggle.neutral.on::before {

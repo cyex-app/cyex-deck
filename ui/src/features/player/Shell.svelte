@@ -204,7 +204,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--on-video);
     opacity: 0.9;
   }

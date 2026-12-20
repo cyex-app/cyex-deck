@@ -79,9 +79,23 @@
   --text-hint: 0.78rem;
   --text-label: 0.68rem;
 
-  --radius: 3px;
-  --radius-sm: 2px;
-  --radius-pill: 999px;
+  /* Roles with a numeric suffix retain that exact Sharp radius. */
+  --r-pill-8: 8px;
+  --r-fixed-3: 3px;
+  --r-control: 3px;
+  --r-inner: 2px;
+  --r-inner-3: 3px;
+  --r-hair: 1px;
+  --r-dialog: 3px;
+  --r-surface: 3px;
+  --r-hair-2: 2px;
+  --r-pill: 999px;
+  --r-scroll-3: 3px;
+  --r-fixed-2: 2px;
+  --r-fixed-4: 4px;
+  --r-surface-2: 2px;
+  --r-inner-1: 1px;
+  --r-hair-3: 3px;
   --chrome-h: 38px;
 
   /* Motion: hovers and small state changes, things that appear, things that travel. */
@@ -135,6 +149,20 @@
 }
 .pale-edge {
   filter: var(--edge-pale);
+}
+
+:root[data-corners='rounded'] {
+  --r-pill-8: 999px;
+  --r-control: 6px;
+  --r-inner: 4px;
+  --r-inner-3: 4px;
+  --r-hair: 2px;
+  --r-dialog: 10px;
+  --r-surface: 8px;
+  --r-scroll-3: 999px;
+  --r-surface-2: 8px;
+  --r-inner-1: 4px;
+  --r-hair-3: 2px;
 }
 
 :root[data-theme='light'],
@@ -259,7 +287,7 @@ body {
   height: 32px;
   padding: 0 14px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--r-control);
   background: var(--surface);
   color: var(--text);
   font-weight: 600;
@@ -304,7 +332,7 @@ h2 {
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border: 2px solid transparent;
-  border-radius: var(--radius);
+  border-radius: var(--r-scroll-3);
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -326,7 +354,7 @@ h2 {
   padding: 0 10px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--r-control);
   outline: none;
   transition: border-color var(--fast);
 }

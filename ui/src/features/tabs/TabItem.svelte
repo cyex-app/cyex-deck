@@ -237,7 +237,7 @@
     min-width: 0;
     height: var(--tab-h);
     padding: 0 var(--tab-pad);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-size: var(--tab-font);
     font-weight: 600;
     color: var(--muted);
@@ -340,7 +340,7 @@
     right: min(6px, var(--tab-pad));
     bottom: 1px;
     height: 2px;
-    border-radius: 1px;
+    border-radius: var(--r-hair);
     background: var(--group);
   }
   /* Side lists keep the same underline: no coloured bar down the left edge. */
@@ -448,7 +448,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--dim);
   }
   .x:hover {
@@ -469,7 +469,7 @@
     top: 3px;
     bottom: 3px;
     width: 2px;
-    border-radius: 1px;
+    border-radius: var(--r-hair);
     /* V106 s2-3 Accent text is kept readable on the page; the fill can be near the page color. */
     background: var(--accent-text);
   }
@@ -490,7 +490,7 @@
     left: calc(-1 * var(--bar-pad, 6px));
     right: calc(-1 * var(--bar-pad, 6px));
     height: 2px;
-    border-radius: 1px;
+    border-radius: var(--r-hair);
     background: var(--accent-text);
     pointer-events: none;
   }

@@ -44,7 +44,7 @@
     gap: 2px;
     padding: 2px;
     background: var(--scrim-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   button {
     display: grid;
@@ -54,7 +54,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--on-video-dim);
   }
   button:hover {

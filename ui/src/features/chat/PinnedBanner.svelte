@@ -377,7 +377,7 @@
     padding: 7px 8px 7px 10px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     color: var(--muted);
     position: relative;
     overflow: hidden;
@@ -485,7 +485,7 @@
   .name,
   .pinner {
     cursor: pointer;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
   }
   .name:hover,
   .pinner:hover {

@@ -229,7 +229,7 @@
     min-height: 48px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     color: var(--muted);
     font-size: calc(var(--chat-size) * 0.9);
     line-height: 1.3;
@@ -264,7 +264,7 @@
     color: var(--text);
     font-weight: 700;
     cursor: pointer;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0;

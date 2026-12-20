@@ -81,7 +81,7 @@
     gap: 8px;
     padding: 2px 4px;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: none;
     color: inherit;
     font: inherit;

@@ -87,7 +87,7 @@ test('V110-B11 the chat button fades after 1 s of rest and is square and see-thr
   const src = readFileSync(new URL('../channel/StreamSide.svelte', import.meta.url), 'utf8');
   assert.ok(src.includes('setTimeout(() => (resting = true), REST_MS)'), 'rests after REST_MS');
   assert.ok(src.includes('.body:hover .chat-toggle:not(.resting)'), 'hidden while resting');
-  assert.ok(src.includes('border-radius: var(--radius);'), 'square corners');
+  assert.ok(src.includes('border-radius: var(--r-control);'), 'square corners');
 });
 
 test('V117-22 the chat button points into the chat on any side, and back out of it', () => {

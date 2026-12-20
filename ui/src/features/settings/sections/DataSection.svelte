@@ -411,7 +411,7 @@
     margin-top: 10px;
     padding: 10px 12px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     background: var(--surface);
   }
   .review p {

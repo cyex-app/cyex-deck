@@ -267,7 +267,7 @@
     flex-direction: column;
     gap: 6px;
     padding: 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   li:hover {
     background: var(--row-hover);
@@ -287,7 +287,7 @@
     height: 28px;
     display: grid;
     place-items: center;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .icon img {
     width: 20px;

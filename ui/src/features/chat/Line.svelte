@@ -448,7 +448,7 @@
     margin: 2px 0 0 10px;
     padding: 0 4px;
     border: 0;
-    border-radius: 3px;
+    border-radius: var(--r-control);
     background: none;
     color: var(--dim);
     font: inherit;
@@ -564,7 +564,7 @@
   .repeat {
     margin-left: 6px;
     padding: 0 4px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: color-mix(in srgb, var(--red) 18%, transparent);
     color: var(--red);
     font: 700 0.8em var(--font-mono);
@@ -603,7 +603,7 @@
   .effect {
     margin: 4px 6px;
     padding: 6px 10px;
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
     isolation: isolate;
     overflow: hidden;
   }
@@ -622,7 +622,7 @@
     content: '';
     position: absolute;
     inset: 4px;
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
     background: var(--bg);
     opacity: 0.88;
   }
@@ -762,7 +762,7 @@
     display: none;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: 2px;
+    border-radius: var(--r-surface-2);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
   }
   .line:hover .acts,
@@ -777,7 +777,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: 1px;
+    border-radius: var(--r-inner-1);
     color: var(--muted);
   }
   .acts button:hover {
@@ -814,7 +814,7 @@
     z-index: -1;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
   }
   .end-reply > button:hover {
@@ -846,7 +846,7 @@
   }
   .end-reply:global([data-dock]) > button::before {
     inset: 0;
-    border-radius: 2px;
+    border-radius: var(--r-hair-2);
   }
   /* V101-33 Mod mode's buttons, in front of the line. */
   .mods {
@@ -863,7 +863,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
     color: var(--dim);
   }
   .mb:hover {

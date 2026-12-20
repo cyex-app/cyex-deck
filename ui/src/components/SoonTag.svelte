@@ -17,7 +17,7 @@
     padding: 0 6px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
     font-size: 0.7rem;
     font-weight: 600;

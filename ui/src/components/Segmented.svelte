@@ -65,7 +65,7 @@
     gap: 2px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .seg.wrap {
     flex-wrap: wrap;
@@ -106,7 +106,7 @@
     padding: 0 10px;
     background: none;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--muted);
     font-size: 0.8rem;
     font-weight: 600;

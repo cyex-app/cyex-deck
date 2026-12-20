@@ -183,7 +183,7 @@
     overflow: hidden;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     transition: border-color var(--fast);
   }
   .item:hover {
@@ -229,7 +229,7 @@
     max-width: 100%;
     padding: 0 6px;
     background: var(--paint-back);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .nm {
     overflow: hidden;
@@ -282,7 +282,7 @@
     padding: 0 10px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     transition:
       background var(--fast),
       border-color var(--fast);

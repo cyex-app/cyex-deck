@@ -107,7 +107,7 @@
     display: block;
     height: 0.7em;
     background: var(--surface-hover);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-hair-2);
   }
   .bar.tall {
     height: 0.9em;
@@ -168,7 +168,7 @@
   .pic {
     position: relative;
     overflow: hidden;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .pic {
     align-self: flex-start;

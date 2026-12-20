@@ -312,7 +312,7 @@
     /* V110-B11 Square and see-through: the stream stays visible behind it. */
     background: color-mix(in srgb, var(--elevated) 65%, transparent);
     border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     opacity: 0;
     /* V110-B11 Fades out slowly (going away is never urgent), comes back quickly. */
@@ -382,7 +382,7 @@
     padding: 1px 8px;
     background: var(--accent-dim);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--accent-text);
     font-size: 0.75rem;
     font-weight: 600;

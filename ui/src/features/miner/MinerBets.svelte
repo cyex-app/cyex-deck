@@ -110,7 +110,7 @@
     flex: none;
     padding: 1px 8px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.78rem;
     font-variant-numeric: tabular-nums;

@@ -469,7 +469,7 @@
     min-height: 0;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
   }
   .top {
@@ -496,7 +496,7 @@
     padding: 0 8px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
     font-size: 0.78rem;
     font-weight: 600;
@@ -576,7 +576,7 @@
   .avatar {
     width: 16px;
     height: 16px;
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
   }
   .grid {
     display: flex;
@@ -592,7 +592,7 @@
     padding: 2px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .cell:hover {
     background: var(--surface-hover);
@@ -656,7 +656,7 @@
     right: 1px;
     padding: 1px 4px;
     background: var(--elevated-2);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
     font-size: 0.68rem;
     font-weight: 700;

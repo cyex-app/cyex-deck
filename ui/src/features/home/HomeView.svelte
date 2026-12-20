@@ -250,7 +250,7 @@
     padding: 0 8px 0 4px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font-size: 0.8rem;
   }
@@ -323,7 +323,7 @@
     padding: 10px 12px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     color: var(--muted);
     font-size: 0.85rem;
   }

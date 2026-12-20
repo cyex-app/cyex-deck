@@ -100,7 +100,7 @@
     padding: 0;
     background: var(--surface);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     overflow: hidden;
   }
   .picked .pic {
@@ -120,7 +120,7 @@
     position: absolute;
     padding: 0 5px;
     background: var(--scrim-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--on-video);
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
@@ -222,7 +222,7 @@
     line-height: 22px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.72rem;
   }

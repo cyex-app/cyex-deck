@@ -154,7 +154,7 @@
     gap: 6px 12px;
     padding: 10px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .lbl {
     color: var(--dim);
@@ -188,7 +188,7 @@
     overflow: hidden;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: var(--text-hint);
     white-space: nowrap;

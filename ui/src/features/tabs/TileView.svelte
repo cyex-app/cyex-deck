@@ -589,7 +589,7 @@
     transform: translateX(-50%);
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
     color: var(--text);
     font-size: 0.78rem;
@@ -648,7 +648,7 @@
     padding: 2px 8px;
     background: var(--accent-dim);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--accent-text);
     font-size: 0.75rem;
     font-weight: 600;
@@ -659,7 +659,7 @@
     z-index: var(--z-panel);
     background: var(--accent-wash);
     border: 2px solid var(--accent-border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     pointer-events: none;
   }
   .center {

@@ -346,7 +346,7 @@
     align-items: center;
     gap: 10px;
     padding: 4px 0 4px 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   /* The same width and centre as the matrix's last column, so the switches line up. */
   .tg {
@@ -374,7 +374,7 @@
     padding: 4px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font: inherit;
     text-align: left;

@@ -340,7 +340,7 @@
     max-height: calc(90vh - 12px);
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-dialog);
     overflow: hidden;
   }
@@ -365,7 +365,7 @@
     padding: 0 10px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     text-align: left;
     color: var(--text);
   }

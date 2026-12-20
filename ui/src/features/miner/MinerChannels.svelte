@@ -479,7 +479,7 @@
     padding: 4px 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     color: inherit;
     font: inherit;
     white-space: nowrap;
@@ -558,7 +558,7 @@
   .bar {
     height: 6px;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     overflow: hidden;
   }
   .bar span {

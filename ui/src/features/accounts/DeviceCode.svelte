@@ -78,7 +78,7 @@
     padding: 16px 18px;
     background: var(--surface);
     border: 1px solid var(--accent-border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .lead {
     margin: 0 0 8px;

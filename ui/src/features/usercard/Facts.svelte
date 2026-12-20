@@ -193,7 +193,7 @@
     width: 14px;
     height: 14px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .hex {
     font-variant-numeric: tabular-nums;
@@ -207,7 +207,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--dim);
   }
   .cp:hover {

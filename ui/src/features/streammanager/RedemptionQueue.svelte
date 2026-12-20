@@ -203,7 +203,7 @@
     align-items: flex-start;
     gap: 8px;
     padding: 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   li:hover {
     background: var(--row-hover);

@@ -54,7 +54,7 @@
     gap: 2px;
     background: var(--elevated-2);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     box-shadow: var(--shadow-pop);
     pointer-events: none;
     animation: in var(--fast) ease-out;
@@ -75,7 +75,7 @@
     padding: 2px 8px;
     background: var(--surface-hover);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font-size: 0.74rem;
     cursor: pointer;

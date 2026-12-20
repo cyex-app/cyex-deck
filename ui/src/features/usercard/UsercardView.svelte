@@ -424,7 +424,7 @@
     height: 26px;
     padding: 2px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: var(--surface);
     cursor: pointer;
   }

@@ -820,7 +820,7 @@
     padding: 2px 4px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     font-weight: 700;
   }
   .channel:hover {
@@ -860,7 +860,7 @@
     padding: 1px 6px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.72rem;
     font-weight: 600;

@@ -166,7 +166,7 @@
     gap: 6px;
     background: none;
     border: 1px dashed var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     box-sizing: border-box;
     width: 176px;
     height: 56px;

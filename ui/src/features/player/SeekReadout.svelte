@@ -57,7 +57,7 @@
     transform: translateX(-50%);
     z-index: 3;
     padding: 4px 10px;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: var(--scrim-strong);
     color: var(--on-video);
     font-size: 0.85rem;

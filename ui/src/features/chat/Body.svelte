@@ -168,7 +168,7 @@
     min-width: 96px;
     min-height: 72px;
     background: var(--surface-hover);
-    border-radius: 4px;
+    border-radius: var(--r-fixed-4);
   }
   .gif-wrap:hover .gif {
     filter: brightness(0.85);
@@ -184,7 +184,7 @@
   /* V110-C57 A matched word of a "colour only the matched words" rule. */
   .word {
     background: color-mix(in srgb, var(--hl, var(--accent-line)) 38%, transparent);
-    border-radius: 2px;
+    border-radius: var(--r-fixed-2);
   }
   /* V110-F93 No tint in Windows contrast themes: an outline marks the word. */
   @media (forced-colors: active) {
@@ -250,7 +250,7 @@
     padding: 0 7px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-weight: 600;
     line-height: 1.5;
   }

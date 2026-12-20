@@ -57,7 +57,7 @@
   .art {
     aspect-ratio: 3 / 4;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     overflow: hidden;
   }
   .initials {

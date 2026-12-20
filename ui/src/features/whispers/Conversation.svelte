@@ -336,7 +336,7 @@
   }
   .tag {
     padding: 1px 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: var(--surface);
     color: var(--dim);
     font-size: 11px;

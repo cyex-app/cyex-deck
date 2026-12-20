@@ -41,7 +41,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
   }
   .trigger:hover,

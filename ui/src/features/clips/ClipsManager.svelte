@@ -330,7 +330,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 10px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   li:hover {
     background: var(--row-hover);
@@ -358,7 +358,7 @@
     width: 96px;
     aspect-ratio: 16 / 9;
     overflow: hidden;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     background: var(--elevated-2);
   }
   @container (max-width: 360px) {
@@ -376,7 +376,7 @@
     right: 3px;
     bottom: 3px;
     padding: 0 4px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     background: var(--scrim-strong);
     color: var(--on-video);
     font-family: var(--font-mono);

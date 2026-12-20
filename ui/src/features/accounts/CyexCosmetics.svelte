@@ -493,7 +493,7 @@
     container-type: inline-size;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .box.state {
     display: flex;
@@ -630,7 +630,7 @@
     width: 72px;
     height: 72px;
     object-fit: contain;
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
   }
   .own-pic.empty {
     box-sizing: border-box;
@@ -676,7 +676,7 @@
     width: 24px;
     height: 24px;
     object-fit: contain;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .thumb.empty {
     box-sizing: border-box;
@@ -754,7 +754,7 @@
     display: block;
     background: linear-gradient(90deg, var(--surface-hover) 25%, var(--elevated-2) 50%, var(--surface-hover) 75%);
     background-size: 300% 100%;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     animation: shimmer 1.4s ease-in-out infinite;
   }
   .blob.card {

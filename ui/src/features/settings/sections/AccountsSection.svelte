@@ -118,7 +118,7 @@
     gap: 12px;
     padding: 10px 14px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     transition: border-color var(--fast);
   }
   .place {

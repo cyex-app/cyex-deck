@@ -174,7 +174,7 @@
     max-width: 100%;
     display: flex;
     background: #000;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     overflow: hidden;
     color: var(--on-video);
   }
@@ -197,7 +197,7 @@
     flex: 1;
     height: 3px;
     background: var(--on-video-faint);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-hair-2);
     overflow: hidden;
   }
   /* V106-20 transform only, so the bar never triggers layout. */
@@ -231,7 +231,7 @@
   .subs {
     padding: 0 5px;
     background: var(--twitch);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     font-size: 0.7rem;
     font-weight: 700;
     opacity: 1 !important;

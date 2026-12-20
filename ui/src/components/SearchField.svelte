@@ -141,7 +141,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--dim);
     transition:
       background var(--fast),

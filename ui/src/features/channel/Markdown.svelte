@@ -74,7 +74,7 @@
   code {
     padding: 0 3px;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-family: var(--font-mono);
     font-size: 0.8rem;
   }

@@ -223,7 +223,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 4px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .row:hover {
     background: var(--row-hover);

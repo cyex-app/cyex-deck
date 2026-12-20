@@ -154,6 +154,6 @@
     vertical-align: -3px;
   }
   .tile {
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-fixed-2);
   }
 </style>

@@ -70,7 +70,7 @@
     /* V1051-03 Light: a soft grey, so pale paints stay visible. */
     background: var(--paint-back);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     color: var(--text);
     /* The time stays readable on the grey. */
     --dim: var(--paint-dim);

@@ -319,7 +319,7 @@
     height: 20px;
     padding: 0 3px 0 7px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: var(--elevated);
     font-size: 0.72rem;
     white-space: nowrap;
@@ -328,7 +328,7 @@
     display: inline-flex;
     padding: 1px;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: transparent;
     color: var(--dim);
     cursor: pointer;
@@ -348,7 +348,7 @@
     max-height: 180px;
     overflow: auto;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .hits button {
     display: flex;
@@ -365,7 +365,7 @@
     background: var(--row-hover);
   }
   .hits img {
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     flex-shrink: 0;
   }
 </style>

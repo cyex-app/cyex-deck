@@ -74,7 +74,7 @@
     opacity: 0;
     appearance: none;
     background: linear-gradient(to right, var(--on-video) var(--fill), var(--on-video-faint) var(--fill));
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-hair-2);
     transition:
       width var(--fast) var(--ease),
       opacity var(--fast);
@@ -104,7 +104,7 @@
     overflow: hidden;
     background: none;
     border: 0 solid color-mix(in srgb, var(--on-video) 60%, transparent);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: color-mix(in srgb, var(--on-video) 85%, transparent);
     font-size: 0.72rem;
     font-weight: 600;

@@ -135,7 +135,7 @@
     padding: 0 4px 0 9px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font: 0.78rem var(--font-mono);
   }
   .chip button {

@@ -99,14 +99,14 @@
   .track {
     height: 6px;
     background: var(--neutral-chip);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
     background: var(--accent-line);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
   }
   .time,
   .share {
@@ -126,13 +126,13 @@
   .skel .pic {
     width: var(--st-pic);
     height: var(--st-pic);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: var(--neutral-chip);
   }
   .skel .line {
     flex: 1;
     height: 8px;
     background: var(--neutral-chip);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
   }
 </style>

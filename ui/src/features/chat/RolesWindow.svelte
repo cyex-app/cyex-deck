@@ -301,7 +301,7 @@
   .row {
     display: flex;
     align-items: center;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .row:hover {
     background: var(--elevated-2);

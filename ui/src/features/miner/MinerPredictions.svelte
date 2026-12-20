@@ -61,7 +61,7 @@
     container-type: inline-size;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   header {
     display: flex;

@@ -167,7 +167,7 @@
     padding: 3px 6px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font-size: 0.78rem;
   }
@@ -195,7 +195,7 @@
   .len {
     padding: 0 4px;
     background: var(--bg);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
   }

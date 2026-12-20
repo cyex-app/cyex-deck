@@ -53,7 +53,7 @@
     background: color-mix(in srgb, var(--elevated) 78%, transparent);
     backdrop-filter: blur(14px) saturate(1.2);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
     font-size: 0.85rem;
     pointer-events: auto;
@@ -85,7 +85,7 @@
   .count {
     margin-left: 8px;
     padding: 0 5px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--r-pill);
     background: var(--surface-hover);
     color: var(--muted);
     font-size: 0.75rem;

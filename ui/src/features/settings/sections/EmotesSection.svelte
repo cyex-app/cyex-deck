@@ -188,7 +188,7 @@
     padding: 0;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
   }
   .order button:disabled {
@@ -209,7 +209,7 @@
     padding: 0 4px 0 10px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-size: 0.82rem;
   }
   .src {

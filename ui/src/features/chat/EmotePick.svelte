@@ -96,7 +96,7 @@
     padding: 0;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .cell img {
     width: 28px;

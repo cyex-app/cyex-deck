@@ -326,7 +326,7 @@
     padding: 4px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
   }
   .pcard {
@@ -370,7 +370,7 @@
     padding: 6px 8px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     text-align: left;
   }
   .result:hover {

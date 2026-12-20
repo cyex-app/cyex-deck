@@ -254,7 +254,7 @@
     padding: 4px 6px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 12px;
   }
@@ -296,7 +296,7 @@
     padding: 7px 8px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     text-align: left;
   }
   .thread:hover {
@@ -362,7 +362,7 @@
     flex: none;
     min-width: 17px;
     padding: 0 5px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--r-pill);
     background: var(--accent);
     color: var(--accent-ink);
     font-size: 10px;

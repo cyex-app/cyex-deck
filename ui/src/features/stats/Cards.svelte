@@ -51,7 +51,7 @@
     padding: 10px 12px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .what,
   .sub {
@@ -74,7 +74,7 @@
   b.wait {
     width: 60%;
     background: var(--neutral-chip);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .sub {
     font-variant-numeric: tabular-nums;

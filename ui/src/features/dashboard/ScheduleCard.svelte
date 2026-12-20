@@ -261,7 +261,7 @@
     margin: 8px;
     padding: 6px 10px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-size: 0.85rem;
   }
   .vform {
@@ -296,7 +296,7 @@
   }
   li {
     padding: 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   li:hover {
     background: var(--row-hover);

@@ -214,7 +214,7 @@
     gap: 2px;
     padding: 6px 8px;
     background: var(--bg);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   /* V113-09 The outcome colour is a dot before the name, not a side bar. */
   .outcomes li.blue {

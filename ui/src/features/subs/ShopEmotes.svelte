@@ -73,7 +73,7 @@
     margin-left: -9px;
     padding: 0 9px 0 4px;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: none;
     color: var(--text);
     font-size: 0.8rem;
@@ -116,7 +116,7 @@
     place-items: center;
     width: 56px;
     height: 56px;
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
     background: var(--surface);
     overflow: hidden;
   }

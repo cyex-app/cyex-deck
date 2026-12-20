@@ -168,7 +168,7 @@
     padding: 6px 8px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font-size: 0.82rem;
     resize: vertical;

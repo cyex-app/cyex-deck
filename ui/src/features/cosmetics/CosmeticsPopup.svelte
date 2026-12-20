@@ -66,7 +66,7 @@
     height: min(520px, calc(100% - 16px));
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     outline: none;
     box-shadow: var(--shadow-pop);
   }

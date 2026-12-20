@@ -123,7 +123,7 @@
     padding: 0 8px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--text);
     text-align: left;
   }
@@ -147,7 +147,7 @@
     flex: none;
     padding: 0 5px;
     border: 1px solid var(--accent-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-surface-2);
     color: var(--text);
     font-size: var(--text-hint);
     line-height: 16px;
@@ -166,7 +166,7 @@
     width: 22px;
     height: 14px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     overflow: hidden;
   }
   .sw.small {

@@ -113,7 +113,7 @@
     flex-direction: column;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-dialog);
     box-shadow: var(--shadow-dialog);
   }
   /* Only the dialog box itself; what's inside keeps its ring. */

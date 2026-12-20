@@ -126,7 +126,7 @@
     padding: 6px;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     color: var(--muted);
     font-size: var(--text-hint);
     cursor: pointer;
@@ -158,7 +158,7 @@
     width: 78px;
     height: 46px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     overflow: hidden;
   }
   .pic i {
@@ -172,7 +172,7 @@
     right: 10px;
     top: 14px;
     height: 4px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-hair-2);
   }
   .pic u {
     position: absolute;
@@ -180,7 +180,7 @@
     width: 18px;
     top: 26px;
     height: 6px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-hair-2);
   }
   /* V117-10 The link field and its button sit on the right, like every other input. */
   .tools {

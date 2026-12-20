@@ -85,7 +85,7 @@
     overflow: hidden;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   img {
     position: absolute;
@@ -104,7 +104,7 @@
     top: 4px;
     left: 4px;
     padding: 1px 5px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: var(--live);
     color: #fff;
     font-size: 0.7rem;

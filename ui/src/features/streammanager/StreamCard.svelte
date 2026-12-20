@@ -84,7 +84,7 @@
     width: 100%;
     aspect-ratio: 16 / 9;
     object-fit: cover;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     background: var(--bg);
   }
   .preview.off {
@@ -105,7 +105,7 @@
   .stats div {
     padding: 6px 8px;
     background: var(--bg);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   dt {
     font-size: 0.7rem;
@@ -117,7 +117,7 @@
     display: block;
     min-width: 100%;
     cursor: pointer;
-    border-radius: 2px;
+    border-radius: var(--r-inner);
   }
   .val.off {
     color: var(--dim);

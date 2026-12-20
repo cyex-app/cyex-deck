@@ -929,7 +929,7 @@
     padding: 0;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
   }
   .more:hover,
@@ -952,7 +952,7 @@
     padding-right: 2px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   /* V108-C40b The lock stands where the box did; the box's frame goes, the buttons keep their spots. */
   .compose.locked {
@@ -1051,7 +1051,7 @@
     padding: 2px 8px;
     background: var(--surface);
     border: 1px dashed var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: var(--text-sub);
   }
@@ -1060,7 +1060,7 @@
     height: 34px;
     background: var(--surface);
     border: 1px dashed var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
   }
   .signin:hover {
@@ -1112,7 +1112,7 @@
     padding: 4px 9px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     box-shadow: var(--shadow-pop);
     font-size: 0.8rem;
     pointer-events: none;

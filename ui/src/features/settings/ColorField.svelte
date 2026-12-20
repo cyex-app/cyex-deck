@@ -83,7 +83,7 @@
     padding: 2px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     cursor: pointer;
   }
   .swatch::-webkit-color-swatch-wrapper {
@@ -91,7 +91,7 @@
   }
   .swatch::-webkit-color-swatch {
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
   }
   .hex {
     height: 30px;

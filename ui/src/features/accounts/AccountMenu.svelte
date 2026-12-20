@@ -128,7 +128,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .trigger:hover {
     background: var(--surface-hover);

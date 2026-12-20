@@ -71,7 +71,7 @@
     z-index: var(--z-panel);
     padding: 4px 10px 8px;
     background: var(--scrim-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     font-family: var(--font-mono);
     font-size: 0.72rem;
     color: var(--on-video-dim);

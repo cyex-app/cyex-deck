@@ -171,7 +171,7 @@
     container-type: inline-size;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   header {
     display: flex;
@@ -262,7 +262,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     color: var(--dim);
     cursor: grab;
   }
