@@ -9,6 +9,7 @@
   import { tooltip } from '../../components/tooltip.svelte';
   import { useClipArm } from './clipArm.svelte';
   import type { Chapter } from '../../ipc/bindings/Chapter';
+  import type { MutedPart } from '../../ipc/bindings/MutedPart';
   import type { PlayerSession } from '../../ipc/bindings/PlayerSession';
   import type { Storyboard } from '../../ipc/bindings/Storyboard';
   import type { Tile } from '../../ipc/bindings/Tile';
@@ -83,6 +84,8 @@
   let board = $state<Storyboard | null>(null);
   // V114-25
   let chapters = $state<Chapter[]>([]);
+  // V117-06
+  let muted = $state<MutedPart[]>([]);
   let time = $state(0);
   let duration = $state(0);
   let buffered = $state(0);
@@ -110,6 +113,7 @@
     engine = e;
     info = null;
     chapters = [];
+    muted = [];
     if (session) void playerIpc.close(session.id);
     session = null;
     const current = starts.begin();
@@ -124,8 +128,15 @@
         if (!current()) return void playerIpc.close(s.id);
         session = s;
         info = meta;
-        // V114-25 After the video starts loading; a failure just leaves the bar plain.
-        void playerIpc.chapters(id).then((c) => current() && (chapters = c)).catch(() => {});
+        // V114-25 V117-06 After the video starts loading; a failure just leaves the bar plain.
+        void playerIpc
+          .marks(id)
+          .then((m) => {
+            if (!current()) return;
+            chapters = m.chapters;
+            muted = m.muted;
+          })
+          .catch(() => {});
         // v1.07 No saved spot: the start. -1 put a VOD still recording at its live end.
         await e.start(s, settings.v.player.quality, last ?? 0);
       } catch {
@@ -356,7 +367,7 @@
     {#snippet bar()}
       {#if !mini}
         <div class="rows">
-          <SeekBar {duration} {time} {buffered} {chapters} storyboard={board} onwantpreview={() => void playerIpc.storyboard(id).then((b) => (board = b)).catch(() => {})} onseek={seek} />
+          <SeekBar {duration} {time} {buffered} {chapters} {muted} startedAt={info?.kind === 'archive' ? info.publishedAt : null} storyboard={board} onwantpreview={() => void playerIpc.storyboard(id).then((b) => (board = b)).catch(() => {})} onseek={seek} />
           <div class="row">
             <button class="ctl" aria-label={engine?.playing ? 'Pause' : 'Play'} use:tooltip={key('player.playPause', engine?.playing ? 'Pause' : 'Play')} onclick={controls.togglePlay}>
               <Icon name={engine?.playing ? 'pause' : 'play'} size={18} />

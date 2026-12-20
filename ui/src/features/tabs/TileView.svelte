@@ -457,6 +457,7 @@
       onlive={() => (shared.replay = false)}
       {actions}
       {onheaderdown}
+      paused={chatKept}
     />
   {:else}
     {#key `${tile.channel.login}/${tile.account}/${tile.filters.join()}`}

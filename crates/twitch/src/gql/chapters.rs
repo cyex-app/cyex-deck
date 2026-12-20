@@ -2,6 +2,9 @@
 //! moment Twitch lists with them. Public, no sign-in. Checked 2026/12/11: `moments` takes
 //! `momentRequestType: VIDEO_CHAPTER_MARKERS` (GAME_CHANGE is not in the enum); a video
 //! without chapters answers an empty list.
+//! V117-06 The same call brings the muted (DMCA) parts: `muteInfo { mutedSegmentConnection
+//! { nodes { offset duration } } }`, whole seconds, public. Checked 2026/12/19: a video with
+//! none answers `mutedSegmentConnection: null`; Twitch mutes in 180 s steps, so neighbours touch.
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -27,17 +30,67 @@ pub struct Chapter {
     pub art: Option<String>,
 }
 
-/// The chapters of a video, in time order. Empty when it has none or was deleted.
-pub async fn chapters(http: &Http, id: &str) -> Result<Vec<Chapter>> {
+/// V117-06 A stretch of a VOD whose sound Twitch muted.
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MutedPart {
+    /// Seconds from the video's start.
+    pub start: f32,
+    /// Seconds.
+    pub length: f32,
+}
+
+/// What the seek bar marks on a VOD: its chapters (V114-25) and its muted parts (V117-06).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct VodMarks {
+    pub chapters: Vec<Chapter>,
+    /// In time order, touching parts joined.
+    pub muted: Vec<MutedPart>,
+}
+
+/// A video's chapters and muted parts. Empty when it has none or was deleted.
+pub async fn marks(http: &Http, id: &str) -> Result<VodMarks> {
     let q = "query($id: ID!) { video(id: $id) { moments(momentRequestType: VIDEO_CHAPTER_MARKERS) { edges { node { \
              id description subDescription positionMilliseconds durationMilliseconds \
-             details { __typename ... on GameChangeMomentDetails { game { displayName boxArtURL(width: 40, height: 53) } } } } } } } }";
+             details { __typename ... on GameChangeMomentDetails { game { displayName boxArtURL(width: 40, height: 53) } } } } } } \
+             muteInfo { mutedSegmentConnection { nodes { offset duration } } } } }";
     let data: Data = query(http, Auth::PUBLIC, q, json!({ "id": id })).await?;
     Ok(parse(data))
 }
 
-fn parse(data: Data) -> Vec<Chapter> {
-    let edges = data.video.and_then(|v| v.moments).map(|m| m.edges).unwrap_or_default();
+fn parse(data: Data) -> VodMarks {
+    let Some(video) = data.video else { return VodMarks::default() };
+    let muted = video.mute_info.and_then(|m| m.muted_segment_connection).map(|c| c.nodes).unwrap_or_default();
+    VodMarks { chapters: parse_chapters(video.moments), muted: join_muted(muted) }
+}
+
+/// V117-06 In time order, empty and broken ones dropped, touching or overlapping ones joined.
+fn join_muted(nodes: Vec<Option<RawMuted>>) -> Vec<MutedPart> {
+    let mut parts: Vec<(i64, i64)> = nodes
+        .into_iter()
+        .flatten()
+        .filter_map(|n| {
+            let (offset, len) = (n.offset?, n.duration?);
+            let (a, b) = (offset.max(0), offset.saturating_add(len));
+            (b > a).then_some((a, b))
+        })
+        .collect();
+    parts.sort_unstable();
+    let mut out: Vec<(i64, i64)> = Vec::with_capacity(parts.len());
+    for (a, b) in parts {
+        match out.last_mut() {
+            Some(last) if a <= last.1 => last.1 = last.1.max(b),
+            _ => out.push((a, b)),
+        }
+    }
+    out.into_iter().map(|(a, b)| MutedPart { start: a as f32, length: (b - a) as f32 }).collect()
+}
+
+fn parse_chapters(moments: Option<Moments>) -> Vec<Chapter> {
+    let edges = moments.map(|m| m.edges).unwrap_or_default();
     let mut out: Vec<Chapter> = edges
         .into_iter()
         .filter_map(|e| e.node)
@@ -67,8 +120,29 @@ struct Data {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RawVideo {
     moments: Option<Moments>,
+    #[serde(default)]
+    mute_info: Option<MuteInfo>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MuteInfo {
+    muted_segment_connection: Option<MutedConnection>,
+}
+
+#[derive(Deserialize)]
+struct MutedConnection {
+    #[serde(default)]
+    nodes: Vec<Option<RawMuted>>,
+}
+
+#[derive(Deserialize)]
+struct RawMuted {
+    offset: Option<i64>,
+    duration: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -111,7 +185,11 @@ mod tests {
     use super::*;
 
     fn parsed(json: &str) -> Vec<Chapter> {
-        parse(serde_json::from_str(json).unwrap())
+        parse(serde_json::from_str(json).unwrap()).chapters
+    }
+
+    fn muted(json: &str) -> Vec<(f32, f32)> {
+        parse(serde_json::from_str(json).unwrap()).muted.into_iter().map(|m| (m.start, m.length)).collect()
     }
 
     #[test]
@@ -149,5 +227,30 @@ mod tests {
     fn none_or_deleted_is_empty() {
         assert!(parsed(r#"{"video":{"moments":{"edges":[]}}}"#).is_empty());
         assert!(parsed(r#"{"video":null}"#).is_empty());
+    }
+
+    // V117-06 Shaped like Twitch's answer for a real VOD (2026/12/19), out of order on purpose.
+    #[test]
+    fn muted_parts_come_sorted_and_joined() {
+        let m = muted(
+            r#"{"video":{"moments":{"edges":[]},"muteInfo":{"mutedSegmentConnection":{"nodes":[
+              {"duration":180,"offset":14403},{"duration":180,"offset":1980},{"duration":180,"offset":14223},
+              {"duration":180,"offset":14583},{"duration":184,"offset":18187},{"duration":100,"offset":18200}
+            ]}}}}"#,
+        );
+        assert_eq!(m, [(1980.0, 180.0), (14223.0, 540.0), (18187.0, 184.0)]);
+    }
+
+    #[test]
+    fn muted_parts_skip_broken_nodes_and_none_is_empty() {
+        let m = muted(
+            r#"{"video":{"muteInfo":{"mutedSegmentConnection":{"nodes":[
+              {"duration":0,"offset":10},{"duration":null,"offset":20},{"duration":30,"offset":-5},null
+            ]}}}}"#,
+        );
+        assert_eq!(m, [(0.0, 25.0)], "a part from before the start is cut there");
+        assert!(muted(r#"{"video":{"moments":null,"muteInfo":{"mutedSegmentConnection":null}}}"#).is_empty());
+        assert!(muted(r#"{"video":{"moments":null}}"#).is_empty());
+        assert!(muted(r#"{"video":null}"#).is_empty());
     }
 }

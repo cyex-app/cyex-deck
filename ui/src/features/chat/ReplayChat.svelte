@@ -1,5 +1,7 @@
 <!-- P8 A VOD's chat in step with the video. Twitch hands out about 50 lines from a point
-     in time, so they're fetched a little ahead as the video plays, and again after a seek. -->
+     in time, so they're fetched a little ahead as the video plays, and again after a seek.
+     V117-05 It sits in the chat's place, so it folds away and back like the chat; folded, it
+     stops where it is and fetches nothing until it shows again. -->
 <script lang="ts">
   import { onDestroy, tick, type Snippet } from 'svelte';
 
@@ -9,6 +11,7 @@
   import { catalogs } from './catalog.svelte';
   import { lineClick } from './clicks';
   import Line from './Line.svelte';
+  import { replayFetch } from './replayFetch';
   import Loading from '../../components/Loading.svelte';
 
   interface Props {
@@ -20,9 +23,18 @@
     onlive: () => void;
     actions?: Snippet;
     onheaderdown?: (e: PointerEvent) => void;
+    /** V117-05 Folded away (kept out of sight): no fetches, the lines stay as they are. */
+    paused?: boolean;
   }
 
-  let { videoId, time, login, name, onlive, actions, onheaderdown }: Props = $props();
+  let { videoId, time, login, name, onlive, actions, onheaderdown, paused = false }: Props = $props();
+
+  /** V117-05 The video's time while shown; held where it was while folded away. */
+  let held = 0;
+  const now = $derived.by(() => {
+    if (!paused) held = time;
+    return held;
+  });
 
   // svelte-ignore state_referenced_locally
   onDestroy(catalogs.loadChannel(login));
@@ -68,13 +80,13 @@
   }
 
   $effect(() => {
-    const t = time;
-    if (loading) return;
-    if (to < 0 || t < from - 2 || t > to + 60) void load(t, true);
-    else if (t > to - 20) void load(to, false);
+    const t = now;
+    const step = replayFetch({ t, from, to, loading, paused });
+    if (step === 'fresh') void load(t, true);
+    else if (step === 'more') void load(to, false);
   });
 
-  const shown = $derived(items.filter((i) => i.at <= time).slice(-150));
+  const shown = $derived(items.filter((i) => i.at <= now).slice(-150));
 
   $effect(() => {
     void shown;

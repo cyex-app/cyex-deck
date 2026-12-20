@@ -91,9 +91,10 @@
 
   const hushed = $derived(shared.overlay !== null || shared.stories);
   /** V110-B10 The button in the player that folds this tile's chat away and back.
-   *  V111-26 In every view, not only theatre; never in a pop-out. */
+   *  V111-26 In every view, not only theatre; never in a pop-out. V117-05 Over a VOD too: there the
+   *  chat is its replay, folded and shown again the same way. */
   const chatButton = $derived(
-    !bare && !popout && !tile.feed && page.kind === 'stream'
+    !bare && !popout && !tile.feed && (page.kind === 'stream' || page.kind === 'vod')
       ? chatToggle(theatre.tile, tile.id, tile.show, tabs.chats.has(tile.id), theatre.chatHidden)
       : null,
   );
