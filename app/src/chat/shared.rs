@@ -64,13 +64,25 @@ struct Current {
     who: Vec<SharedParticipant>,
 }
 
-/// A channel that is followed.
+/// V117-03 Channels followed per account. Shared chat's subscriptions need no permission, so each
+/// costs 1 of Twitch's 10 per sign-in on all its EventSub sockets; past that every subscribe is
+/// a 429. Three channels take 9; the tabs' chats opened first get them, the miner's never.
+const MAX_CHANNELS: usize = 3;
+
+/// A channel with a room open.
+#[derive(Default)]
 struct Chan {
     id: String,
     account: String,
     /// Subscription ids on the account's current socket session.
     subs: Vec<String>,
     current: Option<Current>,
+    /// V117-03 A tab shows this chat (not only the miner).
+    tab: bool,
+    /// V117-03 One of the account's [`MAX_CHANNELS`]: followed over EventSub.
+    slot: bool,
+    /// V117-03 When it was opened; earlier ones keep their slot.
+    order: u64,
 }
 
 struct Sock {
@@ -85,6 +97,30 @@ struct Inner {
     chans: HashMap<String, Chan>,
     /// By account id; one socket holds the channels the account has open.
     socks: HashMap<String, Sock>,
+    /// V117-03 The next `Chan::order`.
+    opened: u64,
+}
+
+/// V117-03 Which of `account`'s channels gain a slot and which lose theirs: the tabs' chats in the
+/// order they were opened, at most [`MAX_CHANNELS`]. Marks them; returns the logins.
+fn rebalance(chans: &mut HashMap<String, Chan>, account: &str) -> (Vec<String>, Vec<String>) {
+    let mut wanted: Vec<(&String, u64)> =
+        chans.iter().filter(|(_, c)| c.account == account && c.tab).map(|(l, c)| (l, c.order)).collect();
+    wanted.sort_by_key(|(_, order)| *order);
+    let wanted: Vec<String> = wanted.into_iter().take(MAX_CHANNELS).map(|(l, _)| l.clone()).collect();
+    let (mut gain, mut lose) = (Vec::new(), Vec::new());
+    for (login, c) in chans.iter_mut().filter(|(_, c)| c.account == account) {
+        let keep = wanted.contains(login);
+        if keep && !c.slot {
+            gain.push(login.clone());
+        } else if !keep && c.slot {
+            lose.push(login.clone());
+        }
+        c.slot = keep;
+    }
+    gain.sort();
+    lose.sort();
+    (gain, lose)
 }
 
 #[derive(Default)]
@@ -146,14 +182,21 @@ fn account_for(app: &AppHandle, login: &str) -> Option<String> {
 
 async fn attach(app: &AppHandle, login: String, id: String, generation: u64) {
     let Some(account) = account_for(app, &login) else { return };
+    // V117-03 The miner's own chats are never followed (nobody reads them).
+    let tab = crate::tabs::chat_logins(app).contains(&login);
     let session_id = {
         let shared = app.state::<Shared>();
         let mut inner = shared.lock();
         if !app.state::<Chat>().channels.current(&login, generation) {
             return;
         }
-        let chan = Chan { id: id.clone(), account: account.clone(), subs: Vec::new(), current: None };
+        inner.opened += 1;
+        let chan = Chan { id: id.clone(), account: account.clone(), tab, order: inner.opened, ..Chan::default() };
         inner.chans.insert(login.clone(), chan);
+        let (gain, _) = rebalance(&mut inner.chans, &account);
+        if !gain.contains(&login) {
+            return;
+        }
         let sock = inner.socks.entry(account.clone()).or_insert_with(|| start_sock(app, &account));
         sock.session_id.clone()
     };
@@ -163,18 +206,91 @@ async fn attach(app: &AppHandle, login: String, id: String, generation: u64) {
     read_running(app, &account, &login, &id).await;
 }
 
+/// V117-03 The tabs changed: a chat a tab now shows may take a free slot, one only the miner
+/// holds now gives its slot up.
+pub fn on_tabs(app: &AppHandle) {
+    let Some(shared) = app.try_state::<Shared>() else { return };
+    let tabs = crate::tabs::chat_logins(app);
+    let mut gained = Vec::new();
+    let mut dropped = Vec::new();
+    {
+        let mut inner = shared.lock();
+        let mut accounts: Vec<String> = Vec::new();
+        for (login, c) in inner.chans.iter_mut() {
+            let tab = tabs.contains(login);
+            if c.tab != tab {
+                c.tab = tab;
+                if !accounts.contains(&c.account) {
+                    accounts.push(c.account.clone());
+                }
+            }
+        }
+        for account in accounts {
+            let (gain, lose) = rebalance(&mut inner.chans, &account);
+            let session_id = inner.socks.get(&account).and_then(|s| s.session_id.clone());
+            for login in lose {
+                if let Some(c) = inner.chans.get_mut(&login) {
+                    dropped.push((account.clone(), std::mem::take(&mut c.subs)));
+                }
+            }
+            for login in gain {
+                let Some(c) = inner.chans.get(&login) else { continue };
+                gained.push((account.clone(), login.clone(), c.id.clone(), session_id.clone()));
+            }
+            if !inner.chans.values().any(|c| c.account == account && c.slot) {
+                inner.socks.remove(&account);
+            }
+        }
+        for (account, ..) in &gained {
+            if !inner.socks.contains_key(account) {
+                let sock = start_sock(app, account);
+                inner.socks.insert(account.clone(), sock);
+            }
+        }
+    }
+    for (account, subs) in dropped {
+        unsubscribe_later(app, account, subs);
+    }
+    for (account, login, id, session_id) in gained {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Some(session_id) = session_id {
+                subscribe(&app, &account, &login, &id, &session_id).await;
+            }
+            read_running(&app, &account, &login, &id).await;
+        });
+    }
+}
+
 fn detach(app: &AppHandle, login: &str) {
     let Some(shared) = app.try_state::<Shared>() else { return };
-    let (account, subs) = {
+    let (account, subs, gained) = {
         let mut inner = shared.lock();
         let Some(chan) = inner.chans.remove(login) else { return };
-        // The account's last channel ends its socket, and with it every subscription.
-        if !inner.chans.values().any(|c| c.account == chan.account) {
+        // V117-03 Its slot goes to the next tab chat waiting.
+        let (gain, _) = rebalance(&mut inner.chans, &chan.account);
+        // The account's last followed channel ends its socket, and with it every subscription
+        // (V117-03 a socket with nothing to follow is closed by Twitch and would reconnect).
+        if !inner.chans.values().any(|c| c.account == chan.account && c.slot) {
             inner.socks.remove(&chan.account);
             return;
         }
-        (chan.account, chan.subs)
+        let session_id = inner.socks.get(&chan.account).and_then(|s| s.session_id.clone());
+        let gained: Vec<(String, String)> =
+            gain.into_iter().filter_map(|l| inner.chans.get(&l).map(|c| (l.clone(), c.id.clone()))).collect();
+        (chan.account, chan.subs, session_id.map(|s| (s, gained)))
     };
+    if let Some((session_id, gained)) = gained {
+        for (login, id) in gained {
+            let (app, account, session_id) = (app.clone(), account.clone(), session_id.clone());
+            tauri::async_runtime::spawn(async move { subscribe(&app, &account, &login, &id, &session_id).await });
+        }
+    }
+    unsubscribe_later(app, account, subs);
+}
+
+/// Deletes subscriptions in the background.
+fn unsubscribe_later(app: &AppHandle, account: String, subs: Vec<String>) {
     if subs.is_empty() {
         return;
     }
@@ -213,7 +329,8 @@ fn on_out(app: &AppHandle, account: &str, out: Out) {
                 inner
                     .chans
                     .iter_mut()
-                    .filter(|(_, c)| c.account == account)
+                    // V117-03 Only the channels with a slot.
+                    .filter(|(_, c)| c.account == account && c.slot)
                     .map(|(l, c)| {
                         c.subs.clear();
                         (l.clone(), c.id.clone())
@@ -258,14 +375,20 @@ async fn subscribe(app: &AppHandle, account: &str, login: &str, id: &str, sessio
         match helix::eventsub::subscribe(&http, a, session_id, kind, version, &cond).await {
             Ok(sub) => made.push(sub),
             Err(e) if e.is_already() => {}
-            Err(e) => eprintln!("shared chat: couldn't follow {kind} in {login}: {e}"),
+            Err(e) => {
+                eprintln!("shared chat: couldn't follow {kind} in {login}: {e}");
+                // V117-03 A 429 here is Twitch's cap: the other two would get one too.
+                if e.is_rate_limited() {
+                    break;
+                }
+            }
         }
     }
     // The channel was left meanwhile: take them back.
     let stale = {
         let shared = app.state::<Shared>();
         let mut inner = shared.lock();
-        match inner.chans.get_mut(login).filter(|c| c.id == id) {
+        match inner.chans.get_mut(login).filter(|c| c.id == id && c.slot) {
             Some(c) => {
                 c.subs.extend(made);
                 Vec::new()
@@ -468,5 +591,40 @@ mod tests {
     fn a_missing_display_name_falls_back_to_the_login() {
         let w = Who { id: "2".into(), login: "xe".into(), name: String::new() };
         assert_eq!(SharedParticipant::from(&w).name, "xe");
+    }
+
+    fn chan(account: &str, tab: bool, order: u64) -> Chan {
+        Chan { id: format!("id{order}"), account: account.into(), tab, order, ..Chan::default() }
+    }
+
+    fn slotted(chans: &HashMap<String, Chan>) -> Vec<&str> {
+        let mut v: Vec<&str> = chans.iter().filter(|(_, c)| c.slot).map(|(l, _)| l.as_str()).collect();
+        v.sort_unstable();
+        v
+    }
+
+    /// V117-03 Twitch allows a cost of 10 per sign-in; 3 subscriptions per channel. Before, every
+    /// joined chat (the miner's too) was followed and most subscribes came back 429.
+    #[test]
+    fn v117_03_three_tab_chats_per_account_are_followed_never_the_miners() {
+        let mut chans = HashMap::new();
+        for (i, l) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {
+            chans.insert(l.to_owned(), chan("me", true, i as u64));
+        }
+        chans.insert("mined".into(), chan("me", false, 0));
+        chans.insert("other".into(), chan("you", true, 9));
+        let (gain, lose) = rebalance(&mut chans, "me");
+        assert_eq!((gain, lose), (vec!["a".to_owned(), "b".into(), "c".into()], vec![]));
+        assert_eq!(MAX_CHANNELS * 3, 9);
+        // Another account's channels have slots of their own.
+        rebalance(&mut chans, "you");
+        assert_eq!(slotted(&chans), ["a", "b", "c", "other"]);
+        // Closing a followed chat hands its slot to the next one opened.
+        chans.remove("b");
+        assert_eq!(rebalance(&mut chans, "me"), (vec!["d".to_owned()], vec![]));
+        // A chat only the miner holds now gives its slot up.
+        chans.get_mut("a").unwrap().tab = false;
+        assert_eq!(rebalance(&mut chans, "me"), (vec!["e".to_owned()], vec!["a".to_owned()]));
+        assert_eq!(slotted(&chans), ["c", "d", "e", "other"]);
     }
 }

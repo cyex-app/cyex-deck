@@ -79,7 +79,7 @@
   .swatch {
     flex: none;
     width: 30px;
-    height: 28px;
+    height: 30px;
     padding: 2px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
@@ -94,7 +94,7 @@
     border-radius: var(--radius-sm);
   }
   .hex {
-    height: 28px;
+    height: 30px;
     padding: 0 6px;
     font-family: var(--font-mono);
     font-size: 0.8rem;

@@ -67,9 +67,9 @@ class MinerStore {
     return (this.status as WithBadges | null)?.earned ?? [];
   }
 
-  /** V107-R8 The view opened: avatars and who's live, if the miner is off. */
+  /** V107-R8 The view opened: avatars and who's live, if the miner is off. V117-11 Running, Rust
+   *  looks up just the skipped ones (the status has the rest). */
   async peek(): Promise<void> {
-    if (this.status?.running) return;
     try {
       const list = await minerIpc.peek();
       // Rust returns the cached list plus new channels, so it replaces the map.

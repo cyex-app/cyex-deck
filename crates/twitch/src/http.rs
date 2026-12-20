@@ -334,12 +334,21 @@ const MAX_BODY: usize = 32 << 20;
 /// V110-F85 [`limited`] with a running size limit: `Error::Api` 413 once the body passes
 /// `max`, without having buffered more than `max` plus one chunk. Errors never carry the URL.
 async fn limited_to(req: RequestBuilder, max: usize) -> (Result<Vec<u8>>, Option<RateLimit>) {
-    // V116-42 The host and the time, for the debug report's failed requests (no URL kept).
     let (client, req) = req.build_split();
     let req = match req {
         Ok(r) => r,
         Err(e) => return (Err(Error::Network(e.without_url())), None),
     };
+    // V117-03 Helix calls share the account's points bucket.
+    if let Some(key) = crate::helix::limit::key_of(&req) {
+        return crate::helix::limit::send(&client, req, key, max).await;
+    }
+    once(&client, req, max).await
+}
+
+/// One try of a built request, read up to `max` bytes.
+pub(crate) async fn once(client: &reqwest::Client, req: reqwest::Request, max: usize) -> (Result<Vec<u8>>, Option<RateLimit>) {
+    // V116-42 The host and the time, for the debug report's failed requests (no URL kept).
     let host = req.url().host_str().unwrap_or("").to_owned();
     let t0 = std::time::Instant::now();
     let failed = |status: u16| cyex_core::netlog::failed(&host, status, t0.elapsed().as_millis() as u64);

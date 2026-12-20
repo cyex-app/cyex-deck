@@ -46,7 +46,6 @@
   setting="browse.watchedCategories"
   label="Watched categories"
   hint="A live channel in one gets a star on its tab, and its alert says so."
-  stacked
 >
   <input
     class="field"
@@ -63,27 +62,30 @@
       }
     }}
   />
-  {#if hits.length}
-    <ul class="hits">
-      {#each hits as h (h.id)}
-        <li><button type="button" onclick={() => add(h)}>{h.name}</button></li>
-      {/each}
-    </ul>
-  {/if}
-  {#if list.length}
-    <div class="hid">
-      {#each list as c (c.id)}
-        <button class="hide" aria-label="Stop watching {c.name}" onclick={() => void settings.patch('browse', { watchedCategories: withoutWatched(list, c.id) })}>
-          {c.name}<Icon name="x" size={12} />
-        </button>
-      {/each}
-    </div>
-  {/if}
+  {#snippet below()}
+    {#if hits.length}
+      <ul class="hits">
+        {#each hits as h (h.id)}
+          <li><button type="button" onclick={() => add(h)}>{h.name}</button></li>
+        {/each}
+      </ul>
+    {/if}
+    {#each list as c (c.id)}
+      <button class="hide" aria-label="Stop watching {c.name}" onclick={() => void settings.patch('browse', { watchedCategories: withoutWatched(list, c.id) })}>
+        {c.name}<Icon name="x" size={12} />
+      </button>
+    {/each}
+  {/snippet}
 </Row>
 
 <style>
+  .field {
+    width: 280px;
+    max-width: 100%;
+  }
   .hits {
-    margin: 4px 0 0;
+    flex: 1 0 100%;
+    margin: 0;
     padding: 2px;
     list-style: none;
     background: var(--elevated);
@@ -102,12 +104,6 @@
   }
   .hits button:hover {
     background: var(--surface-hover);
-  }
-  .hid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 6px;
   }
   .hide {
     display: flex;

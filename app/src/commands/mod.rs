@@ -454,7 +454,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         player::player_clip,
         player::player_video,
         player::player_storyboard,
-        player::player_chapters,
+        player::player_marks,
         player::player_comments,
         player::player_position,
         player::player_save_position,

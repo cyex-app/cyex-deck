@@ -250,6 +250,13 @@ pub fn remove(app: &AppHandle, name: &str, keys: &[String]) {
 }
 
 /// V114-44 Takes every copy of a message out of a feed, as a Clear would.
+/// V117-04 Whether a window shows feed `name` now (a pop-out or a tab's view).
+pub fn viewed(app: &AppHandle, name: &str) -> bool {
+    app.try_state::<Feeds>().is_some_and(|f| {
+        f.feeds.lock().unwrap_or_else(|p| p.into_inner()).get(&key(name)).is_some_and(|feed| !feed.views.is_empty())
+    })
+}
+
 pub fn remove_id(app: &AppHandle, name: &str, id: &str) {
     let Some(feeds) = app.try_state::<Feeds>() else { return };
     let keys: Vec<String> = {

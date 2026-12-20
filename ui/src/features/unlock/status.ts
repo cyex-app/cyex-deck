@@ -48,7 +48,7 @@ export function statusOf(part: Part, state: StepState, c: Context = {}): Status 
       ? { lead: 'Click Authorize in the Twitch window.', detail: `Extra Twitch features, code ${c.code}. No password needed.` }
       : { lead: 'Opening Extra Twitch features…', detail: 'In the same Twitch window.' };
   }
-  if (c.code) return { lead: `Approve ${c.code} in the Twitch window.`, detail: 'Then come back here.' };
+  if (c.code) return { lead: `Approve ${c.code} in the Twitch window.`, detail: 'It’s copied, paste it if Twitch asks. Then come back here.' };
   if (c.opened) return { lead: 'Sign in to Twitch in the app window.', detail: 'Once. It stays signed in for payments and subs.' };
   return { lead: 'Opening Twitch…', detail: '' };
 }

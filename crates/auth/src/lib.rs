@@ -2,6 +2,19 @@
 //! the Windows Credential Manager, validation and refresh, capability gating (1.54).
 //! No Tauri here; `app/src/auth` wires it up.
 
+// V117-02 `println!` and `eprintln!` that never panic when the stream is closed (a launcher
+// that went away): they shadow std's for the whole crate. See `cyex_core::stdio`.
+#[allow(unused_macros)]
+macro_rules! eprintln {
+    () => { ::cyex_core::stdio::err_line(format_args!("")) };
+    ($($t:tt)*) => { ::cyex_core::stdio::err_line(format_args!($($t)*)) };
+}
+#[allow(unused_macros)]
+macro_rules! println {
+    () => { ::cyex_core::stdio::out_line(format_args!("")) };
+    ($($t:tt)*) => { ::cyex_core::stdio::out_line(format_args!($($t)*)) };
+}
+
 pub mod browser;
 pub mod caps;
 mod chat;

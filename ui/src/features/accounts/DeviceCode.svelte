@@ -62,7 +62,7 @@
       <Button variant="ghost" onclick={() => signIn.cancel()}>Cancel</Button>
     </div>
     <p class="note">
-      Log in there if Twitch asks. The code works for {formatDuration(left)}.
+      Log in there if Twitch asks. The code is copied and works for {formatDuration(left)}.
     </p>
   {:else}
     <p class="lead">Getting a code…</p>

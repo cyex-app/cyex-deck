@@ -19,6 +19,9 @@
   import DebugSection from './DebugSection.svelte';
   import ServicesSection from './ServicesSection.svelte';
 
+  // V117-12 The community server's permanent invite.
+  const DISCORD_INVITE = 'https://discord.gg/CwJmNJqBbS';
+
   let version = $state('');
   $effect(() => {
     void getVersion()
@@ -147,6 +150,11 @@
 <!-- V109-B02 -->
 <Row setting="about:badge" label="cyex badges" hint="Founder, Prism or Plus. Pick yours under cyex cosmetics in the account menu.">
   <Button small onclick={(e) => open(e, STORE)}>Get a badge</Button>
+</Row>
+
+<!-- V117-12 A permanent invite to the cyex community Discord. -->
+<Row setting="about:discord" label="Discord" hint="Ask, share ideas, say hi.">
+  <Button small onclick={(e) => open(e, DISCORD_INVITE)}>Join</Button>
 </Row>
 
 <Row setting="about:credit" label="Made by" hint="The rest of cyex lives on the homepage.">

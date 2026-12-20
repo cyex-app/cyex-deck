@@ -32,8 +32,6 @@
   .wrap {
     position: relative;
     display: flex;
-    /* Centred in the box like the emote button next to it. */
-    margin-bottom: 1px;
   }
   .trigger {
     display: grid;

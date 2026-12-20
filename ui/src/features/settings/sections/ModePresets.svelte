@@ -51,15 +51,7 @@
   }
 </script>
 
-<Row {setting} {label} {hint} stacked>
-  {#each values as v (v)}
-    <span class="chip">
-      {show(v)}
-      {#if !keep.includes(v) && values.length > 1}
-        <button aria-label="Remove {show(v)}" onclick={() => remove(v)}>×</button>
-      {/if}
-    </span>
-  {/each}
+<Row {setting} {label} {hint}>
   {#if values.length < max}
     <form
       onsubmit={(e) => {
@@ -80,6 +72,16 @@
     </form>
   {/if}
   {#if error}<span class="field-error" role="alert">{error}</span>{/if}
+  {#snippet below()}
+    {#each values as v (v)}
+      <span class="chip">
+        {show(v)}
+        {#if !keep.includes(v) && values.length > 1}
+          <button aria-label="Remove {show(v)}" onclick={() => remove(v)}>×</button>
+        {/if}
+      </span>
+    {/each}
+  {/snippet}
 </Row>
 
 <style>
@@ -113,7 +115,7 @@
   }
   .add {
     width: 130px;
-    height: 28px;
+    height: 30px;
   }
   .field.bad,
   .field.bad:focus-visible {

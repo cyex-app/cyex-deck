@@ -7,6 +7,7 @@ import { accountsIpc } from '../../ipc/accounts';
 import type { DeviceStart } from '../../ipc/bindings/DeviceStart';
 import type { Place } from '../../ipc/bindings/Place';
 import type { TokenKind } from '../../ipc/bindings/TokenKind';
+import { copy } from '../../lib/clipboard';
 import { toast } from '../../lib/toast.svelte';
 import { errorText } from '../../lib/errors';
 import { alsoPages } from './alsoPages.svelte';
@@ -62,6 +63,8 @@ class SignInFlow {
               if (run !== this.run) return;
               this.code = code;
               this.codeAt = Date.now();
+              // V117-13 The code is on the clipboard by the time Twitch's page opens.
+              void copy(code.userCode, 'Code');
             });
       if (quiet) return true;
       toast.success(`Signed in as ${who.displayName}.`);

@@ -3,7 +3,6 @@ import { listen } from '@tauri-apps/api/event';
 
 import type { About } from './bindings/About';
 import type { AdState } from './bindings/AdState';
-import type { Chapter } from './bindings/Chapter';
 import type { ChatMessage } from './bindings/ChatMessage';
 import type { Clip } from './bindings/Clip';
 import type { ClipLookup } from './bindings/ClipLookup';
@@ -20,6 +19,7 @@ import type { StoryRing } from './bindings/StoryRing';
 import type { Video } from './bindings/Video';
 import type { VideoKind } from './bindings/VideoKind';
 import type { VideoSort } from './bindings/VideoSort';
+import type { VodMarks } from './bindings/VodMarks';
 import type { VodProgress } from './bindings/VodProgress';
 
 export const playerIpc = {
@@ -45,7 +45,8 @@ export const playerIpc = {
   video: (id: string) => invoke<Video | null>('player_video', { id }),
   storyboard: (id: string) => invoke<Storyboard | null>('player_storyboard', { id }),
   /** V114-25 */
-  chapters: (id: string) => invoke<Chapter[]>('player_chapters', { id }),
+  /** V114-25 chapters, V117-06 muted parts. */
+  marks: (id: string) => invoke<VodMarks>('player_marks', { id }),
   comments: (videoId: string, offset: number) => invoke<ChatMessage[]>('player_comments', { videoId, offset }),
   position: (id: string) => invoke<number | null>('player_position', { id }),
   savePosition: (id: string, at: number, length: number) => invoke<void>('player_save_position', { id, at, length }),

@@ -976,9 +976,19 @@
   .row.locked > :global(.icon-btn) {
     visibility: hidden;
   }
+  /* V117-09 The buttons inside the box stand in a strip as tall as one line of text (the font size
+     changes it), at the bottom: centred on a one-line box, centred on the last line of a longer draft. */
+  .compose {
+    --line-box: max(32px, calc(var(--chat-size) * 1.45 + 12px));
+  }
+  .compose > .slot {
+    display: flex;
+    align-items: center;
+    align-self: flex-end;
+    height: var(--line-box);
+  }
   .compose :global(.smile) {
     height: 30px;
-    margin-bottom: 1px;
   }
   .compose :global(.smile) {
     width: 30px;

@@ -438,8 +438,10 @@ impl Reader {
             return;
         }
         // C27 Silent chats stay silent here too; pings come at most every few seconds.
+        // V117-04 A row going only to a feed without a tab pings nothing.
         if out.pings()
             && !rules.muted(channel)
+            && super::ping::visible(&self.app, channel, room.as_deref(), &out.routes)
             && shared.gate.lock().unwrap_or_else(|p| p.into_inner()).alert(Instant::now())
         {
             out.routes.clear();

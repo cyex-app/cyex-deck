@@ -67,7 +67,6 @@
     setting="general.discord.never"
     label="Never share these channels"
     hint="Watching one of them shows “Watching Twitch”, never its name."
-    stacked
   >
     <div class="add">
       <div class="picker" role="presentation" onkeydown={(e) => { if (e.key === 'Escape' && text) { e.stopPropagation(); text = ''; } }}>
@@ -75,15 +74,13 @@
       </div>
       <Button disabled={!picked} onclick={add}>Add</Button>
     </div>
-    {#if d.never.length}
-      <div class="chips">
-        {#each d.never as c (c.id)}
-          <button class="chip" aria-label="Share {c.login || c.id} again" onclick={() => save({ never: withoutNever(d.never, c.id) })}>
-            {c.login || c.id}<Icon name="x" size={12} />
-          </button>
-        {/each}
-      </div>
-    {/if}
+    {#snippet below()}
+      {#each d.never as c (c.id)}
+        <button class="chip" aria-label="Share {c.login || c.id} again" onclick={() => save({ never: withoutNever(d.never, c.id) })}>
+          {c.login || c.id}<Icon name="x" size={12} />
+        </button>
+      {/each}
+    {/snippet}
   </Row>
 {/if}
 
@@ -100,16 +97,12 @@
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    max-width: 520px;
+    width: 340px;
+    max-width: 100%;
   }
   .picker {
     flex: 1;
     min-width: 0;
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
   }
   .chip {
     display: flex;

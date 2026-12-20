@@ -132,7 +132,7 @@
   .code {
     flex: 0 1 200px;
     min-width: 0;
-    height: 28px;
+    height: 30px;
   }
   .preview {
     display: flex;

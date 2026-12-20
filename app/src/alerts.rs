@@ -418,8 +418,16 @@ fn alert_title(name: &str, mark: &Mark) -> String {
     }
 }
 
+/// V117-04 The chime only with something to see: the card in the app's corner or the pop-up.
+/// Streamer mode's "no notifications" hides both, so the chime went alone (the mention sound:
+/// a ping with nothing in Global mentions).
+fn chimes(n: &Notifications, quiet: bool) -> bool {
+    n.live.sound && !quiet && (n.cards.live || n.live.toast)
+}
+
 fn alert(app: &AppHandle, n: &Notifications, card: ChannelCard, message: Option<String>, mark: Mark, discord: bool) {
-    if n.live.sound && !crate::tabs::mute::hushes_id(app, &card.id) {
+    let quiet = crate::streamer::hides(app, |s| s.no_notifications);
+    if chimes(n, quiet) && !crate::tabs::mute::hushes_id(app, &card.id) {
         crate::sound::alert(app, None);
     }
     // V114-38 Your own Discord webhook, when one is set.
@@ -472,6 +480,24 @@ mod tests {
     use cyex_settings::schema::LiveScope;
 
     use super::*;
+
+    /// The Linux report's settings: sound and pop-up on, cards off, streamer mode hiding
+    /// notifications. Before, the chime played with nothing shown.
+    #[test]
+    fn v117_04_a_live_chime_comes_with_a_card_or_a_pop_up() {
+        let mut n = Notifications::default();
+        n.live.sound = true;
+        n.live.toast = true;
+        n.cards.live = false;
+        assert!(chimes(&n, false));
+        assert!(!chimes(&n, true), "streamer mode hides the pop-up");
+        n.live.toast = false;
+        assert!(!chimes(&n, false), "nothing to see");
+        n.cards.live = true;
+        assert!(chimes(&n, false));
+        n.live.sound = false;
+        assert!(!chimes(&n, false));
+    }
 
     #[test]
     fn discord_waits_out_the_first_poll_and_caps_a_burst() {

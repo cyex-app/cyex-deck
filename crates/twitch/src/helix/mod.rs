@@ -11,6 +11,8 @@ pub mod eventsub;
 mod follows;
 pub mod goals;
 pub mod gueststar;
+// V117-03 The shared points bucket every Helix call waits on.
+pub(crate) mod limit;
 pub mod moderated;
 pub mod moderation;
 pub mod modes;

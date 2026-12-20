@@ -104,7 +104,6 @@
   setting="player:proxy"
   label="Ad-block proxy"
   hint="When no clean copy is found, streams load through this HTTP proxy, e.g. one in a country without ads."
-  stacked
 >
   {#if proxy}
     <span class="current">Using {proxy}</span>
@@ -130,6 +129,7 @@
   }
   .wide {
     width: 320px;
+    max-width: 100%;
   }
   .current {
     font-family: var(--font-mono);

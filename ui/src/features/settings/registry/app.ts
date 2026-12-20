@@ -167,6 +167,13 @@ export const APP: Entry[] = [
     keywords: ['cyex', 'badge', 'founder', 'supporter', 'support', 'donate', 'cosmetics'],
   },
   {
+    id: 'about:discord',
+    page: 'about',
+    label: 'Discord',
+    description: 'Join the cyex community server.',
+    keywords: ['discord', 'community', 'server', 'invite', 'chat', 'support', 'help', 'join'],
+  },
+  {
     id: 'about:credit',
     page: 'about',
     label: 'Made by',
