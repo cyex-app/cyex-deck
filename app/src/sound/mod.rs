@@ -55,6 +55,8 @@ pub struct Sounds {
     state: Mutex<State>,
     next: AtomicU32,
     chime: OnceLock<Arc<[f32]>>,
+    /// V117-20 The live alerts' own chime.
+    live_chime: OnceLock<Arc<[f32]>>,
     watcher: crate::sys::audio::Watcher,
     /// V1051-01 Pages holding the microphone permission right now (see [`permit`]).
     permits: Mutex<usize>,
@@ -71,6 +73,7 @@ pub fn init(app: &AppHandle) {
         state: Mutex::default(),
         next: AtomicU32::new(1),
         chime: OnceLock::new(),
+        live_chime: OnceLock::new(),
         watcher: crate::sys::audio::Watcher::start(icon, streams, sounds),
         permits: Mutex::default(),
     });
@@ -132,6 +135,33 @@ pub fn reset_permit(app: &AppHandle) {
 /// Streamer mode can mute them (U4). V106-34 Quiet while cyex deck is in front, unless the
 /// user said otherwise (any cyex window counts).
 pub fn alert(app: &AppHandle, file: Option<&str>) {
+    alert_tone(app, file, Tone::Ping);
+}
+
+/// V117-20 A live alert: its own two-note chime, so it isn't taken for a mention's ping.
+pub fn alert_live(app: &AppHandle) {
+    alert_tone(app, None, Tone::Live);
+}
+
+/// V117-20 Which built-in sound plays when there's no file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    /// Mentions, highlights and whispers.
+    Ping,
+    /// Live alerts.
+    Live,
+}
+
+impl Tone {
+    fn synth(self) -> Vec<f32> {
+        match self {
+            Tone::Ping => chime::chime(),
+            Tone::Live => chime::live_chime(),
+        }
+    }
+}
+
+fn alert_tone(app: &AppHandle, file: Option<&str>, tone: Tone) {
     if crate::streamer::hides(app, |s| s.mute_sounds) {
         return;
     }
@@ -139,7 +169,7 @@ pub fn alert(app: &AppHandle, file: Option<&str>) {
     if !may_play(crate::toasts::app_in_front(app), s.sound.play_in_front) {
         return;
     }
-    play_file(app, file);
+    play_file(app, file, tone);
 }
 
 /// Settings' Play and test buttons: always, you clicked them in the app (V106-34).
@@ -148,7 +178,7 @@ pub fn preview(app: &AppHandle, file: Option<&str>) {
     if crate::streamer::hides(app, |s| s.mute_sounds) {
         return;
     }
-    play_file(app, file);
+    play_file(app, file, Tone::Ping);
 }
 
 /// V106-34 An app sound plays unless cyex deck is in front and the user said not then.
@@ -157,12 +187,12 @@ fn may_play(in_front: bool, play_in_front: bool) -> bool {
 }
 
 /// A sound file, or the chime when there's none.
-fn play_file(app: &AppHandle, file: Option<&str>) {
+fn play_file(app: &AppHandle, file: Option<&str>, tone: Tone) {
     let Some(sounds) = app.try_state::<Sounds>() else {
         return;
     };
     let Some(path) = file.filter(|p| !p.is_empty()) else {
-        return play(app, sounds.chime());
+        return play(app, sounds.chime(tone));
     };
     let mut state = sounds.state.lock().unwrap_or_else(|p| p.into_inner());
     if let Some(pcm) = state.cache.get(path) {
@@ -193,7 +223,7 @@ fn play_file(app: &AppHandle, file: Option<&str>) {
     // of nothing.
     if asked.is_err() {
         if take_pending(&sounds, id) {
-            play(app, sounds.chime());
+            play(app, sounds.chime(tone));
         }
         return;
     }
@@ -203,7 +233,7 @@ fn play_file(app: &AppHandle, file: Option<&str>) {
         if let Some(sounds) = app.try_state::<Sounds>()
             && take_pending(&sounds, id)
         {
-            play(&app, sounds.chime());
+            play(&app, sounds.chime(tone));
         }
     });
 }
@@ -232,7 +262,7 @@ pub fn decoded(app: &AppHandle, id: u32, bytes: &[u8]) -> Result<(), String> {
         state.pending.remove(at).map(|(_, p, _)| p).unwrap_or_default()
     };
     if bytes.is_empty() {
-        play(app, sounds.chime());
+        play(app, sounds.chime(Tone::Ping));
         return Ok(());
     }
     let pcm: Arc<[f32]> = samples(bytes)?.into();
@@ -260,8 +290,12 @@ fn samples(bytes: &[u8]) -> Result<Vec<f32>, String> {
 }
 
 impl Sounds {
-    fn chime(&self) -> Arc<[f32]> {
-        self.chime.get_or_init(|| chime::chime().into()).clone()
+    fn chime(&self, tone: Tone) -> Arc<[f32]> {
+        let slot = match tone {
+            Tone::Ping => &self.chime,
+            Tone::Live => &self.live_chime,
+        };
+        slot.get_or_init(|| tone.synth().into()).clone()
     }
 }
 
@@ -301,6 +335,14 @@ mod tests {
         assert!(!may_play(true, false));
         assert!(may_play(false, true));
         assert!(may_play(true, true));
+    }
+
+    /// V117-20 Live alerts get their own chime; mentions and whispers keep the ping.
+    #[test]
+    fn live_alerts_have_their_own_chime_and_pings_keep_theirs() {
+        assert_eq!(Tone::Ping.synth(), chime::chime());
+        assert_eq!(Tone::Live.synth(), chime::live_chime());
+        assert_ne!(Tone::Live.synth(), Tone::Ping.synth());
     }
 
     #[test]
