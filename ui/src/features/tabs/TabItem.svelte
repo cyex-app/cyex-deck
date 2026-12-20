@@ -530,4 +530,9 @@
       outline: 1px solid ButtonText;
     }
   }
+  :global([data-corners='rounded']) .vertical .pill {
+    border-radius: var(--r-inner);
+    margin-inline: max(0px, 4px - var(--bar-pad));
+    padding-inline: calc(var(--tab-pad) - max(0px, 4px - var(--bar-pad)));
+  }
 </style>

@@ -147,4 +147,11 @@
     opacity: 1;
     pointer-events: auto;
   }
+  :global([data-corners='rounded']) .row {
+    margin-inline: 4px;
+  }
+  :global([data-corners='rounded']) .main {
+    padding-inline: 4px;
+    border-radius: var(--r-inner);
+  }
 </style>

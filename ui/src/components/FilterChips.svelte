@@ -39,4 +39,7 @@
     border-color: var(--border-strong);
     color: var(--text);
   }
+  :global([data-corners='rounded']) .chip {
+    padding-inline: 9px;
+  }
 </style>

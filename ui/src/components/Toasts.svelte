@@ -127,4 +127,7 @@
       background: color-mix(in srgb, var(--tint) 18%, var(--elevated));
     }
   }
+  :global([data-corners='rounded']) .toast {
+    padding-inline: 14px;
+  }
 </style>

@@ -117,4 +117,7 @@
       transform: translateY(-3px);
     }
   }
+  :global([data-corners='rounded']) .tip {
+    padding-inline: 10px;
+  }
 </style>

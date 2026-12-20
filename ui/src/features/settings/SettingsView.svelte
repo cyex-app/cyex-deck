@@ -603,4 +603,11 @@
       padding: 18px 16px 28px;
     }
   }
+  @container (min-width: 601px) {
+    :global([data-corners='rounded']) nav button {
+      margin-inline: 4px;
+      padding-inline: 6px;
+      width: calc(100% - 8px);
+    }
+  }
 </style>

@@ -135,4 +135,11 @@
     background: var(--neutral-chip);
     border-radius: var(--r-hair-3);
   }
+  /* Keep the data columns aligned with the headings. */
+  :global([data-corners='rounded']) .row {
+    width: calc(100% - 8px);
+    margin-inline: 4px;
+    padding-inline: calc(var(--st-row-pad) - 4px);
+    border-radius: var(--r-inner);
+  }
 </style>

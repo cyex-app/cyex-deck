@@ -109,4 +109,9 @@
     /* t5 A pasted wall of text wraps instead of scrolling the page sideways. */
     overflow-wrap: anywhere;
   }
+  :global([data-corners='rounded']) .hit {
+    margin-inline: 4px;
+    width: calc(100% - 8px);
+    padding-inline: 6px;
+  }
 </style>
