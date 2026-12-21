@@ -15,6 +15,16 @@ pub fn emotes_looks(app: AppHandle, window: tauri::Window, users: Vec<String>) -
     emotes::looks_for(&app, window.label(), &users)
 }
 
+/// Opt-in, channel-specific JilTV badge lookup for up to 100 logins.
+#[tauri::command]
+pub async fn emotes_jiltv_badges(
+    app: AppHandle,
+    channel: String,
+    users: Vec<String>,
+) -> Option<std::collections::HashMap<String, (String, String)>> {
+    emotes::jiltv::lookup(&app, channel, users).await
+}
+
 /// V109-F78 A usercard opened: read what this user wears from 7TV, if it isn't known yet.
 /// The answer comes as a normal looks push.
 #[tauri::command]

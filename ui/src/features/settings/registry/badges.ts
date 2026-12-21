@@ -17,4 +17,7 @@ export const BADGES: Entry[] = [
   set('dankchat', 'DankChat', 'People behind the DankChat app and its supporters.'),
   set('homies', 'Homies', 'Chatterino Homies, with the badges people made for themselves.', ['chatterino']),
   set('satorino', 'Satorino', 'Supporters and people behind the Satorino app.'),
+  set('jilchat', 'JilChat', 'Show badges from the public JilChat list.'),
+  set('moltorino', 'Moltorino', 'Show the supporter badge each person wears in Moltorino.'),
+  set('jiltv', 'JilTV', 'Send the channel and visible Twitch usernames to JilTV to look up badges.'),
 ];

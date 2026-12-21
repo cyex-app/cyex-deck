@@ -123,7 +123,8 @@ export const masterOn = (v: Values, g: Group): boolean => g.children.some((c) =>
 export function masterStates(g: Group, on: boolean, before?: Record<string, boolean>): [Child, boolean][] {
   if (!on) return g.children.map((c) => [c, false]);
   const kept = g.children.filter((c) => before?.[c.id]);
-  const back = kept.length ? kept : g.children;
+  // Channel-scoped JilTV requests share logins. A blanket enable must not opt in.
+  const back = kept.length ? kept : g.children.filter((c) => c.id !== 'emotes.badgeSets.jiltv');
   return g.children.map((c) => [c, back.includes(c)]);
 }
 

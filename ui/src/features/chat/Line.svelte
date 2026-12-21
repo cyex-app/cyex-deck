@@ -253,7 +253,7 @@
             loading="lazy"
             decoding={imgDecoding()}
           />{:else}<span class="from" data-tip={from ? `Message from ${from.name}` : 'Message from another channel'}></span>{/if}{/if}
-      <Badges badges={lineBadges(m.source, sender.badges)} {channel} userId={sender.id} {look} />
+      <Badges badges={lineBadges(m.source, sender.badges)} {channel} userId={sender.id} login={inWhispers || has('whisper') ? undefined : sender.login} {look} />
       <span
         class="name {paint ?? ''}"
         class:painted={!!paint}

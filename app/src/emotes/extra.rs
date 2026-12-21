@@ -61,6 +61,8 @@ fn wanted(s: &BadgeSets) -> HashSet<BadgeSet> {
         (s.dankchat, BadgeSet::DankChat),
         (s.homies, BadgeSet::Homies),
         (s.satorino, BadgeSet::Satorino),
+        (s.jilchat, BadgeSet::JilChat),
+        (s.moltorino, BadgeSet::Moltorino),
     ]
     .into_iter()
     .filter_map(|(on, set)| on.then_some(set))

@@ -16,12 +16,14 @@ import type { RoomBadges } from './bindings/RoomBadges';
 
 export const emotesIpc = {
   /** Who wears what among these users (1.37-1.39). */
+  jiltv: (channel: string, users: string[]) =>
+    invoke<Record<string, [string, string]> | null>('emotes_jiltv_badges', { channel, users }),
   looks: (users: string[]) => invoke<Looks>('emotes_looks', { users }),
   /** V109-F78 Read this user's 7TV paint and badge when a card opens; the answer arrives as a looks push. */
   cardLook: (twitchId: string) => invoke<void>('emotes_card_look', { twitchId }),
   /** Looks that changed, a quarter second after. */
   onLooks: (cb: (looks: Looks) => void) => listen<Looks>('emotes:looks', (e) => cb(e.payload)),
-  /** V108-N06 An extra badge set came in or went out: ask for the looks again. */
+  /** V108-N06 An artwork comparison changed cross-provider deduplication. */
   onBadgeSets: (cb: () => void) => listen<null>('emotes:badge-sets', () => cb()),
   /** V108-C35 An account's Twitch emotes changed (a hype train, a points unlock): menus read again. */
   onMineChanged: (cb: (account: string) => void) =>
