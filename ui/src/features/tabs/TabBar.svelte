@@ -333,6 +333,12 @@
   .bar:not(.vertical) :global(.tab) {
     min-width: 0;
   }
+  /* V117-23 Rounded: a tab row of its own (under the stream, or under a narrow title bar)
+     starts 4 px in, so the first tab's rounded pill doesn't touch the window's edge. Sharp
+     keeps the flush row. */
+  :global([data-corners='rounded']) .bar:not(.vertical):not(.chrome) {
+    padding-inline: 4px;
+  }
   .vertical {
     flex-direction: column;
     flex-wrap: nowrap;

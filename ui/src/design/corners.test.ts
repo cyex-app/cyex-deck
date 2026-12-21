@@ -95,3 +95,10 @@ test('V117-23 a start without a cached look paints Rounded, a cached look keeps 
   assert.match(cached, /if \(cached\) \{[\s\S]*write\(look\);[\s\S]*\} else \{[\s\S]*dataset\.corners = 'rounded';[\s\S]*corners\.rounded = true;/);
   assert.ok(theme.includes("root.dataset.corners = look.corners ?? 'sharp';"), 'an old cache without corners stays Sharp');
 });
+
+test('V117-23 a tab row of its own starts 4 px in only in Rounded', () => {
+  const bar = readFileSync('ui/src/features/tabs/TabBar.svelte', 'utf8');
+  const rule = bar.match(/:global\(\[data-corners='rounded'\]\) \.bar:not\(\.vertical\):not\(\.chrome\) \{([^}]+)\}/)?.[1] ?? '';
+  assert.match(rule, /padding-inline: 4px/);
+  assert.doesNotMatch(bar.match(/\n  \.bar \{([^}]+)\}/)?.[1] ?? '', /padding/, 'Sharp keeps the flush row');
+});
