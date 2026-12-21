@@ -52,6 +52,20 @@
   grid-area: 1 / 1;
   margin: auto;
 }
+/* V117-27 Zero-width emotes on an emoji: at the emoji's own height (the emoji sits in line like text),
+   no card to open. */
+.stack.on-emoji {
+  cursor: default;
+}
+.stack.on-emoji > .emoji-base {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.stack.on-emoji > .emote {
+  height: calc(min(1.25em * var(--emote-scale, 1), 32px * var(--emote-scale, 1)) * var(--tvh, 1));
+}
 
 .unlisted {
   filter: blur(3px) saturate(0.6);

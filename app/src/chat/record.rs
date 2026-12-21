@@ -305,6 +305,12 @@ fn assets_of(app: &AppHandle, channel: &str, m: &Arc<ChatMessage>) -> Vec<(Strin
                     out.push(emote_asset(l.provider, &l.id, l.look.animated.unwrap_or(false)));
                 }
             }
+            // V117-27 The layers on an emoji.
+            Fragment::Emoji { stack, .. } => {
+                for l in stack.iter() {
+                    out.push(emote_asset(l.provider, &l.id, l.look.animated.unwrap_or(false)));
+                }
+            }
             Fragment::Gif { id, url } => out.push((format!("gif:{id}"), url.replace(".gif?", ".webp?"))),
             _ => {}
         }

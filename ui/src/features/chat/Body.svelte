@@ -1,4 +1,5 @@
-<!-- Message fragments (1.8): text (emoji named on hover, V102-07), emotes, mentions,
+<!-- Message fragments (1.8): text (emoji named on hover, V102-07), emotes, V117-27 an emoji with
+     zero-width emotes on it, mentions,
      `#channel` (V102-05), links (X2, V114-42 shown as where they lead), cheers, GIFs (1.43),
      and plugins' spans, pictures and line breaks (S7, S10). A gigantified message (1.42)
      draws its last Twitch emote big. Clicks and tooltips are handled by the list through
@@ -16,6 +17,7 @@
   import { getEmoteDraw } from '../emotes/emoteDraw';
   import ChatEmote from './ChatEmote.svelte';
   import EmojiImg from './EmojiImg.svelte';
+  import EmojiStack from './EmojiStack.svelte';
   import { actTip, picSize, spanColor } from './pluginLine';
   import { preloadLink } from './preloadLink';
   import { revealing, revealTarget, targetOf } from './linkTarget.svelte';
@@ -83,7 +85,7 @@
     >{:else if f.t === 'emote'}{#if i === big}<span class="giant"><ChatEmote {f} giant /></span>{:else}<ChatEmote
         {f}
         giant={i === gigantified}
-      />{/if}{:else if f.t === 'mention'}<span class="mention" role="link" tabindex="-1" data-user={f.login}>{f.text}</span
+      />{/if}{:else if f.t === 'emoji'}<EmojiStack {f} />{:else if f.t === 'mention'}<span class="mention" role="link" tabindex="-1" data-user={f.login}>{f.text}</span
     >{:else if f.t === 'channel'}<span class="channel" role="link" tabindex="-1" data-channel={f.login} data-tip="Open this chat"
       >{f.text}</span
     >
