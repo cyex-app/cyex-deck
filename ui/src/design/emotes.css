@@ -52,11 +52,8 @@
   grid-area: 1 / 1;
   margin: auto;
 }
-/* V117-27 Zero-width emotes on an emoji: at the emoji's own height (the emoji sits in line like text),
-   no card to open. */
-.stack.on-emoji {
-  cursor: default;
-}
+/* V117-27 Zero-width emotes on an emoji: at the emoji's own height (the emoji sits in line like text).
+   V117-32 A click opens the top emote's card, so it shows the pointer like any emote. */
 .stack.on-emoji > .emoji-base {
   grid-area: 1 / 1;
   display: flex;
