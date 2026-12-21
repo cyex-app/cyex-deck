@@ -171,10 +171,14 @@
     color: var(--dim);
     font-size: 0.75rem;
   }
+  /* V117-30 As tall as the header's icon buttons (30 px), like Chat replay on the live side. */
   .switch {
     flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
     white-space: nowrap;
-    padding: 2px 8px;
+    padding: 0 10px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--r-control);

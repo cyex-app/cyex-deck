@@ -51,6 +51,7 @@
   import { toast } from '../../lib/toast.svelte';
   import { emoteLarge } from '../chat/urls';
   import { cubicOut } from 'svelte/easing';
+  import { untrack } from 'svelte';
   import { cardChips, cardFacts, emotePage, expectedFacts, foldChips, opensTip } from './cardFacts';
   import { type CardTarget, PROVIDER_NAMES } from './emotes';
   import { hidden } from './hidden.svelte';
@@ -58,6 +59,7 @@
   import UnlistedPrompt from './UnlistedPrompt.svelte';
   import EditSection from './edit/EditSection.svelte';
   import { stayOpen } from './edit/stay';
+  import { cardKey, heldInfo, toPrefetch } from './stackCards';
   import { errorText } from '../../lib/errors';
   import { copied } from '../../lib/copied.svelte';
 
@@ -121,8 +123,9 @@
     if (again) return;
     const e = shown;
     void reloads;
-    const key = `${login}/${e.provider}/${e.id}/${target.sender ?? ''}`;
-    info = seen.get(key) ?? null;
+    const key = cardKey(login, e, target.sender ?? null);
+    // V117-29 A switch inside the stack keeps the shown details until the next ones are there.
+    info = heldInfo(seen.get(key), untrack(() => info));
     failed = false;
     let live = true;
     emotesIpc
@@ -139,6 +142,18 @@
       live = false;
       clearTimeout(slow);
     };
+  });
+
+  // V117-29 The stack's other layers load with the card, so picking one is instant.
+  $effect(() => {
+    if (again) return;
+    const sender = target.sender ?? null;
+    for (const l of toPrefetch(target.stack, (k) => seen.has(k), login, sender)) {
+      emotesIpc
+        .card(login, l.provider, l.id, l.name, sender)
+        .then((c) => remember(cardKey(login, l, sender), c))
+        .catch(() => {});
+    }
   });
 
   $effect(() => {

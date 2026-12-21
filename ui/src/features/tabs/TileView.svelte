@@ -644,8 +644,13 @@
     font-size: 0.8rem;
   }
   .popped button,
+  /* V117-30 As tall as the header's icon buttons (30 px), like Live chat on the replay side. */
   .replay-btn {
-    padding: 2px 8px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 10px;
     background: var(--accent-dim);
     border: 0;
     border-radius: var(--r-control);
