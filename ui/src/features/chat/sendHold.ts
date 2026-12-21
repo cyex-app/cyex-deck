@@ -1,6 +1,6 @@
 // V116-14 Holding Ctrl+Enter sends the box's line again and again: the keydown sends at once,
 // then one repeat at a time, the next only once the last was written. V117-24 It feels like the
-// key repeat it replaced: a RAMP_MS pause after the first line, then a line every REPEAT_MS
+// key repeat it replaced: a RAMP_MS pause after the first line, then a line every REPEAT_MS (V117-31 100 ms)
 // where Twitch lets them through (mods, VIPs, the broadcaster; Rust's window stops it at 99 in
 // 30 s). A normal chatter's repeats wait for Rust's pacer, about one a second. Key-repeat events
 // never send. Enter up stops it at once and drops a repeat still waiting for its turn; Ctrl up
@@ -8,8 +8,9 @@
 
 /** Pause before the first repeat, as the keyboard's own repeat delay. */
 export const RAMP_MS = 500;
-/** Then a repeat this often, as fast as key repeat (about 30 a second). */
-export const REPEAT_MS = 33;
+/** Then a repeat this often. V117-31 Ten a second, as Chatterino sends for mods: our own line shows
+ *  once Twitch hands it back, so at 30 a second about 5 lines still showed up after Enter came up. */
+export const REPEAT_MS = 100;
 
 export interface HoldPorts {
   /** One send of the box's line, keeping it, as part of hold `id`. `first`: the keydown's own,

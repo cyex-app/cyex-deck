@@ -153,7 +153,16 @@ test('V117-24 without a pacer wait: a ramp, then key-repeat speed', async () => 
   await r.advance(1 + REPEAT_MS * 3);
   assert.equal(sends(r.log), 5);
   await r.advance(1000 - (RAMP_MS + REPEAT_MS * 3));
-  assert.ok(sends(r.log) >= 15, `fast after the ramp: ${sends(r.log)}`);
+  assert.ok(sends(r.log) >= 6, `fast after the ramp: ${sends(r.log)}`);
+});
+
+test('V117-31 after the ramp at most 10 lines a second, as Chatterino sends for mods', async () => {
+  assert.equal(REPEAT_MS, 100);
+  const r = rig(0);
+  r.hold.enterDown(true, false);
+  await r.advance(RAMP_MS + 1000);
+  // The keydown's line, then one at the end of the ramp and one every 100 ms after it.
+  assert.ok(sends(r.log) <= 12, `no faster than 10 a second: ${sends(r.log)}`);
 });
 
 test('V117-24 at full speed, Enter up stops it at once', async () => {
