@@ -124,11 +124,33 @@ export function liveConfig(lowLatency: boolean): Partial<HlsConfig> {
     backBufferLength: 10,
     maxBufferLength: 12,
     maxMaxBufferLength: 20,
+    fragLoadPolicy: liveFragPolicy(lowLatency),
   };
   // V108-LL3 Low latency plays the segment still being made as it arrives (progressive.ts):
   // Twitch's newest frames show about a second sooner. Rewind, replay and VODs load whole.
   // V108-LL7 fMP4 streams whole too, in 32 KB pieces (fmp4Stream.ts).
   return lowLatency ? { ...c, progressive: true, fLoader: ll7Old() ? ProgressiveLoader : StreamLoader } : c;
+}
+
+/** V116-41 How long a live segment may send nothing before it's asked again: every stall over
+ *  1 s in the 2026/12/19 runs was one segment hanging 2,8-7 s, and when hls.js asked again
+ *  (after its 10 s) the new request answered in 1 s. A first byte normally comes in 0,1 s
+ *  (prefetch at most 1,6 s seen). Asked again at once, up to 3 times: the last try ends where
+ *  hls.js's first one used to (10 s low latency, 16 s normal). */
+export const LIVE_FIRST_BYTE_MS = { low: 2500, normal: 4000 } as const;
+export const LIVE_TIMEOUT_TRIES = 3;
+
+export function liveFragPolicy(lowLatency: boolean): HlsConfig['fragLoadPolicy'] {
+  return {
+    default: {
+      maxTimeToFirstByteMs: lowLatency ? LIVE_FIRST_BYTE_MS.low : LIVE_FIRST_BYTE_MS.normal,
+      // A 2 s segment that trickles in for 20 s is as good as gone.
+      maxLoadTimeMs: 20_000,
+      timeoutRetry: { maxNumRetry: LIVE_TIMEOUT_TRIES, retryDelayMs: 0, maxRetryDelayMs: 0 },
+      // hls.js's own for errors (not timeouts).
+      errorRetry: { maxNumRetry: 6, retryDelayMs: 1000, maxRetryDelayMs: 8000 },
+    },
+  };
 }
 
 /** The rewind VOD's config: an EVENT playlist hls.js would treat as live. A huge max

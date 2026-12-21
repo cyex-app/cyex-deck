@@ -215,7 +215,7 @@ pub async fn debug_save_report(app: AppHandle) -> Result<String, String> {
         .into_iter()
         .map(|h| format!("{}: {} reconnects, last error {}", h.label, h.count, if h.last_error.is_empty() { "-" } else { &h.last_error }))
         .collect();
-    let path = tauri::async_runtime::spawn_blocking(move || write_report(&config, downloads, screens, health))
+    let path = tauri::async_runtime::spawn_blocking(move || write_report(&config, downloads, screens, health, is_on()))
         .await
         .map_err(|e| e.to_string())??;
     record("report", json!({}));
@@ -224,7 +224,8 @@ pub async fn debug_save_report(app: AppHandle) -> Result<String, String> {
 }
 
 /// Gathers and writes the report; `downloads` None or missing: the logs folder.
-fn write_report(config: &Path, downloads: Option<PathBuf>, screens: Vec<String>, health: Vec<String>) -> Result<PathBuf, String> {
+/// `recording`: the switch (the app's own state; `--report` reads the saved setting).
+fn write_report(config: &Path, downloads: Option<PathBuf>, screens: Vec<String>, health: Vec<String>, recording: bool) -> Result<PathBuf, String> {
     let now = OffsetDateTime::now_utc();
     let logs = crate::crash::logs_dir().map(Path::to_path_buf);
     let mut sys = system::platform();
@@ -238,7 +239,7 @@ fn write_report(config: &Path, downloads: Option<PathBuf>, screens: Vec<String>,
         build: system::build(),
         system: sys,
         screens,
-        recording: is_on(),
+        recording,
         diagnostics: path().map(|p| recording::Recording::read(&p)).unwrap_or_default(),
         logs: logs.clone(),
         health,
@@ -297,7 +298,7 @@ pub fn cli() -> i32 {
     };
     crate::crash::install(&dirs.local);
     let downloads = home().map(|h| h.join("Downloads"));
-    match write_report(&dirs.config, downloads, Vec::new(), Vec::new()) {
+    match write_report(&dirs.config, downloads, Vec::new(), Vec::new(), saved_switch(&dirs.config)) {
         Ok(p) => {
             println!("{}", p.display());
             let _ = tauri_plugin_opener::reveal_item_in_dir(&p);
@@ -308,6 +309,16 @@ pub fn cli() -> i32 {
             1
         }
     }
+}
+
+/// V117-28 The "Record diagnostics" switch as saved, for `--report`: it runs without the app,
+/// so the recording state isn't loaded and the report said "recording is off" even when it was on.
+fn saved_switch(config: &Path) -> bool {
+    let file = config.join("settings").join(Partition::General.file_name());
+    std::fs::read_to_string(file)
+        .ok()
+        .and_then(|t| serde_json::from_str::<General>(&t).ok())
+        .is_some_and(|g| g.diagnostics)
 }
 
 pub fn asked() -> bool {
@@ -346,6 +357,24 @@ mod tests {
         assert!(!is_on());
         record("usage", json!({ "cpu": 1 }));
         assert!(path().is_none_or(|p| !p.exists()));
+    }
+
+    #[test]
+    fn v117_28_the_cli_report_reads_the_saved_switch() {
+        let dir = std::env::temp_dir().join(format!("cyex-report-switch-{}", std::process::id()));
+        let settings = dir.join("settings");
+        std::fs::create_dir_all(&settings).unwrap();
+        let file = settings.join(Partition::General.file_name());
+        // Nothing saved: off.
+        assert!(!saved_switch(&dir));
+        std::fs::write(&file, r#"{"diagnostics":true}"#).unwrap();
+        assert!(saved_switch(&dir));
+        std::fs::write(&file, r#"{"diagnostics":false}"#).unwrap();
+        assert!(!saved_switch(&dir));
+        // A broken file: off, no panic.
+        std::fs::write(&file, "{not json").unwrap();
+        assert!(!saved_switch(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

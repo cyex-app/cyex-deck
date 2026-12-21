@@ -20,6 +20,7 @@ import {
   dvrTarget,
   edgeAt,
   liveConfig,
+  liveFragPolicy,
   LIVE_SNAP,
   liveState,
   maxLatency,
@@ -103,7 +104,14 @@ test('V108-N24 replay lengths', () => {
 });
 
 test('live config is today’s, without the dead catch-up rate', () => {
-  assert.deepEqual(liveConfig(false), { liveSyncDuration: 8, liveMaxLatencyDuration: 20, backBufferLength: 10, maxBufferLength: 12, maxMaxBufferLength: 20 });
+  assert.deepEqual(liveConfig(false), {
+    liveSyncDuration: 8,
+    liveMaxLatencyDuration: 20,
+    backBufferLength: 10,
+    maxBufferLength: 12,
+    maxMaxBufferLength: 20,
+    fragLoadPolicy: liveFragPolicy(false),
+  });
   assert.equal(liveConfig(true).liveSyncDuration, 5);
   assert.equal(liveConfig(true).liveMaxLatencyDuration, 12);
   assert.equal('maxLiveSyncPlaybackRate' in liveConfig(false), false);
@@ -245,4 +253,21 @@ test('V111-32 the Live button works while "Live" once it drifted DRIFT_GAIN behi
   assert.equal(canGoLive(true, 0), false);
   assert.equal(canGoLive(true, DRIFT_GAIN - 0.1), false);
   assert.equal(canGoLive(true, DRIFT_GAIN), true);
+});
+
+test('V116-41 a hung live segment is asked again after 2,5 s (low latency) or 4 s, at once, 3 times', () => {
+  const low = liveConfig(true).fragLoadPolicy?.default;
+  const normal = liveConfig(false).fragLoadPolicy?.default;
+  assert.equal(low?.maxTimeToFirstByteMs, 2500);
+  assert.equal(normal?.maxTimeToFirstByteMs, 4000);
+  for (const p of [low, normal]) {
+    assert.equal(p?.timeoutRetry?.maxNumRetry, 3);
+    assert.equal(p?.timeoutRetry?.retryDelayMs, 0);
+    // Errors keep hls.js's own retries.
+    assert.equal(p?.errorRetry?.maxNumRetry, 6);
+  }
+  // The last try ends no sooner than hls.js's single 10 s wait did under low latency.
+  assert.ok((low?.maxTimeToFirstByteMs ?? 0) * ((low?.timeoutRetry?.maxNumRetry ?? 0) + 1) >= 10_000);
+  // The replay and rewind keep their own policies.
+  assert.equal('fragLoadPolicy' in dvrConfig(30), false);
 });
