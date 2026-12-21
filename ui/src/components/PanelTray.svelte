@@ -102,7 +102,7 @@
     padding: 0 10px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.75rem;
     font-weight: 600;
@@ -149,7 +149,7 @@
     padding: 4px 8px;
     background: none;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--text);
     text-align: left;
     cursor: grab;

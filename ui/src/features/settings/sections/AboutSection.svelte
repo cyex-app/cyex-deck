@@ -168,7 +168,7 @@
 <style>
   .chip {
     padding: 2px 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: var(--neutral-chip);
     color: var(--muted);
     font-size: 0.62rem;

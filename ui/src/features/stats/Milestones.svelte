@@ -183,7 +183,7 @@
     padding: 0 var(--st-row-pad);
     background: none;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font: inherit;
     font-size: 0.8rem;
@@ -236,7 +236,7 @@
     width: 24px;
     height: 24px;
     background: var(--neutral-chip);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
   }
   .cut {
@@ -248,7 +248,7 @@
   .track {
     height: 6px;
     background: var(--neutral-chip);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     overflow: hidden;
   }
   .fill {

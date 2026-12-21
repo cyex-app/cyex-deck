@@ -265,7 +265,7 @@
     align-items: center;
     gap: 8px;
     padding: 4px 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   li:hover {
     background: var(--row-hover);
@@ -299,7 +299,7 @@
     width: 80px;
     aspect-ratio: 16 / 9;
     overflow: hidden;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-surface-2);
     background: var(--elevated-2);
   }
   /* A narrow panel gives the words the room. */
@@ -318,7 +318,7 @@
     right: 3px;
     bottom: 3px;
     padding: 0 4px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     background: var(--scrim-strong);
     color: var(--on-video);
     font-size: 0.68rem;
@@ -359,7 +359,7 @@
     margin-right: 6px;
     padding: 0 5px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--dim);
     font-size: 0.68rem;
     line-height: calc(1.4 + var(--lh-add));

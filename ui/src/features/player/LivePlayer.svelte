@@ -740,7 +740,7 @@
     width: min(320px, 45%);
     aspect-ratio: 16 / 9;
     flex: none;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     box-shadow: var(--shadow-pop);
     overflow: hidden;
     touch-action: none;
@@ -805,7 +805,7 @@
   .plate {
     padding: 6px 12px;
     background: var(--scrim-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     color: var(--on-video);
   }
   .retry {
@@ -815,7 +815,7 @@
     padding: 6px 12px;
     background: color-mix(in srgb, var(--on-video) 14%, transparent);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--on-video);
   }
   .busy {
@@ -832,7 +832,7 @@
     z-index: 3;
     padding: 3px 8px;
     background: var(--scrim-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     font-size: 0.75rem;
     pointer-events: none;
   }
@@ -894,6 +894,6 @@
     display: flex;
     gap: 2px;
     background: var(--scrim);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
   }
 </style>

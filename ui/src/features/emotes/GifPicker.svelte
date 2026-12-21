@@ -205,7 +205,7 @@
     padding: 0;
     background: var(--surface);
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     overflow: hidden;
     transition: transform var(--fast) ease-out;
   }

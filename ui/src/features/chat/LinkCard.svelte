@@ -130,7 +130,7 @@
     overflow: hidden;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     color: var(--muted);
     font-size: 0.85em;
     text-decoration: none;
@@ -142,7 +142,7 @@
     flex: none;
     overflow: hidden;
     background: var(--surface-hover);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   /* V110-U70 Never cropped: the box takes the picture's shape (cardPicWidth), very wide or tall
      ones are letterboxed. */
@@ -185,6 +185,6 @@
     height: 0.8em;
     margin: 0.3em 0;
     background: var(--surface-hover);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
   }
 </style>

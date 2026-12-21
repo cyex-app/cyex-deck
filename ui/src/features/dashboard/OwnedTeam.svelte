@@ -173,7 +173,7 @@
     gap: 10px;
     padding: 10px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .info {
     display: flex;
@@ -259,7 +259,7 @@
     gap: 8px;
     min-height: 30px;
     padding: 0 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .people li:hover {
     background: var(--row-hover);
@@ -278,7 +278,7 @@
   .chip {
     flex: none;
     padding: 1px 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: var(--surface-hover);
     color: var(--muted);
     font-size: 0.7rem;

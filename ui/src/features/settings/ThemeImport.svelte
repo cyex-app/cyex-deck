@@ -143,7 +143,7 @@
     padding: 8px 10px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .pic {
     position: relative;
@@ -151,7 +151,7 @@
     width: 52px;
     height: 32px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     overflow: hidden;
   }
   .pic i {
@@ -165,7 +165,7 @@
     right: 6px;
     top: 10px;
     height: 3px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-hair-2);
   }
   .pic u {
     position: absolute;
@@ -173,7 +173,7 @@
     width: 12px;
     top: 18px;
     height: 5px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-hair-2);
   }
   .about {
     display: flex;

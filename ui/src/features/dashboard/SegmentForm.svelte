@@ -137,7 +137,7 @@
     padding: 10px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .form :global(.field) {
     background: var(--surface);
@@ -188,7 +188,7 @@
     max-height: 180px;
     overflow: auto;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .hits button {
     display: flex;
@@ -206,7 +206,7 @@
     background: var(--row-hover);
   }
   .hits img {
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     flex-shrink: 0;
   }
 </style>

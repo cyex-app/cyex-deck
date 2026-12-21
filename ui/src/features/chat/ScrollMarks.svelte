@@ -29,7 +29,7 @@
     new MutationObserver(() => {
       colors.clear();
       palette++;
-    }).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme'] });
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme', 'data-corners'] });
   }
 </script>
 
@@ -116,7 +116,7 @@
     for (const t of ticks) {
       g.fillStyle = paint(t.color);
       g.beginPath();
-      g.roundRect(2 * dpr, Math.round((t.y - 1.5) * dpr), 7 * dpr, Math.max(2, 3 * dpr), dpr);
+      g.roundRect(2 * dpr, Math.round((t.y - 1.5) * dpr), 7 * dpr, Math.max(2, 3 * dpr), document.documentElement.dataset.corners === 'rounded' ? 1.5 * dpr : dpr);
       g.fill();
     }
   }

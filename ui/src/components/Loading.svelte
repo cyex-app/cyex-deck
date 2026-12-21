@@ -115,21 +115,21 @@
   .media .card {
     gap: 4px;
   }
-  .thumb {
+  .blob.thumb {
     aspect-ratio: 16 / 9;
     width: 100%;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface-2);
   }
   .info {
     display: flex;
     gap: 10px;
     min-width: 0;
   }
-  .av {
+  .blob.av {
     flex: none;
     width: 32px;
     height: 32px;
-    border-radius: 50%;
+    border-radius: var(--r-avatar-2);
   }
   .text {
     display: flex;
@@ -183,7 +183,7 @@
     display: block;
     background: linear-gradient(90deg, var(--surface-hover) 25%, var(--elevated-2) 50%, var(--surface-hover) 75%);
     background-size: 300% 100%;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     /* V110-F91 Six sweeps, then it rests: a skeleton that stays up doesn't repaint forever. */
     animation: shimmer 1.4s ease-in-out 6;
   }

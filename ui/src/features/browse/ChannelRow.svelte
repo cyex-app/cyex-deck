@@ -65,7 +65,7 @@
     position: relative;
     display: flex;
     align-items: center;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .row:hover {
     background: var(--row-hover);
@@ -146,5 +146,12 @@
   .quick:focus-within {
     opacity: 1;
     pointer-events: auto;
+  }
+  :global([data-corners='rounded']) .row {
+    margin-inline: 4px;
+  }
+  :global([data-corners='rounded']) .main {
+    padding-inline: 4px;
+    border-radius: var(--r-inner);
   }
 </style>

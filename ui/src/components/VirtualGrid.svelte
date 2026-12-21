@@ -183,7 +183,7 @@
   }
   .grid:focus-visible .cell.flat.active {
     outline-offset: -2px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   @media (prefers-reduced-motion: reduce) {
     .cell {

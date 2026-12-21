@@ -442,7 +442,7 @@
     width: 100%;
     height: auto;
     padding: 12px 10px 4px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--dim);
     font-size: 0.72rem;
     font-weight: 700;
@@ -509,7 +509,7 @@
     padding: 0 10px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
     font-weight: 600;
     text-align: left;
@@ -564,7 +564,7 @@
   /* V103-13 A setting search jumped to: tinted over its own background, then fades. */
   .content :global(.found),
   .content :global(.fading) {
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .content :global(.found) {
     box-shadow:
@@ -603,6 +603,14 @@
     }
     .inner {
       padding: 18px 16px 28px;
+    }
+  }
+  @container (min-width: 601px) {
+    :global([data-corners='rounded']) nav button {
+      border-radius: var(--r-compact);
+      margin-inline: 4px;
+      padding-inline: 6px;
+      width: calc(100% - 8px);
     }
   }
 </style>

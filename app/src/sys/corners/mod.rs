@@ -1,7 +1,8 @@
-//! V105-18 Small rounded corners (4 px) for pop-ups, where the OS has a call for it.
+//! V105-18 V117-23 Window frame corners, where the OS has a call for it: Sharp keeps the
+//! system default, Rounded asks for round corners, pop-ups always get the small ones.
 
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
 
-pub use imp::small_corners;
+pub use imp::set_corners;

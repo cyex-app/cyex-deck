@@ -482,7 +482,7 @@
     padding: 12px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
     font-size: 0.85rem;
     /* R12 Grows out of the emote it opened beside. */
@@ -554,7 +554,7 @@
     padding: 6px;
     background: var(--elevated-2);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .tile img {
     max-width: 100%;
@@ -587,7 +587,7 @@
   }
   /* ka-3 */
   .name:focus-visible {
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
   }
   /* fb-3 Room for the copy button's ring off the name. */
   .name-row {
@@ -620,7 +620,7 @@
     padding: 2px 7px;
     background: var(--elevated-2);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.75rem;
     letter-spacing: 0.01em;
@@ -642,7 +642,7 @@
     padding: 2px 3px;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--accent-text);
     font: inherit;
     font-size: 0.75rem;
@@ -686,7 +686,7 @@
     padding: 0;
     background: none;
     border: none;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-surface-2);
     color: var(--accent-text);
     font: inherit;
     text-align: start;
@@ -748,7 +748,7 @@
   .bar {
     height: 0.7em;
     background: var(--elevated-2);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
   }
   .note {
     display: flex;
@@ -777,7 +777,7 @@
     padding: 2px;
     background: var(--elevated-2);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     cursor: pointer;
     transition: border-color var(--fast) ease-out;
   }
@@ -826,7 +826,7 @@
     padding: 0 6px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--dim);
     font-size: 0.8rem;
     font-weight: 500;

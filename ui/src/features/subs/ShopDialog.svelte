@@ -634,7 +634,7 @@
     margin: 0 0 10px;
     padding: 6px 10px;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     font-size: 0.85rem;
   }
   .note.locked {
@@ -665,7 +665,7 @@
     padding: 7px 10px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font: inherit;
     text-align: left;
@@ -738,7 +738,7 @@
     padding: 6px 4px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font: inherit;
     cursor: pointer;
@@ -803,7 +803,7 @@
     list-style: none;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
   }
   .found button {
@@ -814,7 +814,7 @@
     padding: 4px 6px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--text);
     font: inherit;
     text-align: left;
@@ -843,14 +843,14 @@
     margin-top: 12px;
     padding: 8px 10px;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .step {
     margin-top: 12px;
     padding: 10px 12px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .step-title {
     margin: 0;

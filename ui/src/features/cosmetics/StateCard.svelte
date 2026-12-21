@@ -33,7 +33,7 @@
     padding: 16px;
     background: var(--elevated);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   p {
     margin: 0;

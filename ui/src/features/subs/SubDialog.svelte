@@ -112,6 +112,9 @@
     color: var(--muted);
     font-size: 13px;
   }
+  :global([data-corners='rounded']) .actions :global(.btn) {
+    border-radius: var(--r-pill);
+  }
   .actions {
     display: flex;
     flex-wrap: wrap;

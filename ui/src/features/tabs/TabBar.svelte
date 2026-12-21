@@ -363,7 +363,7 @@
     padding: 0 8px;
     background: none;
     border: 1px dashed var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--dim);
     font-size: 0.75rem;
     font-weight: 600;

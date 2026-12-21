@@ -67,7 +67,7 @@
     padding: 8px 10px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--text);
     text-align: left;
   }
@@ -108,5 +108,10 @@
     color: var(--dim);
     /* t5 A pasted wall of text wraps instead of scrolling the page sideways. */
     overflow-wrap: anywhere;
+  }
+  :global([data-corners='rounded']) .hit {
+    margin-inline: 4px;
+    width: calc(100% - 8px);
+    padding-inline: 6px;
   }
 </style>

@@ -275,7 +275,7 @@
     padding: 0;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
   }
   .which:hover {
@@ -299,7 +299,7 @@
     width: 60px;
     height: 60px;
     overflow: hidden;
-    border-radius: var(--radius);
+    border-radius: var(--r-avatar);
   }
   .blur :global(.avatar) {
     filter: blur(12px);
@@ -406,7 +406,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--dim);
     cursor: pointer;
   }
@@ -439,7 +439,7 @@
   .fill {
     position: absolute;
     inset: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     background-color: var(--elevated-2);
     filter: var(--paint-shadow,);
   }
@@ -470,7 +470,7 @@
   }
   .role {
     padding: 0 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     font-size: 0.7rem;
     font-weight: 700;
   }

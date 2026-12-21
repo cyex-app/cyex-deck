@@ -291,7 +291,7 @@
     padding: 8px 10px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     text-align: left;
     transition: background-color var(--fast) ease-out;
   }

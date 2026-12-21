@@ -1000,7 +1000,7 @@
     min-width: 15px;
     height: 15px;
     padding: 0 4px;
-    border-radius: 8px;
+    border-radius: var(--r-pill-8);
     background: var(--accent);
     color: var(--accent-ink);
     font-size: 10px;

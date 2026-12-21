@@ -90,14 +90,14 @@
     list-style: none;
     background: var(--elevated);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .hits button {
     width: 100%;
     padding: 4px 8px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--text);
     font-size: 0.82rem;
     text-align: left;
@@ -113,7 +113,7 @@
     padding: 1px 8px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.78rem;
   }

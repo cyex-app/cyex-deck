@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use cyex_core::color::{self, AccentTokens, Theme};
 use cyex_core::palette::{self, Palette};
 use cyex_settings::Partition;
-use cyex_settings::schema::{Appearance, CustomTheme, WallpaperArea, WallpaperFit};
+use cyex_settings::schema::{Appearance, Corners, CustomTheme, WallpaperArea, WallpaperFit};
 use serde::Serialize;
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::window::Color;
@@ -26,6 +26,7 @@ const MAX_WALLPAPER_BYTES: u64 = 20 * 1024 * 1024;
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ThemeLook {
+    pub corners: Corners,
     pub theme: Theme,
     /// Set for built-in and custom themes; plain dark and light use `tokens.css` as is.
     pub palette: Option<Palette>,
@@ -52,6 +53,7 @@ pub fn look(app: &AppHandle) -> ThemeLook {
 fn look_of(a: &Appearance) -> ThemeLook {
     let Some(t) = a.active_theme() else {
         return ThemeLook {
+            corners: a.corners,
             theme: a.theme,
             palette: None,
             accent: color::accent_tokens_on(&a.accent, a.theme, a.theme.builtin_backgrounds()),
@@ -68,6 +70,7 @@ fn look_of(a: &Appearance) -> ThemeLook {
         None
     };
     ThemeLook {
+        corners: a.corners,
         theme: t.base,
         accent: palette::accent(&p, t.base, a.active_accent()),
         palette: Some(p),

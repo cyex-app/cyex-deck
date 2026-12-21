@@ -71,7 +71,7 @@
     margin: 0 4px 0 6px;
     padding: 0 8px;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-compact);
     background: transparent;
     color: var(--on-video-dim);
     font-size: 0.75rem;

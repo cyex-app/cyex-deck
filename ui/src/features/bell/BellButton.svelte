@@ -108,7 +108,7 @@
     min-width: 15px;
     height: 15px;
     padding: 0 4px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--r-pill);
     background: var(--red);
     color: var(--on-solid);
     font-size: 10px;
@@ -139,7 +139,7 @@
     padding: 4px 6px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 12px;
   }
@@ -157,7 +157,7 @@
   .item {
     position: relative;
     display: flex;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .item:hover {
     background: var(--surface-hover);
@@ -222,7 +222,7 @@
     padding: 3px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--dim);
   }
   .item:hover .x {

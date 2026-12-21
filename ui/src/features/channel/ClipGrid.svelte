@@ -99,7 +99,7 @@
     padding: 0;
     background: var(--scrim-strong);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--on-video);
     opacity: 0;
     transition: opacity var(--fast) var(--ease);

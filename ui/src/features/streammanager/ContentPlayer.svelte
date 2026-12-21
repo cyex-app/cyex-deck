@@ -64,7 +64,7 @@
     max-height: 100%;
     background: var(--bg);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-dialog);
     overflow: hidden;
   }

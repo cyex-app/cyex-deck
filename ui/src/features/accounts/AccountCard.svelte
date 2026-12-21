@@ -312,7 +312,7 @@
     padding: 14px 16px 10px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   header {
     display: flex;
@@ -334,7 +334,7 @@
   }
   .default {
     padding: 1px 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: var(--accent-dim);
     color: var(--accent-text);
     font-size: 0.72rem;
@@ -349,7 +349,7 @@
     padding: 8px 12px;
     background: var(--bg);
     border: 1px solid var(--accent-border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .also > span:first-child {
     flex: 1 1 220px;

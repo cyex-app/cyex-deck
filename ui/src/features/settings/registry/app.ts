@@ -206,6 +206,13 @@ export const APP: Entry[] = [
     keys: ['appearance.accents'],
   },
   {
+    id: 'appearance.corners',
+    page: 'appearance',
+    label: 'Corners',
+    description: 'Sharp or rounded, everywhere in the app.',
+    keywords: ['rounded', 'round', 'sharp', 'square', 'corners', 'radius', 'edges', 'shape', 'style'],
+  },
+  {
     id: 'appearance.zoom',
     page: 'appearance',
     label: 'Zoom',

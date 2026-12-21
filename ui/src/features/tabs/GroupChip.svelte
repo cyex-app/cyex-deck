@@ -78,7 +78,7 @@
     padding: 0 var(--chip-pad, 8px);
     background: none;
     border: 1px solid var(--group);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-size: var(--tab-font);
     font-weight: 700;
     color: var(--text);

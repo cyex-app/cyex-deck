@@ -126,7 +126,7 @@
     padding: 0 8px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .trigger:disabled {
     opacity: 0.5;
@@ -145,7 +145,7 @@
     padding: 0 8px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     text-align: left;
   }
   .item:hover {

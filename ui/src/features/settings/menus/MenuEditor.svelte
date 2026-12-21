@@ -337,7 +337,7 @@
     padding: 0 8px 0 4px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: var(--text-sub);
   }

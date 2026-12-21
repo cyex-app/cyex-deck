@@ -209,7 +209,7 @@
     padding: 0;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
   }
   .trigger:hover,
@@ -255,7 +255,7 @@
     padding: 0 8px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     font-size: var(--text-hint);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
@@ -297,7 +297,7 @@
     padding: 0;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   img {
     width: 28px;

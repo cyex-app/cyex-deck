@@ -163,7 +163,7 @@
     margin: 0 10px 6px;
     padding: 6px 6px 6px 10px;
     background: color-mix(in srgb, var(--yellow) 8%, var(--surface));
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     font-size: 0.8rem;
     animation: in var(--base) ease-out;
     container-type: inline-size;
@@ -200,7 +200,7 @@
     padding: 0 8px;
     background: none;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-compact);
     color: var(--text);
     font: inherit;
     font-weight: 600;
@@ -228,7 +228,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-compact);
     color: var(--dim);
   }
   .icon:hover {

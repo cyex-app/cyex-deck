@@ -113,7 +113,7 @@
     position: relative;
     margin: 4px auto 0;
     overflow: hidden;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     background: var(--bg);
     cursor: grab;
     touch-action: none;

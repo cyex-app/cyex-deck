@@ -67,7 +67,7 @@
     padding: 8px 10px;
     background: var(--elevated);
     border-top: 1px solid var(--border-strong);
-    border-radius: 0 0 var(--radius) var(--radius);
+    border-radius: 0 0 var(--r-surface) var(--r-surface);
   }
   .title {
     display: flex;

@@ -122,7 +122,7 @@
     padding: 0;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--muted);
     transition:
       background var(--fast),

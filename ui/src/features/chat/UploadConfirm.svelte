@@ -106,7 +106,7 @@
     object-fit: cover;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .more {
     color: var(--dim);

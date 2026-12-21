@@ -296,7 +296,7 @@
     padding: 0 10px 0 6px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font-weight: 600;
   }
@@ -340,7 +340,7 @@
     padding: 0 4px 0 10px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font: 600 0.82rem var(--font-mono);
   }
   .chip button {
@@ -388,7 +388,7 @@
     padding: 0 6px;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-compact);
     color: inherit;
     font: inherit;
     text-decoration: underline dotted var(--dim);
@@ -411,7 +411,7 @@
     padding: 0 10px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
     font-weight: 600;
   }

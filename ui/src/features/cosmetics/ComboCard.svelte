@@ -112,7 +112,7 @@
     overflow: hidden;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     cursor: pointer;
     scroll-snap-align: start;
     transition:
@@ -155,7 +155,7 @@
     min-width: 0;
     padding: 0 6px;
     background: var(--paint-back);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .who {
     padding-block: 0.25em;

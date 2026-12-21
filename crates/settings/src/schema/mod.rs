@@ -33,7 +33,7 @@ mod windows;
 
 pub use accounts::{Account, Accounts, SevenTvConsent, TokenMeta, TokenSource};
 pub use appearance::{
-    Appearance, CustomTheme, MAX_THEMES, TabBarSide, TabDensity, TabRows, TabUnread, Wallpaper, WallpaperArea, WallpaperFit,
+    Appearance, Corners, CustomTheme, MAX_THEMES, TabBarSide, TabDensity, TabRows, TabUnread, Wallpaper, WallpaperArea, WallpaperFit,
 };
 pub use builtin_themes::{builtin_theme, builtin_themes, is_builtin_id, mono_counterpart};
 pub use browse::{Browse, HiddenCategory, HomeLayout, LiveSort, OfflineSort};

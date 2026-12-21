@@ -153,7 +153,7 @@
     gap: 6px;
     padding: 12px 12px 10px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     background: var(--elevated);
     box-shadow: var(--shadow-pop);
     color: var(--text);
@@ -203,7 +203,7 @@
     place-items: center;
     padding: 4px;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
     background: none;
     cursor: pointer;
     transition: background-color var(--fast) ease-out;
@@ -265,7 +265,7 @@
     height: 24px;
     padding: 0;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: none;
     color: var(--muted);
     cursor: pointer;

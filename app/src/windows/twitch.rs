@@ -1149,6 +1149,7 @@ mod tests {
     #[test]
     fn skin_is_one_guarded_script() {
         let look = ThemeLook {
+            corners: cyex_settings::schema::Corners::Sharp,
             theme: Theme::Dark,
             palette: None,
             accent: cyex_core::color::accent_tokens("#145aff", Theme::Dark),
@@ -1190,6 +1191,7 @@ mod tests {
             assert!(!css.contains("border-left") && !css.contains("border-right"));
         }
         let look = ThemeLook {
+            corners: cyex_settings::schema::Corners::Sharp,
             theme: Theme::Light,
             palette: None,
             accent: cyex_core::color::accent_tokens("#145aff", Theme::Light),

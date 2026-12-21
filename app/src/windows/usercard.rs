@@ -185,7 +185,7 @@ fn open_here(app: &AppHandle, channel: &str, login: &str) -> tauri::Result<()> {
         .skip_taskbar(true)
         .center()
         .build()?;
-    crate::sys::small_corners(&window);
+    crate::sys::set_corners(&window, None);
     // Placed in physical pixels while still hidden: the mouse may be on a monitor with
     // another scale than the one the window was created on, and Windows rescales it
     // when it moves there.

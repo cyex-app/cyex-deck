@@ -141,7 +141,7 @@
     padding: 0 8px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
   }
   .combo:hover {
@@ -161,7 +161,7 @@
     padding: 1px 6px;
     background: var(--elevated-2);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     font: 600 0.75rem var(--font-mono);
     color: var(--text);
   }

@@ -28,7 +28,7 @@
     overflow: hidden;
     background: var(--elevated-2);
     border: 1px solid var(--accent-border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
     font-size: 0.82rem;
     font-weight: 600;

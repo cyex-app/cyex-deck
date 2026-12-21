@@ -87,7 +87,7 @@
     padding: 10px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .form :global(.field) {
     background: var(--surface);

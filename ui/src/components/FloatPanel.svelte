@@ -143,7 +143,7 @@
     display: flex;
     max-width: calc(100vw - 16px);
     max-height: calc(100vh - 16px);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
     animation: float-in var(--fast) var(--ease);
     transform-origin: top center;

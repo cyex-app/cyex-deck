@@ -34,7 +34,7 @@ pub mod usage;
 pub mod webview;
 pub mod workarea;
 
-pub use corners::small_corners;
+pub use corners::set_corners;
 pub use process::any_running;
 #[cfg(windows)]
 pub use process::webview_tree;

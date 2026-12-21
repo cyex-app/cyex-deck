@@ -352,7 +352,7 @@
     padding: 0;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.8rem;
     font-weight: 700;
@@ -429,7 +429,7 @@
     padding: 0;
     background: var(--surface);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
     opacity: 0;
   }
@@ -454,7 +454,7 @@
     padding: 6px 4px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     font-size: 0.75rem;
   }
   .reward:hover:not(:disabled) {
@@ -469,7 +469,7 @@
     width: 40px;
     height: 40px;
     background: var(--rc);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .tile img {
     width: 28px;

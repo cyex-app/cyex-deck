@@ -61,7 +61,7 @@
     width: 16px;
     height: 16px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: var(--surface);
     color: var(--accent-ink);
   }
@@ -74,7 +74,7 @@
   .dash {
     width: 8px;
     height: 2px;
-    border-radius: 1px;
+    border-radius: var(--r-hair);
     background: currentColor;
   }
   input:checked + .box,

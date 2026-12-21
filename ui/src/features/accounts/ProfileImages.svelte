@@ -259,7 +259,7 @@
     overflow: hidden;
     width: 96px;
     height: 40px;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     background: var(--bg);
     border: 1px solid var(--border);
   }

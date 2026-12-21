@@ -145,7 +145,7 @@
     max-height: 200px;
     margin-bottom: 14px;
     object-fit: cover;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .head {
     display: flex;

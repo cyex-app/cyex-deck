@@ -4,7 +4,7 @@
 
   interface Props {
     /** V112-23 `off`: shown but not pickable, with `tip` (e.g. "Coming soon") on hover. */
-    options: readonly { value: T; label: string; off?: boolean; tip?: string; tag?: string }[];
+    options: readonly { value: T; label: string; off?: boolean; tip?: string; tag?: string; cornerPreview?: 'sharp' | 'rounded' }[];
     value: T;
     label: string;
     onchange: (value: T) => void;
@@ -41,11 +41,12 @@
       tabindex={i === current ? 0 : -1}
       class:on={value === option.value}
       class:off={option.off}
-      class:tagged={!!option.tag}
+      class:tagged={!!option.tag || !!option.cornerPreview}
       aria-disabled={option.off || undefined}
       onclick={() => !option.off && onchange(option.value)}
       use:tooltip={{ label: option.tip ?? option.label, when: () => !!option.tip }}
     >
+      {#if option.cornerPreview}<span class="sample" class:soft={option.cornerPreview === 'rounded'} aria-hidden="true"></span>{/if}
       <span class="cap-text">{option.label}</span>{#if option.tag}<span class="tag cap-text">{option.tag}</span>{/if}
     </button>
   {/each}
@@ -65,7 +66,7 @@
     gap: 2px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   /* L28 Older WebKit has no scrollbar-width. */
   @supports not (scrollbar-width: none) {
@@ -98,6 +99,17 @@
   .fill button.tagged {
     display: flex;
   }
+  .sample {
+    width: 14px;
+    height: 12px;
+    box-sizing: border-box;
+    flex: none;
+    border: 1px solid currentColor;
+    border-radius: var(--r-preview-sharp);
+  }
+  .sample.soft {
+    border-radius: var(--r-preview-soft);
+  }
   .tag {
     color: var(--dim);
     font-size: 0.72rem;
@@ -112,7 +124,7 @@
     padding: 0 10px;
     background: none;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--muted);
     font-size: 0.8rem;
     font-weight: 600;

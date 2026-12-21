@@ -444,7 +444,7 @@
   .badge {
     background: var(--surface-hover);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
   }
   .badge img {
     width: 24px;
@@ -517,7 +517,7 @@
     height: 30px;
     padding: 0;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: none;
   }
   /* Three styles over the width of the grids. */
@@ -534,7 +534,7 @@
     padding: 8px 4px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
     font-size: var(--text-hint);
     transition:

@@ -1,26 +1,31 @@
 <script lang="ts" module>
+  import { corners } from '../design/corners.svelte';
+  import { roundIcon } from '../design/roundIcon';
   import { ICONS, type IconName } from './icons';
 
   // V115-H2 Each icon's shapes are parsed once for the whole app and cloned after, not parsed
   // again for every icon by {@html}.
-  const parsed = new Map<IconName, DocumentFragment>();
+  const parsed = new Map<string, DocumentFragment>();
 
-  function shapes(name: IconName): Node {
-    let f = parsed.get(name);
+  type Shape = { name: IconName; rounded: boolean };
+
+  function shapes({ name, rounded }: Shape): Node {
+    const key = rounded ? 'rounded:' + name : name;
+    let f = parsed.get(key);
     if (!f) {
       const box = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       // A stored name that no longer exists draws nothing, as {@html undefined} did.
-      box.innerHTML = (ICONS as Partial<Record<string, string>>)[name] ?? '';
+      box.innerHTML = roundIcon(name, (ICONS as Partial<Record<string, string>>)[name] ?? '', rounded);
       f = document.createDocumentFragment();
       f.append(...box.childNodes);
-      parsed.set(name, f);
+      parsed.set(key, f);
     }
     return f.cloneNode(true);
   }
 
-  function paint(node: SVGSVGElement, name: IconName) {
+  function paint(node: SVGSVGElement, name: Shape) {
     node.replaceChildren(shapes(name));
-    return { update: (next: IconName) => node.replaceChildren(shapes(next)) };
+    return { update: (next: Shape) => node.replaceChildren(shapes(next)) };
   }
 </script>
 
@@ -43,7 +48,7 @@
   stroke-linecap="round"
   stroke-linejoin="round"
   aria-hidden="true"
-  use:paint={name}
+  use:paint={{ name, rounded: corners.rounded }}
 ></svg>
 
 <style>

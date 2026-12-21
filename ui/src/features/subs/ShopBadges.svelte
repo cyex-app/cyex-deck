@@ -63,7 +63,7 @@
     gap: 2px;
     width: 52px;
     padding: 4px 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--dim);
     font-size: 0.7rem;
     font-variant-numeric: tabular-nums;

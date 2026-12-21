@@ -52,7 +52,7 @@
     position: relative;
     aspect-ratio: 16 / 9;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     overflow: hidden;
   }
   img {
@@ -68,7 +68,7 @@
     position: absolute;
     padding: 0 5px;
     background: var(--scrim-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--on-video);
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;

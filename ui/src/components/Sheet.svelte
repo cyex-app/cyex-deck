@@ -148,7 +148,7 @@
     height: min(clamp(480px, 84vh, 1300px), 100%);
     background: var(--bg);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-dialog);
     box-shadow: var(--shadow-dialog);
     overflow: hidden;
     /* V110-F91 Same entrance as the dialog. */

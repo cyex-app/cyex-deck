@@ -63,7 +63,7 @@
     padding: 16px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   h2 {
     flex: none;

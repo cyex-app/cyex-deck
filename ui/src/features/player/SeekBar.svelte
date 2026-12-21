@@ -200,7 +200,7 @@
     width: 100%;
     height: 4px;
     background: var(--on-video-faint);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-hair-2);
     transition: transform var(--fast) var(--ease);
   }
   .seek:hover .rail {
@@ -211,7 +211,7 @@
   .gone {
     position: absolute;
     inset: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-hair-2);
     transform-origin: left center;
   }
   .knob-track {
@@ -261,7 +261,7 @@
     bottom: -2px;
     width: 2px;
     margin-left: -1px;
-    border-radius: 1px;
+    border-radius: var(--r-hair);
     background: var(--on-video);
     box-shadow: 0 0 0 1px var(--scrim-strong);
     pointer-events: none;
@@ -299,7 +299,7 @@
     margin-left: -7px;
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--on-video) 55%, transparent);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     background: var(--scrim-strong);
     color: var(--on-video);
     opacity: 0.85;
@@ -355,7 +355,7 @@
   .tip span {
     padding: 1px 6px;
     background: var(--scrim-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
   }
@@ -380,7 +380,7 @@
     height: 19px;
     padding: 0;
     overflow: hidden;
-    border-radius: 3px;
+    border-radius: var(--r-inner-3);
     background: color-mix(in srgb, var(--on-video) 18%, transparent);
   }
   .tip .art img {
@@ -395,7 +395,7 @@
   }
   .thumb {
     border: 1px solid color-mix(in srgb, var(--on-video) 50%, transparent);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     background-repeat: no-repeat;
   }
 </style>

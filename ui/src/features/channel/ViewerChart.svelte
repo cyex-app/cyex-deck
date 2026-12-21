@@ -175,7 +175,7 @@
     max-width: 288px;
     height: 96px;
     margin-top: 18px;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     outline-offset: 2px;
   }
   svg {

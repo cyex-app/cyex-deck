@@ -46,7 +46,7 @@
   .avatar {
     flex: none;
     display: block;
-    border-radius: var(--radius);
+    border-radius: var(--r-avatar);
     object-fit: cover;
   }
   .letter {

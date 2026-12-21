@@ -129,7 +129,7 @@
     padding-right: 2px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .compose:focus-within {
     border-color: var(--accent-border);

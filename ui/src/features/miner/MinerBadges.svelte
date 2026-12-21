@@ -136,7 +136,7 @@
     align-items: center;
     gap: 10px;
     padding: 6px 8px;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-size: 0.85rem;
   }
   .badge.done {
@@ -152,7 +152,7 @@
   .art {
     width: 28px;
     height: 28px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     object-fit: contain;
   }
   .art {
@@ -180,7 +180,7 @@
   .bar {
     height: 6px;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     overflow: hidden;
   }
   .bar span {
@@ -207,7 +207,7 @@
     padding: 2px 4px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.82rem;
     font-weight: 600;

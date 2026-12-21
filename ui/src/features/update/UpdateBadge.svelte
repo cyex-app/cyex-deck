@@ -139,7 +139,7 @@
     flex: none;
     margin-top: 1px;
     padding: 2px 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: var(--neutral-chip);
     color: var(--muted);
     font-size: 0.62rem;
@@ -160,7 +160,7 @@
   .bar {
     height: 4px;
     margin-top: 6px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     background: var(--surface);
     overflow: hidden;
   }

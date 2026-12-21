@@ -400,7 +400,7 @@
     gap: 8px;
     min-height: 30px;
     padding: 0 2px 0 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   ol li::before {
     counter-increment: rule;

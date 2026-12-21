@@ -294,7 +294,7 @@
     width: 26px;
     height: 22px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .swatch input {
     position: absolute;

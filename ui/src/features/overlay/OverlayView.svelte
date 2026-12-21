@@ -160,7 +160,7 @@
     display: flex;
     flex-direction: column;
     background: var(--overlay-bg);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .bar {
     position: absolute;
@@ -173,7 +173,7 @@
     padding: 0 4px 0 10px;
     background: var(--elevated);
     border-bottom: 1px solid var(--border);
-    border-radius: var(--radius) var(--radius) 0 0;
+    border-radius: var(--r-control) var(--r-control) 0 0;
     opacity: 0;
     transition: opacity var(--fast);
   }

@@ -69,7 +69,7 @@
     padding: 10px 12px;
     background: var(--bg);
     border: 1px solid var(--accent-border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .head {
     display: flex;

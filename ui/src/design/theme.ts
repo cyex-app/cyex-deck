@@ -2,6 +2,7 @@
 // cyex_core::palette); this file only writes them into CSS variables and sets up the
 // wallpaper layer (tokens.css, ChatView).
 
+import { corners } from './corners.svelte';
 import { themeIpc } from '../ipc/theme';
 import type { AccentTokens } from '../ipc/bindings/AccentTokens';
 import type { Appearance } from '../ipc/bindings/Appearance';
@@ -24,6 +25,11 @@ export function applyCachedTheme(): void {
       const look = JSON.parse(cached) as ThemeLook;
       painted = themeKey(look);
       write(look);
+    } else {
+      // V117-23 No cache yet is a new install (or a cleared one): it starts Rounded, so the
+      // first frame doesn't show Sharp corners before the settings arrive.
+      document.documentElement.dataset.corners = 'rounded';
+      corners.rounded = true;
     }
   } catch {
     // No cache yet: the dark defaults in tokens.css stay.
@@ -55,7 +61,7 @@ export function previewAccent(accent: string, theme: Theme): Promise<AccentToken
 export const accentFill = fillCache((accent: string, theme: Theme) => previewAccent(accent, theme).then((t) => t.accent));
 
 /** What a theme switch changes (not the accent alone, which is dragged live). */
-const themeKey = (look: ThemeLook) => JSON.stringify([look.theme, look.palette?.tokens ?? null, look.wallpaper]);
+const themeKey = (look: ThemeLook) => JSON.stringify([look.corners ?? 'sharp', look.theme, look.palette?.tokens ?? null, look.wallpaper]);
 let painted = '';
 
 /** V106 s1-3 A switch to another theme cross-fades for 150 ms; none under Reduce motion.
@@ -93,6 +99,8 @@ function write(look: ThemeLook): void {
   const root = document.documentElement;
   // U7 Overlays stay dark whatever the theme, and never show a wallpaper.
   const overlay = root.classList.contains('overlay');
+  root.dataset.corners = look.corners ?? 'sharp';
+  corners.rounded = look.corners === 'rounded';
   root.dataset.theme = overlay ? 'dark' : look.theme;
   for (const key of customKeys) root.style.removeProperty(`--${key}`);
   customKeys = [];

@@ -60,7 +60,7 @@
     padding: 10px 6px 8px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .pic {
     display: grid;

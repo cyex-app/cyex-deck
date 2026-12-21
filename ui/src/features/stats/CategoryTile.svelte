@@ -36,7 +36,7 @@
     place-items: center;
     overflow: hidden;
     background: var(--neutral-chip);
-    border-radius: var(--radius-sm, 2px);
+    border-radius: var(--r-surface-2);
     color: var(--muted);
     font-size: 0.62rem;
     font-weight: 700;

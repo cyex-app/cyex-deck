@@ -256,7 +256,7 @@
     padding: 6px 8px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     font-size: 0.82rem;
     --blue: #387aff;
     --pink: #f5009b;
@@ -289,7 +289,7 @@
     padding: 2px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
   }
   .close:hover {
@@ -312,7 +312,7 @@
     padding: 2px 6px;
     background: linear-gradient(to right, var(--accent-wash) var(--fill), transparent var(--fill));
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--text);
     text-align: left;
   }

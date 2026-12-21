@@ -162,7 +162,7 @@
     padding: 1px 8px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.78rem;
   }
@@ -175,7 +175,7 @@
     padding: 10px 12px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     font-family: var(--chat-font);
     font-size: var(--chat-size);
     line-height: calc(1.55 + var(--lh-add));
