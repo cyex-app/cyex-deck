@@ -9,7 +9,7 @@
   import { plusNames } from '../emotes/plus';
   import { inStep } from '../emotes/phase';
   import { getEmoteDraw } from '../emotes/emoteDraw';
-  import { emojiLayers, emojiTip, EMOJI_BASE } from './emojiStack';
+  import { emojiCardJson, emojiLayers, emojiTip, EMOJI_BASE } from './emojiStack';
   import EmojiImg from './EmojiImg.svelte';
   import { pictureLook } from './plainLook';
   import { emoteView, liveSeen, moveWhenIn, pictureLoaded, showsEmote } from './plainEmote.svelte';
@@ -38,6 +38,9 @@
 
 {#if layers.length === 0}<span class="emoji" data-emoji={f.text}><EmojiImg char={f.text} /></span>{:else}<span
     class="emote-wrap stack on-emoji"
+    role="button"
+    tabindex="-1"
+    data-emote={emojiCardJson(layers)}
     data-emoji={f.text}
     data-tip={emojiTip(f.text, layers)}
     data-hint={hint || undefined}

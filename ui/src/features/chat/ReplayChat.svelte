@@ -155,6 +155,10 @@
     padding: 0 6px 0 12px;
     border-bottom: 1px solid var(--border);
   }
+  header :global(.icon-btn) {
+    width: 28px;
+    height: 28px;
+  }
   .title {
     min-width: 0;
     overflow: hidden;
@@ -171,12 +175,12 @@
     color: var(--dim);
     font-size: 0.75rem;
   }
-  /* V117-30 As tall as the header's icon buttons (30 px), like Chat replay on the live side. */
+  /* V117-30 28 px, as every button in the row (the account and Follow buttons). */
   .switch {
     flex: none;
     display: inline-flex;
     align-items: center;
-    height: 30px;
+    height: 28px;
     white-space: nowrap;
     padding: 0 10px;
     background: var(--surface);

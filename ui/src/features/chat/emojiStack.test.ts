@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Fragment } from '../../ipc/bindings/Fragment.ts';
-import { emojiLayers, emojiTip } from './emojiStack.ts';
+import type { Layer } from '../../ipc/bindings/Layer.ts';
+import { emojiCardJson, emojiLayers, emojiTip } from './emojiStack.ts';
 import { maskOf } from './plainLook.ts';
 import { plainText } from './text.ts';
 
@@ -35,4 +36,14 @@ test('V117-27 the tip is the emoji then the layer names', () => {
 test('V117-27 copying an emote keeps the zero-width emotes on it', () => {
   const kekw = { t: 'emote', provider: 'seventv', id: 'k', name: 'KEKW', stack: [zw] } as Fragment;
   assert.equal(plainText([kekw, { t: 'text', text: ' lol' }]), 'KEKW RainTime lol');
+});
+
+test('V117-32 a click on an emoji stack opens the first zero-width layer, the others in its stack', () => {
+  const a = { provider: 'seventv', id: 'a', name: 'PETPET', animated: true } as Layer;
+  const b = { provider: 'cyextv', id: 'b', name: 'Rain', animated: false } as Layer;
+  assert.equal(emojiCardJson([]), undefined);
+  const card = JSON.parse(emojiCardJson([a, b]) ?? '{}');
+  assert.equal(card.emote.id, 'a');
+  assert.equal(card.emote.name, 'PETPET');
+  assert.deepEqual(card.stack.map((l: Layer) => l.id), ['b']);
 });

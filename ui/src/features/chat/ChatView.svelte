@@ -893,6 +893,11 @@
     border-color: transparent;
     color: var(--dim);
   }
+  /* V117-30 Every button in the row is 28 px, as the account and Follow buttons. */
+  header :global(.icon-btn) {
+    width: 28px;
+    height: 28px;
+  }
   /* V108-F60n Narrow: the buttons slim down and the chips give way before the name does. */
   @container chat (max-width: 280px) {
     header :global(.icon-btn) {

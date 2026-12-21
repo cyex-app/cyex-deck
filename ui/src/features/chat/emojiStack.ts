@@ -14,3 +14,14 @@ export function emojiLayers(stack: readonly Layer[], shows: (provider: Provider,
 export function emojiTip(text: string, layers: readonly Layer[]): string {
   return [text, ...layers.map((l) => l.name)].join(' ');
 }
+
+/** V117-32 What a click on an emoji with zero-width emotes opens: the card of its first layer,
+ *  with the others in its stack (the emoji itself has no card). */
+export function emojiCardJson(layers: readonly Layer[]): string | undefined {
+  const [first, ...rest] = layers;
+  if (!first) return undefined;
+  return JSON.stringify({
+    emote: { provider: first.provider, id: first.id, name: first.name, animated: first.animated, size: first.size },
+    stack: rest,
+  });
+}
