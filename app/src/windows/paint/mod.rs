@@ -12,7 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Webview, WebviewWindow};
@@ -24,7 +24,7 @@ mod log;
 
 #[allow(unused_imports)] // the module's public names, as before the split
 pub use decide::{Gate, HUNG, Page, RELOAD_GAP, RETRY, RateLimit, STALL, Step, decide, hung, stalled};
-use decide::{LOAD_GRACE, disk_wait, held_after, may_restart, process_hung, skipped_reload};
+use decide::{LOAD_GRACE, disk_wait, held_after, hung_wait, may_restart, next_streak, process_hung, skipped_reload};
 use log::log;
 
 /// A hidden page in the foreground window is nudged at most this often (never reloaded).
@@ -78,6 +78,8 @@ pub struct Paint {
     last_restart: Mutex<Option<Instant>>,
     /// L163 The hang restart before `last_restart`.
     prev_restart: Mutex<Option<Instant>>,
+    /// V117-26 Hang restarts in a row, each within `REPEAT_RESTART` of the one before.
+    restart_streak: AtomicU32,
     /// L148 The sound system doesn't answer (stalled or gone).
     sound_stalled: AtomicBool,
     #[cfg(feature = "mocks")]
@@ -112,6 +114,7 @@ impl Default for Paint {
             disk_logged: AtomicBool::default(),
             last_restart: Mutex::default(),
             prev_restart: Mutex::default(),
+            restart_streak: AtomicU32::default(),
             sound_stalled: AtomicBool::default(),
             #[cfg(feature = "mocks")]
             test: Mutex::default(),
@@ -353,9 +356,26 @@ fn may_restart_now(state: &Paint, at: Instant) -> bool {
     lock(&state.hung_restarts).take(at)
 }
 
+/// V117-26 How long a page may not answer before its web process restarts (`hung_wait`).
+fn hung_wait_now(state: &Paint, now: Instant) -> Duration {
+    hung_wait(state.restart_streak.load(Ordering::Relaxed), *lock(&state.last_restart), now)
+}
+
+/// V117-26 The app's memory for the hang lines: all its processes and the largest one (on
+/// Linux the web process, where a tester's memory grew before each hang).
+fn memory_note() -> String {
+    let use_ = crate::sys::usage::read(&crate::sys::usage::own_pids());
+    let mb = |b: u64| b / 1_048_576;
+    let all: u64 = use_.iter().map(|(_, u)| u.private).sum();
+    let top = use_.iter().map(|(_, u)| u.private).max().unwrap_or(0);
+    format!("app memory {} MB, largest process {} MB", mb(all), mb(top))
+}
+
 /// A hang restart ran at `at`: the process gets its load grace, pages loading now start held.
 fn restarted(state: &Paint, at: Instant) {
     let before = lock(&state.last_restart).replace(at);
+    let streak = next_streak(state.restart_streak.load(Ordering::Relaxed), before, at);
+    state.restart_streak.store(streak, Ordering::Relaxed);
     *lock(&state.prev_restart) = before;
     *lock(&state.process_answer) = Some(at + LOAD_GRACE);
     state.process_logged.store(false, Ordering::Relaxed);
@@ -377,14 +397,20 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
     }
     let answered = crate::sys::run_script(&main, "1").await.is_some();
     let at = Instant::now();
-    let last = {
+    let (last, before) = {
         let mut a = lock(&state.process_answer);
+        let before = *a;
         if answered {
             *a = Some(at);
         }
-        *a.get_or_insert(now)
+        (*a.get_or_insert(now), before)
     };
     if answered {
+        // V117-26 A hang that passed by itself (a restart would have come at `HUNG`).
+        let quiet = before.map(|b| at.saturating_duration_since(b)).unwrap_or_default();
+        if quiet >= HUNG {
+            log(&format!("web process: answers again after {} ms, no restart ({})", quiet.as_millis(), memory_note()));
+        }
         state.process_logged.store(false, Ordering::Relaxed);
         state.disk_logged.store(false, Ordering::Relaxed);
         state.on_disk.store(false, Ordering::Relaxed);
@@ -393,7 +419,7 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
     // L163 Every tick without an answer, so the page-fault count compares tick to tick.
     let on_disk = crate::sys::paint::web_process_on_disk();
     state.on_disk.store(on_disk, Ordering::Relaxed);
-    if !process_hung(last, false, at) {
+    if !process_hung(last, false, at, hung_wait_now(state, at)) {
         return;
     }
     let quiet = at.saturating_duration_since(last).as_millis();
@@ -410,7 +436,7 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
         }
         return;
     }
-    log(&format!("web process: no answer for {quiet} ms: restart the page ({})", crate::sys::script_note()));
+    log(&format!("web process: no answer for {quiet} ms: restart the page ({}; {})", crate::sys::script_note(), memory_note()));
     if let Some(e) = lock(&state.pages).get_mut("main") {
         e.page = Page::fresh(at + LOAD_GRACE, true);
     }
@@ -487,7 +513,7 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
                     }
                     // L133 WebKitGTK may never report the hang: after `HUNG`, end its web process and load the page again.
                     let on_disk = disk_wait(state.on_disk.load(Ordering::Relaxed), at.saturating_duration_since(e.page.frame));
-                    if !answered && crate::sys::paint::RESTARTS_HUNG && hung(&e.page, &e.gate, at) && !on_disk && may_restart_now(state, at) {
+                    if !answered && crate::sys::paint::RESTARTS_HUNG && hung(&e.page, &e.gate, at, hung_wait_now(state, at)) && !on_disk && may_restart_now(state, at) {
                         log(&format!("{label}: no answer for {quiet} ms: restart the page ({})", crate::sys::script_note()));
                         e.page = Page::fresh(at + LOAD_GRACE, true);
                         restart_hung = true;

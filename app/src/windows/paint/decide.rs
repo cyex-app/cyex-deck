@@ -97,17 +97,41 @@ pub fn decide(p: &Page, g: &Gate, now: Instant) -> Step {
 /// L133 The page stalled, hasn't answered a script since the stall began, and that for `HUNG`:
 /// its web process hangs. WebKitGTK doesn't always say so (`is-web-process-responsive` stayed
 /// true on a tester's Mint machine while the page was frozen for 30 s and more).
-pub fn hung(p: &Page, g: &Gate, now: Instant) -> bool {
+/// V117-26 `wait` is `hung_wait`: `HUNG`, longer while hangs repeat.
+pub fn hung(p: &Page, g: &Gate, now: Instant, wait: Duration) -> bool {
     let since = p.frame.checked_add(STALL).unwrap_or(p.frame);
-    stalled(p, g, now) && !p.answer.is_some_and(|a| a >= since) && now.saturating_duration_since(p.frame) >= HUNG
+    stalled(p, g, now) && !p.answer.is_some_and(|a| a >= since) && now.saturating_duration_since(p.frame) >= wait
 }
 
 /// L145 The web process (shared by every window, L80) hangs: the main page hasn't answered a
 /// script for `HUNG`, whatever its window shows. A pop-out or a window behind others on Wayland
 /// sends no frames, so `hung` never saw those. Not while the system sleeps or is locked; `last`
 /// may lie ahead (load grace).
-pub fn process_hung(last: Instant, suspended: bool, now: Instant) -> bool {
-    !suspended && now.saturating_duration_since(last) >= HUNG
+pub fn process_hung(last: Instant, suspended: bool, now: Instant, wait: Duration) -> bool {
+    !suspended && now.saturating_duration_since(last) >= wait
+}
+
+/// V117-26 How long the web process may not answer before a restart. A hang that came back
+/// within `REPEAT_RESTART` of the last restart gets longer to clear on its own: a Mint tester's
+/// page hung again every ~90 s and was restarted each time (the chat flickered and all six
+/// streams started over), so a hang that would pass by itself was never seen to.
+pub fn hung_wait(streak: u32, last_restart: Option<Instant>, now: Instant) -> Duration {
+    let repeat = last_restart.is_some_and(|l| now.saturating_duration_since(l) < REPEAT_RESTART);
+    match if repeat { streak } else { 0 } {
+        0 => HUNG,
+        1 => REPEAT_HUNG,
+        _ => LONG_HUNG,
+    }
+}
+
+/// V117-26 The wait after one repeat hang restart, and after two or more.
+pub const REPEAT_HUNG: Duration = Duration::from_secs(30);
+pub const LONG_HUNG: Duration = Duration::from_secs(60);
+
+/// V117-26 The restarts in a row, counting the one at `at`: one more when the last was within
+/// `REPEAT_RESTART`, else it starts over at 1.
+pub fn next_streak(streak: u32, last_restart: Option<Instant>, at: Instant) -> u32 {
+    if last_restart.is_some_and(|l| at.saturating_duration_since(l) < REPEAT_RESTART) { streak.saturating_add(1) } else { 1 }
 }
 
 /// L163 A web process that waits on the disk (state D, or pages read in since the last look) is
@@ -255,14 +279,14 @@ mod tests {
     #[test]
     fn l133_no_answer_for_ten_seconds_is_a_hang() {
         let t0 = Instant::now();
-        assert!(!hung(&page(t0, None, None), &shown(), t0 + Duration::from_millis(9999)));
-        assert!(hung(&page(t0, None, None), &shown(), t0 + secs(10)));
+        assert!(!hung(&page(t0, None, None), &shown(), t0 + Duration::from_millis(9999), HUNG));
+        assert!(hung(&page(t0, None, None), &shown(), t0 + secs(10), HUNG));
         // An answer from before the stall doesn't count; one since it does.
-        assert!(hung(&page(t0, Some(2), None), &shown(), t0 + secs(10)));
-        assert!(!hung(&page(t0, Some(4), None), &shown(), t0 + secs(10)));
+        assert!(hung(&page(t0, Some(2), None), &shown(), t0 + secs(10), HUNG));
+        assert!(!hung(&page(t0, Some(4), None), &shown(), t0 + secs(10), HUNG));
         // Minimized or asleep: not painting, so not hung.
         let minimized = Gate { minimized: true, ..shown() };
-        assert!(!hung(&page(t0, None, None), &minimized, t0 + secs(30)));
+        assert!(!hung(&page(t0, None, None), &minimized, t0 + secs(30), HUNG));
     }
 
     #[test]
@@ -357,12 +381,12 @@ mod tests {
     #[test]
     fn l145_the_process_hangs_after_ten_quiet_seconds() {
         let t0 = Instant::now();
-        assert!(!process_hung(t0, false, t0 + secs(9)));
-        assert!(process_hung(t0, false, t0 + HUNG));
+        assert!(!process_hung(t0, false, t0 + secs(9), HUNG));
+        assert!(process_hung(t0, false, t0 + HUNG, HUNG));
         // Asleep or locked: never.
-        assert!(!process_hung(t0, true, t0 + secs(60)));
+        assert!(!process_hung(t0, true, t0 + secs(60), HUNG));
         // Load grace ahead.
-        assert!(!process_hung(t0 + secs(10), false, t0 + secs(15)));
+        assert!(!process_hung(t0 + secs(10), false, t0 + secs(15), HUNG));
     }
 
     #[test]
@@ -407,5 +431,27 @@ mod tests {
         assert!(disk_wait(true, DISK_HUNG - secs(1)));
         assert!(!disk_wait(true, DISK_HUNG));
         assert!(!disk_wait(false, HUNG));
+    }
+
+    #[test]
+    fn v117_26_repeat_hangs_wait_longer_before_a_restart() {
+        let t0 = Instant::now();
+        // No restart yet, or the last one long ago: the usual wait.
+        assert_eq!(hung_wait(0, None, t0), HUNG);
+        assert_eq!(hung_wait(3, Some(t0), t0 + REPEAT_RESTART), HUNG);
+        // The Mint loop: a restart every ~90 s.
+        let mut streak = next_streak(0, None, t0);
+        assert_eq!(streak, 1);
+        assert_eq!(hung_wait(streak, Some(t0), t0 + secs(80)), REPEAT_HUNG);
+        let t1 = t0 + secs(95);
+        streak = next_streak(streak, Some(t0), t1);
+        assert_eq!(streak, 2);
+        assert_eq!(hung_wait(streak, Some(t1), t1 + secs(80)), LONG_HUNG);
+        // A process that answers after 30 s is not hung under the longer wait.
+        assert!(!process_hung(t1, false, t1 + secs(30), LONG_HUNG));
+        assert!(process_hung(t1, false, t1 + LONG_HUNG, LONG_HUNG));
+        // Quiet for 10 min: back to the start.
+        let t2 = t1 + REPEAT_RESTART + secs(1);
+        assert_eq!(next_streak(streak, Some(t1), t2), 1);
     }
 }

@@ -142,6 +142,9 @@ fn sample_loop(run: u64) {
         at = Instant::now();
         let used: f64 = now.iter().filter_map(|(pid, u)| last.get(pid).map(|was| (u.cpu_s - was).max(0.0))).sum();
         let mem: u64 = now.iter().map(|(_, u)| u.private).sum();
+        // V117-26 The largest process alone (on Linux the web process, which grew before a
+        // tester's hangs while the sum hid where).
+        let top = now.iter().map(|(_, u)| u.private).max().unwrap_or(0);
         let first = last.is_empty();
         last = now.iter().map(|(pid, u)| (*pid, u.cpu_s)).collect();
         if first || now.is_empty() {
@@ -153,6 +156,7 @@ fn sample_loop(run: u64) {
                 "cpu": round(used / wall / cores * 100.0),
                 "cpuCore": round(used / wall * 100.0),
                 "memMB": round(mem as f64 / 1_048_576.0),
+                "topMB": round(top as f64 / 1_048_576.0),
                 "procs": now.len(),
             }),
         );
