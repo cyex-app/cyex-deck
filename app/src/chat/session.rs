@@ -22,7 +22,7 @@ pub fn ensure<'a>(app: &AppHandle, inner: &'a mut Inner, identity: &Identity) ->
             Identity::Account(id) => Arc::new(AccountCreds::new(app.clone(), id.clone())),
         };
         let (tx, rx) = mpsc::unbounded_channel();
-        let (client, task) = Client::new(creds, irc::tls(), tx);
+        let (client, task) = Client::new(creds, connect(app, identity), tx);
         tauri::async_runtime::spawn(task);
         tauri::async_runtime::spawn(pump(app.clone(), identity.clone(), rx));
         // V105-06 Sends go out on a second connection that joins nothing.
@@ -31,7 +31,7 @@ pub fn ensure<'a>(app: &AppHandle, inner: &'a mut Inner, identity: &Identity) ->
             Identity::Account(id) => {
                 let (wtx, wrx) = mpsc::unbounded_channel();
                 let creds = Arc::new(WriterCreds(AccountCreds::new(app.clone(), id.clone())));
-                let (wclient, wtask) = Client::new(creds, irc::tls(), wtx);
+                let (wclient, wtask) = Client::new(creds, connect(app, identity), wtx);
                 tauri::async_runtime::spawn(wtask);
                 let writer = Arc::new(Writer::new(wclient));
                 tauri::async_runtime::spawn(pump_writer(app.clone(), identity.clone(), writer.clone(), wrx));
@@ -44,6 +44,19 @@ pub fn ensure<'a>(app: &AppHandle, inner: &'a mut Inner, identity: &Identity) ->
             sends: Window::sends(),
         }
     })
+}
+
+/// Twitch's chat server, or (L131, test builds with the mock sign-in) the chat mock for accounts.
+pub(super) fn connect(app: &AppHandle, identity: &Identity) -> irc::Connect {
+    #[cfg(feature = "mocks")]
+    if matches!(identity, Identity::Account(_))
+        && let Some(mock) = super::chat_mock::irc(app)
+    {
+        return mock;
+    }
+    #[cfg(not(feature = "mocks"))]
+    let _ = (app, identity);
+    irc::tls()
 }
 
 /// Sessions Twitch refused log in again, e.g. after the account signed in anew.

@@ -5,6 +5,7 @@
      V108-N09 Suggestions as a row, V108-N20 quick replies, V108-N23 the watch streak prompt. -->
 <script lang="ts">
   import { emojiShortcodes, expandShortcodes } from '../emotes/emoji';
+  import { autosize } from '../../lib/autosize';
   import { tick, untrack } from 'svelte';
 
   import { composing } from '../../lib/keys';
@@ -770,6 +771,7 @@
       <textarea
         bind:this={box}
         bind:value={text}
+        use:autosize={text}
         rows="1"
         aria-label={override ? override.placeholder : replyTo ? 'Reply' : `Message #${room.login}`}
         maxlength={MAX_CHARS * 2}
@@ -1005,7 +1007,7 @@
     /* Height follows the text; the width is the row's, not the placeholder's. */
     field-sizing: content;
     overflow-x: hidden;
-    font: var(--chat-size) / 1.45 'Twemoji Box', var(--chat-font);
+    font: var(--chat-size) / var(--lh) 'Twemoji Box', var(--chat-font);
   }
   /* One line, cut with …, so a narrow chat doesn't get a two-line empty box. */
   textarea::placeholder {

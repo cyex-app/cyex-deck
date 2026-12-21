@@ -389,7 +389,7 @@
   .head {
     margin-bottom: 2px;
     font-size: calc(var(--chat-size) * 0.9);
-    line-height: 1.3;
+    line-height: calc(1.3 + var(--lh-add));
     display: flex;
     align-items: baseline;
     gap: 8px;
@@ -475,6 +475,7 @@
     color: var(--dim);
     font: 600 0.72rem var(--font-mono);
     font-variant-numeric: tabular-nums;
+    -webkit-user-select: none;
     user-select: none;
   }
   .by {

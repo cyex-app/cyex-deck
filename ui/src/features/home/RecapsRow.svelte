@@ -4,6 +4,7 @@
      of the way. -->
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { imgDecoding } from '../../lib/platform';
 
   import Avatar from '../../components/Avatar.svelte';
   import type { ChannelCard } from '../../ipc/bindings/ChannelCard';
@@ -55,7 +56,7 @@
       {#each tiles as { r, c } (c.id)}
         <button class="tile" onclick={() => (playing = c)} aria-label="{whoText(c.login, c.name)}, recap of {formatDate(new Date(r.createdAt))}">
           <span class="pic">
-            {#if r.image}<img src={r.image} alt="" loading="lazy" decoding="async" />{/if}
+            {#if r.image}<img src={r.image} alt="" loading="lazy" decoding={imgDecoding()} />{/if}
             <span class="who"><Avatar src={c.avatar} name={c.name} size={20} /></span>
           </span>
           <span class="name" title={whoText(c.login, c.name)}>{whoName(c.login, c.name)}</span>

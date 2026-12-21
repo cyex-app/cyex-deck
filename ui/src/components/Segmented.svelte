@@ -67,6 +67,12 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
   }
+  /* L28 Older WebKit has no scrollbar-width. */
+  @supports not (scrollbar-width: none) {
+    .seg::-webkit-scrollbar {
+      display: none;
+    }
+  }
   .seg.wrap {
     flex-wrap: wrap;
     overflow: visible;

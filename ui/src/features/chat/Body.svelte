@@ -4,6 +4,7 @@
      draws its last Twitch emote big. Clicks and tooltips are handled by the list through
      data attributes. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import type { Fragment } from '../../ipc/bindings/Fragment';
   import type { WordMark } from '../../ipc/bindings/WordMark';
   import { density } from '../../lib/density.svelte';
@@ -78,7 +79,7 @@
       role="button"
       tabindex="-1"
       data-emote=""
-      use:emote={f}><img class="emote" alt="" loading="lazy" decoding="async" /></span
+      use:emote={f}><img class="emote" alt="" loading="lazy" decoding={imgDecoding()} /></span
     >{:else if f.t === 'emote'}{#if i === big}<span class="giant"><ChatEmote {f} giant /></span>{:else}<ChatEmote
         {f}
         giant={i === gigantified}
@@ -104,12 +105,12 @@
     <span class="cheer pale-edge" style:color={tier?.color} data-tip="{formatNumber(f.amount)} bits">
       {#if c && tier}
         {@const img = cheerImg(c, tier, theme, density.scale)}
-        <img class="emote pale-edge" src={img.src} alt={f.prefix} loading="lazy" decoding="async" />{f.amount}
+        <img class="emote pale-edge" src={img.src} alt={f.prefix} loading="lazy" decoding={imgDecoding()} />{f.amount}
       {:else}{f.prefix}{f.amount}{/if}
     </span>
   {:else if f.t === 'gif'}
     {#if gifs === 'show'}<a class="gif-wrap" href={giphyPage(f.id)} data-link={giphyPage(f.id)} data-host="giphy.com"
-        ><img class="gif" src={saved(`gif:${f.id}`) ?? webp(f.url)} alt="GIF" loading="lazy" decoding="async" referrerpolicy="no-referrer" /></a
+        ><img class="gif" src={saved(`gif:${f.id}`) ?? webp(f.url)} alt="GIF" loading="lazy" decoding={imgDecoding()} referrerpolicy="no-referrer" /></a
       >
     {:else if gifs === 'link'}<a class="link" href={giphyPage(f.id)} data-link={giphyPage(f.id)} data-host="giphy.com">GIF</a>
     {:else}<i>[GIF]</i>{/if}
@@ -142,7 +143,7 @@
       width={size?.width}
       height={size?.height}
       loading="lazy"
-      decoding="async"
+      decoding={imgDecoding()}
       referrerpolicy="no-referrer"
       data-act={f.act && f.act.kind !== 'url' ? JSON.stringify(f.act) : undefined}
       data-link={f.act?.kind === 'url' ? f.act.url : undefined}
@@ -252,7 +253,7 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
     font-weight: 600;
-    line-height: 1.5;
+    line-height: calc(1.5 + var(--lh-add));
   }
   .button:hover {
     background: var(--surface-hover);

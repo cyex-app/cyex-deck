@@ -1,5 +1,6 @@
 //! V105-20 Downloads the installer, checks it against the release's SHA-256 and starts it
-//! quietly. A file that doesn't match is deleted and never started.
+//! quietly. A file that doesn't match is deleted and never started. L30 On Linux the file is the
+//! AppImage: it replaces the running one and the app starts again.
 
 use std::fs;
 use std::io::Read;
@@ -19,6 +20,7 @@ use super::Updater;
 use crate::busy::Busy;
 use crate::auth::Auth;
 
+use super::assets;
 use super::sign::NO_MATCH;
 
 const DOWNLOAD_FAILED: &str = "Download failed. Try again later.";
@@ -40,9 +42,17 @@ pub fn temp_dir() -> PathBuf {
 pub async fn run(app: AppHandle, on: Channel<UpdateProgress>) -> Result<(), String> {
     let updater = app.state::<Updater>();
     let _busy = Busy::take(&updater.busy).ok_or("Wait for the download to finish.")?;
+    // L156 Nix owns the files: nothing is downloaded or replaced.
+    if assets::system_managed() {
+        return Err("Update it through Nix.".into());
+    }
     let update = super::available(&app).ok_or(DOWNLOAD_FAILED)?;
     // The installer must be this release's own, and the release newer than the running app.
-    if !update.installer.as_ref().is_some_and(|i| installable(&i.name, &update.version, &version::current())) {
+    if !update
+        .installer
+        .as_ref()
+        .is_some_and(|i| installable(std::env::consts::OS, &i.name, &update.version, &version::current()))
+    {
         return Err(DOWNLOAD_FAILED.into());
     }
     let (Some(installer), Some(sha_url)) = (update.installer, update.sha256_url) else {
@@ -58,9 +68,25 @@ pub async fn run(app: AppHandle, on: Channel<UpdateProgress>) -> Result<(), Stri
     }
     let http = app.state::<Auth>().http.clone();
     updater.stop.store(false, Ordering::Relaxed);
-    let dir = temp_dir();
-    fs::create_dir_all(&dir).map_err(|_| DOWNLOAD_FAILED)?;
-    let path = dir.join(&installer.name);
+    // L30 Windows: the installer in the temp folder. Linux: next to the AppImage it replaces
+    // (a .deb install has nothing to replace; the UI opens the release page for it).
+    let appimage = assets::running_appimage();
+    if cfg!(target_os = "linux") && appimage.is_none() {
+        return Err(DOWNLOAD_FAILED.into());
+    }
+    let path = match &appimage {
+        Some(a) => assets::partial_path(a),
+        None => {
+            let dir = temp_dir();
+            fs::create_dir_all(&dir).map_err(|_| DOWNLOAD_FAILED)?;
+            dir.join(&installer.name)
+        }
+    };
+    // L39 Linux: the download opens the partial as a new file; a stale one (or a planted link) goes first.
+    #[cfg(target_os = "linux")]
+    if appimage.is_some() && path.symlink_metadata().is_ok() {
+        fs::remove_file(&path).map_err(|_| DOWNLOAD_FAILED)?;
+    }
     let mut last = u8::MAX;
     let got = http
         .download(&installer.url, &path, installer.size, &updater.stop, |done, total| {
@@ -110,6 +136,12 @@ pub async fn run(app: AppHandle, on: Channel<UpdateProgress>) -> Result<(), Stri
     )?;
     crate::settings::flush_now(&app);
     let _ = on.send(UpdateProgress::Restarting);
+    #[cfg(target_os = "linux")]
+    if let Some(target) = &appimage {
+        linux::replace_and_restart(&path, target).map_err(|_| NO_START)?;
+        app.exit(0);
+        return Ok(());
+    }
     std::process::Command::new(&path)
         .args(["/P", "/UPDATE", "/R"])
         .spawn()
@@ -118,16 +150,13 @@ pub async fn run(app: AppHandle, on: Channel<UpdateProgress>) -> Result<(), Stri
     Ok(())
 }
 
-/// The release is newer than `current` and `name` is `cyex-deck_<version>_x64-setup.exe` for
-/// exactly that version (an older signed installer on a newer tag is a downgrade).
-fn installable(name: &str, release: &str, current: &version::Version) -> bool {
+/// The release is newer than `current` and `name` is `cyex-deck_<version>` plus the update
+/// suffix of `os` for exactly that version (an older signed file on a newer tag is a downgrade).
+fn installable(os: &str, name: &str, release: &str, current: &version::Version) -> bool {
     let Some(want) = version::parse(release).filter(|v| v > current) else {
         return false;
     };
-    name.strip_prefix("cyex-deck_")
-        .and_then(|n| n.strip_suffix("_x64-setup.exe"))
-        .and_then(version::parse)
-        == Some(want)
+    assets::name_matches(os, name, &want)
 }
 
 /// A check that ran on the blocking pool. If the task itself failed (a panic), the file is
@@ -171,6 +200,42 @@ fn hash_file(path: &Path) -> std::io::Result<String> {
     Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// L30 Linux only, std only, never compiled on Windows. The new file is made runnable, then
+/// renamed over the AppImage (atomic; the running copy keeps its open file) and started once
+/// this process is gone (L39: waits for the PID, at most 10 s), so the single-instance check
+/// doesn't meet the old process.
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+
+    /// The script gets the target as $0 and the PID as $1; nothing is interpolated into it.
+    const RESTART: &str = "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; exec \"$0\"";
+
+    pub fn replace_and_restart(part: &Path, target: &Path) -> std::io::Result<()> {
+        // Only a plain file we made ourselves is chmodded and moved into place.
+        if !std::fs::symlink_metadata(part)?.file_type().is_file() {
+            return Err(std::io::Error::other("partial is not a regular file"));
+        }
+        std::fs::set_permissions(part, std::fs::Permissions::from_mode(0o755))?;
+        std::fs::rename(part, target)?;
+        let pid = std::process::id().to_string();
+        // L52 The new run sets its own PULSE_PROP; ours would read as the user's there.
+        crate::sys::audio::without_stream_name(&mut Command::new("sh"))
+            .args(["-c", RESTART, &target.to_string_lossy(), &pid])
+            .env_remove("APPIMAGE")
+            .env_remove("APPDIR")
+            .env_remove("ARGV0")
+            .env_remove("OWD")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map(|_| ())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,18 +245,18 @@ mod tests {
     #[test]
     fn only_the_releases_own_newer_installer() {
         let cur = version::parse("0.1.4").unwrap();
-        assert!(installable("cyex-deck_0.1.5_x64-setup.exe", "0.1.5", &cur));
-        assert!(!installable("cyex-deck_0.1.2_x64-setup.exe", "0.1.5", &cur));
-        assert!(!installable("cyex-deck_0.1.4_x64-setup.exe", "0.1.4", &cur));
-        assert!(!installable("cyex-deck_0.1.3_x64-setup.exe", "0.1.3", &cur));
-        assert!(!installable("other.exe", "0.1.5", &cur));
+        assert!(installable("windows", "cyex-deck_0.1.5_x64-setup.exe", "0.1.5", &cur));
+        assert!(!installable("windows", "cyex-deck_0.1.2_x64-setup.exe", "0.1.5", &cur));
+        assert!(!installable("windows", "cyex-deck_0.1.4_x64-setup.exe", "0.1.4", &cur));
+        assert!(!installable("windows", "cyex-deck_0.1.3_x64-setup.exe", "0.1.3", &cur));
+        assert!(!installable("windows", "other.exe", "0.1.5", &cur));
     }
 
     #[test]
     fn tag_0_1_05_matches_the_0_1_5_installer() {
         let cur = version::parse("0.1.4").unwrap();
-        assert!(installable("cyex-deck_0.1.5_x64-setup.exe", "0.1.05", &cur));
-        assert!(!installable("cyex-deck_0.1.4_x64-setup.exe", "0.1.05", &cur));
+        assert!(installable("windows", "cyex-deck_0.1.5_x64-setup.exe", "0.1.05", &cur));
+        assert!(!installable("windows", "cyex-deck_0.1.4_x64-setup.exe", "0.1.05", &cur));
     }
 
     #[test]

@@ -140,10 +140,9 @@ pub fn wallpaper_path(app: &AppHandle, file: &str) -> Option<PathBuf> {
     probe.is_file().then(|| wallpapers_dir(app)).flatten().map(|d| d.join(file))
 }
 
-/// The page's address for a wallpaper file. WebView2 serves custom schemes as
-/// `http://<scheme>.localhost/`.
+/// The page's address for a wallpaper file (L3 `scheme.rs`: the form differs per system).
 fn picture_url(file: &str) -> String {
-    format!("http://{SCHEME}.localhost/{file}")
+    crate::scheme::scheme_url(SCHEME, file)
 }
 
 /// Copies a picture the user picked into the wallpapers folder; returns its new name.
@@ -225,8 +224,8 @@ mod tests {
     use cyex_settings::Schema;
     use std::collections::BTreeMap;
 
-    /// V110-G2 A wallpaper file is drawn from `http://cyexpic.localhost/`: the page's
-    /// policy has to allow images from there, or a picked file never shows.
+    /// V110-G2 A wallpaper file is drawn from the picture scheme: the page's policy has to
+    /// allow images from there, or a picked file never shows (L3: both forms, `scheme.rs`).
     #[test]
     fn v110_g2_the_page_may_draw_wallpaper_files() {
         let conf = include_str!("../tauri.conf.json");
@@ -261,7 +260,7 @@ mod tests {
         let look = look_of(&a);
         assert_eq!(look.theme, Theme::Light);
         assert_eq!(look.palette.unwrap().bg, "#f4efe6");
-        assert_eq!(look.wallpaper.unwrap().url, "http://cyexpic.localhost/abc.webp");
+        assert_eq!(look.wallpaper.unwrap().url, picture_url("abc.webp"));
     }
 
     /// V116-05 A built-in is read from code on every start, so an install that picked Mono dark

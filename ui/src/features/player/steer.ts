@@ -8,6 +8,8 @@
 // V111-38 The one way a stream earns more spare, at any level: a dry run or a reading under
 // NEAR_DRY adds a step, CALM s of steady play take one off.
 
+import { tune } from './tuning.ts';
+
 /** s of samples the spare buffer is judged over: two segments' worth of swing. */
 export const STEER_WINDOW = 4;
 /** Least buffer over the window above which it speeds up, and the one it settles back to 1× at.
@@ -89,8 +91,8 @@ export class Steer {
     if (this.rate > 1) this.rate = spare <= SPARE_DONE + m ? 1 : this.rate;
     else if (this.rate < 1) this.rate = spare >= SPARE_SAFE + m ? 1 : this.rate;
     if (this.rate === 1) {
-      if (spare < SPARE_LOW + m) this.rate = RATE_SLOW;
-      else if (spare > SPARE_FAST + m && now - this.restAt >= REST) this.rate = RATE_FAST;
+      if (spare < SPARE_LOW + m) this.rate = tune().rateSlow;
+      else if (spare > SPARE_FAST + m && now - this.restAt >= REST) this.rate = tune().rateFast;
     }
     if (this.rate === 1 && was !== 1) this.restAt = now;
     return this.rate;
@@ -99,7 +101,7 @@ export class Steer {
   /** s of spare kept above the base bands: the margin this stream earned (V108-LL6, V111-38) and
    *  out of sight (V108-P10). The Live press keeps the same (V111-32). */
   get extra(): number {
-    return this.margin + (this.away ? AWAY_SPARE : 0);
+    return this.margin + (this.away ? AWAY_SPARE : 0) + tune().spareExtra;
   }
 
   /** V111-32, V111-38 Spare buffer a Live press's jump to the edge leaves: the middle of the 1×

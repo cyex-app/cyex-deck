@@ -1,6 +1,7 @@
 <!-- Profile picture with a letter fallback when there's none or it fails to load, and a
      person when there's no letter either: a row is never blank. -->
 <script lang="ts">
+  import { imgDecoding } from '../lib/platform';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -28,7 +29,7 @@
     width={size}
     height={size}
     loading="lazy"
-    decoding="async"
+    decoding={imgDecoding()}
     referrerpolicy="no-referrer"
     onerror={() => {
       failed = url;

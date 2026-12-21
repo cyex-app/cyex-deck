@@ -21,6 +21,7 @@
   import { toast } from '../../../lib/toast.svelte';
   import { CHANNEL_STATES, countOn, group, PLATFORMS, sends, smart, type Category, type Group } from '../notify';
   import { errorText } from '../../../lib/errors';
+  import { platform, sysWord } from '../../../lib/platform';
   import { settingsPlace } from '../place.svelte';
   import Select from '../../../components/Select.svelte';
   import { whoName } from '../../../lib/who.svelte';
@@ -158,7 +159,13 @@
   <Row setting="notifications.live.scope" label="Live alerts for" hint="Open tabs: every channel that has a tab, followed or not. Your picks below still apply.">
     <Select label="Live alerts for" width="200px" value={n.live.scope} options={SCOPES} onchange={(v) => patch({ live: { scope: v as LiveScope } })} />
   </Row>
-  <Row setting="notifications.live.toast" label="Pop-up" hint="A Windows notification. Click it to open the channel, or use its button to open or go to the tab.">
+  <Row
+    setting="notifications.live.toast"
+    label="Pop-up"
+    hint={platform.toastButtons
+      ? `A ${platform.os === 'linux' ? 'desktop' : 'Windows'} notification. Click it to open the channel, or use its button to open or go to the tab.`
+      : 'A desktop notification. Click it to open the channel.'}
+  >
     <Toggle label="Pop-up" checked={n.live.toast} onchange={(on) => patch({ live: { toast: on } })} />
   </Row>
   <Row setting="notifications.live.sound" label="Sound">
@@ -197,7 +204,7 @@
 </Row>
 
 <SectionHead title="Twitch’s bell">The notifications from Twitch’s bell icon.</SectionHead>
-<Row setting="notifications.bell.toast" label="Pop-ups" hint="When Twitch marks a notification as a pop-up, show it as a Windows notification too.">
+<Row setting="notifications.bell.toast" label="Pop-ups" hint={`When Twitch marks a notification as a pop-up, show it as a ${sysWord('Windows', 'desktop')} notification too.`}>
   <Toggle label="Bell pop-ups" checked={n.bell.toast} onchange={(on) => patch({ bell: { toast: on } })} />
 </Row>
 

@@ -77,6 +77,7 @@
     padding: 2px 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
     user-select: text;
   }
 </style>

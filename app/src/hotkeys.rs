@@ -1,6 +1,7 @@
 //! S2 Global hotkeys: bindings in the hotkeys partition whose action starts with
 //! `global.`, registered with Windows so they work while another app is in front. In-app
-//! hotkeys stay in the UI (`ui/src/lib/hotkeys.svelte.ts`).
+//! hotkeys stay in the UI (`ui/src/lib/hotkeys.svelte.ts`). L43 On Wayland the desktop's
+//! GlobalShortcuts portal binds them instead (`sys::shortcuts`); X11 keeps the plugin.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -13,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::settings::Settings;
+use crate::sys::shortcuts;
 
 /// Combos Windows wouldn't give us (another app holds them), for Settings → Hotkeys.
 const FAILED_EVENT: &str = "hotkeys:failed";
@@ -54,6 +56,10 @@ pub fn apply(app: &AppHandle) {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
     let hotkeys: Hotkeys = app.state::<Settings>().read(Partition::Hotkeys);
+    if shortcuts::wanted() {
+        apply_portal(app, &hotkeys);
+        return;
+    }
     let mut bound = HashMap::new();
     let mut failed = Vec::new();
     for (action, combo) in &hotkeys.bindings {
@@ -69,8 +75,59 @@ pub fn apply(app: &AppHandle) {
     }
     let state = app.state::<Bound>();
     *state.actions.lock().unwrap_or_else(|p| p.into_inner()) = bound;
+    report(app, failed);
+}
+
+fn report(app: &AppHandle, failed: Vec<String>) {
+    let state = app.state::<Bound>();
     *state.failed.lock().unwrap_or_else(|p| p.into_inner()) = failed.clone();
     let _ = app.emit(FAILED_EVENT, failed);
+}
+
+/// L43 Hands the global bindings to the portal. The desktop may ask the user first, so the
+/// failed list goes out when it answered; presses run on the main thread, like the plugin's.
+fn apply_portal(app: &AppHandle, hotkeys: &Hotkeys) {
+    app.state::<Bound>().actions.lock().unwrap_or_else(|p| p.into_inner()).clear();
+    let mut wanted = Vec::new();
+    let mut combos = HashMap::new();
+    let mut failed = Vec::new();
+    for (action, combo) in &hotkeys.bindings {
+        if !action.starts_with("global.") || combo.is_empty() {
+            continue;
+        }
+        match shortcuts::trigger(combo) {
+            Some(trigger) => {
+                combos.insert(action.clone(), combo.clone());
+                wanted.push(shortcuts::Binding { id: action.clone(), description: description(action).to_owned(), trigger });
+            }
+            None => failed.push(combo.clone()),
+        }
+    }
+    let press = app.clone();
+    let done = app.clone();
+    shortcuts::bind(
+        &app.config().identifier,
+        wanted,
+        move |action| {
+            let app = press.clone();
+            let action = action.to_owned();
+            let _ = press.run_on_main_thread(move || run(&app, &action));
+        },
+        move |unbound| {
+            failed.extend(unbound.iter().filter_map(|id| combos.get(id).cloned()));
+            report(&done, failed);
+        },
+    );
+}
+
+/// What the desktop shows next to the key (same words as Settings → Hotkeys).
+fn description(action: &str) -> &'static str {
+    match action {
+        "global.show" => "Show or hide cyex deck",
+        "global.streamer" => "Streamer mode on or off",
+        "global.clickThrough" => "Overlay click-through on or off",
+        _ => "cyex deck",
+    }
 }
 
 /// Combos that couldn't be registered last time.
@@ -141,5 +198,12 @@ mod tests {
         assert!(parse("K").is_none());
         assert!(parse("Shift+K").is_none());
         assert!(parse("Ctrl+Nope").is_none());
+    }
+
+    #[test]
+    fn l43_every_global_action_has_words() {
+        for a in ["global.show", "global.streamer", "global.clickThrough"] {
+            assert_ne!(description(a), "cyex deck", "{a}");
+        }
     }
 }

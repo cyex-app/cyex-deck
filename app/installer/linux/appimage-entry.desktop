@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Comment=A light Twitch viewer
+Exec={{exec}}
+Icon={{icon}}
+StartupWMClass=cyex-deck
+Categories=AudioVideo;Video;
+Keywords=twitch;stream;chat;viewer;
+Terminal=false

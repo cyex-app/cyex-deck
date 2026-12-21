@@ -152,7 +152,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    line-height: 1.2;
+    line-height: calc(1.2 + var(--lh-add));
   }
   .title,
   .meta {

@@ -148,6 +148,12 @@ fn free_label(app: &AppHandle, base: &str) -> String {
 }
 
 pub fn open(app: &AppHandle, channel: &str, login: &str) -> tauri::Result<()> {
+    // L80 Created where it can share the main window's web process (Linux).
+    let (channel, login) = (channel.to_owned(), login.to_owned());
+    crate::sys::webview::for_shared_process(app, move |app| open_here(app, &channel, &login))
+}
+
+fn open_here(app: &AppHandle, channel: &str, login: &str) -> tauri::Result<()> {
     let route = format!("{KIND}/{channel}/{login}");
     let base = label_for(&route);
     // V111-18 An unpinned card of this user is reused; when every open one is pinned, this

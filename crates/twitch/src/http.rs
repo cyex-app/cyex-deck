@@ -23,6 +23,20 @@ pub const BROWSER_AGENT: &str =
 pub(crate) const MOCK_TOKEN: &str = "mock-token";
 pub(crate) const MOCK_CLIENT: &str = "mock-client";
 
+/// L131 The mock sign-in's tokens (test builds, `CYEX_TWITCH_TEST_TOKEN`) start with this. Such a
+/// token never leaves for Twitch: Helix, GQL, id.twitch.tv and Hermes send nothing real with it
+/// ([`NOWHERE`] or a local mock instead, which gets `mock-token`), and IRC takes it only to the chat mock.
+pub const TEST_TOKEN_PREFIX: &str = "cyex-test-";
+
+/// L131 Whether `token` is the mock sign-in's.
+pub fn is_test_token(token: &str) -> bool {
+    token.starts_with(TEST_TOKEN_PREFIX)
+}
+
+/// L131 Where a call with the mock sign-in's token goes instead of Twitch: nothing listens on
+/// port 0, so it fails at once.
+pub(crate) const NOWHERE: &str = "http://127.0.0.1:0";
+
 impl Http {
     pub fn new() -> Result<Self> {
         Self::build(None)

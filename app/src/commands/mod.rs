@@ -444,6 +444,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         player::player_vod,
         rewind::player_rewind,
         player::player_close,
+        player::player_log,
         #[cfg(feature = "mocks")]
         crate::cards::dev_card,
         #[cfg(feature = "mocks")]
@@ -504,6 +505,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         settings::settings_retry_blocked,
         crate::crash::crash_take_note,
         crate::crash::crash_open_folder,
+        crate::keyring_note::keyring_take_note,
+        crate::platform::platform_info,
+        system::clipboard_read_text,
         crate::debug_report::debug_record,
         crate::debug_report::debug_status,
         crate::debug_report::debug_save_report,
@@ -513,8 +517,11 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         system::system_picture_cache_size,
         system::system_trim_memory,
         system::system_frame,
+        system::system_held_after_hang,
         #[cfg(feature = "mocks")]
         system::dev_paint,
+        #[cfg(feature = "mocks")]
+        system::dev_toast,
         tabs::tabs_apply,
         tabs::tabs_reopen,
         tabs::tabs_reopenable,
@@ -551,6 +558,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         sound::sound_devices,
         sound::sound_permit,
         sound::sound_play,
+        sound::sound_server_watch,
         sound::sound_decoded,
         modes::streamer_state,
         modes::streamer_toggle,
@@ -576,6 +584,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         plugins::plugins_name_run,
         windows::window_info,
         windows::window_set_pinned,
+        windows::window_minimize,
         windows::window_set_title,
         windows::window_taskbar_room,
         windows::window_open_panel,

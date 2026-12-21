@@ -1,5 +1,6 @@
 <!-- U4 Streamer mode: when it turns on and what it keeps off your stream. -->
 <script lang="ts">
+  import { sysWord } from '../../../lib/platform';
   import { enterKey } from '../../../lib/keys';
   import SectionHead from '../SectionHead.svelte';
   import Row from '../../../components/Row.svelte';
@@ -26,7 +27,7 @@
     { key: 'hideAvatars', label: 'Profile pictures', hint: 'Blurred on usercards until you click them.' },
     { key: 'hideModActions', label: 'Mod actions', hint: 'Timeouts, bans and deleted messages.' },
     { key: 'hideWhispers', label: 'Whispers', hint: 'In chat, and their pop-ups and sounds.' },
-    { key: 'noNotifications', label: 'Notifications', hint: 'Windows pop-ups and cards in the app: live, drops, badges, whispers, the bell.' },
+    { key: 'noNotifications', label: 'Notifications', hint: `${sysWord('Windows', 'Desktop')} pop-ups and cards in the app: live, drops, badges, whispers, the bell.` },
     { key: 'muteSounds', label: 'Sounds', hint: 'Mentions, highlights and whispers.' },
     { key: 'hideStats', label: 'Stats', hint: 'Covers the Stats page and holds back milestone cards.' },
   ];

@@ -14,6 +14,7 @@ import { tabs } from '../tabs/tabs.svelte';
 import { clampVolume, split } from './boost';
 import { releaseGain, setGain } from './gain';
 import { applySink } from './output.svelte';
+import { soundGate } from './soundGate.svelte';
 
 export interface Sound {
   readonly volume: number;
@@ -103,6 +104,10 @@ export function useSound(tile: () => Tile | undefined, hushed: () => boolean = (
     step: (direction) => change(Math.round((volume + direction * 0.05) * 100) / 100, false, true),
     toggleMute: () => change(volume || 0.5, !(muted || tabMuted()), true),
     apply: (video) => {
+      // L148 Volume and mute wait while the sound server doesn't answer (WebKitGTK waits on it
+      // for each). Read here, the caller's effect runs again once it's back. L165 Only a video whose
+      // sink is on that server waits.
+      if (soundGate.holds(video)) return;
       const s = split(volume);
       video.volume = s.element;
       video.muted = muted || hushed() || tabMuted();

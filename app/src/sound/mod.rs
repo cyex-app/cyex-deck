@@ -9,6 +9,7 @@
 mod cache;
 mod chime;
 mod look;
+pub mod server;
 
 pub use look::Look;
 

@@ -3,6 +3,7 @@
      V109-B08 `rows`: compact row cards (dot, 28 px picture, name and a second line), as many
      columns of 190 px or more as fit; the pick is a tint and a filled dot, nothing scales. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import Icon from '../../components/Icon.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import VirtualGrid from '../../components/VirtualGrid.svelte';
@@ -126,7 +127,7 @@
       <div class="row" class:on use:tooltip={rowTip(r)}>
         <span class="dot" aria-hidden="true"></span>
         {#if r && 'def' in r.item}
-          <img src={badgePicture(r.item.images, r.item.stills, 28, dpr, focus.idle)} width="28" height="28" alt="" decoding="async" />
+          <img src={badgePicture(r.item.images, r.item.stills, 28, dpr, focus.idle)} width="28" height="28" alt="" decoding={imgDecoding()} />
         {:else}
           <span class="none"><Icon name="ban" size={18} /></span>
         {/if}
@@ -152,7 +153,7 @@
           height="32"
           alt=""
           loading="lazy"
-          decoding="async"
+          decoding={imgDecoding()}
         />
         {@const lines = badgeLines(r.name)}
         {#if lines && lines[1].length > 10}
@@ -243,7 +244,7 @@
   }
   .nm.two {
     display: -webkit-box;
-    line-height: 1.2;
+    line-height: calc(1.2 + var(--lh-add));
     white-space: normal;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -253,7 +254,7 @@
     display: flex;
     flex-direction: column;
     max-width: 100%;
-    line-height: 1.2;
+    line-height: calc(1.2 + var(--lh-add));
   }
   .nm.lines span {
     overflow: hidden;
@@ -319,7 +320,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    line-height: 1.25;
+    line-height: calc(1.25 + var(--lh-add));
   }
   .rn {
     overflow: hidden;

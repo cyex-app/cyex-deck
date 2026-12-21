@@ -24,7 +24,6 @@ use cyex_core::color::Theme;
 use serde::Serialize;
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewWindow};
 use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, WindowEvent};
-use tauri_plugin_opener::OpenerExt;
 use tokio::sync::mpsc::{self, error::TryRecvError};
 use ts_rs::TS;
 
@@ -182,6 +181,7 @@ fn on_7tv(w: &WebviewWindow, mock: Option<&str>) -> bool {
 }
 
 /// Where 7TV's own data lives in the page: what the clear covers.
+#[cfg(any(windows, test))]
 fn origins(mock: Option<&str>) -> Vec<String> {
     match mock {
         Some(m) => vec![format!("http://{m}")],
@@ -192,6 +192,7 @@ fn origins(mock: Option<&str>) -> Vec<String> {
 /// What the clear covers per origin. V113-14 With the 7TV mock its cookies are left to the
 /// cookie pass below: the Twitch login mock's cookie is on the same host (127.0.0.1, any
 /// port) and must stay.
+#[cfg(any(windows, test))]
 fn storage_types(mock: Option<&str>) -> &'static str {
     match mock {
         Some(_) => "file_systems,indexeddb,local_storage,shader_cache,websql,service_workers,cache_storage",
@@ -199,7 +200,8 @@ fn storage_types(mock: Option<&str>) -> &'static str {
     }
 }
 
-/// A 7TV cookie: on 7tv.app or below it (or the mock's host).
+/// A 7TV cookie: on 7tv.app or below it (or the mock's host). L52 Also a website-data record's
+/// name off Windows (WebKit names one per site: `7tv.app`).
 fn is_7tv_domain(domain: &str, mock: Option<&str>) -> bool {
     let d = domain.trim_start_matches('.');
     d == "7tv.app" || d.ends_with(".7tv.app") || mock.is_some_and(|m| m.split(':').next() == Some(d))
@@ -207,6 +209,7 @@ fn is_7tv_domain(domain: &str, mock: Option<&str>) -> bool {
 
 /// The 7TV cookies left in `Storage.getCookies`' answer as (name, domain, path), or `None`
 /// when the answer can't be read.
+#[cfg(any(windows, test))]
 fn leftover(json: &str, mock: Option<&str>) -> Option<Vec<(String, String, String)>> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     let field = |c: &serde_json::Value, k: &str| c.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_owned();
@@ -282,6 +285,14 @@ pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: 
     let twitch_mock = twitch::site(app).mock;
     let nav_twitch = twitch_mock.clone();
     let pop_app = app.clone();
+    // L52 The top frame stays on 7TV's and Twitch's sign-in pages (`frame_nav` lets iframes
+    // through); like Windows, nothing else opens in the browser from here. L120 The Twitch
+    // login mock's too, as `on_navigation`.
+    #[cfg(not(windows))]
+    let top = {
+        let (m, t) = (mock.clone(), twitch_mock.clone());
+        super::TopGuard::new(move |u: &Url| allowed(u, m.as_deref()) || twitch::on_mock(u, t.as_deref()), false)
+    };
     let look = theme::look(app);
     let profile = if shared { twitch::profile_dir(app, account) } else { None };
     eprintln!("seventv: sign-in window: {}", if profile.is_some() { "Twitch pages profile" } else { "private" });
@@ -313,16 +324,18 @@ pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: 
             if ok && let Some(c) = callback(u, nav_mock.as_deref()) {
                 let _ = nav_tx.send(Event::Callback(c));
             }
-            ok
+            ok || super::frame_nav(u)
         })
-        .on_page_load(move |_, p| {
+        .on_page_load(move |_w, p| {
+            #[cfg(not(windows))]
+            top.seen(&_w, &p);
             if p.event() == PageLoadEvent::Finished {
                 let _ = load_tx.send(Event::Loaded(p.url().clone()));
             }
         })
         .on_new_window(move |u, _| {
             if u.scheme() == "https" {
-                let _ = pop_app.opener().open_url(u.as_str(), None::<&str>);
+                let _ = crate::sys::browsers::open_url(&pop_app, u.as_str());
             }
             NewWindowResponse::Deny
         })
@@ -454,6 +467,7 @@ async fn wait(
 
 /// Clears 7TV's origins (all storage types, cookies too) in a shared profile and checks that
 /// no 7TV cookie or localStorage key is left. `false`: it couldn't be done or checked.
+#[cfg(windows)]
 async fn clean(window: &WebviewWindow, mock: Option<&str>) -> bool {
     for o in origins(mock) {
         let params = serde_json::json!({ "origin": o, "storageTypes": storage_types(mock) }).to_string();
@@ -462,7 +476,7 @@ async fn clean(window: &WebviewWindow, mock: Option<&str>) -> bool {
         }
     }
     for _ in 0..2 {
-        let Some(left) = crate::sys::devtools::call(window, "Storage.getCookies", "{}".into()).await.and_then(|j| leftover(&j, mock)) else {
+        let Some(left) = super::cookies::stored(window).await.and_then(|j| leftover(&j, mock)) else {
             return false;
         };
         // The page may still be on 7TV and write again; its own view of localStorage must be empty.
@@ -472,14 +486,67 @@ async fn clean(window: &WebviewWindow, mock: Option<&str>) -> bool {
             return true;
         }
         for (name, domain, path) in left {
-            let params = serde_json::json!({ "name": name, "domain": domain, "path": path }).to_string();
-            let _ = crate::sys::devtools::call(window, "Network.deleteCookies", params).await;
+            super::cookies::delete(window, name, domain, path).await;
         }
         if on_7tv(window, mock) {
             let _ = crate::sys::run_script(window, "localStorage.clear()").await;
         }
     }
     false
+}
+
+/// L52 Off Windows: WebKit's website-data records of 7TV's sites go (cookies, dotted ones too,
+/// local storage, IndexedDB, caches; what `Storage.clearDataForOrigin` does on Windows), then
+/// none may be left and the page, if still on 7TV, must see an empty localStorage.
+/// L120 (V113-14) With the 7TV mock its record keeps its cookies (the Twitch login mock's
+/// `auth-token` is on the same host): those go one by one, all but that one.
+#[cfg(not(windows))]
+async fn clean(window: &WebviewWindow, mock: Option<&str>) -> bool {
+    let mock_host = mock.map(str::to_owned);
+    let pick = move || {
+        let m = mock_host.clone();
+        move |name: &str| is_7tv_domain(name, m.as_deref())
+    };
+    let with_cookies = mock.is_none();
+    for _ in 0..2 {
+        if crate::sys::webview::site_data(window, pick(), true, with_cookies).await.is_none() {
+            return false;
+        }
+        if let Some(m) = mock {
+            let Some(jar) = crate::sys::webview::cookies(window, vec![format!("http://{m}/")]).await else {
+                return false;
+            };
+            let _ = crate::sys::webview::delete_cookies(window, mock_leftover(jar, mock)).await;
+        }
+        // The page may still be on 7TV and write again.
+        if on_7tv(window, mock) {
+            let _ = crate::sys::run_script(window, "localStorage.clear()").await;
+        }
+        let Some(mut left) = crate::sys::webview::site_data(window, pick(), false, with_cookies).await else {
+            return false;
+        };
+        if let Some(m) = mock {
+            let Some(jar) = crate::sys::webview::cookies(window, vec![format!("http://{m}/")]).await else {
+                return false;
+            };
+            left += mock_leftover(jar, mock).len();
+        }
+        let storage_empty = !on_7tv(window, mock)
+            || crate::sys::run_script(window, "localStorage.length").await.as_deref() == Some("0");
+        if left == 0 && storage_empty {
+            return true;
+        }
+    }
+    false
+}
+
+/// L120 The 7TV mock's cookies a clean-up deletes: the mock host's, but not the Twitch login
+/// mock's `auth-token` (as `leftover` on Windows).
+#[cfg(any(not(windows), test))]
+fn mock_leftover(jar: Vec<crate::sys::webview::JarCookie>, mock: Option<&str>) -> Vec<crate::sys::webview::JarCookie> {
+    jar.into_iter()
+        .filter(|c| is_7tv_domain(&c.domain, mock) && (mock.is_none() || c.name != "auth-token"))
+        .collect()
 }
 
 #[cfg(test)]
@@ -571,6 +638,26 @@ mod tests {
         let mock = r#"{"cookies":[{"name":"m","domain":"127.0.0.1","path":"/"}]}"#;
         assert_eq!(leftover(mock, Some("127.0.0.1:5199")).map(|l| l.len()), Some(1));
         assert_eq!(leftover(mock, None).map(|l| l.len()), Some(0));
+    }
+
+    #[test]
+    fn l52_the_records_cleared_off_windows_are_7tvs_only() {
+        for name in ["7tv.app", "api.7tv.app", ".7tv.app"] {
+            assert!(is_7tv_domain(name, None), "{name}");
+        }
+        for name in ["twitch.tv", "evil7tv.app", "7tv.app.evil.example", ""] {
+            assert!(!is_7tv_domain(name, None), "{name}");
+        }
+        assert!(is_7tv_domain("127.0.0.1", Some("127.0.0.1:5199")) && !is_7tv_domain("127.0.0.1", None));
+    }
+
+    #[test]
+    fn l120_the_linux_mock_clean_leaves_the_twitch_login_mock() {
+        use super::super::cookies::tests::jar;
+        let m = Some("127.0.0.1:5199");
+        let all = vec![jar("auth-token", "u1.1", "127.0.0.1"), jar("s", "x", "127.0.0.1"), jar("t", "y", ".twitch.tv")];
+        let left = mock_leftover(all, m);
+        assert_eq!(left.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["s"]);
     }
 
     #[cfg(feature = "mocks")]

@@ -22,6 +22,7 @@
   import { settings } from '../../lib/settings.svelte';
   import { clipMaking, clipVideoAt } from './clipMake.svelte';
   import { Engine } from './engine.svelte';
+  import { CODECS_TEXT } from './stall';
   import { playerEntries } from './entries';
   import { playerFullscreen, type TileState } from './players.svelte';
   import { qualityOptions } from './quality';
@@ -329,8 +330,10 @@
             ? 'This video is gone.'
             : failure === 'geo'
               ? 'Not available in your country.'
-              : 'The video didn’t load.'}
-        {#if failure !== 'subs' && failure !== 'gone' && failure !== 'geo'}
+              : failure === 'codecs'
+                ? CODECS_TEXT
+                : 'The video didn’t load.'}
+        {#if failure !== 'subs' && failure !== 'gone' && failure !== 'geo' && failure !== 'codecs'}
           <button class="retry" onclick={() => void reload()}><Icon name="refresh" size={14} />Try again</button>
         {/if}
       </div>

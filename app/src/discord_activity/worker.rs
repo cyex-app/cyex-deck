@@ -333,6 +333,11 @@ fn run_with(rx: &Receiver<Msg>, client_id: &str, ends: &dyn Endpoints, timeout: 
     }
 }
 
+// V116-10 Linux: the same worker against a fake Discord on a real Unix socket.
+#[cfg(all(test, unix))]
+#[path = "unix_tests.rs"]
+mod unix_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;

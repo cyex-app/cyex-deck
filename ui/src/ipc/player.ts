@@ -34,6 +34,8 @@ export const playerIpc = {
   /** V1061-03 The VOD Twitch lets this account rewind in, or null. */
   rewind: (login: string, account: string | null) => invoke<string | null>('player_rewind', { login, account }),
   close: (id: string) => invoke<void>('player_close', { id }),
+  /** L159 One line to logs/player.log (stall steps and why). */
+  log: (line: string) => invoke<void>('player_log', { line }),
   /** V103-07 Another player plays this channel now, in any window. */
   playing: (login: string) => invoke<boolean>('player_playing', { login }),
   /** V116-40 One stall line for `logs\player.log`; Rust puts the session's login in front. */

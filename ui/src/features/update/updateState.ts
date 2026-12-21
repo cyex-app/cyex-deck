@@ -9,6 +9,7 @@ export function startState(s: UpdateState | null, pending: Update | null | undef
     update: pending !== undefined ? pending : (s?.update ?? null),
     later: s?.later ?? false,
     checked: s?.checked ?? null,
+    managed: s?.managed ?? false,
   };
 }
 

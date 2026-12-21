@@ -3,6 +3,7 @@
      provider and set has its toggle. Unknown Twitch badges are skipped until their catalog loads
      (V108-BD or is read again because it lacks them). -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import type { BadgeDef } from '../../ipc/bindings/BadgeDef';
   import type { BadgeInfo } from '../../ipc/bindings/BadgeInfo';
   import type { Look } from '../../ipc/bindings/Look';
@@ -112,7 +113,7 @@
     data-tip={b.title}
     data-tip-img={badgeTip(b, still)}
     loading="lazy"
-    decoding="async"
+    decoding={imgDecoding()}
   />
 {/snippet}
 
@@ -137,7 +138,7 @@
           data-tip-img={badgeLarge(b)}
           data-hint={hint(ref, b)}
           loading="lazy"
-          decoding="async"
+          decoding={imgDecoding()}
         />
       {/if}
     {/if}

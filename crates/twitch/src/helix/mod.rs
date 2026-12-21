@@ -74,6 +74,10 @@ fn request(http: &Http, auth: Auth<'_>, method: Method, path: &str) -> RequestBu
     // P4 #16 A mocked client: the mock's `/helix`, and never the real sign-in.
     let (url, client_id, token) = match http.mock_base() {
         Some(b) => (format!("{b}/helix{path}"), crate::http::MOCK_CLIENT, crate::http::MOCK_TOKEN),
+        // L131 The mock sign-in's token never goes to Twitch.
+        None if crate::http::is_test_token(auth.token) => {
+            (format!("{}/helix{path}", crate::http::NOWHERE), crate::http::MOCK_CLIENT, crate::http::MOCK_TOKEN)
+        }
         None => (format!("{BASE}{path}"), auth.client_id, auth.token),
     };
     http.0.request(method, url).header("Client-Id", client_id).bearer_auth(token)
@@ -160,5 +164,24 @@ mod tests {
         assert_eq!(http.mock_base(), None);
         let h = seen(get(&http, REAL, "/users"));
         assert!(h.starts_with("https://api.twitch.tv/helix/users ") && h.contains("Bearer real-token"), "{h}");
+    }
+
+    #[test]
+    fn l131_the_mock_sign_in_never_reaches_twitch() {
+        let http = Http::new().unwrap();
+        let test = Auth { client_id: "c", token: "cyex-test-abc" };
+        let h = seen(post(&http, test, "/chat/messages"));
+        assert!(h.starts_with("http://127.0.0.1:0/helix/chat/messages "), "{h}");
+        let gql = crate::gql::Auth { client_id: crate::clients::GQL, token: Some("cyex-test-abc") };
+        let g = seen(crate::gql::request_at(&http, "https://gql.twitch.tv/gql", gql));
+        assert!(g.starts_with("http://127.0.0.1:0/gql "), "{g}");
+        // A local mock may be asked (with `mock-token`), Twitch never.
+        let m = seen(crate::gql::request_at(&http, "http://127.0.0.1:5240/gql", gql));
+        assert!(m.starts_with("http://127.0.0.1:5240/gql "), "{m}");
+        let sneaky = seen(crate::gql::request_at(&http, "http://127.0.0.1:1@gql.twitch.tv/gql", gql));
+        assert!(sneaky.starts_with("http://127.0.0.1:0/gql "), "{sneaky}");
+        for s in [&h, &g, &m] {
+            assert!(!s.contains("twitch.tv") && !s.contains("cyex-test-"), "{s}");
+        }
     }
 }

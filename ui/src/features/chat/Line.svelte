@@ -3,6 +3,7 @@
      repeat counts (C2), near-duplicates (F6), the app it came from (C26), translations
      (C17), power-ups (1.42), link cards (C30) and inline whispers (1.26). -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import { getContext } from 'svelte';
 
   import Icon from '../../components/Icon.svelte';
@@ -250,7 +251,7 @@
             alt=""
             data-tip="Message from {from.name}"
             loading="lazy"
-            decoding="async"
+            decoding={imgDecoding()}
           />{:else}<span class="from" data-tip={from ? `Message from ${from.name}` : 'Message from another channel'}></span>{/if}{/if}
       <Badges badges={lineBadges(m.source, sender.badges)} {channel} userId={sender.id} {look} />
       <span
@@ -293,8 +294,9 @@
     padding: 2px 10px;
     /* Text rows are normal height; a row with an emote grows to fit it (the emote sits on
        the text's middle, margins off; V111-43 below). */
-    font: var(--chat-size) / 1.45 var(--chat-font);
+    font: var(--chat-size) / var(--lh) var(--chat-font);
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
     user-select: text;
     content-visibility: auto;
     contain-intrinsic-size: auto calc(1.45 * var(--chat-size) + 4px);
@@ -435,7 +437,7 @@
     margin: 2px 0 0;
     padding: 0 0 0 10px;
     color: var(--dim);
-    line-height: 1.3;
+    line-height: calc(1.3 + var(--lh-add));
     overflow-wrap: anywhere;
   }
   .recipients .rcp {
@@ -740,6 +742,7 @@
     font-size: 0.82em;
     line-height: 1;
     white-space: nowrap;
+    -webkit-user-select: none;
     user-select: none;
   }
   .del-hidden {

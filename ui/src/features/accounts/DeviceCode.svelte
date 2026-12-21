@@ -87,6 +87,7 @@
   .code {
     font: 700 1.9rem/1.2 var(--font-mono);
     letter-spacing: 0.12em;
+    -webkit-user-select: all;
     user-select: all;
   }
   .actions {

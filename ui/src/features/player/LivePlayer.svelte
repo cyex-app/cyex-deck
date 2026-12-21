@@ -23,10 +23,12 @@
   import { bindingOf } from '../../lib/hotkeys.svelte';
   import { latest } from '../../lib/latest';
   import { BASE, reduced } from '../../lib/motion';
+  import { platform } from '../../lib/platform';
   import { settings } from '../../lib/settings.svelte';
   import { toast } from '../../lib/toast.svelte';
   import Celebration from './Celebration.svelte';
   import { Engine } from './engine.svelte';
+  import { FREEZE_TEXT, freezeHold } from './freezeHold.svelte';
   import LiveButton from './LiveButton.svelte';
   import LatencyStat from './LatencyStat.svelte';
   import { DVR_GAP } from './liveEdge';
@@ -51,7 +53,7 @@
   import PipNotice from './PipNotice.svelte';
   import { Rewind } from './rewind.svelte';
   import SeekBar from './SeekBar.svelte';
-  import { BUFFER_TEXT, STALL_TEXT } from './stall';
+  import { BUFFER_TEXT, CODECS_TEXT, STALL_TEXT } from './stall';
   import { offlineDelay, recheckDelay } from './recheck';
   import { everyShown, onShown, pageHidden } from '../../lib/awake';
   import { tabs } from '../tabs/tabs.svelte';
@@ -88,6 +90,8 @@
   let video = $state<HTMLVideoElement>();
   let shell = $state<Shell>();
   let engine = $state<Engine>();
+  /** L146 Held because the page came back from a freeze, not because it plays elsewhere. */
+  let frozeHeld = $state(false);
   let session: PlayerSession | null = null;
   /** V108-N24 The live session playing (also while its replay plays), null on the rewind VOD. */
   let liveId: string | null = null;
@@ -131,7 +135,8 @@
   // values restart the stream.
   const login = $derived(tile.channel.login);
   const account = $derived(tile.account);
-  const lowLatency = $derived(settings.v.player.lowLatency);
+  // L153 Not on a Linux media stack that breaks on it (the AppImage's): plays as with it off.
+  const lowLatency = $derived(settings.v.player.lowLatency && platform.lowLatency);
 
   $effect(() => {
     const v = video;
@@ -154,7 +159,9 @@
       // V116-40 Live stalls over 300 ms go to logs\player.log.
       e.onstall = (id, line) => void playerIpc.stall(id, line);
       // The setting is where new players start; a change doesn't restart this one.
-      void start(e, settings.v.player.quality, l, a, held);
+      // L146 Right after a hang restart it starts held too, with its own note.
+      frozeHeld = freezeHold.on && !held;
+      void start(e, settings.v.player.quality, l, a, held || freezeHold.on);
       const ro = new ResizeObserver(([entry]) => e.fit(entry.contentRect.height * devicePixelRatio));
       ro.observe(v);
       return () => {
@@ -182,6 +189,8 @@
   // session used to leave only the button).
   $effect(() => {
     if (engine?.playing) {
+      // L146 Played: players opened from now on start as usual.
+      if (frozeHeld) untrack(() => freezeHold.done());
       tries = 0;
       offlineMisses = 0;
       checking = false;
@@ -432,7 +441,8 @@
 
   const controls = {
     // V1061-01 Play goes back to live after a pause (the engine decides).
-    togglePlay: () => video && (video.paused ? void engine?.resume() : video.pause()),
+    // L148 The engine's pause waits while the sound server doesn't answer.
+    togglePlay: () => video && (video.paused ? void engine?.resume() : engine ? engine.userPause() : video.pause()),
     toggleMute: () => sound.toggleMute(),
     // P4 Small, a double-click brings the stream back instead.
     toggleFullscreen: () => (mini ? onexpand?.() : shell?.fullscreen()),
@@ -586,9 +596,17 @@
             ? `${whoName(tile.channel.login, tile.channel.name)} went offline.`
             : failure === 'geo'
               ? 'Not available in your country.'
-              : 'The stream didn’t load.'}
+              : failure === 'codecs'
+                ? CODECS_TEXT
+                : failure === 'stalled'
+                  ? 'The video stopped.'
+                  : 'The stream didn’t load.'}
         </span>
-        {#if failure !== 'offline'}
+        {#if failure === 'stalled' && engine?.stallReason}
+          <!-- L159 Why, in a few words; the details are in logs/player.log. -->
+          <span class="why">{engine.stallReason}</span>
+        {/if}
+        {#if failure !== 'offline' && failure !== 'codecs'}
           <button class="retry" onclick={() => ((tries = 0), engine && void start(engine, engine.choice, login, account))}>
             <Icon name="refresh" size={14} />Try again
           </button>
@@ -602,9 +620,12 @@
           <span>{AD_NOTE}</span>
         {/if}
       </div>
+    {:else if engine?.soundHeld}
+      <!-- L148 Pause, play, volume and the like wait until the sound server answers. -->
+      <div class="center stall"><span class="plate">Sound system isn’t answering</span></div>
     {:else if engine?.holding}
-      <!-- V103-07 A click anywhere plays it (Shell). -->
-      <div class="center held">Playing elsewhere. Click to play here.</div>
+      <!-- V103-07 A click anywhere plays it (Shell). L146 Or it came back from a freeze. -->
+      <div class="center held">{frozeHeld ? FREEZE_TEXT : 'Playing elsewhere. Click to play here.'}</div>
     {:else if engine?.stalled}
       <!-- rd-3 On a plate: it reads on bright frames too. -->
       <div class="center stall"><span class="plate">{STALL_TEXT}</span></div>
@@ -767,6 +788,10 @@
   .adleft {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
+  }
+  .why {
+    max-width: 46ch;
+    font-size: 0.8rem;
   }
   .center.held {
     font-size: 0.85rem;

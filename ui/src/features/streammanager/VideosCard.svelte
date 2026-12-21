@@ -362,7 +362,7 @@
     border-radius: var(--radius-sm);
     color: var(--dim);
     font-size: 0.68rem;
-    line-height: 1.4;
+    line-height: calc(1.4 + var(--lh-add));
   }
   .tag.live {
     border-color: transparent;

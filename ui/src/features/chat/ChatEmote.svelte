@@ -7,6 +7,7 @@
      V114-43 cyex.tv modifiers (`KEKW+w`, plus.ts): sizes, flips and moves on the picture; `o` ones
      sit on the emote before, bottom-aligned, taking no width. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import type { Fragment } from '../../ipc/bindings/Fragment';
   import type { Layer } from '../../ipc/bindings/Layer';
   import { focus } from '../../lib/focus.svelte';
@@ -58,7 +59,7 @@
     style={p.style}
     onerror={bare ? broken : undefined}
     loading="lazy"
-    decoding="async"
+    decoding={imgDecoding()}
     use:inStep={p.inStep}
     use:moveWhenIn={p}
   />

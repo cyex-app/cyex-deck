@@ -108,21 +108,27 @@ fn regex_flavors() {
 
 #[test]
 fn custom_sounds() {
+    // Sound files are local paths of the host (L35, L36).
+    let (me, w, x, g) = if cfg!(windows) {
+        ("C:\\s\\me.wav", "C:\\s\\w.mp3", "C:\\x.exe", "C:\\s\\g.ogg")
+    } else {
+        ("/s/me.wav", "/s/w.mp3", "/x.exe", "/s/g.ogg")
+    };
     let (h, _) = disk(
         empty(),
         Some(json!({
-            "me": {"soundFile": "C:\\s\\me.wav"},
-            "list": [{"pattern": "w", "soundFile": "C:\\s\\w.mp3"}, {"pattern": "x", "soundFile": "C:\\x.exe"}],
+            "me": {"soundFile": me},
+            "list": [{"pattern": "w", "soundFile": w}, {"pattern": "x", "soundFile": x}],
             "global": true,
-            "globalList": [{"pattern": "g", "soundFile": "C:\\s\\g.ogg"}]
+            "globalList": [{"pattern": "g", "soundFile": g}]
         })),
     );
-    assert_eq!(h.me.alert.sound_file, "C:\\s\\me.wav");
-    assert_eq!(h.replies.alert.sound_file, "C:\\s\\me.wav");
-    assert_eq!(h.phrases[0].alert.sound_file, "C:\\s\\w.mp3");
+    assert_eq!(h.me.alert.sound_file, me);
+    assert_eq!(h.replies.alert.sound_file, me);
+    assert_eq!(h.phrases[0].alert.sound_file, w);
     assert_eq!(h.phrases[1].alert.sound_file, "", "not a sound file");
     assert!(h.global);
-    assert_eq!(h.global_list[0].alert.sound_file, "C:\\s\\g.ogg");
+    assert_eq!(h.global_list[0].alert.sound_file, g);
     assert!(h.global_list[0].alert.show, "V107-H16 old global rows keep the Mentions tab");
 }
 

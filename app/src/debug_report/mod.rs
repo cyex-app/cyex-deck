@@ -316,19 +316,7 @@ fn home() -> Option<PathBuf> {
 
 /// The folders the app would use, from the environment (no Tauri).
 fn cli_dirs() -> Result<crate::paths::Dirs, String> {
-    let (roaming, local) = if cfg!(windows) {
-        (std::env::var_os("APPDATA"), std::env::var_os("LOCALAPPDATA"))
-    } else {
-        let h = home().unwrap_or_default();
-        (
-            std::env::var_os("XDG_CONFIG_HOME").or_else(|| Some(h.join(".config").into())),
-            std::env::var_os("XDG_DATA_HOME").or_else(|| Some(h.join(".local/share").into())),
-        )
-    };
-    let (Some(roaming), Some(local)) = (roaming, local) else {
-        return Err("no data folder".into());
-    };
-    crate::paths::choose(std::env::var_os(crate::paths::DATA_DIR_VAR).as_deref(), Path::new(&roaming), Path::new(&local))
+    crate::paths::env_dirs()
 }
 
 #[cfg(test)]

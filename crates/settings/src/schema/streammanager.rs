@@ -175,6 +175,10 @@ impl Schema for StreamManager {
         if self.obs.folder.chars().count() > OBS_FOLDER_MAX {
             self.obs.folder = self.obs.folder.chars().take(OBS_FOLDER_MAX).collect();
         }
+        // L35 A Windows folder copied to Linux goes back to the default.
+        if crate::paths::foreign_path(&self.obs.folder) {
+            self.obs.folder.clear();
+        }
         // V108-C38 Only the known stats, each once.
         let mut seen: Vec<String> = Vec::new();
         for id in std::mem::take(&mut self.hidden_stats) {
@@ -227,6 +231,14 @@ mod tests {
         sm.obs.folder = "a".repeat(5_000_000);
         sm.sanitize();
         assert_eq!(sm.obs.folder.chars().count(), 1024);
+    }
+
+    #[test]
+    fn l35_obs_folder_stays_on_windows() {
+        let mut sm = StreamManager::default();
+        sm.obs.folder = r"C:\obs\status".into();
+        sm.sanitize();
+        assert_eq!(sm.obs.folder, if cfg!(windows) { r"C:\obs\status" } else { "" });
     }
 
     #[test]

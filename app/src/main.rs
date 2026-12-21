@@ -41,6 +41,7 @@ mod helix_busy;
 mod hermes;
 mod hotkeys;
 mod icons;
+mod keyring_note;
 mod miner;
 #[cfg(feature = "mocks")]
 mod mock_url;
@@ -49,10 +50,12 @@ mod needs;
 mod paths;
 #[cfg(feature = "mocks")]
 mod perf_probe;
+mod platform;
 mod player;
 mod plugins;
 mod profile;
 mod profile_images;
+mod scheme;
 mod settings;
 mod sound;
 mod stats;
@@ -61,6 +64,8 @@ mod streammanager;
 mod subs;
 mod sys;
 mod tabs;
+#[cfg(feature = "mocks")]
+mod test_bridge;
 mod theme;
 mod theme_share;
 mod toasts;
@@ -96,6 +101,29 @@ fn runtime() {
 }
 
 fn main() {
+    // L45 Before any thread: the web processes inherit the name their audio shows in the mixer.
+    sys::audio::name_streams();
+    // L167 And their way to the sound server: a link the app can cut while it doesn't answer.
+    sys::audio::route_streams();
+    // L81 Same reason: the web processes inherit the GStreamer decoder ranks.
+    sys::media::tune_decoders();
+    // L123 And whether WebKit draws through its DMABUF renderer (off without a GPU). L137 The
+    // NVIDIA driver's workarounds.
+    sys::render::tune_renderer();
+    // L143 And the open-files limit.
+    sys::limits::raise_open_files();
+    // L158 Linux: `--diagnose` prints what playback and start-up depend on, then quits (after
+    // the switches above, so it shows them); otherwise one start-log line, and a failed start
+    // says why. Windows: nothing.
+    if sys::diag::asked() {
+        sys::diag::run();
+        return;
+    }
+    // V116-42 `--report`: the debug report without the app, for when it won't start (no start-log line).
+    if debug_report::asked() {
+        std::process::exit(debug_report::cli());
+    }
+    sys::diag::log_start();
     // V111-25 A mocks build never runs on the real settings: without a test data folder it
     // stops before it reads or writes anything (an agent's test run once started without one).
     #[cfg(feature = "mocks")]
@@ -103,9 +131,10 @@ fn main() {
         eprintln!("test build: set {} to a test data folder", paths::DATA_DIR_VAR);
         std::process::exit(2);
     }
-    // V116-42 `--report`: the debug report without the app, for when it won't start.
-    if debug_report::asked() {
-        std::process::exit(debug_report::cli());
+    // L111 A test copy on Linux keeps its sign-ins under its own keyring name, per data folder.
+    #[cfg(all(feature = "mocks", not(windows)))]
+    if let Some(dir) = std::env::var_os(paths::DATA_DIR_VAR) {
+        cyex_auth::secrets::use_service_name(cyex_auth::secrets::test_service_name(&dir.to_string_lossy()));
     }
     runtime();
     let builder = tauri::Builder::default();
@@ -115,13 +144,18 @@ fn main() {
     let multi = std::env::var_os("CYEX_MULTI").is_some() && std::env::var_os(paths::DATA_DIR_VAR).is_some();
     #[cfg(not(feature = "mocks"))]
     let multi = false;
-    let builder = if multi {
+    // L158 The plugin ends this start without a word when one runs already (Linux): say so
+    // first. L162 No session bus (Linux): no plugin, its setup can panic.
+    let builder = if multi || !sys::diag::single_instance() {
         builder
     } else {
         builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             windows::show_main(app);
         }))
     };
+    // L134 Linux: every webview, the Twitch and sign-in windows included: no capture, no device list.
+    #[cfg(not(windows))]
+    let builder = builder.plugin(sys::webview::no_capture_plugin());
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -140,6 +174,7 @@ fn main() {
             // V116-42 Recording only when the user turned it on.
             debug_report::init(handle);
             sound::init(handle);
+            sound::server::init(handle);
             theme::init(handle);
             streamer::init(handle);
             auth::init(handle)?;
@@ -181,13 +216,26 @@ fn main() {
             perf_probe::init(handle);
             #[cfg(feature = "mocks")]
             chat::chat_mock::start(handle);
+            #[cfg(feature = "mocks")]
+            test_bridge::init(handle);
             Ok(())
         })
         .on_window_event(windows::on_window_event)
         .on_page_load(windows::on_page_load)
         .invoke_handler(commands::handler())
-        .build(tauri::generate_context!())
-        .expect("cyex deck failed to start");
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(e) => {
+            // L158 Linux: stderr, the start log and a box; Windows as before.
+            sys::diag::start_failed(&e.to_string());
+            if cfg!(windows) {
+                panic!("cyex deck failed to start: {e}");
+            }
+            std::process::exit(1);
+        }
+    };
+    sys::diag::watch_first_load();
 
     app.run(|app, event| {
         // V115-ST2 Windows send what they counted before the app quits.

@@ -12,7 +12,6 @@ use std::sync::{Mutex, MutexGuard};
 
 use cyex_core::color::Theme;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_opener::OpenerExt;
 
 use crate::theme;
 
@@ -87,11 +86,13 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
     let pop_app = app.clone();
     // V116-26 The login mock (mocks builds only) loads here too: the in-app sign-in's stand-in.
     let mock = super::twitch::site(app).mock;
+    #[cfg(not(windows))]
+    let top_mock = mock.clone();
     let dir = match &profile {
         Profile::Account(id) => super::twitch::profile_dir(app, id),
         Profile::Private => None,
     };
-    let window = builder(app, &label, WebviewUrl::External(url), dir)
+    let builder = builder(app, &label, WebviewUrl::External(url), dir)
         .title("Sign in to Twitch")
         .inner_size(520.0, 760.0)
         .min_inner_size(360.0, 300.0)
@@ -104,8 +105,11 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
         .background_color(theme::background(app))
         .on_navigation(move |u| {
             let ok = window_allows(u, mock.as_deref());
+            if super::frame_nav(u) {
+                return true;
+            }
             if !ok && u.scheme() == "https" {
-                let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
+                let _ = crate::sys::browsers::open_url(&nav_app, u.as_str());
             }
             // V113-13 Twitch's login drops the code from the activate page: show it with the code.
             if ok && let Some(again) = nav_app.state::<crate::auth::Auth>().activate_again(u.as_str()) {
@@ -120,9 +124,15 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
             }
             ok
         })
-        .on_new_window(move |u, features| super::twitch::popup(&pop_app, u, features))
-        .build()
-        .map_err(|e| e.to_string())?;
+        .on_new_window(move |u, features| super::twitch::popup(&pop_app, u, features));
+    // L52 The top frame stays on Twitch and the redirect (`frame_nav` lets iframes through).
+    // V116-26 The same rule as `on_navigation`: under the login mock its http pages stay too.
+    #[cfg(not(windows))]
+    let builder = {
+        let top = super::TopGuard::new(move |u: &Url| window_allows(u, top_mock.as_deref()), true);
+        builder.on_page_load(move |w, p| top.seen(&w, &p))
+    };
+    let window = builder.build().map_err(|e| e.to_string())?;
     *current() = Some(Current {
         label: label.clone(),
         profile,

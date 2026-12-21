@@ -296,6 +296,12 @@ impl Store {
         T::clone(&self.read_arc(p))
     }
 
+    /// L150 Typed copy of a partition, or why it doesn't read back. Edits use this, so they
+    /// never start from a default and save it over the real value (an empty tab list).
+    pub fn try_read<T: Schema>(&self, p: Partition) -> serde_json::Result<T> {
+        serde_json::from_value(self.get(p).clone())
+    }
+
     /// V115-L3 The partition typed, shared: parsed once per change, not per read.
     pub fn read_arc<T: Schema>(&self, p: Partition) -> Arc<T> {
         let key = (p, TypeId::of::<T>());
@@ -539,9 +545,11 @@ impl Store {
                 // V110-F87 Nor arms anything that acts by itself (a restore keeps all of it).
                 let value = if !local && p == Partition::Commands { disarm(value, &self.values[&p]) } else { value };
                 let before = cuts::counts(p, &value);
+                let foreign = if local { None } else { cuts::foreign_line(&value) };
                 let value = p.normalize(value)?;
                 if !local {
                     notes.extend(cuts::lines(p, &before, &cuts::counts(p, &value)));
+                    notes.extend(foreign);
                 }
                 checked.push((p, value));
             }

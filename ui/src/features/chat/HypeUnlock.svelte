@@ -6,6 +6,7 @@
      revealed with a small overshoot, a glow and a ring of sparkles (about 1 s, transform and
      opacity only); reduced motion shows it plainly. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import { onMount, tick } from 'svelte';
 
   import Icon from '../../components/Icon.svelte';
@@ -126,7 +127,7 @@
         <span class="glow" aria-hidden="true"></span>
         <HypeSparks kind="ring" look={gold ? 'gold' : 'pastel'} />
         <button class="emote" type="button" aria-label="Use {current.name}" use:tooltip={{ label: current.name }} onclick={() => current && use(current)}>
-          <img src={img} alt={current.name} decoding="async" />
+          <img src={img} alt={current.name} decoding={imgDecoding()} />
         </button>
       </div>
       <div class="text">

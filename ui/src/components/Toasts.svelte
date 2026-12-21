@@ -51,6 +51,7 @@
     align-items: center;
     /* Translucent, so the page title under it still reads. */
     background: color-mix(in srgb, var(--elevated) 78%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
     backdrop-filter: blur(14px) saturate(1.2);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
@@ -120,6 +121,7 @@
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
     .toast {
       background: var(--elevated);
+      -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
     .toast.success,

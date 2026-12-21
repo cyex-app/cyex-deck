@@ -5,7 +5,6 @@ use cyex_settings::Partition;
 use cyex_settings::schema::General;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
-use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
 use crate::settings::Settings;
@@ -61,9 +60,7 @@ pub fn update_open_notes(app: AppHandle) -> CmdResult<()> {
     if !is_release_page(&update.notes_url) {
         return Err("That link can’t be opened from here.".into());
     }
-    app.opener()
-        .open_url(update.notes_url, None::<&str>)
-        .map_err(|e| e.to_string())
+    crate::sys::browsers::open_url(&app, &update.notes_url)
 }
 
 fn is_release_page(url: &str) -> bool {

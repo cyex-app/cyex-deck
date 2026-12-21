@@ -15,7 +15,6 @@ use cyex_core::color::Theme;
 use cyex_core::palette;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_opener::OpenerExt;
 
 use crate::theme::{self, ThemeLook};
 
@@ -132,7 +131,9 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
     let nav_app = app.clone();
     let pop_app = app.clone();
     let mock = site(app).mock;
-    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    #[cfg(not(windows))]
+    let top_mock = mock.clone();
+    let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(title)
         .inner_size(1100.0, 820.0)
         .min_inner_size(480.0, 420.0)
@@ -145,14 +146,25 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
         .initialization_script(skin_for(&look, mock.as_deref()))
         .on_navigation(move |u| {
             let ok = is_twitch(u) || is_payment(u) || u.scheme() == "about" || on_mock(u, mock.as_deref());
+            if super::frame_nav(u) {
+                return true;
+            }
             if !ok && u.scheme() == "https" {
-                let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
+                let _ = crate::sys::browsers::open_url(&nav_app, u.as_str());
             }
             ok
         })
-        .on_new_window(move |u, features| popup(&pop_app, u, features))
-        .build()
-        .map_err(|e| e.to_string())?;
+        .on_new_window(move |u, features| popup(&pop_app, u, features));
+    // L52 The top frame stays on Twitch and its payment pages (`frame_nav` lets iframes through).
+    #[cfg(not(windows))]
+    let builder = {
+        let top = super::TopGuard::new(
+            move |u: &Url| is_twitch(u) || is_payment(u) || u.scheme() == "about" || on_mock(u, top_mock.as_deref()),
+            true,
+        );
+        builder.on_page_load(move |w, p| top.seen(&w, &p))
+    };
+    let window = builder.build().map_err(|e| e.to_string())?;
     let (close_app, who) = (app.clone(), profile.to_owned());
     window.on_window_event(move |e| {
         if matches!(e, tauri::WindowEvent::Destroyed) {
@@ -343,8 +355,8 @@ async fn gone(app: &AppHandle, label: &str) {
 /// V113-14 Whose Twitch login `window`'s profile holds: (user id, login), from Twitch's
 /// validate (the login mock: from its cookie). `None`: couldn't tell.
 async fn owner(app: &AppHandle, window: &tauri::WebviewWindow, site: &Site) -> Option<(String, String)> {
-    let params = serde_json::json!({ "urls": [site.page] }).to_string();
-    let json = crate::sys::devtools::call(window, "Network.getCookies", params).await?;
+    // L120 Through `cookies` (CDP on Windows, WebKit's cookie manager on Linux).
+    let json = super::cookies::for_url(window, &site.page).await?;
     let token = session_token(&json, &site.domain)?;
     if site.mock.is_some() {
         return mock_owner(&token);
@@ -403,7 +415,7 @@ pub async fn adopt(app: &AppHandle, account: &str, all_cookies: &str) -> bool {
     let Some(window) = profile_window(app, account) else {
         return false;
     };
-    let set = crate::sys::devtools::call(&window, "Network.setCookies", params).await.is_some();
+    let set = super::cookies::set(&window, params).await;
     let kept = set && login_state(&window, &site).await == Some(true);
     if kept {
         set_connected(app, account, true);
@@ -412,16 +424,17 @@ pub async fn adopt(app: &AppHandle, account: &str, all_cookies: &str) -> bool {
 }
 
 /// V113-14 Every cookie of `window`'s profile (`Network.getAllCookies`), for `adopt`. The one
-/// place a login is read out of a window.
+/// place a login is read out of a window. L120 Off Windows WebKit answers per page: Twitch's
+/// pages and the login's own (the login mock's, in a mocks build).
 pub(crate) async fn login_cookies(window: &tauri::WebviewWindow) -> Option<String> {
-    crate::sys::devtools::call(window, "Network.getAllCookies", "{}".to_owned()).await
+    super::cookies::all(window, &site(window.app_handle()).page).await
 }
 
 /// V113-14 Clears every cookie of `window`'s profile (`Network.clearBrowserCookies`, awaited,
 /// unlike `clear_all_browsing_data`). `true` when it went through.
 async fn clear_login(window: &tauri::WebviewWindow) -> bool {
     for _ in 0..3 {
-        if crate::sys::devtools::call(window, "Network.clearBrowserCookies", "{}".to_owned()).await.is_some() {
+        if super::cookies::clear(window).await {
             return true;
         }
         // A window just made may not answer yet.
@@ -553,10 +566,8 @@ pub async fn confirm(app: &AppHandle, account: &str, window: &tauri::WebviewWind
 
 /// Whether `window`'s profile holds twitch.tv's login (`auth-token`); `None`: couldn't tell.
 async fn login_state(window: &tauri::WebviewWindow, site: &Site) -> Option<bool> {
-    let params = serde_json::json!({ "urls": [site.page] }).to_string();
-    crate::sys::devtools::call(window, "Network.getCookies", params)
-        .await
-        .and_then(|j| has_session(&j, &site.domain))
+    // L61 L120 Through `cookies` (CDP on Windows, WebKit's cookie manager on Linux).
+    super::cookies::for_url(window, &site.page).await.and_then(|j| has_session(&j, &site.domain))
 }
 
 /// V113-14 Where Twitch's login lives: twitch.tv, or the local login mock in a mocks build
@@ -674,7 +685,7 @@ pub(crate) fn profile_dir(app: &AppHandle, account: &str) -> Option<PathBuf> {
 pub(crate) fn popup(app: &AppHandle, url: Url, features: NewWindowFeatures) -> NewWindowResponse<tauri::Wry> {
     if !(is_twitch(&url) || is_payment(&url) || url.scheme() == "about") {
         if url.scheme() == "https" {
-            let _ = app.opener().open_url(url.as_str(), None::<&str>);
+            let _ = crate::sys::browsers::open_url(app, url.as_str());
         }
         return NewWindowResponse::Deny;
     }
@@ -1097,6 +1108,31 @@ mod tests {
         assert!(c[0].get("size").is_none() && c[0].get("session").is_none());
         assert!(c[1].get("expires").is_none() && c[1]["httpOnly"] == true);
         assert_eq!(twitch_cookies(r#"{"cookies":[{"name":"sid","value":"s","domain":"id.twitch.tv"}]}"#, "twitch.tv"), None);
+    }
+
+    /// L52 The Linux capture as it runs: a dotted cookie read from WebKit's jar, through the
+    /// protocol shape and the Twitch filter, goes back in dotted, so it reaches every twitch.tv
+    /// host (a bare `twitch.tv` would be that host's alone).
+    #[test]
+    fn l52_a_jar_login_goes_back_in_dotted() {
+        use super::super::cookies::{from_cdp, tests::jar, to_cdp};
+        let covers = |domain: &str, host: &str| match domain.strip_prefix('.') {
+            Some(bare) => host == bare || host.ends_with(&format!(".{bare}")),
+            None => host == domain,
+        };
+        let read = vec![jar("auth-token", "t", ".twitch.tv"), jar("sid", "s", "id.twitch.tv"), jar("x", "y", ".evil.example")];
+        let jar_json = to_cdp(&read);
+        assert_eq!(has_session(&jar_json, "twitch.tv"), Some(true));
+        let written = from_cdp(&twitch_cookies(&jar_json, "twitch.tv").expect("kept"));
+        assert_eq!(written.len(), 2);
+        assert_eq!(written[0], read[0]);
+        for host in ["twitch.tv", "www.twitch.tv", "clips.twitch.tv", "player.twitch.tv"] {
+            assert!(covers(&written[0].domain, host), "{host}");
+        }
+        assert!(!covers(&written[0].domain, "twitch.tv.evil.example"));
+        // What the old path wrote: the dot gone, the cookie only for twitch.tv itself.
+        assert!(!covers("twitch.tv", "www.twitch.tv"));
+        assert_eq!(written[1].domain, "id.twitch.tv");
     }
 
     #[test]

@@ -44,6 +44,10 @@
 }
 
 :root {
+  /* L90 Line height factor. WebKitGTK floors a fractional line-height to whole px (1.45 x 13 = 18.85 draws 18), so Linux
+     gets a hair more and lands on the 19 px rows Windows paints. */
+  --lh-add: 0;
+  --lh: calc(1.45 + var(--lh-add));
   --accent: #145aff;
   --accent-hover: #2a6aff;
   /* V107-H13a cyex-design name for the hover fill. */
@@ -137,6 +141,10 @@
   filter: var(--edge-pale);
 }
 
+:root[data-os='linux'] {
+  --lh-add: 0.0385;
+}
+
 :root[data-theme='light'],
 .theme-light {
   color-scheme: light;
@@ -204,9 +212,10 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font: var(--text-base)/1.45 var(--font-ui);
+  font: var(--text-base)/var(--lh) var(--font-ui);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  -webkit-user-select: none;
   user-select: none;
   cursor: default;
 }
@@ -275,6 +284,7 @@ textarea {
 
 input,
 textarea {
+  -webkit-user-select: text;
   user-select: text;
 }
 

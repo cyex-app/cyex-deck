@@ -5,7 +5,6 @@
 
 use serde::Deserialize;
 use tauri::AppHandle;
-use tauri_plugin_opener::OpenerExt;
 use ts_rs::TS;
 use url::Url;
 
@@ -52,6 +51,16 @@ pub fn is_activation(url: &str) -> bool {
     })
 }
 
+/// L59 L64 Where a sign-in really opens: with no browser on the system (WSL, a bare install) it's
+/// the app's window, and then it is one in full (the login is kept for the account, V113-11).
+pub fn effective(place: Place) -> Place {
+    if place == Place::Browser && !crate::sys::browsers::has_browser() {
+        Place::App
+    } else {
+        place
+    }
+}
+
 /// V113-13 How often one sign-in sends the activate page back for its code.
 pub const MAX_AGAIN: u8 = 2;
 
@@ -79,7 +88,7 @@ pub fn open(app: &AppHandle, page: &Page) -> Result<(), String> {
             if crate::sys::browsers::open_in_last_browser(url) {
                 return Ok(());
             }
-            app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+            crate::sys::browsers::open_url(app, url)
         }
     }
 }

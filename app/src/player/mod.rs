@@ -6,6 +6,7 @@ pub mod blank;
 pub mod clip_save;
 pub mod clips;
 mod device;
+pub mod log;
 #[cfg(feature = "mocks")]
 pub mod mock;
 pub mod positions;
@@ -162,7 +163,8 @@ fn fetch(app: &AppHandle, account: Option<&str>) -> Twitch {
 pub fn open_live(app: &AppHandle, window: &str, login: &str, account: Option<&str>, replay: Option<&str>) -> PlayerSession {
     let s: Player = app.state::<Settings>().read(Partition::Player);
     let options = Options {
-        low_latency: s.low_latency,
+        // L153 No prefetch segments where the media stack can't take them (the page loads whole).
+        low_latency: s.low_latency && crate::sys::media::low_latency_works(),
         block_ads: s.block_ads,
     };
     let login = login.to_ascii_lowercase();

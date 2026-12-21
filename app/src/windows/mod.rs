@@ -1,5 +1,6 @@
 //! Window framework (1.51, 3.9, U2): main window, panel pop-outs, pin, geometry, layouts.
 
+mod cookies;
 mod geometry;
 mod layouts;
 mod login;
@@ -66,7 +67,8 @@ pub fn builder<'a>(
     label: &'a str,
     url: WebviewUrl,
 ) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
-    environment(app, label, url)
+    // L80 On Linux a window opened after the main one joins its web process.
+    crate::sys::webview::in_shared_process(environment(app, label, url))
         .decorations(false)
         .visible(false)
         .background_color(crate::theme::background(app))
@@ -96,6 +98,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(saved.main_pinned);
     let (main, placed) = geometry::on_builder(app, main, saved.main.as_ref(), (720.0, 420.0), (1280.0, 800.0));
     let main = main.build()?;
+    crate::sys::webview::share_process_of(&main);
     geometry::settle(&main, placed)?;
     geometry::keep_main(app, saved.main.as_ref(), placed);
     icons::apply(&main.as_ref().window());
@@ -108,6 +111,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN) {
         let _ = w.unminimize();
+        #[cfg(not(windows))]
+        crate::sys::frame::unmap_if_away(&w);
         let _ = w.show();
         // V110-U50 Back from the tray after a close: the page is awake again.
         set_low_memory(app, MAIN, false);
@@ -123,10 +128,29 @@ pub fn toggle_main(app: &AppHandle) {
         && !w.is_minimized().unwrap_or(false)
         && w.is_focused().unwrap_or(false);
     if in_front {
-        let _ = w.minimize(); // goes on to the tray when that's set (U2)
+        minimize(app, &w.as_ref().window()); // goes on to the tray when that's set (U2)
     } else {
         show_main(app);
     }
+}
+
+/// Minimizes `window`. L73 Wayland never says a window was minimized, so the main window goes
+/// to the tray right here when that's set; elsewhere the state change does it (U2).
+pub fn minimize(app: &AppHandle, window: &tauri::Window) {
+    #[cfg(not(windows))]
+    if window.label() == MAIN
+        && crate::sys::workarea::on_wayland()
+        && crate::platform::tray_wanted(
+            app.state::<Settings>().read::<General>(Partition::General).minimize_to_tray,
+            crate::tray::is_up(),
+        )
+    {
+        let _ = window.hide();
+        set_low_memory(app, MAIN, true);
+        return;
+    }
+    let _ = app;
+    let _ = window.minimize();
 }
 
 /// Persists a window's pinned (always on top) state.
@@ -210,6 +234,7 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             overlay::forget(app, window.label());
             low_memory_windows(app).remove(window.label());
             paint::forget(app, window.label());
+            crate::sound::server::forget(app, window.label());
             // V115-P4 Its drawn people stop getting looks pushed.
             crate::emotes::forget_looks(app, window.label());
             // V115-P2 Its Miner page no longer asks for the channel rows.
@@ -254,6 +279,8 @@ pub fn on_page_load(webview: &Webview, payload: &PageLoadPayload<'_>) {
             }
             // V1051-01 The page's origin is known now (at setup it may not be yet).
             if label == MAIN {
+                // L158 The start log notes the first one.
+                crate::sys::diag::first_load_done();
                 crate::sound::reset_permit(app);
             }
         }
@@ -301,16 +328,16 @@ fn set_low_memory(app: &AppHandle, label: &str, low: bool) {
 /// U2: a minimized main window goes to the tray when the setting is on.
 fn hides_to_tray(app: &AppHandle, window: &tauri::Window) -> bool {
     window.is_minimized().unwrap_or(false)
-        && app
-            .state::<Settings>()
-            .read::<General>(Partition::General)
-            .minimize_to_tray
+        && crate::platform::tray_wanted(
+            app.state::<Settings>().read::<General>(Partition::General).minimize_to_tray,
+            crate::tray::is_up(),
+        )
 }
 
 /// V110-U50 What closing the main window does: stay in the tray when the setting is on.
-/// Pop-outs close as before.
+/// Pop-outs close as before. L34 Without a tray icon it closes like any window.
 pub fn close_to_tray(label: &str, g: &General) -> bool {
-    label == MAIN && g.close_to_tray
+    label == MAIN && crate::platform::tray_wanted(g.close_to_tray, crate::tray::is_up())
 }
 
 /// V110-U50 Closing the main window with the setting on: hide it like minimize-to-tray does
@@ -336,6 +363,84 @@ fn hide_on_close(app: &AppHandle, window: &tauri::Window) {
     );
 }
 
+/// L44 WebKitGTK hands `on_navigation` every frame's navigation, iframes included (WebView2:
+/// the top frame only), and wry doesn't say which one it is. Remote pages' own iframes (captcha,
+/// payment, embeds) must load, so on Linux the remote windows let any https address pass after
+/// their own check. L52 The top frame is caught later, by `TopGuard`.
+fn frame_nav(url: &tauri::Url) -> bool {
+    !cfg!(windows) && url.scheme() == "https"
+}
+
+/// L52 What `frame_nav` lets through is checked again for the top frame: `on_page_load` is
+/// top-level only, so when the window itself starts or ends up on a page its list doesn't
+/// allow, it goes back to the last allowed page it showed and (with `opens`) an https page
+/// opens in the browser, as each window's `on_navigation` does on Windows. Linux only (sign-in,
+/// Twitch and 7TV windows).
+#[cfg(not(windows))]
+pub(crate) struct TopGuard<F> {
+    allow: F,
+    opens: bool,
+    state: std::sync::Mutex<TopFrame>,
+}
+
+#[cfg(not(windows))]
+impl<F: Fn(&tauri::Url) -> bool> TopGuard<F> {
+    pub(crate) fn new(allow: F, opens: bool) -> Self {
+        TopGuard { allow, opens, state: std::sync::Mutex::default() }
+    }
+
+    pub(crate) fn seen(&self, w: &tauri::WebviewWindow, p: &PageLoadPayload<'_>) {
+        let url = p.url();
+        let finished = p.event() == PageLoadEvent::Finished;
+        let step = self.state.lock().unwrap_or_else(|e| e.into_inner()).step(url, finished, (self.allow)(url));
+        let TopStep::Leave { back, open } = step else { return };
+        if let Some(u) = open.filter(|_| self.opens) {
+            let _ = crate::sys::browsers::open_url(w.app_handle(), u.as_str());
+        }
+        // Not from inside WebKit's load signal.
+        let w = w.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = w.navigate(back);
+        });
+    }
+}
+
+/// L52 The top frame's last allowed page and the last address sent to the browser.
+#[cfg(any(not(windows), test))]
+#[derive(Default)]
+struct TopFrame {
+    shown: Option<tauri::Url>,
+    sent: Option<tauri::Url>,
+}
+
+#[cfg(any(not(windows), test))]
+#[derive(Debug, PartialEq)]
+enum TopStep {
+    Stay,
+    Leave { back: tauri::Url, open: Option<tauri::Url> },
+}
+
+#[cfg(any(not(windows), test))]
+impl TopFrame {
+    /// `ok`: the window allows `url`. Only a finished allowed page is one to go back to, so a
+    /// Twitch address that redirects away can't loop. The same address opens once in a row.
+    fn step(&mut self, url: &tauri::Url, finished: bool, ok: bool) -> TopStep {
+        if ok {
+            if finished {
+                self.shown = Some(url.clone());
+                self.sent = None;
+            }
+            return TopStep::Stay;
+        }
+        let open = (url.scheme() == "https" && self.sent.as_ref() != Some(url)).then(|| url.clone());
+        if open.is_some() {
+            self.sent.clone_from(&open);
+        }
+        let back = self.shown.clone().unwrap_or_else(|| "about:blank".parse().expect("valid"));
+        TopStep::Leave { back, open }
+    }
+}
+
 /// V110-F85 Whether an app window (main, pop-outs, overlay, usercard) may navigate to `url`:
 /// only its own pages, `tauri://` or `tauri.localhost`, the Vite dev server in a debug build,
 /// and `about:blank`. A stray link, `location` change or form post to anywhere else is refused.
@@ -354,10 +459,57 @@ fn own_page(url: &tauri::Url, debug: bool) -> bool {
 
 #[cfg(test)]
 mod nav_tests {
-    use super::own_page;
+    use super::{TopFrame, TopStep, frame_nav, own_page};
+
+    #[test]
+    fn l52_the_top_frame_leaves_a_page_the_window_doesnt_allow() {
+        let u = |s: &str| s.parse::<tauri::Url>().unwrap();
+        let allow = |x: &tauri::Url| x.host_str().is_some_and(|h| h == "twitch.tv" || h.ends_with(".twitch.tv"));
+        let mut t = TopFrame::default();
+        let mut go = |s: &str, finished: bool| {
+            let x = u(s);
+            t.step(&x, finished, allow(&x))
+        };
+        // Nothing shown yet: back to a blank page.
+        assert_eq!(
+            go("https://evil.example/login", false),
+            TopStep::Leave { back: u("about:blank"), open: Some(u("https://evil.example/login")) }
+        );
+        assert_eq!(go("https://www.twitch.tv/login", false), TopStep::Stay);
+        assert_eq!(go("https://www.twitch.tv/login", true), TopStep::Stay);
+        // A link away: back to the login, the link in the browser, once.
+        let away = TopStep::Leave { back: u("https://www.twitch.tv/login"), open: Some(u("https://evil.example/x")) };
+        assert_eq!(go("https://evil.example/x", false), away);
+        assert_eq!(
+            go("https://evil.example/x", true),
+            TopStep::Leave { back: u("https://www.twitch.tv/login"), open: None }
+        );
+        // A Twitch address that redirects away: started on Twitch, ended elsewhere; back to
+        // the last finished page, not the redirect.
+        assert_eq!(go("https://www.twitch.tv/out?u=x", false), TopStep::Stay);
+        assert_eq!(
+            go("https://ads.example/", true),
+            TopStep::Leave { back: u("https://www.twitch.tv/login"), open: Some(u("https://ads.example/")) }
+        );
+        // Not https: back, but nothing to open.
+        assert_eq!(go("data:text/html,hi", false), TopStep::Leave { back: u("https://www.twitch.tv/login"), open: None });
+        // After an allowed page the same link may open again.
+        assert_eq!(go("https://www.twitch.tv/", true), TopStep::Stay);
+        assert_eq!(
+            go("https://evil.example/x", false),
+            TopStep::Leave { back: u("https://www.twitch.tv/"), open: Some(u("https://evil.example/x")) }
+        );
+    }
 
     fn ok(url: &str, debug: bool) -> bool {
         own_page(&url.parse().unwrap(), debug)
+    }
+
+    #[test]
+    fn l44_only_https_frames_pass_off_windows() {
+        let u = |s: &str| s.parse::<tauri::Url>().unwrap();
+        assert_eq!(frame_nav(&u("https://client-api.arkoselabs.com/x")), !cfg!(windows));
+        assert!(!frame_nav(&u("http://example.com/")) && !frame_nav(&u("file:///etc/passwd")));
     }
 
     #[test]

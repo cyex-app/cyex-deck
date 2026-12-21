@@ -1,6 +1,7 @@
 //! V116-42 The machine facts a report starts with: system, graphics and driver, the web
 //! engine and screens. Read once per report, never while recording.
 
+#[cfg(windows)]
 use std::fmt::Write as _;
 use std::time::Duration;
 
@@ -26,10 +27,11 @@ pub fn platform() -> String {
     out
 }
 
-/// Linux reads its facts in `sys::diag` (branch linux); elsewhere only the basics.
+/// Linux: the `--diagnose` text (versions, session X11/Wayland, WebKitGTK, GStreamer and its
+/// decoders, GPU, sound server, switches).
 #[cfg(not(windows))]
 pub fn platform() -> String {
-    format!("system: {} {}\n", std::env::consts::OS, std::env::consts::ARCH)
+    crate::sys::diag::text()
 }
 
 /// A program's output, or None if it fails or takes longer than `limit`.

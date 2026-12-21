@@ -71,7 +71,7 @@
 <Row setting="general.smoothScroll" label="Smooth scrolling" hint="The mouse wheel glides instead of jumping, everywhere in the app.">
   <Toggle label="Smooth scrolling" checked={g.smoothScroll} onchange={(v) => settings.patch('general', { smoothScroll: v })} />
 </Row>
-<Row setting="general.minimizeToTray" label="Minimize to tray" hint="Minimizing hides cyex deck in the tray instead of the taskbar.">
+<Row setting="general.minimizeToTray" needs="tray" label="Minimize to tray" hint="Minimizing hides cyex deck in the tray instead of the taskbar.">
   <Toggle
     label="Minimize to tray"
     checked={g.minimizeToTray}
@@ -79,7 +79,7 @@
   />
 </Row>
 <!-- V110-U50 -->
-<Row setting="general.closeToTray" label="Close to tray" hint="Closing the window keeps cyex deck running in the tray. Quit from the tray menu.">
+<Row setting="general.closeToTray" needs="tray" label="Close to tray" hint="Closing the window keeps cyex deck running in the tray. Quit from the tray menu.">
   <Toggle label="Close to tray" checked={g.closeToTray} onchange={(v) => settings.patch('general', { closeToTray: v })} />
 </Row>
 
@@ -178,7 +178,7 @@
     border-radius: var(--radius);
     font-family: var(--chat-font);
     font-size: var(--chat-size);
-    line-height: 1.55;
+    line-height: calc(1.55 + var(--lh-add));
   }
   .preview b {
     color: var(--accent-text);

@@ -2,6 +2,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
+  import { has, type PlatformFlag } from '../lib/platform';
+
   interface Props {
     label: string;
     hint?: string;
@@ -12,26 +14,30 @@
     below?: Snippet;
     /** V103-13 Registry ids of what it changes, space-separated: settings search jumps here. */
     setting?: string;
+    /** L4 Hidden (not greyed out) on a system without this feature. */
+    needs?: PlatformFlag;
     children: Snippet;
   }
 
-  let { label, hint, stacked = false, setting, below, children }: Props = $props();
+  let { label, hint, stacked = false, setting, needs, below, children }: Props = $props();
 </script>
 
-<div class="row" class:stacked data-setting={setting}>
-  <div class="text">
-    <span class="title">{label}</span>
-    {#if hint}<span class="hint">{hint}</span>{/if}
-  </div>
-  {#if below}
-    <div class="side">
-      <div class="control">{@render children()}</div>
-      <div class="below">{@render below()}</div>
+{#if has(needs)}
+  <div class="row" class:stacked data-setting={setting}>
+    <div class="text">
+      <span class="title">{label}</span>
+      {#if hint}<span class="hint">{hint}</span>{/if}
     </div>
-  {:else}
-    <div class="control">{@render children()}</div>
-  {/if}
-</div>
+    {#if below}
+      <div class="side">
+        <div class="control">{@render children()}</div>
+        <div class="below">{@render below()}</div>
+      </div>
+    {:else}
+      <div class="control">{@render children()}</div>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .row {

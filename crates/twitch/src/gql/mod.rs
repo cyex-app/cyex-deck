@@ -303,6 +303,17 @@ pub(crate) fn request_at(http: &Http, url: &str, auth: Auth<'_>) -> RequestBuild
             .header("Client-Id", crate::http::MOCK_CLIENT)
             .header("Authorization", format!("OAuth {}", crate::http::MOCK_TOKEN));
     }
+    // L131 The mock sign-in's token never goes to Twitch: a local mock at `url` gets `mock-token`,
+    // anything else goes nowhere.
+    if auth.token.is_some_and(crate::http::is_test_token) {
+        let local = url.starts_with("http://127.0.0.1:") && !url.contains('@');
+        let to = if local { url.to_owned() } else { format!("{}/gql", crate::http::NOWHERE) };
+        return http
+            .0
+            .post(to)
+            .header("Client-Id", crate::http::MOCK_CLIENT)
+            .header("Authorization", format!("OAuth {}", crate::http::MOCK_TOKEN));
+    }
     let mut req = http.0.post(url).header("Client-Id", auth.client_id);
     if let Some(token) = auth.token {
         req = req.header("Authorization", format!("OAuth {token}"));

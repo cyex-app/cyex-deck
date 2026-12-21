@@ -5,7 +5,6 @@ use cyex_plugins::{CompletionRequest, MenuPlace, NameUser};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::AppHandle;
-use tauri_plugin_opener::OpenerExt;
 use ts_rs::TS;
 
 use crate::chat::peek;
@@ -39,9 +38,7 @@ pub fn plugins_reload(app: AppHandle, id: Option<String>) {
 #[tauri::command]
 pub fn plugins_open_folder(app: AppHandle, id: Option<String>) -> CmdResult<()> {
     let dir = plugins::folder(&app, id.as_deref());
-    app.opener()
-        .open_path(dir.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
+    crate::sys::browsers::open_path(&app, &dir.to_string_lossy())
 }
 
 #[tauri::command]

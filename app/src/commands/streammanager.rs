@@ -6,7 +6,6 @@ use cyex_twitch::helix::{ads, channel, modes};
 use serde::Serialize;
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_opener::OpenerExt;
 use ts_rs::TS;
 
 use crate::chat::votes::VotesUpdate;
@@ -342,7 +341,7 @@ pub fn sm_obs_open_file(app: AppHandle, name: String) -> Result<(), String> {
         }
         .into());
     }
-    app.opener().open_path(file.path, None::<&str>).map_err(|e| e.to_string())
+    crate::sys::browsers::open_path(&app, &file.path)
 }
 
 /// V107-R41 Stops the running bulk change (clips, videos, redemptions) after its request.

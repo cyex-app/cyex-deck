@@ -42,10 +42,31 @@ tauri.workspace = true
 tauri-plugin-single-instance.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-opener.workspace = true
-tauri-winrt-notification.workspace = true
 tauri-plugin-global-shortcut.workspace = true
 
+# L7 Notifications over D-Bus. Already in Cargo.lock (tauri's Linux build uses it, default
+# features); no new package.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5.19"
+# L47 The clipboard read on the GTK main thread; the same gtk that wry builds on.
+gtk = "0.18"
+# L15 L16 The WebKitGTK webview calls; already in the build through wry, same features.
+webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
+javascriptcore-rs = "1.1"
+# L52 WebKit's cookie jar takes and gives SoupCookies: soup3, already in the build through
+# wry and webkit2gtk.
+soup3 = "0.5"
+# L52 The opener's own launcher list (xdg-open, gio…), so links open without the app's
+# PULSE_PROP; already in the build through tauri-plugin-opener.
+open = "5"
+# L136 L143 dlopen of the tray library and the open-files limit; already in the build (gtk, zbus,
+# libloading use it), no new package.
+libc = "0.2"
+# L41 Thumbnails off Windows: the decoders for PNG, JPEG, WebP and GIF, nothing else.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+
 [target.'cfg(windows)'.dependencies]
+tauri-winrt-notification.workspace = true
 webview2-com.workspace = true
 windows-core.workspace = true
 windows = { workspace = true, features = [
@@ -80,6 +101,10 @@ windows = { workspace = true, features = [
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[dev-dependencies]
+# L41 The shared thumbnail code is tested on Windows too.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
 # The workspace lints, except that `unsafe` is denied instead of forbidden, so the one
 # Windows module (`src/sys`) can allow it (D28).

@@ -5,13 +5,16 @@ import './design/tokens.css';
 import './design/emotes.css';
 import './design/fonts.css';
 import { applyCachedTheme } from './design/theme';
+import { freezeHold } from './features/player/freezeHold.svelte';
 import { askResume } from './features/tabs/resume.svelte';
 import { tabs } from './features/tabs/tabs.svelte';
 import { chatxIpc } from './ipc/chatx';
 import { accounts } from './lib/accounts.svelte';
 import { showCrashNote } from './lib/crashNote';
+import { showKeyringNote } from './lib/keyringNote';
 import { startDiagnostics } from './lib/debugRecord.svelte';
 import { installFindBlock } from './lib/findKey';
+import { loadPlatform, platform } from './lib/platform';
 import { settings } from './lib/settings.svelte';
 import { currentWindow } from './lib/window.svelte';
 
@@ -26,7 +29,12 @@ installFindBlock();
 const panelView = panelRoute ? import('./app/PanelApp.svelte') : null;
 const mainView = panelRoute ? null : import('./app/App.svelte');
 async function start(): Promise<void> {
-  await Promise.all([settings.load(), currentWindow.init(), accounts.load(), tabs.load()]);
+  // L4 The flags first: rows and URLs read them as soon as a view mounts.
+  await Promise.all([loadPlatform(), settings.load(), currentWindow.init(), accounts.load(), tabs.load()]);
+  // L90 CSS asks the system by attribute (WebKitGTK floors line heights; see --lh in tokens.css).
+  document.documentElement.dataset.os = platform.os;
+  // L146 Before any player mounts.
+  await freezeHold.load();
 
   const target = document.getElementById('app')!;
   // V116-42 The debug report's watchers, only while Record diagnostics is on.
@@ -37,6 +45,7 @@ async function start(): Promise<void> {
   // V107-R12 Once after a crash, in the main window.
   if (!panelRoute && currentWindow.isMain) {
     void showCrashNote();
+    void showKeyringNote();
     // V108-N21 And which tabs to bring back, before any tab mounts.
     await askResume();
   }

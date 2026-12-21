@@ -39,7 +39,7 @@ pub fn init(app: &AppHandle) {
 
 /// Chatterino's settings folder, where the file picker starts, if it's there.
 pub fn folder(app: &AppHandle) -> Option<PathBuf> {
-    let dir = app.path().data_dir().ok()?.join("Chatterino2").join("Settings");
+    let dir = crate::paths::chatterino_settings(app)?;
     dir.is_dir().then_some(dir)
 }
 

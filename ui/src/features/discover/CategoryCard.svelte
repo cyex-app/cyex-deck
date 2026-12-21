@@ -1,5 +1,6 @@
 <!-- A category in discover (1.7): box art, name, viewers. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import type { Category } from '../../ipc/bindings/Category';
   import { openMenu } from '../../components/menu.svelte';
   import { formatShort } from '../../lib/format';
@@ -36,7 +37,7 @@
   oncontextmenu={(e) => (e.preventDefault(), openMenu(e, [{ label: 'Hide category', icon: 'eyeOff', run: hide }]))}
 >
   <div class="art">
-    {#if category.boxArt}<img src={category.boxArt} alt="" loading="lazy" decoding="async" />{:else}<span class="initials" aria-hidden="true">{initials}</span>{/if}
+    {#if category.boxArt}<img src={category.boxArt} alt="" loading="lazy" decoding={imgDecoding()} />{:else}<span class="initials" aria-hidden="true">{initials}</span>{/if}
   </div>
   <span class="name" title={category.name}>{category.name}</span>
   <span class="viewers">{formatShort(category.viewers)} {category.viewers === 1 ? 'viewer' : 'viewers'}</span>

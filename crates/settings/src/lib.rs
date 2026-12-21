@@ -29,6 +29,7 @@ mod legacy;
 mod merge;
 pub mod migrate;
 mod partition;
+mod paths;
 mod rescue;
 pub mod schema;
 /// V116-24

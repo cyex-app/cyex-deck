@@ -85,7 +85,12 @@
 <Row setting="about:lastChecked" label="Last checked" hint="Timed checks count too.">
   <span class="when">{lastChecked}</span>
 </Row>
-{#if found}
+{#if found && update.managed}
+  <!-- L156 Nix owns the install: told, not offered. -->
+  <Row setting="about:install" label="{displayVersion(found.version)} is out" hint="Update it through Nix.">
+    <Button small onclick={() => update.openNotes()}>What’s new</Button>
+  </Row>
+{:else if found}
   <!-- V112-22 The badge's own install, here too. -->
   <Row
     setting="about:install"
@@ -106,7 +111,11 @@
     {/if}
   </Row>
 {/if}
-<Row setting="general.updates.check" label="Check for updates" hint="At startup and every 8 hours.">
+<Row
+  setting="general.updates.check"
+  label="Check for updates"
+  hint={update.managed ? 'Updates come through Nix here. This only tells you when one is out.' : 'At startup and every 8 hours.'}
+>
   <Toggle
     label="Check for updates"
     checked={up.check}

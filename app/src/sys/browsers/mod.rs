@@ -4,8 +4,11 @@
 //! browser (the caller).
 
 mod args;
-#[cfg(windows)]
-mod win32;
+#[cfg(any(target_os = "linux", test))]
+mod xdg;
+#[cfg_attr(windows, path = "windows.rs")]
+#[cfg_attr(not(windows), path = "linux.rs")]
+mod imp;
 
 use std::path::PathBuf;
 
@@ -36,6 +39,7 @@ const NOT_BROWSERS: [&str; 1] = ["iexplore"];
 
 /// One top-level window, in Z-order (top first).
 #[derive(Clone, Debug)]
+#[cfg_attr(not(windows), allow(dead_code))] // Windows' window list only; Linux follows the newest process (L12).
 pub struct Win {
     pub pid: u32,
     pub exe: String,
@@ -63,6 +67,7 @@ fn is_browser(exe: &str, installed: &[String]) -> bool {
 /// Browser windows' pids, the one used last first: normal windows in Z-order, then the
 /// always-on-top ones; without `own_pid`'s (this app, in front after its button is clicked)
 /// and without hidden, tool and cloaked windows. Repeats dropped.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn candidates(windows: &[Win], own_pid: u32, installed: &[String]) -> Vec<u32> {
     let mut out: Vec<u32> = Vec::new();
     for topmost in [false, true] {
@@ -82,6 +87,7 @@ pub fn candidates(windows: &[Win], own_pid: u32, installed: &[String]) -> Vec<u3
 
 /// The exe of a registered browser's open command, which may be an unquoted path with
 /// spaces (`C:\Program Files\…\iexplore.exe`).
+#[cfg_attr(not(windows), allow(dead_code))]
 fn exe_of(command: &str) -> String {
     let command = command.trim();
     if command.starts_with('"') {
@@ -102,6 +108,7 @@ pub struct Launch {
 
 /// The launch for the browser process `pid`: its exe (else the installed one of that name)
 /// and its profile flags, read from its command line.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn plan_for(exe: PathBuf, command_line: Option<&str>) -> Launch {
     let name = stem(
         &exe.file_name()
@@ -114,25 +121,14 @@ fn plan_for(exe: PathBuf, command_line: Option<&str>) -> Launch {
     Launch { exe, args }
 }
 
-/// The launch for the browser used last, if one is open.
-#[cfg(windows)]
-pub fn last_browser() -> Option<Launch> {
-    let installed = win32::installed();
-    let names: Vec<String> = installed.iter().map(|(n, _)| n.clone()).collect();
-    let windows = win32::top_level();
-    let own = std::process::id();
-    candidates(&windows, own, &names).into_iter().find_map(|pid| {
-        let exe = win32::exe_path(pid).or_else(|| {
-            let name = stem(&windows.iter().find(|w| w.pid == pid)?.exe);
-            installed.iter().find(|(n, _)| *n == name).map(|(_, p)| p.clone())
-        })?;
-        Some(plan_for(exe, win32::command_line(pid).as_deref()))
-    })
-}
+pub use imp::last_browser;
 
-#[cfg(not(windows))]
-pub fn last_browser() -> Option<Launch> {
-    None
+/// L59 Whether a browser is there to open a sign-in page. Always on Windows.
+pub fn has_browser() -> bool {
+    #[cfg(windows)]
+    return true;
+    #[cfg(not(windows))]
+    return imp::any_browser();
 }
 
 /// Opens `url` in the browser (and profile) used last. `false`: none found or it wouldn't
@@ -145,13 +141,67 @@ pub fn open_in_last_browser(url: &str) -> bool {
 /// profile flags if it won't start with them.
 fn launch(l: &Launch, url: &str) -> bool {
     let start = |args: &[String]| {
-        std::process::Command::new(&l.exe)
+        crate::sys::audio::without_stream_name(&mut std::process::Command::new(&l.exe))
             .args(args)
             .arg(url)
             .spawn()
             .is_ok()
     };
     start(&l.args) || (!l.args.is_empty() && start(&[]))
+}
+
+/// L52 Opens `url` with the system's default browser: the opener plugin on Windows, as
+/// before; on Linux the opener's own launchers (`open_with_system`).
+pub fn open_url(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        open_with_system(url.as_ref())
+    }
+}
+
+/// L52 Opens a file or folder with the system's default app; like `open_url`.
+pub fn open_path(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        std::fs::metadata(path).map_err(|e| e.to_string())?;
+        open_with_system(path.as_ref())
+    }
+}
+
+/// L52 The opener's launchers in its order (xdg-open, gio, gnome-open, kde-open…), the first
+/// that starts wins, each without the app's `PULSE_PROP`: a browser started here would name its
+/// audio "cyex deck" with the video role otherwise. The plugin can't take an environment.
+#[cfg(not(windows))]
+fn open_with_system(target: &std::ffi::OsStr) -> Result<(), String> {
+    use std::process::Stdio;
+    let mut last = "nothing to open it with".to_owned();
+    for mut cmd in open::commands(target) {
+        crate::sys::audio::without_stream_name(&mut cmd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        match cmd.spawn() {
+            Ok(mut child) => {
+                // xdg-open hands over and ends; this only collects it.
+                let _ = std::thread::Builder::new().name("open-wait".into()).spawn(move || child.wait());
+                return Ok(());
+            }
+            Err(e) => last = e.to_string(),
+        }
+    }
+    Err(last)
 }
 
 #[cfg(test)]
@@ -256,6 +306,8 @@ mod tests {
         assert_eq!(exe_of(r"C:\x\run"), r"C:\x\run");
     }
 
+    // Backslash paths: only Windows splits them into a file name.
+    #[cfg(windows)]
     #[test]
     fn plans_carry_the_profile() {
         let ff = PathBuf::from(r"C:\Program Files\Mozilla Firefox\firefox.exe");
@@ -282,39 +334,13 @@ mod tests {
         );
     }
 
-    /// Live check, prints what a sign-in would open; with CYEX_LAUNCH=1 it also opens
-    /// https://example.com (or CYEX_URL) there. `cargo test -p cyex-deck live_last_browser -- --ignored --nocapture`
     #[test]
-    #[ignore]
-    #[cfg(windows)]
-    fn live_last_browser() {
-        let installed = win32::installed();
-        println!(
-            "installed: {:?}",
-            installed.iter().map(|(n, _)| n).collect::<Vec<_>>()
+    fn plans_carry_the_profile_with_slash_paths() {
+        let ff = PathBuf::from("/usr/lib/firefox/firefox");
+        assert_eq!(
+            plan_for(ff.clone(), Some(r#"/usr/lib/firefox/firefox -P "Alt Twitch""#)).args,
+            vec!["-P".to_owned(), "Alt Twitch".to_owned()]
         );
-        let windows = win32::top_level();
-        let names: Vec<String> = installed.iter().map(|(n, _)| n.clone()).collect();
-        for pid in candidates(&windows, std::process::id(), &names) {
-            let line = win32::command_line(pid);
-            println!(
-                "candidate {pid}: exe {:?}, command line read: {}",
-                win32::exe_path(pid),
-                line.is_some()
-            );
-            if let Some(exe) = win32::exe_path(pid) {
-                println!("  flags: {:?}", plan_for(exe, line.as_deref()).args);
-            }
-        }
-        // CYEX_PID: that browser process instead of the top one.
-        let plan = match std::env::var("CYEX_PID").ok().and_then(|p| p.parse::<u32>().ok()) {
-            Some(pid) => win32::exe_path(pid).map(|exe| plan_for(exe, win32::command_line(pid).as_deref())),
-            None => last_browser(),
-        };
-        println!("plan: {plan:?}");
-        if std::env::var("CYEX_LAUNCH").is_ok_and(|v| v == "1") {
-            let url = std::env::var("CYEX_URL").unwrap_or_else(|_| "https://example.com/".into());
-            assert!(plan.is_some_and(|l| launch(&l, &url)));
-        }
+        assert!(plan_for(ff, None).args.is_empty());
     }
 }

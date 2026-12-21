@@ -322,7 +322,7 @@
     padding: 0 3px;
     font-size: 0.68rem;
     font-weight: 700;
-    line-height: 1.15;
+    line-height: calc(1.15 + var(--lh-add));
   }
   /* Wider than the picture: centred under it, spilling into the padding either side. */
   .reveal {
@@ -355,6 +355,7 @@
     /* Mixed or right-to-left names keep their own order and don't pull the login around. */
     unicode-bidi: isolate;
     font-weight: 800;
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
     white-space: nowrap;
@@ -392,6 +393,7 @@
     color: var(--dim);
     font-size: 0.85rem;
     text-overflow: ellipsis;
+    -webkit-user-select: text;
     user-select: text;
     white-space: nowrap;
   }

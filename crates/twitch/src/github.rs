@@ -215,7 +215,7 @@ impl Http {
                 message: "download".into(),
             });
         }
-        let mut file = std::fs::File::create(dest).map_err(|_| fail("file"))?;
+        let mut file = create_dest(dest).map_err(|_| fail("file"))?;
         let mut done = 0u64;
         loop {
             let next = tokio::time::timeout(idle, res.chunk());
@@ -245,6 +245,17 @@ impl Http {
         }
         Ok(())
     }
+}
+
+/// L39 Linux: a fresh file only (a planted symlink or leftover makes this fail, never writes through).
+#[cfg(target_os = "linux")]
+fn create_dest(dest: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new().write(true).create_new(true).open(dest)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn create_dest(dest: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::File::create(dest)
 }
 
 #[cfg(test)]

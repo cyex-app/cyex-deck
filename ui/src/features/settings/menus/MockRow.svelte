@@ -144,6 +144,7 @@
   .row {
     position: relative;
     cursor: default;
+    -webkit-user-select: none;
     user-select: none;
     touch-action: none;
   }

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=cyex deck
+Comment=A light Twitch viewer
+Exec=cyex-deck
+Icon=cyex-deck
+StartupWMClass=cyex-deck
+Categories=AudioVideo;Video;
+Keywords=twitch;stream;chat;viewer;
+Terminal=false
+X-GNOME-UsesNotifications=true

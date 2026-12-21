@@ -41,6 +41,7 @@ export const APP: Entry[] = [
     label: 'Minimize to tray',
     description: 'Minimizing hides cyex deck in the tray instead of the taskbar.',
     keywords: ['taskbar', 'system tray', 'background'],
+    needs: 'tray',
   },
   {
     id: 'general.closeToTray',
@@ -48,6 +49,7 @@ export const APP: Entry[] = [
     label: 'Close to tray',
     description: 'Closing the window keeps cyex deck running in the tray. Quit from the tray menu.',
     keywords: ['close', 'exit', 'quit', 'x', 'system tray', 'background'],
+    needs: 'tray',
   },
   // V116-10
   {
@@ -291,6 +293,7 @@ export const APP: Entry[] = [
     label: 'Streams on their own',
     description: 'Windows’ volume mixer shows streams as “cyex deck - streams”.',
     keywords: ['volume mixer', 'mixer', 'entry', 'combine', 'audio', 'windows'],
+    needs: 'audioSessionNames',
   },
   {
     id: 'general.sound.streamsDevice',
@@ -298,6 +301,7 @@ export const APP: Entry[] = [
     label: 'Streams play on',
     description: 'Streams, VODs, clips and stories.',
     keywords: ['output', 'device', 'speakers', 'headphones', 'audio', 'sink'],
+    needs: 'outputDevices',
   },
   {
     id: 'general.sound.soundsDevice',
@@ -305,6 +309,7 @@ export const APP: Entry[] = [
     label: 'Other sounds play on',
     description: 'Mentions, highlights, live alerts and whispers.',
     keywords: ['output', 'device', 'speakers', 'headphones', 'chime', 'notification sound', 'test sound'],
+    needs: 'outputDevices',
   },
   {
     id: 'general.sound.playInFront',

@@ -527,6 +527,12 @@
     overflow-x: auto;
     scrollbar-width: none;
   }
+  /* L28 Older WebKit has no scrollbar-width. */
+  @supports not (scrollbar-width: none) {
+    .tabs::-webkit-scrollbar {
+      display: none;
+    }
+  }
   .tabs button {
     display: flex;
     align-items: center;

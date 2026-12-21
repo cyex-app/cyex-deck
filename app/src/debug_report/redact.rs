@@ -36,6 +36,24 @@ static IPV6: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)(^|[^0-9a-z_:.])([0-9a-
 /// Twitch tokens are 30 letters and digits; anything this long without a break is hidden.
 static RUN: LazyLock<Regex> = LazyLock::new(|| re(r"[A-Za-z0-9_+/=-]{24,}"));
 
+/// V117-01 A long run is hidden unless it is a switch name such as `__NV_DISABLE_EXPLICIT_SYNC`
+/// (capitals, digits and `_`, with a `_`): the name stays, a value after `=` is judged alone.
+fn keep_switch_name(run: &str) -> String {
+    let (name, value) = match run.split_once('=') {
+        Some((n, v)) => (n, Some(v)),
+        None => (run, None),
+    };
+    let switch = name.contains('_')
+        && name.bytes().any(|b| b.is_ascii_uppercase())
+        && name.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
+    match value {
+        _ if !switch => "[hidden]".into(),
+        None => name.into(),
+        Some(v) if RUN.is_match(v) => format!("{name}=[hidden]"),
+        Some(v) => format!("{name}={v}"),
+    }
+}
+
 /// One report's redaction: the names to replace and the salt their codes are made with.
 pub struct Redactor {
     salt: RandomState,
@@ -89,7 +107,7 @@ impl Redactor {
                 c[0].to_owned()
             }
         });
-        RUN.replace_all(&s, "[hidden]").into_owned()
+        RUN.replace_all(&s, |c: &Captures| keep_switch_name(&c[0])).into_owned()
     }
 
     /// Settings without anything personal: sign-ins gone, lists only counted, secrets hidden.
@@ -278,9 +296,22 @@ mod tests {
             "accent #145aff",
             "at cyex_deck::player::open_live",
             "rate=1.05 margin=0.75 level=1080p60",
+            // V117-01 The `--diagnose` switches (hidden in the 0.1.15 reports).
+            "  __NV_DISABLE_EXPLICIT_SYNC=1",
+            "  WEBKIT_GST_DMABUF_SINK_DISABLED=1",
+            "  GST_PLUGIN_FEATURE_RANK=vah264dec:MARGINAL,vah265dec:MARGINAL",
         ] {
             assert_eq!(r.text(keep), keep);
         }
+    }
+
+    #[test]
+    fn v117_01_a_switch_keeps_its_name_but_not_a_long_value() {
+        let r = Redactor::new(Vec::new());
+        assert_eq!(r.text("MY_LONG_SWITCH_NAME_FOR_X=abcdefghijklmnopqrstuvwxyz0123"), "MY_LONG_SWITCH_NAME_FOR_X=[hidden]");
+        // Mixed case or no `_` is no switch name: still hidden.
+        assert_eq!(r.text("Abcdefghijklmnopqrstuvwxyz_0123"), "[hidden]");
+        assert_eq!(r.text("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123"), "[hidden]");
     }
 
     #[test]

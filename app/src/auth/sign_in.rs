@@ -43,6 +43,7 @@ pub async fn sign_in_device(
     place: Place,
     on_code: impl FnOnce(DeviceStart),
 ) -> Result<SignedIn, AuthError> {
+    let place = open::effective(place);
     let auth = app.state::<Auth>();
     // V116-26 A mocks run with the Twitch login mock never opens twitch.tv/activate in the app.
     if place == Place::App && crate::windows::twitch::site(app).mock.is_some() {
@@ -83,6 +84,7 @@ pub async fn sign_in_browser(
     place: Place,
     on_start: impl FnOnce(),
 ) -> Result<SignedIn, AuthError> {
+    let place = open::effective(place);
     let auth = app.state::<Auth>();
     let cancel = auth.begin_sign_in();
     let mine = cancel.clone();

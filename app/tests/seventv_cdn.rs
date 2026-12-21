@@ -76,11 +76,15 @@ fn directive(csp: &str, name: &str) -> Vec<String> {
 fn v116_16_the_policy_lists_exactly_the_expected_sources() {
     let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
     let csp = conf["app"]["security"]["csp"].as_str().unwrap();
-    assert_eq!(directive(csp, "img-src"), ["'self'", "data:", "blob:", "https:", "http://cyexhls.localhost", "http://cyexpic.localhost"]);
+    // Linux: WebKitGTK serves the custom schemes as `<scheme>://localhost`, next to WebView2's `http://<scheme>.localhost`.
+    assert_eq!(
+        directive(csp, "img-src"),
+        ["'self'", "data:", "blob:", "https:", "http://cyexhls.localhost", "cyexhls://localhost", "http://cyexpic.localhost", "cyexpic://localhost"]
+    );
     assert_eq!(directive(csp, "media-src"), ["'self'", "blob:", "https:"]);
     assert_eq!(
         directive(csp, "connect-src"),
-        ["'self'", "ipc:", "http://ipc.localhost", "http://cyexhls.localhost", "https://*.ttvnw.net"]
+        ["'self'", "ipc:", "http://ipc.localhost", "ipc://localhost", "http://cyexhls.localhost", "cyexhls://localhost", "https://*.ttvnw.net"]
     );
     assert!(!csp.contains("lilb") && !csp.contains("7tv") && !csp.contains("wsrv"));
 }

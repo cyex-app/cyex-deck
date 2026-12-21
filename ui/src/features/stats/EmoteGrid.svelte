@@ -11,6 +11,7 @@
   import { density } from '../../lib/density.svelte';
   import { focus } from '../../lib/focus.svelte';
   import { formatNumber } from '../../lib/format';
+  import { imgDecoding } from '../../lib/platform';
   import { settings } from '../../lib/settings.svelte';
   import { emoteImg } from '../chat/urls';
   import { emoteDrawPx, emoteFileScale } from '../emotes/emoteFile';
@@ -33,7 +34,7 @@
 <ul class="grid">
   {#each emotes as e (`${e.provider}:${e.id}`)}
     <li class="tile" use:tooltip={{ label: emoteTip(e) }}>
-      <span class="pic"><img src={src(e)} alt="" style:height="{tileHeight(drawPx(e))}px" loading="lazy" decoding="async" /></span>
+      <span class="pic"><img src={src(e)} alt="" style:height="{tileHeight(drawPx(e))}px" loading="lazy" decoding={imgDecoding()} /></span>
       <span class="name cap-text clip">{e.name || '?'}</span>
       <span class="uses">{formatNumber(e.uses)}</span>
     </li>

@@ -884,7 +884,9 @@ mod merge {
         assert_eq!(h.me.alert.color, "#00ff00");
         assert!(h.me.alert.sound && !h.replies.alert.sound, "V106-09");
         assert_eq!(h.users[0].login, "bob");
-        assert!(h.global && h.global_list[0].alert.sound_file == "C:\\s\\g.wav");
+        // L35 A Windows sound file doesn't survive on Linux.
+        let g = if cfg!(windows) { "C:\\s\\g.wav" } else { "" };
+        assert!(h.global && h.global_list[0].alert.sound_file == g);
         assert!(!h.duplicates_asked);
         store.flush().unwrap();
         let saved: Value = serde_json::from_str(&file(tmp.path(), "highlights.json")).unwrap();
@@ -1492,6 +1494,19 @@ fn screen_reader_mode_is_stored_and_exported() {
     assert!(b.read::<Chat>(Partition::Chat).screen_reader);
     let (again, _) = open(tmp.path(), &clock);
     assert!(again.read::<Chat>(Partition::Chat).screen_reader);
+}
+
+/// L150 An edit must not run on a default when the stored value doesn't read back: it would
+/// save an empty tab list over the real one.
+#[test]
+fn l150_try_read_reports_a_value_that_does_not_read_back() {
+    let tmp = TempDir::new("store-try-read");
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (mut store, _) = open(tmp.path(), &clock);
+    // Through `put`, so no typed copy (V115-L3) from before stays.
+    store.put(Partition::Tabs, json!({ "tabs": 5 }));
+    assert!(store.try_read::<crate::schema::Tabs>(Partition::Tabs).is_err());
+    assert!(store.read::<crate::schema::Tabs>(Partition::Tabs).tabs.is_empty(), "plain reads still fall back");
 }
 
 /// V115-L3 A read after any change sees the change: set, patch, reset, import and a restore.
