@@ -14,6 +14,10 @@
   import { openMenuAt, type MenuEntry } from '../../components/menu.svelte';
   import type { Pinned } from '../../ipc/bindings/Pinned';
   import { chatIpc } from '../../ipc/chat';
+  import { emotesIpc } from '../../ipc/emotes';
+  import { cyextvOn } from '../../lib/cyextv';
+  import { looks } from '../emotes/looks.svelte';
+  import { wornPaint } from '../emotes/wornPaint';
   import { hideTip, showTip, tooltip } from '../../components/tooltip.svelte';
   import { systemIpc } from '../../ipc/system';
   import { errorText } from '../../lib/errors';
@@ -263,6 +267,15 @@
   /** V110-B5 When the pinned message was sent. */
   const sentAt = $derived(pinSent(pin.message.ts));
   const nameColor = $derived(sender ? (ownNameColor(c.users[sender.id]?.color) ?? sender.color) : null);
+  // V117-33 The sender's 7TV or cyex.tv paint, as on their chat line. A pin can be older than the
+  // chat open here, so 7TV may not have sent their look: it is asked for, as a usercard does.
+  $effect(() => {
+    const id = sender?.id;
+    if (id && (c.paints.seventv || cyextvOn(c.cyextvCosmetics))) void emotesIpc.cardLook(id).catch(() => {});
+  });
+  const paintId = $derived(sender ? wornPaint(looks.look(sender.id), c) : null);
+  const paint = $derived(looks.paintClass(paintId));
+  const paintName = $derived(paint ? looks.paintName(paintId) : null);
   /** V107-P5 Who pinned it, for their usercard; older reads had only the display name. */
   const byLogin = $derived(pin.byLogin ?? (pin.by && /^\w+$/.test(pin.by) ? pin.by.toLowerCase() : null));
 
@@ -289,7 +302,10 @@
             {#if sentAt}<time class="sent" datetime={new Date(pin.message.ts).toISOString()} data-tip="Sent {formatStamp(pin.message.ts)}">{sentAt}</time>{/if}
             {#if sender && name}
               <span
-                class="name"
+                class="name {paint ?? ''}"
+                class:painted={!!paint}
+                data-tip={paintName}
+                data-tip-paint={paintName ? paint : null}
                 role="link"
                 tabindex="0"
                 aria-label="{name.name}, open usercard"
