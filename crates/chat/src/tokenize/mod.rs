@@ -143,12 +143,19 @@ pub fn tokenize(input: &Input<'_>, me: &[String], emotes: &dyn Emotes) -> Tokens
 
 /// V111-48 `known`: names of the room, so a bare one becomes a mention too.
 pub fn tokenize_with(input: &Input<'_>, me: &[String], emotes: &dyn Emotes, known: Option<Known<'_>>) -> Tokens {
+    tokenize_on(input, me, emotes, known, None)
+}
+
+/// V117-27 `on`: the emote just before this text (a piece read again), so a zero-width emote
+/// at its start stacks on it; it comes back as the first fragment.
+fn tokenize_on(input: &Input<'_>, me: &[String], emotes: &dyn Emotes, known: Option<Known<'_>>, on: Option<Fragment>) -> Tokens {
     let text = input.text;
     let mut found = ranges::emotes(input.emotes);
     found.extend(ranges::gifs(input.gifs));
 
+    let base = on.is_some().then_some(0);
     let mut b = Builder {
-        out: Vec::new(),
+        out: on.into_iter().collect(),
         pending: String::new(),
         me,
         emotes,
@@ -156,7 +163,7 @@ pub fn tokenize_with(input: &Input<'_>, me: &[String], emotes: &dyn Emotes, know
         bits_left: input.bits,
         mentions_me: false,
         known,
-        base: None,
+        base,
         held: None,
         plus_mode: emotes.modifiers(),
         plus_table: None,
@@ -510,8 +517,12 @@ pub fn retokenize(body: &[Fragment], sender: &str, emotes: &dyn Emotes) -> Optio
             gifs: "",
             bits: 0,
         };
-        let pieces = tokenize(&input, &[], emotes).body;
-        found |= pieces.iter().any(|p| matches!(p, Fragment::Emote { .. }));
+        // V117-27 A zero-width emote that only now turned up (a personal 7TV or cyex.tv one)
+        // still stacks on the emote before the text, as it would have at first.
+        let on = out.pop_if(|p: &mut Fragment| matches!(p, Fragment::Emote { .. }));
+        let was: Vec<Fragment> = on.iter().cloned().chain([f.clone()]).collect();
+        let pieces = tokenize_on(&input, &[], emotes, None, on).body;
+        found |= pieces != was;
         out.extend(pieces);
     }
     found.then_some(out)
@@ -801,6 +812,12 @@ mod tests {
             match word {
                 "base" | "other" => {}
                 "zw" => f.zero_width = true,
+                // V117-27 cyex.tv ones next to the 7TV ones.
+                "cbase" => f = Found::plain(Provider::Cyextv, word),
+                "czw" => {
+                    f = Found::plain(Provider::Cyextv, word);
+                    f.zero_width = true;
+                }
                 "mod" => f.modifier = Some(mods::FLIP_X),
                 "hid" => f.modifier = Some(mods::HIDDEN | mods::GROW_X),
                 // V111-20 FFZ's real ones, all hidden (flags from its global set, 2026/11/14).
@@ -834,6 +851,40 @@ mod tests {
         assert_eq!(body[1], Fragment::text(" hi "));
         // Nothing to sit on after a word: shown on its own.
         assert!(matches!(&body[2], Fragment::Emote { stack: None, id, .. } if &**id == "zw"));
+    }
+
+    #[test]
+    fn v117_27_zero_width_stacks_across_services() {
+        // cyex.tv on 7TV, 7TV on cyex.tv, and both on one base.
+        for (text, ids) in [("base czw", vec!["czw"]), ("cbase zw", vec!["zw"]), ("base zw czw", vec!["zw", "czw"]), ("cbase czw zw", vec!["czw", "zw"])] {
+            let body = stacked(text, "");
+            assert_eq!(body.len(), 1, "{text}: {body:?}");
+            let Fragment::Emote { stack: Some(stack), .. } = &body[0] else { panic!("{text}: {body:?}") };
+            assert_eq!(stack.iter().map(|l| &*l.id).collect::<Vec<_>>(), ids, "{text}");
+        }
+        // A cyex.tv zero-width emote on a Twitch emote (sub or global, from the tags).
+        let input = Input {
+            text: "Kappa czw",
+            sender: "",
+            emotes: "25:0-4",
+            gifs: "",
+            bits: 0,
+        };
+        let body = tokenize(&input, &[], &Stack).body;
+        assert!(matches!(&body[..], [Fragment::Emote { stack: Some(s), .. }] if &*s[0].id == "czw"), "{body:?}");
+    }
+
+    #[test]
+    fn v117_27_a_zero_width_emote_found_later_stacks_on_the_emote_before() {
+        // The line as first read: a Twitch emote, then a personal emote nobody knew yet.
+        let first = vec![Fragment::emote(Provider::Twitch, "25", "Kappa"), Fragment::text(" zw hi")];
+        let again = retokenize(&first, "", &Stack).expect("something new");
+        assert_eq!(again.len(), 2, "{again:?}");
+        assert!(matches!(&again[0], Fragment::Emote { stack: Some(s), id, .. } if &**id == "25" && &*s[0].id == "zw"), "{again:?}");
+        assert_eq!(again[1], Fragment::text(" hi"));
+        // Nothing new: nothing changes.
+        let plain = vec![Fragment::emote(Provider::Twitch, "25", "Kappa"), Fragment::text(" hi")];
+        assert!(retokenize(&plain, "", &Stack).is_none());
     }
 
     #[test]
