@@ -126,6 +126,11 @@ fn notify(n: Notice) {
     }
 }
 
+#[cfg(any(not(windows), test))]
+mod hang;
+#[cfg(not(windows))]
+pub use imp::hang_note;
+
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;

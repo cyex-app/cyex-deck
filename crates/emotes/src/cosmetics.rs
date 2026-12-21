@@ -362,6 +362,45 @@ impl Cosmetics {
         self.bttv.len()
     }
 
+    /// Select changed wearers, including removals and changes to the artwork of a worn badge.
+    /// An identical refresh keeps the picture comparison cache intact.
+    pub fn replace_extra(&mut self, set: BadgeSet, next: Option<Loaded>) -> Vec<String> {
+        let before = self.extra.get(&set);
+        let Some(next) = next else {
+            let gone = before.into_iter().flat_map(|m| m.keys().cloned()).collect();
+            self.clear_extra(set);
+            return gone;
+        };
+        let mut artwork = HashSet::new();
+        for d in &next.defs {
+            if self.badges.get(&d.key()) != Some(d) {
+                artwork.insert(d.id.as_str());
+            }
+        }
+        let definitions: HashSet<_> = next.defs.iter().map(|d| d.id.as_str()).collect();
+        for k in self.badges.keys().filter(|k| BadgeSet::of_id(&k.id) == Some(set)) {
+            if !definitions.contains(k.id.as_str()) {
+                artwork.insert(k.id.as_str());
+            }
+        }
+        if artwork.is_empty() && before == Some(&next.users) {
+            return Vec::new();
+        }
+        let mut changed: Vec<_> = next.users.iter().filter(|(id, ids)| {
+            before.and_then(|m| m.get(*id)) != Some(*ids)
+                || ids.iter().any(|b| artwork.contains(b.as_str()))
+        }).map(|(id, _)| id.clone()).collect();
+        if let Some(old) = before {
+            changed.extend(old.keys().filter(|u| !next.users.contains_key(*u)).cloned());
+        }
+        if artwork.is_empty() {
+            self.extra.insert(set, next.users);
+        } else {
+            self.set_extra(set, next);
+        }
+        changed
+    }
+
     /// V108-N06 Puts a set in, in place of its older list.
     pub fn set_extra(&mut self, set: BadgeSet, loaded: Loaded) {
         self.clear_extra(set);
@@ -558,6 +597,26 @@ impl Cosmetics {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn badge_refresh_targets_only_changed_wearers() {
+        let set = BadgeSet::Homies;
+        let load = |second: &str, label: &str| {
+            let mut loaded = Loaded::default();
+            for (person, key, title) in [("1", "a", "A"), (second, "b", label)] {
+                let d = crate::badges::def(set, key, title, ["https://a.test/i"; 3]);
+                loaded.give(person, &d.id);
+                loaded.defs.push(d);
+            }
+            Some(loaded)
+        };
+        let mut c = Cosmetics::default();
+        assert_eq!(c.replace_extra(set, load("2", "B")).len(), 2);
+        assert!(c.replace_extra(set, load("2", "B")).is_empty());
+        assert_eq!(c.replace_extra(set, load("2", "C")), ["2"]);
+        assert_eq!(c.replace_extra(set, load("3", "C")), ["3", "2"]);
+        assert_eq!(c.replace_extra(set, None).len(), 2);
+    }
+
     use super::*;
 
     fn badge(provider: Provider, id: &str) -> BadgeDef {

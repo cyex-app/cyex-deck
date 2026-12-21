@@ -368,7 +368,12 @@ fn memory_note() -> String {
     let mb = |b: u64| b / 1_048_576;
     let all: u64 = use_.iter().map(|(_, u)| u.private).sum();
     let top = use_.iter().map(|(_, u)| u.private).max().unwrap_or(0);
-    format!("app memory {} MB, largest process {} MB", mb(all), mb(top))
+    #[cfg(not(windows))]
+    let thread = crate::sys::paint::hang_note();
+    #[cfg(windows)]
+    let thread = "";
+    let badges = crate::emotes::badge_note();
+    format!("app memory {} MB, largest process {} MB{thread}{badges}", mb(all), mb(top))
 }
 
 /// A hang restart ran at `at`: the process gets its load grace, pages loading now start held.

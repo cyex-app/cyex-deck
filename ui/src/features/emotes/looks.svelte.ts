@@ -96,7 +96,7 @@ class LooksStore {
     };
   }
 
-  /** V108-N06 A badge set came in or went out: everyone drawn asks again. */
+  /** A change to the cross-provider artwork map can affect any cached look. */
   private refresh() {
     for (const id of this.users.keys()) this.queue.add(id);
     if (this.queue.size) this.timer ??= setTimeout(() => this.flush(), BATCH_MS);
@@ -127,7 +127,16 @@ class LooksStore {
   /** `pushed`: a change from Rust. Only users already drawn here are kept (V107-M4). */
   private apply(l: Looks, pushed: boolean) {
     this.note(l.paints);
-    for (const b of l.badges) this.badges.set(`${b.provider}:${b.id}`, b);
+    for (const b of l.badges) {
+      const key = b.provider + ':' + b.id;
+      const prev = this.badges.get(key);
+      if (!prev || prev.title !== b.title || prev.image1x !== b.image1x ||
+          prev.image2x !== b.image2x || prev.image4x !== b.image4x ||
+          prev.imageLarge !== b.imageLarge || prev.stillLarge !== b.stillLarge ||
+          prev.still !== b.still || prev.color !== b.color || prev.replaces !== b.replaces) {
+        this.badges.set(key, b);
+      }
+    }
     if (pushed) applyPushed(this.users, l.users);
     else applyAnswer(this.users, l.users);
   }

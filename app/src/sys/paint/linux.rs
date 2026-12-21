@@ -79,6 +79,12 @@ pub fn restart_hung(window: &tauri::WebviewWindow) {
     });
 }
 
+static SAMPLE: std::sync::Mutex<super::hang::Sample> = std::sync::Mutex::new(super::hang::Sample::new());
+
+pub fn hang_note() -> String {
+    SAMPLE.lock().unwrap_or_else(|e| e.into_inner()).note(std::time::Instant::now()).to_owned()
+}
+
 /// L163 Whether a web process of this app (WebKit's web or network process, our children)
 /// waits on the disk: a thread in state D now, or major page faults since the last call. Call
 /// it once a tick while the page doesn't answer, so the fault count compares tick to tick.
@@ -94,6 +100,10 @@ pub fn web_process_on_disk() -> bool {
         let Some(s) = proc_stat(&line) else { continue };
         if s.ppid != me || !s.comm.starts_with("WebKit") {
             continue;
+        }
+        if s.comm.starts_with("WebKitWeb") {
+            let sched = std::fs::read_to_string(format!("/proc/{pid}/schedstat")).unwrap_or_default();
+            SAMPLE.lock().unwrap_or_else(|e| e.into_inner()).observe(pid, std::time::Instant::now(), s.state, &sched);
         }
         faults.insert(pid, s.majflt);
         waiting |= std::fs::read_dir(format!("/proc/{pid}/task")).is_ok_and(|tasks| {

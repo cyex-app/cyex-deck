@@ -13,10 +13,9 @@ use cyex_emotes::badges::BadgeSet;
 use cyex_emotes::badges::cyex::{self, Held, Kinds, OneTime, Tagged};
 use cyex_settings::Partition;
 use cyex_settings::schema::Chat as ChatSettings;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use super::Emotes;
-use super::extra::EVENT;
 
 /// Startup settles first.
 const FIRST: Duration = Duration::from_secs(4);
@@ -98,16 +97,8 @@ pub(super) fn sync(app: &AppHandle) {
         }
     };
     if stop {
-        let had = {
-            let state = app.state::<Emotes>();
-            let mut inner = state.lock();
-            let had = inner.cosmetics.extra_loaded(BadgeSet::Cyex);
-            inner.cosmetics.clear_extra(BadgeSet::Cyex);
-            had
-        };
-        if had {
-            let _ = app.emit(EVENT, ());
-        }
+        let changed = app.state::<Emotes>().lock().cosmetics.replace_extra(BadgeSet::Cyex, None);
+        super::looks::changed(app, changed);
     }
     if let Some(run) = start {
         let app = app.clone();
@@ -209,8 +200,8 @@ fn apply(app: &AppHandle) {
         }
         cyex::build(b.kinds.as_ref(), &base, all)
     };
-    app.state::<Emotes>().lock().cosmetics.set_extra(BadgeSet::Cyex, loaded);
-    let _ = app.emit(EVENT, ());
+    let changed = app.state::<Emotes>().lock().cosmetics.replace_extra(BadgeSet::Cyex, Some(loaded));
+    super::looks::changed(app, changed);
 }
 
 /// V109-B10 The one-time badges of the catalog, for the cosmetics editor. `ids` the account

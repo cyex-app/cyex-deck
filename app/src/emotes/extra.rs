@@ -1,20 +1,28 @@
-//! V108-N06 Extra badge sets (FFZ:AP, Chatsen, DankChat, Homies, Satorino). A set is fetched once
+//! V108-N06 Extra badge sets from public lists. A set is fetched once
 //! its switch is on (a few seconds after start so startup stays quiet), kept in `Cosmetics`, and
 //! fetched again every few hours. Turning it off drops the list at once. One task per set; nothing
 //! runs per message.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cyex_emotes::badges::{self, BadgeSet};
 use cyex_settings::Partition;
 use cyex_settings::schema::{BadgeSets, Emotes as EmoteSettings};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use super::Emotes;
 
-/// The UI asks everyone it draws again.
+static LAST: Mutex<Option<(Instant, BadgeSet, usize)>> = Mutex::new(None);
+
+/// Only aggregate counts for correlating a renderer hang with a badge update.
+pub fn badge_note() -> String {
+    let Some((when, set, n)) = *LAST.lock().unwrap_or_else(|p| p.into_inner()) else { return String::new() };
+    format!(", last badge set {} {} ms ago ({} wearers changed)", set.prefix(), when.elapsed().as_millis(), n)
+}
+
+/// Only a global artwork-equivalence change needs a full refresh.
 pub(super) const EVENT: &str = "emotes:badge-sets";
 /// Startup settles first.
 const FIRST: Duration = Duration::from_secs(4);
@@ -88,14 +96,12 @@ pub fn sync(app: &AppHandle) {
     if !off.is_empty() {
         let state = app.state::<Emotes>();
         let mut inner = state.lock();
-        let had = off.iter().any(|s| inner.cosmetics.extra_loaded(*s));
+        let mut changed = Vec::new();
         for set in off {
-            inner.cosmetics.clear_extra(set);
+            changed.extend(inner.cosmetics.replace_extra(set, None));
         }
         drop(inner);
-        if had {
-            let _ = app.emit(EVENT, ());
-        }
+        super::looks::changed(app, changed);
     }
     for (set, run) in started {
         let app = app.clone();
@@ -122,9 +128,10 @@ async fn keep(app: AppHandle, set: BadgeSet, run: u64) {
                     return;
                 }
                 let (badges, people) = (loaded.defs.len(), loaded.users.len());
-                app.state::<Emotes>().lock().cosmetics.set_extra(set, loaded);
+                let changed = app.state::<Emotes>().lock().cosmetics.replace_extra(set, Some(loaded));
+                *LAST.lock().unwrap_or_else(|p| p.into_inner()) = Some((Instant::now(), set, changed.len()));
+                super::looks::changed(&app, changed);
                 eprintln!("emotes: {} badges: {badges} badges for {people} people", set.prefix());
-                let _ = app.emit(EVENT, ());
                 // V108-C10 Pictures that failed to load for comparing get another go.
                 super::art::retry(&app);
                 wait = badges::REFRESH;

@@ -14,6 +14,7 @@ mod cyextv_lines;
 mod cyextv_live;
 pub mod edit;
 mod extra;
+pub use extra::badge_note;
 mod ffz_watch;
 mod live;
 mod load;

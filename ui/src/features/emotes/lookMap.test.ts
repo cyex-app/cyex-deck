@@ -4,7 +4,18 @@ import { test } from 'node:test';
 import type { Look } from '../../ipc/bindings/Look.ts';
 import { applyAnswer, applyPushed, trim } from './lookMap.ts';
 
-const look = { paint: 'p' } as unknown as Look;
+const look: Look = { paint: 'p', badges: [] };
+
+test('unchanged looks keep their identity and changed badge order lands', () => {
+  const a: Look = { paint: null, badges: [{provider:'twitch', id:'one'}, {provider:'twitch', id:'two'}] };
+  const m = new Map<string, Look | null>([['abc', a]]);
+  applyAnswer(m, {abc: structuredClone(a)});
+  assert.equal(m.get('abc'), a);
+  applyPushed(m, {abc: {...a, badges: a.badges.slice().reverse()}});
+  assert.equal(m.get('abc')?.badges[0].id, 'two');
+  applyPushed(m, {abc: null});
+  assert.equal(m.get('abc'), null);
+});
 
 test('a push skips users the UI never asked for', () => {
   const m = new Map<string, Look | null>([['a', null]]);
