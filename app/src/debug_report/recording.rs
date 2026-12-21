@@ -35,6 +35,8 @@ struct Summary {
     cpu: Vec<f64>,
     mem: Vec<f64>,
     net: BTreeMap<String, usize>,
+    version: String,
+    limits: BTreeMap<String, usize>,
     player_errors: BTreeMap<String, usize>,
     quality: usize,
     sound: usize,
@@ -106,6 +108,9 @@ impl Recording {
             }
         }
         out.push(format!("Failed requests: {}", counts(&s.net)));
+        if !s.limits.is_empty() {
+            out.push(format!("Twitch API 429 by recorded version: {}", counts(&s.limits)));
+        }
         out.push(format!("Player errors: {}", counts(&s.player_errors)));
         out.push(format!("Quality switches: {}", s.quality));
         out.push(format!("Sound changes: {} mute/unmute, {} output device changes", s.sound, s.devices));
@@ -141,6 +146,7 @@ impl Summary {
         }
         let num = |k: &str| m.get(k).and_then(Value::as_f64);
         match m.get("k").and_then(Value::as_str).unwrap_or("") {
+            "on" => self.version = m.get("version").map(tag).unwrap_or_default(),
             "stall" => {
                 let text = m.get("line").and_then(Value::as_str).unwrap_or("");
                 self.stalls += 1;
@@ -169,6 +175,11 @@ impl Summary {
             }
             "net" => {
                 let mut key = format!("{} {}", tag(m.get("host").unwrap_or(&Value::Null)), tag(m.get("status").unwrap_or(&Value::Null)));
+                if key == "twitch-api 429" {
+                    let version = if self.version.is_empty() { "unknown" } else { self.version.as_str() };
+                    let reason = m.get("kind").map(tag).unwrap_or_else(|| "unclassified".into());
+                    *self.limits.entry(format!("{version} {reason}")).or_default() += 1;
+                }
                 // V117-03 A Helix 429: bucket or cap.
                 if let Some(kind) = m.get("kind") {
                     key = format!("{key} {}", tag(kind));
@@ -225,6 +236,17 @@ mod tests {
         assert!(s.contains("Quality switches: 1"));
         assert!(s.contains("Crashes (panics): 1"));
         assert_eq!(r.left_out(), 0);
+    }
+
+    #[test]
+    fn mixed_version_rate_limits() {
+        let r = Recording::from_lines([
+            r#"{"k":"net","host":"twitch-api","status":429}"#,
+            r#"{"k":"on","version":"0.1.16"}"#,
+            r#"{"k":"net","host":"twitch-api","status":429,"kind":"cap"}"#,
+            r#"{"k":"net","host":"other","status":429}"#,
+        ].into_iter().map(str::to_owned));
+        assert!(r.summary().join(" ").contains("0.1.16 cap ×1, unknown unclassified ×1"));
     }
 
     #[test]
