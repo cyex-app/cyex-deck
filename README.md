@@ -328,7 +328,7 @@ The API uses Chatterino's `c2` names where they mean the same thing, so a Chatte
 
 ## Build from source
 
-The steps below are for Windows. The Linux packages are built from the `linux` branch of the source repo.
+Windows first, [Linux](#on-linux) below.
 
 ### What you need
 
@@ -374,6 +374,37 @@ This makes `target\release\cyex-deck.exe`, which runs on its own, and the instal
 |---|---|
 | `link.exe` or `cl.exe` not found, or the `mlua`/`lua-src` build fails | Build Tools or the C++ workload is missing, or Rust uses the GNU toolchain. Run `rustup default stable-x86_64-pc-windows-msvc`, then try again in a new terminal. |
 | `npm run dev` says port 5173 is busy | Close the other dev server. |
+
+### On Linux
+
+x86_64, with WebKitGTK 4.1 (2.42 or newer): Ubuntu 22.04 or newer, Debian 12, Fedora 39 or newer, or similar. You need [Rust](https://rustup.rs) 1.90 or newer and [Node.js](https://nodejs.org) 22.6 or newer, with npm.
+
+Ubuntu and Debian:
+
+```bash
+sudo apt install build-essential pkg-config curl git libssl-dev \
+  libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsecret-1-dev \
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+```
+
+Fedora:
+
+```bash
+sudo dnf install gcc gcc-c++ make pkgconf curl git openssl-devel \
+  webkit2gtk4.1-devel gtk3-devel libayatana-appindicator-gtk3-devel librsvg2-devel libsecret-devel \
+  gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-libav
+```
+
+Then:
+
+```bash
+git clone https://github.com/cyex-app/cyex-deck.git
+cd cyex-deck
+npm ci
+npm run dev
+```
+
+`npm run build` makes `target/release/cyex-deck` and the AppImage, .deb and .rpm in `target/release/bundle/`. The GStreamer plugins play the video; without them the player stays black.
 
 ### For developers
 
