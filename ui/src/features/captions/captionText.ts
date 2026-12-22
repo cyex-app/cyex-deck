@@ -25,6 +25,7 @@ export const t = {
   quality:'Caption quality', standard:'Standard', accurate:'High accuracy',
   accurateHint:'More accurate, uses about 900 MB while captions are on. Best for one or two streams.',
   loadingAccurate:'Loading high accuracy…',
+  translating:{ loading:'English is loading…', failed:'English unavailable, showing the original' },
 };
 let names: Intl.DisplayNames | undefined;
 export function language(tag: string) {
@@ -36,6 +37,7 @@ export function status(s: CaptionStatus) {
   if (s.state === 'unavailable') return t[s.reason];
   if (s.state !== 'listening') return t[s.state];
   const from = s.spoken ? language(s.spoken) : t.listening;
+  if (s.translation && s.translation !== 'on') return from + ' · ' + t.translating[s.translation];
   return t[s.source] + ' · ' + from + (s.shown && s.shown !== s.spoken ? ' → ' + language(s.shown) : '');
 }
 /** Pass 4: what the picture says when CC is on but can't caption. Only a stream without sound

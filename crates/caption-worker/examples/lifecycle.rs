@@ -45,7 +45,7 @@ fn main() {
             m.encode(&mut b).expect("frame");
             stdin.write_all(&b).expect("pipe");
         };
-        send(&ToWorker::Open { session: id, generation: g, pack: pack.clone(), lang: String::new() });
+        send(&ToWorker::Open { session: id, generation: g, pack: pack.clone(), lang: String::new(), translate: false });
         let mut buf = Vec::new();
         let mut next = || {
             assert!(wire::read_frame(&mut out, &mut buf).expect("pipe"), "the worker ended");

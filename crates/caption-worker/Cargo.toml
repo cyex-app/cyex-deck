@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 cyex-captions = { path = "../captions" }
+cyex-translate = { path = "../translate" }
 sha2.workspace = true
 
 [lints]

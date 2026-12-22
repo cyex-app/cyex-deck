@@ -43,7 +43,14 @@ export interface CaptionCapabilities {
 export type CaptionStatus =
   | { state: 'off' }
   | { state: 'starting' }
-  | { state: 'listening'; source: CaptionSource; spoken?: string; shown?: string }
+  | {
+      state: 'listening';
+      source: CaptionSource;
+      spoken?: string;
+      shown?: string;
+      /** Only when English is asked for. Until 'on', and after 'failed', the original is shown. */
+      translation?: 'loading' | 'on' | 'failed';
+    }
   | { state: 'unavailable'; reason: 'noModel' | 'noAudio' | 'unsupportedLanguage' | 'failed' };
 
 export interface CaptionFeed {

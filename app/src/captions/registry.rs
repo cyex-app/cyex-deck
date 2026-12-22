@@ -10,6 +10,13 @@ use cyex_captions::CaptionEvent;
 
 use super::frame::Header;
 
+/// A line for the page; `english`: translated.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shown {
+    pub event: CaptionEvent,
+    pub english: bool,
+}
+
 pub struct Entry<S> {
     pub tile: String,
     pub window: String,
@@ -25,9 +32,11 @@ pub struct Entry<S> {
     /// Pass 4: the spoken language and the model pack the session runs on ("" until routed).
     pub spoken: &'static str,
     pub pack: &'static str,
+    /// Pass 6: the tile wants its lines in English.
+    pub translate: bool,
     /// Pass 4 (spec 21): the tile isn't on screen. Events are held, newest only, not sent.
     pub hidden: bool,
-    held: Option<CaptionEvent>,
+    held: Option<Shown>,
     /// The broadcast language hint seen at open (diagnostics).
     pub hint: Option<String>,
     pub sink: S,
@@ -48,7 +57,7 @@ impl<S> Entry<S> {
 
     /// An event for this tile: returned to send now, or held (replacing anything held) while
     /// the tile is hidden, so a hidden tile never floods its window and nothing old replays.
-    pub fn offer(&mut self, e: CaptionEvent) -> Option<CaptionEvent> {
+    pub fn offer(&mut self, e: Shown) -> Option<Shown> {
         if self.hidden {
             self.held = Some(e);
             None
@@ -58,10 +67,19 @@ impl<S> Entry<S> {
     }
 
     /// Shown or hidden; when shown again, the newest held event (to send now).
-    pub fn set_hidden(&mut self, hidden: bool) -> Option<CaptionEvent> {
+    pub fn set_hidden(&mut self, hidden: bool) -> Option<Shown> {
         self.hidden = hidden;
         if hidden { None } else { self.held.take() }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wanted {
+    pub id: u32,
+    pub generation: u32,
+    pub pack: &'static str,
+    pub lang: &'static str,
+    pub translate: bool,
 }
 
 /// Counters for the debug view and tests. Never text or audio.
@@ -116,6 +134,7 @@ impl<S> Registry<S> {
                 next_cue: 0,
                 spoken: "",
                 pack: "",
+                translate: false,
                 hidden: false,
                 held: None,
                 hint: None,
@@ -172,12 +191,12 @@ impl<S> Registry<S> {
         self.sessions.get_mut(&id)
     }
 
-    /// Sessions the worker should run: (id, generation, pack, language).
-    pub fn wanted(&self) -> Vec<(u32, u32, &'static str, &'static str)> {
+    /// Sessions the worker should run.
+    pub fn wanted(&self) -> Vec<Wanted> {
         self.sessions
             .iter()
             .filter(|(_, e)| !e.failed)
-            .map(|(i, e)| (*i, e.generation, e.pack, e.spoken))
+            .map(|(i, e)| Wanted { id: *i, generation: e.generation, pack: e.pack, lang: e.spoken, translate: e.translate })
             .collect()
     }
 
@@ -259,7 +278,7 @@ mod tests {
         // A new generation restarts the sequence.
         assert!(r.accept("main", &h(id, 3, 0)).is_ok());
         assert_eq!(r.counters, Counters { frames: 4, stale: 1, refused: 2, gaps: 1, dropped: 0 });
-        assert_eq!(r.wanted(), vec![(id, 3, "", "")]);
+        assert_eq!(r.wanted(), vec![Wanted { id, generation: 3, pack: "", lang: "", translate: false }]);
     }
 
     // W2 after a worker restart the cues keep going up, so the window doesn't drop them.
@@ -286,11 +305,13 @@ mod tests {
         let e = r.get_mut(b).unwrap();
         e.pack = "nemotron-3.5-560";
         e.spoken = "fr";
-        assert_eq!(r.wanted(), vec![(b, 0, "nemotron-3.5-560", "fr")]);
+        e.translate = true;
+        let want = Wanted { id: b, generation: 0, pack: "nemotron-3.5-560", lang: "fr", translate: true };
+        assert_eq!(r.wanted(), vec![want]);
     }
 
-    fn ev(cue: u64, revision: u32) -> CaptionEvent {
-        CaptionEvent {
+    fn ev(cue: u64, revision: u32) -> Shown {
+        let event = CaptionEvent {
             session: cyex_captions::SessionId(1),
             generation: cyex_captions::Generation(1),
             cue,
@@ -299,7 +320,8 @@ mod tests {
             start: 0.0,
             end: 1.0,
             text: format!("{cue}.{revision}"),
-        }
+        };
+        Shown { event, english: cue % 2 == 1 }
     }
 
     // H1 a hidden tile gets nothing; shown again, exactly the newest event; nothing older replays.
@@ -313,7 +335,7 @@ mod tests {
         let sent: Vec<_> = (1..40).filter_map(|i| e.offer(ev(i / 3, (i % 3) as u32))).collect();
         assert!(sent.is_empty(), "hidden: nothing delivered");
         let back = e.set_hidden(false).expect("newest held");
-        assert_eq!((back.cue, back.revision), (13, 0));
+        assert_eq!((back.event.cue, back.event.revision, back.english), (13, 0, true));
         assert!(e.set_hidden(false).is_none(), "nothing older replays");
         assert!(e.offer(ev(14, 0)).is_some());
         // Hidden and shown with nothing new: nothing to send.

@@ -24,6 +24,8 @@ const K_CLOSE: u8 = 3;
 const K_READY: u8 = 10;
 const K_OPENED: u8 = 11;
 const K_EVENT: u8 = 12;
+const K_TRANSLATED: u8 = 13;
+const K_TRANSLATION: u8 = 14;
 
 /// Why a session could not start in the worker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,8 +41,8 @@ pub enum OpenError {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ToWorker {
     /// `pack`: a `packs::PACKS` id; `lang`: the spoken language pinned on the session's
-    /// streams (empty = none).
-    Open { session: SessionId, generation: Generation, pack: String, lang: String },
+    /// streams (empty = none); `translate`: its lines go out in English where a model exists.
+    Open { session: SessionId, generation: Generation, pack: String, lang: String, translate: bool },
     Audio { session: SessionId, generation: Generation, media_time: f64, samples: Vec<i16> },
     Close { session: SessionId },
 }
@@ -51,6 +53,18 @@ pub enum FromWorker {
     Ready,
     Opened { session: SessionId, result: Result<(), OpenError> },
     Event(CaptionEvent),
+    /// A line in English. Same cue and revision as the original it stands for, which isn't sent.
+    Translated(CaptionEvent),
+    /// Whether this session's lines come in English now.
+    Translation { session: SessionId, state: Translation },
+}
+
+/// The translator's state for one session. Until `Ready`, and after `Failed`, the original goes out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Translation {
+    Loading,
+    Ready,
+    Failed,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -96,7 +110,7 @@ impl ToWorker {
         let start = out.len();
         put_u32(out, 0);
         match self {
-            Self::Open { session, generation, pack, lang } => {
+            Self::Open { session, generation, pack, lang, translate } => {
                 if pack.len() > MAX_PACK || lang.len() > MAX_LANG {
                     out.truncate(start);
                     return Err(WireError::TooLarge);
@@ -106,6 +120,7 @@ impl ToWorker {
                 put_u32(out, generation.0);
                 put_str(out, pack);
                 put_str(out, lang);
+                out.push(u8::from(*translate));
             }
             Self::Audio { session, generation, media_time, samples } => {
                 if samples.len() > MAX_SAMPLES {
@@ -138,6 +153,11 @@ impl ToWorker {
                 generation: Generation(r.u32()?),
                 pack: r.str(MAX_PACK)?,
                 lang: r.str(MAX_LANG)?,
+                translate: match r.u8()? {
+                    0 => false,
+                    1 => true,
+                    _ => return Err(WireError::Malformed),
+                },
             },
             K_AUDIO => {
                 let session = SessionId(r.u64()?);
@@ -175,8 +195,13 @@ impl FromWorker {
                     Err(OpenError::TooMany) => 3,
                 });
             }
-            Self::Event(e) => {
-                out.push(K_EVENT);
+            Self::Translation { session, state } => {
+                out.push(K_TRANSLATION);
+                put_u64(out, session.0);
+                out.push(*state as u8);
+            }
+            Self::Event(e) | Self::Translated(e) => {
+                out.push(if matches!(self, Self::Event(_)) { K_EVENT } else { K_TRANSLATED });
                 put_u64(out, e.session.0);
                 put_u32(out, e.generation.0);
                 put_u64(out, e.cue);
@@ -210,7 +235,17 @@ impl FromWorker {
                 };
                 Self::Opened { session, result }
             }
-            K_EVENT => {
+            K_TRANSLATION => Self::Translation {
+                session: SessionId(r.u64()?),
+                state: match r.u8()? {
+                    0 => Translation::Loading,
+                    1 => Translation::Ready,
+                    2 => Translation::Failed,
+                    _ => return Err(WireError::Malformed),
+                },
+            },
+            kind @ (K_EVENT | K_TRANSLATED) => {
+                let of = if kind == K_EVENT { Self::Event } else { Self::Translated };
                 let session = SessionId(r.u64()?);
                 let generation = Generation(r.u32()?);
                 let cue = r.u64()?;
@@ -227,7 +262,7 @@ impl FromWorker {
                     return Err(WireError::Malformed);
                 }
                 let text = std::str::from_utf8(r.take(n)?).map_err(|_| WireError::Malformed)?.to_owned();
-                Self::Event(CaptionEvent { session, generation, cue, revision, kind, start, end, text })
+                of(CaptionEvent { session, generation, cue, revision, kind, start, end, text })
             }
             _ => return Err(WireError::Malformed),
         };
@@ -330,8 +365,8 @@ mod tests {
     #[test]
     fn round_trip_to_worker() {
         let msgs = [
-            ToWorker::Open { session: SessionId(7), generation: Generation(2), pack: "nemotron-3.5-560".into(), lang: "es".into() },
-            ToWorker::Open { session: SessionId(8), generation: Generation(0), pack: "en-fastconformer-480".into(), lang: String::new() },
+            ToWorker::Open { session: SessionId(7), generation: Generation(2), pack: "nemotron-3.5-560".into(), lang: "es".into(), translate: true },
+            ToWorker::Open { session: SessionId(8), generation: Generation(0), pack: "en-fastconformer-480".into(), lang: String::new(), translate: false },
             ToWorker::Audio { session: SessionId(7), generation: Generation(2), media_time: 12.5, samples: vec![0, -1, i16::MAX, i16::MIN] },
             ToWorker::Close { session: SessionId(u64::MAX) },
         ];
@@ -349,6 +384,19 @@ mod tests {
             FromWorker::Opened { session: SessionId(1), result: Err(OpenError::NoModel) },
             FromWorker::Opened { session: SessionId(1), result: Err(OpenError::Failed) },
             FromWorker::Opened { session: SessionId(1), result: Err(OpenError::TooMany) },
+            FromWorker::Translation { session: SessionId(2), state: Translation::Loading },
+            FromWorker::Translation { session: SessionId(2), state: Translation::Ready },
+            FromWorker::Translation { session: SessionId(2), state: Translation::Failed },
+            FromWorker::Translated(CaptionEvent {
+                session: SessionId(3),
+                generation: Generation(4),
+                cue: 5,
+                revision: 6,
+                kind: CueKind::Partial,
+                start: 1.25,
+                end: 2.5,
+                text: "hello".into(),
+            }),
             FromWorker::Event(CaptionEvent {
                 session: SessionId(3),
                 generation: Generation(4),
@@ -370,11 +418,11 @@ mod tests {
     #[test]
     fn rt5_open_fields_are_checked() {
         let mut v = Vec::new();
-        let long = ToWorker::Open { session: SessionId(1), generation: Generation(1), pack: "p".repeat(MAX_PACK + 1), lang: "en".into() };
+        let long = ToWorker::Open { session: SessionId(1), generation: Generation(1), pack: "p".repeat(MAX_PACK + 1), lang: "en".into(), translate: false };
         assert!(long.encode(&mut v).is_err() && v.is_empty());
-        let long = ToWorker::Open { session: SessionId(1), generation: Generation(1), pack: "p".into(), lang: "x".repeat(MAX_LANG + 1) };
+        let long = ToWorker::Open { session: SessionId(1), generation: Generation(1), pack: "p".into(), lang: "x".repeat(MAX_LANG + 1), translate: false };
         assert!(long.encode(&mut v).is_err() && v.is_empty());
-        let ok = ToWorker::Open { session: SessionId(1), generation: Generation(1), pack: "p".into(), lang: "en".into() };
+        let ok = ToWorker::Open { session: SessionId(1), generation: Generation(1), pack: "p".into(), lang: "en".into(), translate: false };
         let mut b = body(&frame_of(|v| ok.encode(v).unwrap()));
         // The language length byte claims more than MAX_LANG.
         let at = 1 + 8 + 4 + 2;
@@ -385,6 +433,14 @@ mod tests {
         assert!(ToWorker::decode(&b).is_err(), "not a tag");
         let mut o = body(&frame_of(|v| FromWorker::Opened { session: SessionId(1), result: Ok(()) }.encode(v).unwrap()));
         *o.last_mut().unwrap() = 9;
+        assert!(FromWorker::decode(&o).is_err());
+        // The translate flag and state are one of the known values.
+        let mut b = body(&frame_of(|v| ok.encode(v).unwrap()));
+        *b.last_mut().unwrap() = 2;
+        assert!(ToWorker::decode(&b).is_err());
+        let state = FromWorker::Translation { session: SessionId(1), state: Translation::Failed };
+        let mut o = body(&frame_of(|v| state.encode(v).unwrap()));
+        *o.last_mut().unwrap() = 3;
         assert!(FromWorker::decode(&o).is_err());
     }
 

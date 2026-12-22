@@ -28,6 +28,7 @@ cyex-plugins.workspace = true
 cyex-stats.workspace = true
 # captions: the worker pipe and pinned-asset list only; recognition runs in cyex-caption-worker.
 cyex-captions = { path = "../crates/captions" }
+cyex-translate = { path = "../crates/translate" }
 serde.workspace = true
 serde_json.workspace = true
 time.workspace = true

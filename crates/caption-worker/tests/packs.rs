@@ -42,7 +42,7 @@ impl Worker {
     fn open(&mut self, pack: &str) -> Result<(), OpenError> {
         self.next += 1;
         let id = SessionId(self.next);
-        let open = ToWorker::Open { session: id, generation: Generation(1), pack: pack.into(), lang: String::new() };
+        let open = ToWorker::Open { session: id, generation: Generation(1), pack: pack.into(), lang: String::new(), translate: false };
         let mut buf = Vec::new();
         open.encode(&mut buf).unwrap();
         self.stdin.write_all(&buf).unwrap();

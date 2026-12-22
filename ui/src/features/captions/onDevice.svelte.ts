@@ -19,7 +19,7 @@ const probe = () => (globalThis as { __captionProbe?: Probe }).__captionProbe;
 /** Frames waiting for the one in flight (1.2 s). */
 const MAX_QUEUED = 8;
 
-let found = $state<{ onDevice: boolean; languages: string[]; accurate: boolean } | null>(null);
+let found = $state<{ onDevice: boolean; languages: string[]; accurate: boolean; translate: string[] } | null>(null);
 let asked = false;
 
 function ask(): void {
@@ -27,7 +27,7 @@ function ask(): void {
   asked = true;
   captionsIpc.available().then(
     (a) => (found = a),
-    () => (found = { onDevice: false, languages: [], accurate: false }),
+    () => (found = { onDevice: false, languages: [], accurate: false, translate: [] }),
   );
 }
 
@@ -41,7 +41,7 @@ export function onDeviceFeed(media: () => HTMLVideoElement | undefined): Caption
   return {
     capabilities(): CaptionCapabilities {
       ask();
-      return { native: false, onDevice: !!found?.onDevice, languages: found?.languages ?? [], translateToEnglish: false };
+      return { native: false, onDevice: !!found?.onDevice, languages: found?.languages ?? [], translateToEnglish: !!found?.translate.length };
     },
     open(tile, request, sink) {
       const video = media();
@@ -94,7 +94,7 @@ export function onDeviceFeed(media: () => HTMLVideoElement | undefined): Caption
         captionsIpc.audio(body).then(pump, pump);
       };
       captionsIpc
-        .open(tile, request.spoken, (m) => {
+        .open(tile, request.spoken, request.show === 'en', (m) => {
           if (stopped) return;
           probe()?.(m, video.currentTime);
           if (m.kind === 'event') return sink.event(m.event);

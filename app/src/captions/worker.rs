@@ -15,10 +15,12 @@ use std::time::{Duration, Instant};
 use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker};
 use cyex_captions::{Generation, SessionId};
 
+use super::registry::Shown;
 use super::{Msg, Status, lock, send_event, send_status};
 
 /// Worker kept this long after the last session ends, then it exits and its memory is back.
-pub const IDLE: Duration = Duration::from_secs(30);
+/// A quick off and on keeps it; a cold start costs under a second (tests/captions/pass6).
+pub const IDLE: Duration = Duration::from_secs(3);
 /// Audio frames waiting for the worker (about 7 s of one stream). Full: new frames drop.
 pub const QUEUE: usize = 48;
 /// More crashes than this within `CRASH_WINDOW` and it stays down until CC is off everywhere.
@@ -148,7 +150,13 @@ fn read(stdout: ChildStdout, wake: &SyncSender<Msg>, epoch: u32) {
                 }
                 send_status(id, &status);
             }
-            FromWorker::Event(e) => send_event(e),
+            FromWorker::Event(event) => send_event(Shown { event, english: false }),
+            FromWorker::Translated(event) => send_event(Shown { event, english: true }),
+            FromWorker::Translation { session, state } => {
+                let id = session.0 as u32;
+                let spoken = lock().reg.get(id).map_or("", |e| e.spoken);
+                send_status(id, &Status::translating(spoken, state));
+            }
         }
     }
     // Ended or garbage: the manager checks the process right away.
@@ -237,7 +245,7 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
             run = spawn(tx);
             if run.is_none() {
                 // No exe or no files: say so instead of retrying forever.
-                let ids: Vec<u32> = wanted.iter().map(|w| w.0).collect();
+                let ids: Vec<u32> = wanted.iter().map(|w| w.id).collect();
                 {
                     let mut s = lock();
                     for id in &ids {
@@ -257,19 +265,20 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
         // Keep the worker's sessions in step with the registry.
         // A session the worker doesn't have, or one moved to another pack (tier change): the
         // worker opens it there (and drops the old pack once nothing uses it).
-        for (id, generation, pack, lang) in &wanted {
-            if r.open.get(id).is_none_or(|o| o.1 != *pack) {
+        for w in &wanted {
+            if r.open.get(&w.id).is_none_or(|o| o.1 != w.pack) {
                 let open = ToWorker::Open {
-                    session: SessionId(u64::from(*id)),
-                    generation: Generation(*generation),
-                    pack: (*pack).to_owned(),
-                    lang: (*lang).to_owned(),
+                    session: SessionId(u64::from(w.id)),
+                    generation: Generation(w.generation),
+                    pack: w.pack.to_owned(),
+                    lang: w.lang.to_owned(),
+                    translate: w.translate,
                 };
                 r.write(&open, &mut buf);
-                r.open.insert(*id, (*generation, pack));
+                r.open.insert(w.id, (w.generation, w.pack));
             }
         }
-        let gone: Vec<u32> = r.open.keys().filter(|id| !wanted.iter().any(|w| w.0 == **id)).copied().collect();
+        let gone: Vec<u32> = r.open.keys().filter(|id| !wanted.iter().any(|w| w.id == **id)).copied().collect();
         for id in gone {
             r.write(&ToWorker::Close { session: SessionId(u64::from(id)) }, &mut buf);
             r.open.remove(&id);

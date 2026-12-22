@@ -61,6 +61,14 @@ pub struct PackInfo {
     pub sha256: &'static str,
 }
 
+/// The packs' folder under the caption assets.
+pub const DIR: &str = "translate";
+
+/// The pack from a language into English.
+pub fn into_english(source: &str) -> Option<&'static PackInfo> {
+    PACKS.iter().find(|p| p.source == source && p.target == "en")
+}
+
 /// The tiled packs (sixteen outputs interleaved). The untiled ones have the same names and
 /// sizes but another hash, and give nonsense here.
 pub const PACKS: [PackInfo; 2] = [

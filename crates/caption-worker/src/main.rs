@@ -9,6 +9,9 @@
 
 #![windows_subsystem = "windows"]
 
+mod desk;
+mod models;
+
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::io::{BufWriter, Write};
@@ -22,8 +25,10 @@ use cyex_captions::backend::BackendError;
 use cyex_captions::engine::Loader;
 use cyex_captions::packs::{self, Pack};
 use cyex_captions::router::{Factory, RouteError, Router};
-use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker};
-use cyex_captions::EngineError;
+use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker, Translation};
+use cyex_captions::{CaptionEvent, EngineError, Generation, SessionId};
+use desk::Desk;
+use models::Models;
 
 /// Messages read ahead of the engine. A full queue stops the reader, so the pipe fills and
 /// the app's own bounded writer starts dropping audio: memory stays bounded on both sides.
@@ -40,31 +45,87 @@ fn main() {
         .map_err(|_| std::process::exit(3))
         .ok();
 
-    let mut out = BufWriter::new(std::io::stdout().lock());
-    let mut frames = Vec::with_capacity(4096);
-    send(&mut out, &mut frames, &[FromWorker::Ready]);
-
+    let (out, from_engine) = mpsc::channel::<Out>();
+    let models = root.clone();
+    let writer = std::thread::Builder::new()
+        .name("caption-out".into())
+        .spawn(move || write_loop(Desk::new(move || Models::new(models)), &from_engine));
+    if writer.is_err() {
+        std::process::exit(3);
+    }
     let mut engine = Router::new(factory(root));
-    let mut replies = Vec::new();
     loop {
         let wait = if engine.session_count() > 0 { Duration::from_millis(20) } else { Duration::from_secs(1) };
         match rx.recv_timeout(wait) {
             Ok(m) => {
-                handle(&mut engine, m, &mut replies);
+                handle(&mut engine, m, &out);
                 // Everything already queued, then one step for all of it.
                 while let Ok(m) = rx.try_recv() {
-                    handle(&mut engine, m, &mut replies);
+                    handle(&mut engine, m, &out);
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}
             // stdin closed: the app is done with us (or gone).
             Err(RecvTimeoutError::Disconnected) => break,
         }
-        replies.extend(engine.step(Instant::now()).into_iter().map(FromWorker::Event));
-        if !replies.is_empty() && !send(&mut out, &mut frames, &replies) {
+        // The output thread ends only when the app stopped reading.
+        if !engine.step(Instant::now()).into_iter().all(|e| out.send(Out::Line(e)).is_ok()) {
             break;
         }
+    }
+}
+
+/// From the engine to the output thread, in order.
+enum Out {
+    Opened { session: SessionId, generation: Generation, result: Result<(), OpenError>, lang: String, translate: bool },
+    Line(CaptionEvent),
+    Closed(SessionId),
+}
+
+/// While a line waits for its translation.
+const TICK: Duration = Duration::from_millis(5);
+
+/// Everything the app reads is written here, so a finished line never waits for the next stretch
+/// of recognition. Lines for a session in English go through the desk.
+fn write_loop(mut desk: Desk, from: &mpsc::Receiver<Out>) {
+    let mut out = BufWriter::new(std::io::stdout().lock());
+    let mut frames = Vec::with_capacity(4096);
+    let mut replies = vec![FromWorker::Ready];
+    loop {
+        if !replies.is_empty() && !send(&mut out, &mut frames, &replies) {
+            return;
+        }
         replies.clear();
+        let wait = if desk.busy() { TICK } else { Duration::from_secs(1) };
+        let mut next = match from.recv_timeout(wait) {
+            Ok(m) => Some(m),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+        while let Some(m) = next {
+            pass(&mut desk, m, &mut replies);
+            next = from.try_recv().ok();
+        }
+        desk.step(Instant::now(), &mut replies);
+    }
+}
+
+fn pass(desk: &mut Desk, m: Out, replies: &mut Vec<FromWorker>) {
+    match m {
+        Out::Line(e) => desk.take(e, Instant::now(), replies),
+        Out::Closed(session) => desk.close(session),
+        Out::Opened { session, generation, result, lang, translate } => {
+            replies.push(FromWorker::Opened { session, result });
+            desk.close(session);
+            // English speech is English already.
+            if !translate || result.is_err() || lang == "en" {
+                return;
+            }
+            match models::from(&lang) {
+                Some(from) => desk.open(session, generation, from, replies),
+                None => replies.push(FromWorker::Translation { session, state: Translation::Failed }),
+            }
+        }
     }
 }
 
@@ -95,9 +156,9 @@ fn factory(root: PathBuf) -> Factory<AnyBackend> {
     })
 }
 
-fn handle(engine: &mut Router<AnyBackend>, m: ToWorker, replies: &mut Vec<FromWorker>) {
+fn handle(engine: &mut Router<AnyBackend>, m: ToWorker, out: &mpsc::Sender<Out>) {
     match m {
-        ToWorker::Open { session, generation, pack, lang } => {
+        ToWorker::Open { session, generation, pack, lang, translate } => {
             let result = match packs::by_id(&pack) {
                 None => Err(OpenError::NoModel),
                 Some(p) => match engine.open(session, generation, p, Some(lang.as_str()).filter(|l| !l.is_empty())) {
@@ -107,13 +168,16 @@ fn handle(engine: &mut Router<AnyBackend>, m: ToWorker, replies: &mut Vec<FromWo
                     Err(RouteError::Engine(_)) => Err(OpenError::Failed),
                 },
             };
-            replies.push(FromWorker::Opened { session, result });
+            let _ = out.send(Out::Opened { session, generation, result, lang, translate });
         }
         ToWorker::Audio { session, generation, media_time, samples } => {
             // Unknown or stale: the session was closed or moved on; nothing to do.
             let _ = engine.push_i16(session, generation, media_time, &samples);
         }
-        ToWorker::Close { session } => engine.close(session),
+        ToWorker::Close { session } => {
+            engine.close(session);
+            let _ = out.send(Out::Closed(session));
+        }
     }
 }
 

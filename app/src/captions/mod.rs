@@ -17,7 +17,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, mpsc};
 
 use cyex_captions::packs::{self, Pack, Spoken, Tier};
-use cyex_captions::{CaptionEvent, CueKind};
+use cyex_captions::CueKind;
+use cyex_captions::wire::Translation;
 use cyex_settings::Partition;
 use cyex_settings::schema::{CaptionModel, General, Tabs};
 use serde::Serialize;
@@ -25,7 +26,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 
 use crate::settings::Settings;
-use registry::{Refused, Registry};
+use registry::{Refused, Registry, Shown};
 
 /// Set by the first `caption_open`: until then settings changes skip captions entirely.
 static USED: AtomicBool = AtomicBool::new(false);
@@ -63,13 +64,29 @@ pub struct UiEvent {
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum Status {
     Starting,
-    Listening { source: &'static str, spoken: &'static str, shown: &'static str },
+    Listening {
+        source: &'static str,
+        spoken: &'static str,
+        shown: &'static str,
+        /// Pass 6, only when English is asked for: `loading`, `on` or `failed`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        translation: Option<&'static str>,
+    },
     Unavailable { reason: &'static str },
 }
 
 impl Status {
     fn listening(spoken: &'static str) -> Self {
-        Self::Listening { source: "onDevice", spoken, shown: spoken }
+        Self::Listening { source: "onDevice", spoken, shown: spoken, translation: None }
+    }
+
+    fn translating(spoken: &'static str, state: Translation) -> Self {
+        let (shown, translation) = match state {
+            Translation::Loading => (spoken, "loading"),
+            Translation::Ready => ("en", "on"),
+            Translation::Failed => (spoken, "failed"),
+        };
+        Self::Listening { source: "onDevice", spoken, shown, translation: Some(translation) }
     }
 }
 
@@ -110,13 +127,13 @@ fn send_status(id: u32, status: &Status) {
 }
 
 /// An event from the worker: sent to its window now, or held while its tile is hidden.
-fn send_event(e: CaptionEvent) {
-    let id = e.session.0 as u32;
+fn send_event(e: Shown) {
+    let id = e.event.session.0 as u32;
     let held = {
         let mut s = lock();
         match s.reg.get_mut(id) {
             // An older generation than the audio already sent is stale (spec 21).
-            Some(en) if e.generation.0 >= en.generation => en.offer(e),
+            Some(en) if e.event.generation.0 >= en.generation => en.offer(e),
             _ => None,
         }
     };
@@ -125,7 +142,8 @@ fn send_event(e: CaptionEvent) {
     }
 }
 
-fn deliver_event(id: u32, e: &CaptionEvent) {
+fn deliver_event(id: u32, shown: &Shown) {
+    let e = &shown.event;
     let (sink, tile, cue, spoken) = {
         let mut s = lock();
         let Some(en) = s.reg.get_mut(id) else { return };
@@ -144,7 +162,7 @@ fn deliver_event(id: u32, e: &CaptionEvent) {
         end: e.end,
         text: e.text.clone(),
         spoken,
-        shown: spoken,
+        shown: if shown.english { "en" } else { spoken },
         source: "onDevice",
     };
     deliver(id, Some(sink), CaptionMsg::Event { event });
@@ -158,6 +176,8 @@ pub struct Available {
     languages: Vec<&'static str>,
     /// The high-accuracy pack is installed (the setting is offered only then).
     accurate: bool,
+    /// Languages that can be shown in English.
+    translate: Vec<&'static str>,
 }
 
 /// Which packs are installed under `root` (files only, no hashing).
@@ -170,11 +190,14 @@ fn installed(root: &Path) -> impl Fn(&Pack) -> bool + '_ {
 pub fn available() -> Available {
     let root = worker::exe().is_some_and(|p| p.is_file()).then(worker::assets).flatten();
     let Some(root) = root else {
-        return Available { on_device: false, languages: Vec::new(), accurate: false };
+        return Available { on_device: false, languages: Vec::new(), accurate: false, translate: Vec::new() };
     };
     let languages = packs::languages(installed(&root));
     let accurate = packs::has_tier(Tier::Accurate, installed(&root));
-    Available { on_device: !languages.is_empty(), languages, accurate }
+    // Without the fast instructions a line takes too long to be worth showing.
+    let english = |l: &&str| cyex_translate::into_english(l).is_some_and(|p| root.join(cyex_translate::DIR).join(p.file).is_file());
+    let translate = if cyex_translate::supported() { languages.iter().copied().filter(|l| english(&l)).collect() } else { Vec::new() };
+    Available { on_device: !languages.is_empty(), languages, accurate, translate }
 }
 
 fn tier(app: &AppHandle) -> Tier {
@@ -197,8 +220,9 @@ fn pack_for(spoken: &str, tier: Tier) -> Option<&'static Pack> {
 const MAX_TILE_ID: usize = 64;
 
 /// CC on for `tile` in `window`, captioned in `choice` (`auto` or a language tag). Returns the
-/// session id (0: none, the reason is on the channel).
-pub fn open(app: &AppHandle, window: &str, tile: &str, choice: &str, sink: Sink) -> Result<u32, String> {
+/// session id (0: none, the reason is on the channel). `english`: lines in English where that
+/// works, the original otherwise.
+pub fn open(app: &AppHandle, window: &str, tile: &str, choice: &str, english: bool, sink: Sink) -> Result<u32, String> {
     if tile.is_empty() || tile.len() > MAX_TILE_ID {
         return Err("Bad tile.".into());
     }
@@ -232,6 +256,7 @@ pub fn open(app: &AppHandle, window: &str, tile: &str, choice: &str, sink: Sink)
         e.spoken = spoken;
         e.pack = pack;
         e.hint = hint;
+        e.translate = english && avail.translate.contains(&spoken);
     }
     let tx = match &s.manager {
         Some(tx) => tx.clone(),

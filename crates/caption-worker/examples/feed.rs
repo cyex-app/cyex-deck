@@ -106,7 +106,7 @@ fn main() {
         v.extend(std::iter::repeat_n(0.0, 32_000));
         let id = SessionId(i as u64 + 1);
         let g = Generation(1);
-        send(&ToWorker::Open { session: id, generation: g, pack: pack.clone(), lang: lang.clone() }, &mut stdin);
+        send(&ToWorker::Open { session: id, generation: g, pack: pack.clone(), lang: lang.clone(), translate: false }, &mut stdin);
         // Wait for the open (the first one loads the model) so no frame waits behind the load.
         let opened = Instant::now();
         while let Ok(m) = rx.recv_timeout(Duration::from_secs(60)) {

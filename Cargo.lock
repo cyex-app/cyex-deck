@@ -783,6 +783,7 @@ name = "cyex-caption-worker"
 version = "0.1.16"
 dependencies = [
  "cyex-captions",
+ "cyex-translate",
  "sha2 0.10.9",
 ]
 
@@ -836,6 +837,7 @@ dependencies = [
  "cyex-plugins",
  "cyex-settings",
  "cyex-stats",
+ "cyex-translate",
  "cyex-twitch",
  "gtk",
  "image",
