@@ -111,7 +111,7 @@
 
 <style>
   .anchors {display:grid;grid-template-columns:repeat(3,28px);gap:3px;}
-  button {background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--radius);height:20px;}
+  button {background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--r-control);height:20px;}
   button:hover {background:var(--surface-hover);}
   button[aria-pressed=true] {background:var(--accent-dim);color:var(--text);border-color:var(--accent-border);}
   button[aria-pressed=true]::after {content:'';display:block;background:currentColor;width:8px;height:4px;margin:auto;}
