@@ -62,7 +62,7 @@
     border:none;border-radius:var(--r-control);padding:0;color:var(--on-video);font:600 var(--text-base) var(--font-ui);}
   .split > button + button {width:18px;}
   .split > button:hover {background:var(--on-video-faint);}
-  .split > button[aria-pressed=true] {text-decoration:underline 2px;text-underline-offset:4px;background:var(--scrim-strong);}
+  .split > button[aria-pressed=true] {background:var(--on-video);color:black;}
   .split > button[aria-disabled=true] {color:var(--on-video-dim);}
   .split > button:focus-visible {outline:2px solid var(--focus-ring);outline-offset:2px;}
   @container bar (max-width:240px) {

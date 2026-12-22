@@ -516,12 +516,12 @@
     font-size: 0.82rem;
   }
 
-  /* Tabs: one hairline under them, the open one underlined in the text colour. */
+  /* Tabs: one hairline under them, the open one filled. */
   .tabs {
     flex: none;
     display: flex;
     gap: 2px;
-    padding: 0 8px;
+    padding: 3px 8px;
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
     overflow-x: auto;
@@ -538,24 +538,24 @@
     align-items: center;
     gap: 6px;
     flex: none;
-    height: 34px;
+    height: 28px;
     padding: 0 8px;
     background: none;
     border: 0;
-    box-shadow: inset 0 -2px 0 transparent;
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.8rem;
     font-weight: 600;
     transition:
       color var(--fast) ease-out,
-      box-shadow var(--fast) ease-out;
+      background var(--fast) ease-out;
   }
   .tabs button:hover {
     color: var(--text);
   }
   .tabs button.on {
-    color: var(--text);
-    box-shadow: inset 0 -2px 0 var(--text);
+    background: var(--accent-dim);
+    color: var(--accent-text);
   }
   .tabs button:focus-visible {
     outline: 2px solid var(--focus-ring);

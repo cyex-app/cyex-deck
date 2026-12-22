@@ -3,6 +3,7 @@
   import { options } from './menuModel';
   import { boxChange } from './look';
   import { t } from './captionText';
+  import Segmented from '../../components/Segmented.svelte';
   import ColorField from '../settings/ColorField.svelte';
   import { accurateInstalled } from './onDevice.svelte';
   import { qualities, quality, setQuality } from './preferences';
@@ -14,19 +15,13 @@
 
 {#if sources.length>1}
   <div class="label">{t.source}</div>
-  <div class="buttons">
-    {#each sources as source}
-      <button aria-pressed={look.source===source} onclick={()=>cc.change({source})}>{t[source]}</button>
-    {/each}
-  </div>
+  <Segmented fill label={t.source} options={sources.map(value=>({value,label:t[value]}))}
+    value={look.source} onchange={source=>cc.change({source})}/>
 {/if}
 {#if cc.caps.onDevice && accurateInstalled()}
   <div class="label">{t.quality}</div>
-  <div class="buttons">
-    {#each qualities as q}
-      <button aria-pressed={quality()===q} onclick={()=>setQuality(q)}>{t[q]}</button>
-    {/each}
-  </div>
+  <Segmented fill label={t.quality} options={qualities.map(value=>({value,label:t[value]}))}
+    value={quality()} onchange={setQuality}/>
   {#if quality()==='accurate'}<p class="hint">{t.accurateHint}</p>{/if}
 {/if}
 {#each (['width','backOpacity'] as const) as key}
@@ -40,22 +35,16 @@
 {/each}
 <div class="line">
   {t.lines}
-  <div class="buttons">
-    {#each [1,2,3] as maxLines}
-      <button aria-pressed={look.maxLines===maxLines} onclick={()=>cc.change({maxLines})}>{maxLines}</button>
-    {/each}
-  </div>
+  <Segmented label={t.lines} options={[1,2,3].map(value=>({value,label:String(value)}))}
+    value={look.maxLines} onchange={maxLines=>cc.change({maxLines})}/>
 </div>
 {#each (['color','back'] as const) as key}
   {@const label=key==='color'?t.color:t.background}
   <div class="line">{label}<ColorField {label} value={look[key]} onchange={v=>cc.change({...(look.contrast==='solid'?boxChange(look,'custom'):{}),[key]:v})}/></div>
 {/each}
 <div class="label">{t.outline}</div>
-<div class="buttons">
-  {#each (['none','thin','thick'] as const) as outline}
-    <button aria-pressed={look.outline===outline} onclick={()=>cc.change({outline})}>{t[outline]}</button>
-  {/each}
-</div>
+<Segmented fill label={t.outline} options={(['none','thin','thick'] as const).map(value=>({value,label:t[value]}))}
+  value={look.outline} onchange={outline=>cc.change({outline})}/>
 <hr/>
 <button onclick={()=>cc.makeDefault()}>{t.save}</button>
 <button onclick={()=>cc.restore()}>{t.restore}</button>

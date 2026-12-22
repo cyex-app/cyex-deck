@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CaptionsUI } from './captions.svelte';
+  import Segmented from '../../components/Segmented.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import { t } from './captionText';
   import { clamp, vertical } from './geometry';
@@ -22,17 +23,11 @@
   </div>
 </div>
 <div class="label">{t.box}</div>
-<div class="buttons">
-  {#each (['off','adaptive','solid'] as const) as box}
-    <button aria-pressed={boxOf(look)===box} onclick={()=>cc.change(boxChange(look,box))}>{t[box]}</button>
-  {/each}
-</div>
+<Segmented fill label={t.box} options={(['off','adaptive','solid'] as const).map(value=>({value,label:t[value]}))}
+  value={boxOf(look) as 'off'|'adaptive'|'solid'} onchange={box=>cc.change(boxChange(look,box))}/>
 <div class="label">{t.position}</div>
-<div class="buttons">
-  {#each t.positions as label,i}
-    <button aria-pressed={look.place.y===i/2} onclick={()=>cc.change({place:vertical(look.place,i/2)})}>{label}</button>
-  {/each}
-</div>
+<Segmented fill label={t.position} options={t.positions.map((label,i)=>({value:i/2,label}))}
+  value={look.place.y} onchange={y=>cc.change({place:vertical(look.place,y)})}/>
 <div class="line">
   <button onclick={()=>{cc.open=false;cc.adjusting=true;}}>{t.adjust}</button>
   <button onclick={()=>cc.inherit('place','size','width')}>{t.reset}</button>

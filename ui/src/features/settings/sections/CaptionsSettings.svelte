@@ -114,7 +114,7 @@
   button {background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--r-control);height:20px;}
   button:hover {background:var(--surface-hover);}
   button[aria-pressed=true] {background:var(--accent-dim);color:var(--text);border-color:var(--accent-border);}
-  button[aria-pressed=true]::after {content:'';display:block;background:currentColor;width:8px;height:4px;margin:auto;}
+  button[aria-pressed=true]::after {content:'';display:block;background:currentColor;width:6px;height:6px;border-radius:50%;margin:auto;}
   .reset {padding:4px 8px;height:auto;margin:8px 0;}
   p {color:var(--muted);}
 </style>

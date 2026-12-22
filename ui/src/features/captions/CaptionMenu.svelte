@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import Icon from '../../components/Icon.svelte';
+  import Segmented from '../../components/Segmented.svelte';
+  import Toggle from '../../components/Toggle.svelte';
   import { t, status, language } from './captionText';
   import type { CaptionsUI } from './captions.svelte';
   import { options } from './menuModel';
@@ -30,19 +32,14 @@
   {#if view==='root'}
     <div class="line">
       <strong>{t.title}</strong>
-      <button role="switch" aria-label={t.title} aria-checked={cc.enabled} disabled={offered.disabled} onclick={cc.toggle}>
-        <span class="knob"></span>
-      </button>
+      <Toggle label={t.title} checked={cc.enabled} disabled={offered.disabled} onchange={cc.toggle}/>
     </div>
     <div class="label" role="status">{import.meta.env.DEV ? t.demo+' · ' : ''}{offered.disabled?t.disabled:status(cc.status)}</div>
     <hr/>
     {#if offered.translate}
       <div class="line">{t.show}
-        <div class="buttons">
-          {#each (['original','en'] as const) as show}
-            <button aria-pressed={cc.look.show===show} onclick={()=>cc.change({show})}>{t[show]}</button>
-          {/each}
-        </div>
+        <Segmented label={t.show} options={(['original','en'] as const).map(value=>({value,label:t[value]}))}
+          value={cc.look.show} onchange={show=>cc.change({show})}/>
       </div>
     {/if}
     {#if offered.language}
@@ -68,16 +65,14 @@
   .quick :global(.line),.quick :global(.buttons),.back,.line span {display:flex;align-items:center;gap:4px;}
   .quick :global(.line) {justify-content:space-between;min-height:28px;padding:0 5px;flex-wrap:wrap;}
   .quick :global(.label) {color:var(--muted);padding:0 5px;font-size:var(--text-sub);text-transform:none;letter-spacing:normal;font-weight:400;}
-  .quick :global(button) {border:0;background:transparent;color:var(--text);font:inherit;text-align:start;
+  /* The menu's own rows; Segmented and Toggle bring their style with them. */
+  .quick :global(button:where(:not(.seg *,.toggle))) {border:0;background:transparent;color:var(--text);font:inherit;text-align:start;
     border-radius:var(--r-control);padding:5px 7px;min-height:28px;transition:background var(--fast);}
   .quick :global(.buttons button) {flex:1;text-align:center;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);}
-  .quick :global(button:hover) {background:var(--surface-hover);}
-  .quick :global(button[aria-pressed=true]),.quick :global(button[aria-checked=true]) {color:var(--text);background:var(--accent-dim);box-shadow:inset 0 -2px var(--accent-text);}
+  .quick :global(button:where(:not(.seg *,.toggle)):hover) {background:var(--surface-hover);}
+  .quick :global(button[aria-pressed=true]) {color:var(--accent-text);background:var(--accent-dim);}
   .quick :global(:focus-visible) {outline:2px solid var(--focus-ring);outline-offset:-2px;}
   .quick :global(hr) {border:0;border-top:1px solid var(--border);margin:2px 0;}
-  .quick button[role=switch] {display:flex;align-items:center;width:36px;border:1px solid var(--border-strong);}
-  .knob {width:10px;height:10px;background:currentColor;border-radius:var(--r-pill);}
-  [aria-checked=true] .knob {margin-left:auto;}
   @media(prefers-reduced-motion:reduce){.quick :global(button){transition:none;}}
   @media(forced-colors:active){.quick :global([aria-pressed=true]){outline:1px solid Highlight;outline-offset:-1px;}}
 </style>
