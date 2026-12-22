@@ -2,6 +2,7 @@
      None first. A pick saves at once (selectCosmetics) and rolls back with the error. Signed out:
      one line and the sign-in. Owns nothing: one line and a link to cyex.tv. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
@@ -116,7 +117,7 @@
             {@const on = owned.badgeId === b.id}
             <button class="cell" role="radio" aria-checked={on} class:on class:locked={b.locked} aria-disabled={b.locked} disabled={saving !== null} use:tooltip={{ label: b.locked ? `${b.tooltip || b.name} · ${LOCKED}` : b.tooltip || b.name }} onclick={() => !b.locked && void pick('badge', b.id)}>
               {#if b.picture}
-                <img class="pic" src={reduced() && b.picture.still ? b.picture.still : b.picture.src} use:srcset={reduced() && b.picture.still ? undefined : b.picture.srcset} width="18" height="18" alt="" decoding="async" />
+                <img class="pic" src={reduced() && b.picture.still ? b.picture.still : b.picture.src} use:srcset={reduced() && b.picture.still ? undefined : b.picture.srcset} width="18" height="18" alt="" decoding={imgDecoding()} />
               {:else}
                 <span class="pic none"></span>
               {/if}
@@ -154,7 +155,7 @@
   .box {
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .box.state {
     display: flex;
@@ -197,7 +198,7 @@
     padding: 4px 8px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--text);
     text-align: left;
     transition: border-color var(--fast);

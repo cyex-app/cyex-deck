@@ -7,6 +7,7 @@
 // ChatEmote cost about 20 KB of state per emote (flood-4b: 4.800 emotes, +98 MB heap).
 
 import { untrack } from 'svelte';
+import { imgDecoding } from '../../lib/platform';
 import type { Fragment } from '../../ipc/bindings/Fragment';
 import type { Layer } from '../../ipc/bindings/Layer';
 import type { Provider } from '../../ipc/bindings/Provider';
@@ -270,7 +271,7 @@ function fill(box: HTMLElement, fs: readonly Fragment[], mask: string, own: Draw
       const img = doc.createElement('img');
       img.className = 'emote';
       img.loading = 'lazy';
-      img.decoding = 'async';
+      img.decoding = imgDecoding();
       el.append(img);
       box.append(el);
       enlist(el, f, own, v);

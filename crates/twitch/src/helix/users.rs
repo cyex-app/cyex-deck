@@ -25,9 +25,25 @@ pub async fn users_by_login(http: &Http, auth: Auth<'_>, logins: &[&str]) -> Res
 }
 
 async fn users(http: &Http, auth: Auth<'_>, key: &str, values: &[&str]) -> Result<Vec<User>> {
-    let query: Vec<(&str, &str)> = values.iter().take(100).map(|v| (key, *v)).collect();
-    let data: Data<User> = json(get(http, auth, "/users").query(&query)).await?;
-    Ok(data.data)
+    let mut out = Vec::new();
+    for batch in batches(values) {
+        let query: Vec<(&str, &str)> = batch.iter().map(|v| (key, *v)).collect();
+        let data: Data<User> = json(get(http, auth, "/users").query(&query)).await?;
+        out.extend(data.data);
+    }
+    Ok(out)
+}
+
+/// V117-03 Twitch takes 100 per call: every value once (the first spelling), in calls of 100.
+/// Past 100 the rest used to be dropped.
+fn batches<'a>(values: &[&'a str]) -> Vec<Vec<&'a str>> {
+    let mut seen = std::collections::HashSet::new();
+    let unique: Vec<&str> = values
+        .iter()
+        .copied()
+        .filter(|v| !v.is_empty() && seen.insert(v.to_ascii_lowercase()))
+        .collect();
+    unique.chunks(100).map(<[&str]>::to_vec).collect()
 }
 
 #[cfg(test)]
@@ -43,5 +59,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(d.data[0].display_name, "A");
+    }
+
+    #[test]
+    fn v117_03_users_go_in_calls_of_100_without_repeats() {
+        let ids: Vec<String> = (0..250).map(|i| i.to_string()).collect();
+        let mut refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        refs.extend(["7", "", "Bob", "bob"]);
+        let b = batches(&refs);
+        assert_eq!(b.iter().map(Vec::len).collect::<Vec<_>>(), [100, 100, 51]);
+        assert_eq!(b[2].last(), Some(&"Bob"));
+        assert!(batches(&[]).is_empty());
     }
 }

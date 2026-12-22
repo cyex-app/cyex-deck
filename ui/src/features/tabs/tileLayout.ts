@@ -4,7 +4,7 @@
 // and where `fitModview` puts the mod view; arranged, it's kept with the tile. Pure, tested.
 
 import { MIN, type Side } from '../../lib/fit.ts';
-import { type Box, leaf, type Node, split, type Split } from '../../lib/panels.ts';
+import { type Box, has, isSplit, leaf, type Node, split, type Split } from '../../lib/panels.ts';
 
 /** The order panels sit in the page; it never changes, so none of them restarts. */
 export const TILE_PANELS = ['stream', 'chat', 'modview'];
@@ -44,6 +44,17 @@ export function tileTree(p: TileParts): Node | null {
   const row = p.side === 'left' || p.side === 'right';
   const first = p.side === 'left' || p.side === 'top';
   return split(row ? 'row' : 'column', first ? [leaf('chat'), core] : [core, leaf('chat')], first ? [p.ratio, 1 - p.ratio] : [1 - p.ratio, p.ratio]);
+}
+
+/** V117-22 Where the chat sits next to the stream in any layout, hand-made ones too: found
+ * at the split that parts them; `null` without both. The player's Hide chat button goes there. */
+export function chatSideIn(n: Node | null): Side | null {
+  if (!n || !isSplit(n)) return null;
+  const ci = n.parts.findIndex((p) => has(p, 'chat'));
+  const si = n.parts.findIndex((p) => has(p, 'stream'));
+  if (ci < 0 || si < 0) return null;
+  if (ci === si) return chatSideIn(n.parts[ci]);
+  return n.dir === 'row' ? (ci < si ? 'left' : 'right') : ci < si ? 'top' : 'bottom';
 }
 
 /** The chat's side when `n` is just a stream and a chat (V102-23 keeps that as the chat's

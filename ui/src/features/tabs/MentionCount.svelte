@@ -43,7 +43,7 @@
     min-width: 12px;
     height: 12px;
     padding: 0 3px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--r-pill);
     background: var(--hl-mention);
     color: var(--accent-ink);
     font-size: 9px;

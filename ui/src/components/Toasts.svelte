@@ -51,9 +51,10 @@
     align-items: center;
     /* Translucent, so the page title under it still reads. */
     background: color-mix(in srgb, var(--elevated) 78%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
     backdrop-filter: blur(14px) saturate(1.2);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
     font-size: 0.85rem;
     pointer-events: auto;
@@ -85,7 +86,7 @@
   .count {
     margin-left: 8px;
     padding: 0 5px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--r-pill);
     background: var(--surface-hover);
     color: var(--muted);
     font-size: 0.75rem;
@@ -120,11 +121,15 @@
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
     .toast {
       background: var(--elevated);
+      -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
     .toast.success,
     .toast.error {
       background: color-mix(in srgb, var(--tint) 18%, var(--elevated));
     }
+  }
+  :global([data-corners='rounded']) .toast {
+    padding-inline: 14px;
   }
 </style>

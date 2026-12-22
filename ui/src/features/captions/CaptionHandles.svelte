@@ -10,7 +10,7 @@
 
 <style>
   span { position:absolute; width:16px; height:16px; display:grid; place-items:center; cursor:ew-resize; }
-  span::after { content:''; width:6px; height:6px; background:var(--text); border:1px solid var(--bg); border-radius:var(--radius); }
+  span::after { content:''; width:6px; height:6px; background:var(--text); border:1px solid var(--bg); border-radius:var(--r-hair); }
   .w,.e { top:calc(50% - 8px); }
   .nw,.ne { top:0; }
   .se,.sw { bottom:0; }

@@ -527,6 +527,12 @@
     overflow-x: auto;
     scrollbar-width: none;
   }
+  /* L28 Older WebKit has no scrollbar-width. */
+  @supports not (scrollbar-width: none) {
+    .tabs::-webkit-scrollbar {
+      display: none;
+    }
+  }
   .tabs button {
     display: flex;
     align-items: center;
@@ -721,7 +727,7 @@
     gap: 6px;
     height: 32px;
     padding: 0 12px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     font-size: 0.84rem;
     font-weight: 600;
     white-space: nowrap;

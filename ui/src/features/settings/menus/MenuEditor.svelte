@@ -337,7 +337,7 @@
     padding: 0 8px 0 4px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: var(--text-sub);
   }
@@ -381,7 +381,7 @@
     padding: 0 0 0 16px;
     color: var(--muted);
     font-size: var(--text-hint);
-    line-height: 1.5;
+    line-height: calc(1.5 + var(--lh-add));
   }
   .help li + li {
     margin-top: 6px;

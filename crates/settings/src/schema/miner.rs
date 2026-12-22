@@ -18,7 +18,10 @@ pub const MAX_SKIP: usize = 5_000;
 #[serde(default, rename_all = "camelCase")]
 #[ts(export)]
 pub struct Miner {
-    /// D24 Runs whenever the app runs, unless switched off here.
+    /// D24 Runs whenever the app runs, unless switched off here. V116-24 A new install starts
+    /// off until the user turns Mining on; a stored file without the key is from before and
+    /// keeps its old meaning (on).
+    #[serde(default = "on")]
     pub enabled: bool,
     /// The account that mines; `None` is the default account.
     pub account: Option<String>,
@@ -53,14 +56,22 @@ pub struct Miner {
     /// Join the chats of mined channels, e.g. for bots that reward chatters.
     pub chat: ChatPresence,
     pub bets: Bets,
-    /// V110-U68 Badge drops: campaigns that give a chat badge for watching.
+    /// V110-U68 Badge drops: campaigns that give a chat badge for watching. V116-24 Missing in
+    /// a stored file: the defaults from before (helper channels on).
+    #[serde(default = "Badges::before_v116_24")]
     pub badges: Badges,
+}
+
+/// V116-24 What a stored file without the key means: the default from before the change.
+fn on() -> bool {
+    true
 }
 
 impl Default for Miner {
     fn default() -> Self {
         Self {
-            enabled: true,
+            // V116-24 Off until the user turns Mining on.
+            enabled: false,
             account: None,
             source: MineSource::List,
             channels: Vec::new(),
@@ -119,7 +130,9 @@ pub struct Badges {
     /// Campaign ids to earn when `auto` is off.
     pub picked: Vec<String>,
     /// Look for live channels that can earn a badge when none in the list can. They are
-    /// shown while they are watched and never saved to the list.
+    /// shown while they are watched and never saved to the list. V116-24 Off for a new
+    /// install; a stored file without the key keeps the old meaning (on).
+    #[serde(default = "on")]
     pub find_channels: bool,
 }
 
@@ -128,12 +141,21 @@ impl Default for Badges {
         Self {
             auto: true,
             picked: Vec::new(),
-            find_channels: true,
+            // V116-24 Only the user's own list unless they turn this on.
+            find_channels: false,
         }
     }
 }
 
 impl Badges {
+    /// V116-24 A stored miner file from before badges: the defaults of that time.
+    fn before_v116_24() -> Self {
+        Self {
+            find_channels: true,
+            ..Self::default()
+        }
+    }
+
     fn sanitize(&mut self) {
         let mut seen = HashSet::new();
         self.picked.retain(|id| !id.is_empty() && seen.insert(id.clone()));
@@ -737,7 +759,8 @@ mod tests {
     #[test]
     fn badges_default_to_auto_and_sanitize() {
         let m = Miner::default();
-        assert!(m.badges.auto && m.badges.find_channels && m.badges.picked.is_empty());
+        // V116-24 Helper channels off for a new install.
+        assert!(m.badges.auto && !m.badges.find_channels && m.badges.picked.is_empty());
         let mut b = Badges {
             picked: vec!["a".into(), "".into(), "a".into(), "b".into()],
             ..Badges::default()
@@ -778,9 +801,30 @@ mod tests {
         let m: Miner = serde_json::from_str("{}").unwrap();
         assert!(m.enabled && m.watching_earns && !m.bets.enabled && !m.goals);
         assert_eq!(m.order, [Rule::Streak, Rule::Starred, Rule::Drops]);
-        // Files from before badges have none of it.
-        assert_eq!(m.badges, Badges::default());
+        // Files from before badges have none of it: the defaults of that time.
+        assert_eq!(m.badges, Badges::before_v116_24());
+        assert!(m.badges.find_channels);
         let m: Miner = serde_json::from_str(r#"{"badges":{"picked":["a"]}}"#).unwrap();
-        assert!(m.badges.auto && m.badges.picked == ["a"]);
+        assert!(m.badges.auto && m.badges.picked == ["a"] && m.badges.find_channels);
+    }
+
+    /// V116-24 A new install starts with Mining and helper channels off; stored values stay.
+    #[test]
+    fn v116_24_new_installs_start_off_and_stored_files_keep_their_values() {
+        let m = Miner::default();
+        assert!(!m.enabled && !m.badges.find_channels);
+        // Round trip of the new defaults keeps them off (what a new install writes).
+        let back: Miner = serde_json::from_value(serde_json::to_value(&m).unwrap()).unwrap();
+        assert!(!back.enabled && !back.badges.find_channels);
+        for (json, enabled, find) in [
+            (r#"{"enabled":true,"badges":{"findChannels":true}}"#, true, true),
+            (r#"{"enabled":false,"badges":{"findChannels":false}}"#, false, false),
+            (r#"{"enabled":false}"#, false, true),
+            (r#"{"badges":{"auto":false}}"#, true, true),
+            (r#"{"badges":{"findChannels":false}}"#, true, false),
+        ] {
+            let m: Miner = serde_json::from_str(json).unwrap();
+            assert_eq!((m.enabled, m.badges.find_channels), (enabled, find), "{json}");
+        }
     }
 }

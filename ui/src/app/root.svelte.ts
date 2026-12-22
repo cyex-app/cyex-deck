@@ -9,6 +9,7 @@ import { applyAppearance } from '../design/theme';
 import { looks } from '../features/emotes/looks.svelte';
 import { align } from '../features/emotes/phase';
 import { useMediaSession } from '../features/player/media.svelte';
+import { emotesIpc } from '../ipc/emotes';
 import { systemIpc } from '../ipc/system';
 import { plugins } from '../features/plugins/plugins.svelte';
 import { density } from '../lib/density.svelte';
@@ -19,6 +20,7 @@ import { guardLinks } from '../lib/linkGuard';
 import { startMemTrim } from '../lib/memTrim';
 import { guardNativeMenu } from '../lib/nativeMenu';
 import { settings } from '../lib/settings.svelte';
+import { setSevenTvCdn, watchImages } from '../lib/sevenTvCdn';
 import { startSmoothScroll } from '../lib/smoothScroll';
 import { streamer } from '../lib/streamer.svelte';
 import { currentWindow } from '../lib/window.svelte';
@@ -78,10 +80,16 @@ export function useRootEffects(): void {
   $effect(() => guardNativeMenu());
   // V110-F83 A link nobody routed never takes the window away.
   $effect(() => guardLinks());
-  $effect(() => (settings.v.general.smoothScroll ? startSmoothScroll() : undefined));
+  // V116-33 Settings always glide; Smooth scrolling adds every other area.
+  $effect(() => startSmoothScroll(settings.v.general.smoothScroll));
   $effect(() => focus.start());
   $effect(() => density.start());
   $effect(() => streamer.start());
+  // V116-16 7TV pictures from the host picked in settings; a mirror miss tries 7TV's copy.
+  $effect(() => watchImages());
+  let cdnMock = $state<string | null>(null);
+  emotesIpc.cdnMock().then((m) => (cdnMock = m), () => {});
+  $effect.pre(() => setSevenTvCdn(settings.v.chat.seventvCdn, cdnMock));
   $effect(() => looks.start());
   $effect(() => plugins.start());
   // L2 A full garbage collection now and then while idle (Rust keeps it to one per 5 min).

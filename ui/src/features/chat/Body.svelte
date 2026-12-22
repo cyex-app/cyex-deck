@@ -1,9 +1,11 @@
-<!-- Message fragments (1.8): text (emoji named on hover, V102-07), emotes, mentions,
+<!-- Message fragments (1.8): text (emoji named on hover, V102-07), emotes, V117-27 an emoji with
+     zero-width emotes on it, mentions,
      `#channel` (V102-05), links (X2, V114-42 shown as where they lead), cheers, GIFs (1.43),
      and plugins' spans, pictures and line breaks (S7, S10). A gigantified message (1.42)
      draws its last Twitch emote big. Clicks and tooltips are handled by the list through
      data attributes. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import type { Fragment } from '../../ipc/bindings/Fragment';
   import type { WordMark } from '../../ipc/bindings/WordMark';
   import { density } from '../../lib/density.svelte';
@@ -15,6 +17,7 @@
   import { getEmoteDraw } from '../emotes/emoteDraw';
   import ChatEmote from './ChatEmote.svelte';
   import EmojiImg from './EmojiImg.svelte';
+  import EmojiStack from './EmojiStack.svelte';
   import { actTip, picSize, spanColor } from './pluginLine';
   import { preloadLink } from './preloadLink';
   import { revealing, revealTarget, targetOf } from './linkTarget.svelte';
@@ -78,11 +81,11 @@
       role="button"
       tabindex="-1"
       data-emote=""
-      use:emote={f}><img class="emote" alt="" loading="lazy" decoding="async" /></span
+      use:emote={f}><img class="emote" alt="" loading="lazy" decoding={imgDecoding()} /></span
     >{:else if f.t === 'emote'}{#if i === big}<span class="giant"><ChatEmote {f} giant /></span>{:else}<ChatEmote
         {f}
         giant={i === gigantified}
-      />{/if}{:else if f.t === 'mention'}<span class="mention" role="link" tabindex="-1" data-user={f.login}>{f.text}</span
+      />{/if}{:else if f.t === 'emoji'}<EmojiStack {f} />{:else if f.t === 'mention'}<span class="mention" role="link" tabindex="-1" data-user={f.login}>{f.text}</span
     >{:else if f.t === 'channel'}<span class="channel" role="link" tabindex="-1" data-channel={f.login} data-tip="Open this chat"
       >{f.text}</span
     >
@@ -104,12 +107,12 @@
     <span class="cheer pale-edge" style:color={tier?.color} data-tip="{formatNumber(f.amount)} bits">
       {#if c && tier}
         {@const img = cheerImg(c, tier, theme, density.scale)}
-        <img class="emote pale-edge" src={img.src} alt={f.prefix} loading="lazy" decoding="async" />{f.amount}
+        <img class="emote pale-edge" src={img.src} alt={f.prefix} loading="lazy" decoding={imgDecoding()} />{f.amount}
       {:else}{f.prefix}{f.amount}{/if}
     </span>
   {:else if f.t === 'gif'}
     {#if gifs === 'show'}<a class="gif-wrap" href={giphyPage(f.id)} data-link={giphyPage(f.id)} data-host="giphy.com"
-        ><img class="gif" src={saved(`gif:${f.id}`) ?? webp(f.url)} alt="GIF" loading="lazy" decoding="async" referrerpolicy="no-referrer" /></a
+        ><img class="gif" src={saved(`gif:${f.id}`) ?? webp(f.url)} alt="GIF" loading="lazy" decoding={imgDecoding()} referrerpolicy="no-referrer" /></a
       >
     {:else if gifs === 'link'}<a class="link" href={giphyPage(f.id)} data-link={giphyPage(f.id)} data-host="giphy.com">GIF</a>
     {:else}<i>[GIF]</i>{/if}
@@ -142,7 +145,7 @@
       width={size?.width}
       height={size?.height}
       loading="lazy"
-      decoding="async"
+      decoding={imgDecoding()}
       referrerpolicy="no-referrer"
       data-act={f.act && f.act.kind !== 'url' ? JSON.stringify(f.act) : undefined}
       data-link={f.act?.kind === 'url' ? f.act.url : undefined}
@@ -168,7 +171,7 @@
     min-width: 96px;
     min-height: 72px;
     background: var(--surface-hover);
-    border-radius: 4px;
+    border-radius: var(--r-fixed-4);
   }
   .gif-wrap:hover .gif {
     filter: brightness(0.85);
@@ -184,7 +187,7 @@
   /* V110-C57 A matched word of a "colour only the matched words" rule. */
   .word {
     background: color-mix(in srgb, var(--hl, var(--accent-line)) 38%, transparent);
-    border-radius: 2px;
+    border-radius: var(--r-fixed-2);
   }
   /* V110-F93 No tint in Windows contrast themes: an outline marks the word. */
   @media (forced-colors: active) {
@@ -250,9 +253,9 @@
     padding: 0 7px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-weight: 600;
-    line-height: 1.5;
+    line-height: calc(1.5 + var(--lh-add));
   }
   .button:hover {
     background: var(--surface-hover);

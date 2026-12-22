@@ -126,7 +126,7 @@
     padding: 0 8px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     text-align: left;
     cursor: pointer;

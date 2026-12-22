@@ -29,7 +29,7 @@
     padding: 1px 8px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-chip);
     color: var(--dim);
     font-size: 0.72rem;
     cursor: pointer;
@@ -38,5 +38,8 @@
     background: var(--bg);
     border-color: var(--border-strong);
     color: var(--text);
+  }
+  :global([data-corners='rounded']) .chip {
+    padding-inline: 9px;
   }
 </style>

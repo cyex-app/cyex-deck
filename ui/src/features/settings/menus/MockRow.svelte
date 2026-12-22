@@ -144,6 +144,7 @@
   .row {
     position: relative;
     cursor: default;
+    -webkit-user-select: none;
     user-select: none;
     touch-action: none;
   }
@@ -207,7 +208,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-compact);
     color: var(--muted);
   }
   .row:hover .more,
@@ -227,7 +228,7 @@
     padding: 0 6px;
     background: var(--surface);
     border: 1px solid var(--accent-border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font: inherit;
   }
@@ -247,7 +248,7 @@
     right: 4px;
     height: 2px;
     background: var(--accent);
-    border-radius: 1px;
+    border-radius: var(--r-hair);
     pointer-events: none;
   }
   .row.before::before {

@@ -7,15 +7,16 @@
   import { openMenuAt, type MenuEntry } from '../../components/menu.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import { accountsIpc } from '../../ipc/accounts';
-  import { subsIpc } from '../../ipc/subs';
   import { accounts } from '../../lib/accounts.svelte';
   import { errorText } from '../../lib/errors';
   import { lockFor } from '../../lib/gate';
+  import { payUnlocked } from './pay';
   import { toast } from '../../lib/toast.svelte';
   import { accountName, accountNeedsAttention } from './status';
   import { unlock } from '../unlock/unlock.svelte';
   import { accountRows } from './accountMenu';
   import { twitchPages } from './twitchPages.svelte';
+  import { pageGate } from '../subs/pageGate.svelte';
 
   twitchPages.watch();
 
@@ -53,21 +54,22 @@
 
   const current = $derived(accounts.current);
   const attention = $derived(accounts.list.some(accountNeedsAttention));
-  const walletLock = $derived(lockFor(!!current && accounts.can('wallet', current.userId), 'helix'));
+  // V116-26 Payments and subs: the Twitch sign-in and Twitch's login in the app window.
+  const walletLock = $derived(lockFor(!!current && payUnlocked(current, twitchPages.has(current.userId)), 'pay'));
 
   function pick(userId: string) {
     accountsIpc.setDefault(userId).catch((e) => toast.error(errorText(e, 'switch accounts')));
   }
 
   function wallet() {
-    if (current) subsIpc.page(current.userId, 'wallet').catch((e) => toast.error(errorText(e, 'open the wallet')));
+    if (current) void pageGate.open(current.userId, 'wallet', null, 'open the wallet');
   }
 
   function bits() {
-    if (current) subsIpc.page(current.userId, 'bits').catch((e) => toast.error(errorText(e, 'open Bits')));
+    if (current) void pageGate.open(current.userId, 'bits', null, 'open Bits');
   }
 
-  /** Asks what to unlock: subscriptions and wallet, and maybe 7TV too. */
+  /** Asks what to unlock: payments and subs, and maybe 7TV too. */
   function ask() {
     if (current) unlock.ask('twitch', current.userId);
   }
@@ -86,8 +88,6 @@
       })),
       ...accountRows({
         walletLock,
-        // V108-04 These pages keep their own Twitch login.
-        connect: current && !walletLock && !twitchPages.has(current.userId) ? () => void twitchPages.connect(current.userId) : null,
         ask,
         onmanage,
         onsubs,
@@ -128,7 +128,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .trigger:hover {
     background: var(--surface-hover);

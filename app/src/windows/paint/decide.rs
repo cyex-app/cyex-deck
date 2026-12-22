@@ -10,6 +10,8 @@ pub const RETRY: Duration = Duration::from_secs(3);
 pub const RELOAD_GAP: Duration = Duration::from_secs(120);
 /// A (re)loading page gets this long before its first ping counts as late.
 pub(super) const LOAD_GRACE: Duration = Duration::from_secs(10);
+/// L133 No frame and no answer to a script for this long while it should paint: the page hangs.
+pub const HUNG: Duration = Duration::from_secs(10);
 
 /// What the watchdog does now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +92,87 @@ pub fn decide(p: &Page, g: &Gate, now: Instant) -> Step {
         }
         Some(_) => Step::None,
     }
+}
+
+/// L133 The page stalled, hasn't answered a script since the stall began, and that for `HUNG`:
+/// its web process hangs. WebKitGTK doesn't always say so (`is-web-process-responsive` stayed
+/// true on a tester's Mint machine while the page was frozen for 30 s and more).
+/// V117-26 `wait` is `hung_wait`: `HUNG`, longer while hangs repeat.
+pub fn hung(p: &Page, g: &Gate, now: Instant, wait: Duration) -> bool {
+    let since = p.frame.checked_add(STALL).unwrap_or(p.frame);
+    stalled(p, g, now) && !p.answer.is_some_and(|a| a >= since) && now.saturating_duration_since(p.frame) >= wait
+}
+
+/// L145 The web process (shared by every window, L80) hangs: the main page hasn't answered a
+/// script for `HUNG`, whatever its window shows. A pop-out or a window behind others on Wayland
+/// sends no frames, so `hung` never saw those. Not while the system sleeps or is locked; `last`
+/// may lie ahead (load grace).
+pub fn process_hung(last: Instant, suspended: bool, now: Instant, wait: Duration) -> bool {
+    !suspended && now.saturating_duration_since(last) >= wait
+}
+
+/// V117-26 How long the web process may not answer before a restart. A hang that came back
+/// within `REPEAT_RESTART` of the last restart gets longer to clear on its own: a Mint tester's
+/// page hung again every ~90 s and was restarted each time (the chat flickered and all six
+/// streams started over), so a hang that would pass by itself was never seen to.
+pub fn hung_wait(streak: u32, last_restart: Option<Instant>, now: Instant) -> Duration {
+    let repeat = last_restart.is_some_and(|l| now.saturating_duration_since(l) < REPEAT_RESTART);
+    match if repeat { streak } else { 0 } {
+        0 => HUNG,
+        1 => REPEAT_HUNG,
+        _ => LONG_HUNG,
+    }
+}
+
+/// V117-26 The wait after one repeat hang restart, and after two or more.
+pub const REPEAT_HUNG: Duration = Duration::from_secs(30);
+pub const LONG_HUNG: Duration = Duration::from_secs(60);
+
+/// V117-26 The restarts in a row, counting the one at `at`: one more when the last was within
+/// `REPEAT_RESTART`, else it starts over at 1.
+pub fn next_streak(streak: u32, last_restart: Option<Instant>, at: Instant) -> u32 {
+    if last_restart.is_some_and(|l| at.saturating_duration_since(l) < REPEAT_RESTART) { streak.saturating_add(1) } else { 1 }
+}
+
+/// L163 A web process that waits on the disk (state D, or pages read in since the last look) is
+/// slow, not hung: on WSL a cold start read its files at 1-4 MB/s and stood still for 18-27 s,
+/// then went on by itself, while a restart at `HUNG` left the page held with no video. It gets
+/// up to this long; a real hang (no disk wait) still restarts at `HUNG`.
+pub const DISK_HUNG: Duration = Duration::from_secs(60);
+
+/// L163 Whether a hang restart waits because the web process waits on the disk.
+pub fn disk_wait(on_disk: bool, quiet: Duration) -> bool {
+    on_disk && quiet < DISK_HUNG
+}
+
+/// L146 Pages that load this soon after a hang restart start their players held.
+pub const HOLD_AFTER: Duration = Duration::from_secs(30);
+
+/// L163 A second hang restart this soon after the one before is a repeat.
+pub const REPEAT_RESTART: Duration = Duration::from_secs(10 * 60);
+
+/// L146 Whether a page loading `now` starts its players held: a hang restart ran under
+/// `HOLD_AFTER` ago (the reloaded page and the windows L138 reloads with it). L163 Only when
+/// holding helps: the restart is a repeat (`prev` under `REPEAT_RESTART` before it). A first
+/// restart for another reason (a slow first start on a busy disk) plays on, as the user had
+/// asked. L165 Never while the sound system doesn't answer: the page holds what would wait on it
+/// (`soundGate`), so the video plays without sound instead of waiting for a click.
+pub fn held_after(restart: Option<Instant>, prev: Option<Instant>, sound_stalled: bool, now: Instant) -> bool {
+    let Some(r) = restart else { return false };
+    let soon = now.saturating_duration_since(r) < HOLD_AFTER;
+    let repeat = prev.is_some_and(|p| r.saturating_duration_since(p) < REPEAT_RESTART);
+    soon && repeat && !sound_stalled
+}
+
+/// L148 While the sound system doesn't answer, a hung page restarts at most this often (it
+/// comes back with the note, L165 playing without sound), not every 30 s: a restart right after would most
+/// likely hang the same way. A page that hangs for another reason still restarts, later.
+pub const STALL_RESTART_GAP: Duration = Duration::from_secs(120);
+
+/// L148 Whether a hang restart may run: always outside a sound-system stall, else not within
+/// `STALL_RESTART_GAP` of the last one.
+pub fn may_restart(sound_stalled: bool, last: Option<Instant>, now: Instant) -> bool {
+    !sound_stalled || last.is_none_or(|l| now.saturating_duration_since(l) >= STALL_RESTART_GAP)
 }
 
 /// V110-F16 The step when the reload was refused: a nudge, but only once per `RELOAD_GAP`.
@@ -194,6 +277,19 @@ mod tests {
     }
 
     #[test]
+    fn l133_no_answer_for_ten_seconds_is_a_hang() {
+        let t0 = Instant::now();
+        assert!(!hung(&page(t0, None, None), &shown(), t0 + Duration::from_millis(9999), HUNG));
+        assert!(hung(&page(t0, None, None), &shown(), t0 + secs(10), HUNG));
+        // An answer from before the stall doesn't count; one since it does.
+        assert!(hung(&page(t0, Some(2), None), &shown(), t0 + secs(10), HUNG));
+        assert!(!hung(&page(t0, Some(4), None), &shown(), t0 + secs(10), HUNG));
+        // Minimized or asleep: not painting, so not hung.
+        let minimized = Gate { minimized: true, ..shown() };
+        assert!(!hung(&page(t0, None, None), &minimized, t0 + secs(30), HUNG));
+    }
+
+    #[test]
     fn no_answer_since_the_stall_is_not_ours() {
         let t0 = Instant::now();
         assert_eq!(decide(&page(t0, None, None), &shown(), t0 + secs(10)), Step::None);
@@ -280,5 +376,82 @@ mod tests {
         assert!(!r.take(t0 + RELOAD_GAP - secs(1)));
         assert!(r.take(t0 + RELOAD_GAP));
         assert!(!r.take(t0 + RELOAD_GAP + secs(1)));
+    }
+
+    #[test]
+    fn l145_the_process_hangs_after_ten_quiet_seconds() {
+        let t0 = Instant::now();
+        assert!(!process_hung(t0, false, t0 + secs(9), HUNG));
+        assert!(process_hung(t0, false, t0 + HUNG, HUNG));
+        // Asleep or locked: never.
+        assert!(!process_hung(t0, true, t0 + secs(60), HUNG));
+        // Load grace ahead.
+        assert!(!process_hung(t0 + secs(10), false, t0 + secs(15), HUNG));
+    }
+
+    #[test]
+    fn l146_pages_soon_after_a_restart_start_held() {
+        let t0 = Instant::now();
+        let r = t0 + secs(60);
+        assert!(!held_after(None, Some(t0), false, r));
+        assert!(held_after(Some(r), Some(t0), false, r + secs(5)));
+        assert!(!held_after(Some(r), Some(t0), false, r + HOLD_AFTER));
+    }
+
+    #[test]
+    fn l165_no_hold_for_the_sound_system() {
+        let t0 = Instant::now();
+        let r = t0 + secs(130);
+        assert!(!held_after(Some(r), None, true, r + secs(5)), "first restart, server stalled");
+        assert!(!held_after(Some(r), Some(t0), true, r + secs(5)), "a repeat while it stalls");
+    }
+
+    #[test]
+    fn l163_a_first_restart_with_the_sound_system_fine_plays_on() {
+        let t0 = Instant::now();
+        let r = t0 + secs(700);
+        assert!(!held_after(Some(r), None, false, r + secs(5)), "first restart");
+        assert!(!held_after(Some(r), Some(t0), false, r + secs(5)), "the one before is old");
+        assert!(held_after(Some(r), Some(r - secs(60)), false, r + secs(5)), "a repeat holds");
+        assert!(!held_after(Some(r), Some(r - secs(60)), false, r + HOLD_AFTER), "not after HOLD_AFTER");
+    }
+
+    #[test]
+    fn l148_restarts_slow_down_while_the_sound_system_stalls() {
+        let t0 = Instant::now();
+        assert!(may_restart(false, Some(t0), t0 + secs(1)));
+        assert!(may_restart(true, None, t0));
+        assert!(!may_restart(true, Some(t0), t0 + secs(119)));
+        assert!(may_restart(true, Some(t0), t0 + STALL_RESTART_GAP));
+    }
+
+    #[test]
+    fn l163_a_disk_bound_web_process_gets_until_disk_hung() {
+        assert!(disk_wait(true, HUNG));
+        assert!(disk_wait(true, DISK_HUNG - secs(1)));
+        assert!(!disk_wait(true, DISK_HUNG));
+        assert!(!disk_wait(false, HUNG));
+    }
+
+    #[test]
+    fn v117_26_repeat_hangs_wait_longer_before_a_restart() {
+        let t0 = Instant::now();
+        // No restart yet, or the last one long ago: the usual wait.
+        assert_eq!(hung_wait(0, None, t0), HUNG);
+        assert_eq!(hung_wait(3, Some(t0), t0 + REPEAT_RESTART), HUNG);
+        // The Mint loop: a restart every ~90 s.
+        let mut streak = next_streak(0, None, t0);
+        assert_eq!(streak, 1);
+        assert_eq!(hung_wait(streak, Some(t0), t0 + secs(80)), REPEAT_HUNG);
+        let t1 = t0 + secs(95);
+        streak = next_streak(streak, Some(t0), t1);
+        assert_eq!(streak, 2);
+        assert_eq!(hung_wait(streak, Some(t1), t1 + secs(80)), LONG_HUNG);
+        // A process that answers after 30 s is not hung under the longer wait.
+        assert!(!process_hung(t1, false, t1 + secs(30), LONG_HUNG));
+        assert!(process_hung(t1, false, t1 + LONG_HUNG, LONG_HUNG));
+        // Quiet for 10 min: back to the start.
+        let t2 = t1 + REPEAT_RESTART + secs(1);
+        assert_eq!(next_streak(streak, Some(t1), t2), 1);
     }
 }

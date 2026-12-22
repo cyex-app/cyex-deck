@@ -27,6 +27,11 @@ pub fn builder<'a>(
     label: &'a str,
     url: WebviewUrl,
 ) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+    // L44 WebKitGTK: incognito is an ephemeral context of its own (own web process, nothing on
+    // disk), and the passkey crash is WebView2's, so no folder.
+    if !cfg!(windows) {
+        return super::environment(app, label, url).incognito(true);
+    }
     match crate::paths::local(app) {
         Ok(dir) => WebviewWindowBuilder::new(app, label, url)
             .additional_browser_args(super::BROWSER_ARGS)

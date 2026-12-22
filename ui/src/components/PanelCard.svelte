@@ -64,7 +64,7 @@
     min-height: 0;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     overflow: hidden;
   }
   header {

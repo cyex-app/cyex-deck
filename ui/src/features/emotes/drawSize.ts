@@ -36,7 +36,8 @@ export function height1x(provider: Provider, src: string, naturalHeight: number)
   if (naturalHeight <= 0) return null;
   const re =
     provider === 'seventv'
-      ? /cdn\.7tv\.app\/emote\/[^/]+\/([1-4])x(?:_static)?\.webp$/
+      ? // V116-16 Any picked host (sevenTvCdn.ts): the path is 7TV's.
+        /^https?:\/\/[^/]+\/emote\/[^/]+\/([1-4])x(?:_static)?\.webp$/
       : provider === 'bttv'
         ? /cdn\.betterttv\.net\/emote\/[^/]+\/(?:static\/)?([1-3])x\.webp$/
         : provider === 'ffz'

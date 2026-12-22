@@ -145,9 +145,6 @@ pub struct Room {
     roster: crate::tokenize::roster::Roster,
     /// V114-09 Monitored and restricted users here, by user id.
     low_trust: HashMap<String, LowTrust>,
-    /// V116-13 The chat is open in the app, as the app last said (`set_home`): Global
-    /// mentions rows highlight here.
-    home: bool,
 }
 
 impl Room {
@@ -186,7 +183,6 @@ impl Room {
             bursts: crate::rules::when::Bursts::default(),
             roster: crate::tokenize::roster::Roster::new(),
             low_trust: HashMap::new(),
-            home: false,
         };
         room.state.own = room.initial_own();
         room

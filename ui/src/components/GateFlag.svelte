@@ -1,13 +1,12 @@
 <!-- V102-20 The flag on a greyed-out tool: which sign-in it needs. A click goes there;
      `still` draws it without a button, for flags inside another button or menu item. -->
 <script lang="ts">
-  import type { TokenKind } from '../ipc/bindings/TokenKind';
-  import { FLAGS } from '../lib/gate';
+  import { FLAGS, type Lock } from '../lib/gate';
   import { gate } from '../lib/gate.svelte';
   import Icon from './Icon.svelte';
   import { tooltip } from './tooltip.svelte';
 
-  let { kind, still = false, account }: { kind: TokenKind; still?: boolean; account?: string | null } = $props();
+  let { kind, still = false, account }: { kind: Lock; still?: boolean; account?: string | null } = $props();
 
   const flag = $derived(FLAGS[kind]);
 
@@ -35,7 +34,7 @@
     padding: 0 6px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
     font-size: 0.7rem;
     font-weight: 600;

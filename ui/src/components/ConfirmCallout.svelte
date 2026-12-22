@@ -134,7 +134,7 @@
     padding: 0 9px;
     background: var(--danger-solid);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     box-shadow: var(--shadow-pop);
     color: var(--on-solid);
     font-size: var(--text-hint);

@@ -1,0 +1,538 @@
+[
+ {
+  "data": {
+   "requestInfo": {
+    "countryCode": "CH"
+   },
+   "badges": [
+    {
+     "setID": "sub-gifter",
+     "version": "700",
+     "title": "700 Gift Subs",
+     "imageURL": "https://static-cdn.jtvnw.net/badges/v1/4a9acdc7-30be-4dd1-9898-fc9e42b3d304/2"
+    },
+    {
+     "setID": "sub-gifter",
+     "version": "50",
+     "title": "50 Gift Subs",
+     "imageURL": "https://static-cdn.jtvnw.net/badges/v1/c4a29737-e8a5-4420-917a-314a447f083e/2"
+    },
+    {
+     "setID": "sub-gifter",
+     "version": "600",
+     "title": "600 Gift Subs",
+     "imageURL": "https://static-cdn.jtvnw.net/badges/v1/3ecc3aab-09bf-4823-905e-3a4647171fc1/2"
+    },
+    {
+     "setID": "sub-gifter",
+     "version": "1",
+     "title": "Sub Gifter",
+     "imageURL": "https://static-cdn.jtvnw.net/badges/v1/a5ef6c17-2e5b-4d8f-9b80-2779fd722414/2"
+    },
+    {
+     "setID": "sub-gifter",
+     "version": "750",
+     "title": "750 Gift Subs",
+     "imageURL": "https://static-cdn.jtvnw.net/badges/v1/ca17277c-53e5-422b-8bb4-7c5dcdb0ac67/2"
+    },
+    {
+     "setID": "sub-gifter",
+     "version": "400",
+     "title": "400 Gift Subs",
+     "imageURL": "https://static-cdn.jtvnw.net/badges/v1/6f4cab6b-def9-4d99-ad06-90b0013b28c8/2"
+    }
+   ],
+   "user": {
+    "id": "812407555",
+    "login": "satxris",
+    "displayName": "satxris",
+    "profileImageURL": "https://static-cdn.jtvnw.net/jtv_user_pictures/b1516574-3673-469b-8e08-614cef358386-profile_image-70x70.png",
+    "broadcastBadges": [
+     {
+      "setID": "bits",
+      "version": "5000",
+      "title": "meow 5000",
+      "imageURL": "https://static-cdn.jtvnw.net/badges/v1/9a1654d6-4c02-4e6c-87dd-5961dd8fb1ee/2"
+     },
+     {
+      "setID": "bits",
+      "version": "10000",
+      "title": "star 10000",
+      "imageURL": "https://static-cdn.jtvnw.net/badges/v1/060d82ac-dd4f-4a9b-aa81-417e89e6d09b/2"
+     },
+     {
+      "setID": "bits",
+      "version": "1000",
+      "title": "sleepy 1000",
+      "imageURL": "https://static-cdn.jtvnw.net/badges/v1/7afecf6f-17f2-4779-90d7-5f24b2c21765/2"
+     },
+     {
+      "setID": "bits",
+      "version": "100",
+      "title": "cinna 100",
+      "imageURL": "https://static-cdn.jtvnw.net/badges/v1/181e20d8-bda4-4ae9-88d3-29e1bd40d5e2/2"
+     },
+     {
+      "setID": "bits",
+      "version": "1",
+      "title": "duck 1",
+      "imageURL": "https://static-cdn.jtvnw.net/badges/v1/de9fccc7-9a9d-4f71-bd55-6aea746ab0e2/2"
+     },
+     {
+      "setID": "campaign-812407555-87b8c722-26d5-4396-a239-ddedd1533200-mw",
+      "version": "1",
+      "title": "luv",
+      "imageURL": "https://static-cdn.jtvnw.net/badges/v1/6bb3a8fc-e147-4345-9840-cde554dfb5fc/2"
+     }
+    ],
+    "subscriptionProducts": [
+     {
+      "id": "404919824",
+      "name": "satxri_",
+      "tier": "1000",
+      "hasAdFree": true,
+      "hasGifs": false,
+      "emotes": [
+       {
+        "id": "emotesv2_b09a9f97530340689541d6ceab28cc89",
+        "token": "satxriKiss",
+        "assetType": "ANIMATED"
+       },
+       {
+        "id": "emotesv2_81416620aa1c4dbc809fd4cb69c6001d",
+        "token": "satxriVP",
+        "assetType": "ANIMATED"
+       },
+       {
+        "id": "emotesv2_6b1258c03c0a4d73ac7d469fedac38cd",
+        "token": "satxriArrive",
+        "assetType": "ANIMATED"
+       },
+       {
+        "id": "emotesv2_d9d71413ea5f429e9e5bc7cf9eedff1a",
+        "token": "satxriWaiting",
+        "assetType": "ANIMATED"
+       }
+      ],
+      "emoteModifiers": [],
+      "gifting": {
+       "standard": [
+        {
+         "offer": {
+          "id": "amzn1.twitch.commerce.offer.3dff3990-b960-432b-b205-fa7c843c177e",
+          "tagBindings": [
+           {
+            "key": "is_anonymous",
+            "value": "$"
+           },
+           {
+            "key": "product_id",
+            "value": "404919824"
+           },
+           {
+            "key": "tier",
+            "value": "1000"
+           },
+           {
+            "key": "channel_id",
+            "value": "812407555"
+           }
+          ],
+          "listing": {
+           "chargeModel": {
+            "internal": {
+             "previewPrice": {
+              "currency": "CHF",
+              "exponent": 2,
+              "price": 699,
+              "total": 699
+             },
+             "plan": {
+              "interval": {
+               "duration": 1,
+               "unit": "MONTHS"
+              }
+             }
+            }
+           }
+          },
+          "promotion": null,
+          "quantity": {
+           "min": 1,
+           "max": 1
+          }
+         }
+        },
+        {
+         "offer": {
+          "id": "amzn1.twitch.commerce.offer.ddda64b0-d18d-4644-b796-b57baa9f6c3e",
+          "tagBindings": [
+           {
+            "key": "channel_id",
+            "value": "812407555"
+           },
+           {
+            "key": "is_anonymous",
+            "value": "$"
+           },
+           {
+            "key": "product_id",
+            "value": "404919824"
+           },
+           {
+            "key": "tier",
+            "value": "1000"
+           }
+          ],
+          "listing": {
+           "chargeModel": {
+            "internal": {
+             "previewPrice": {
+              "currency": "CHF",
+              "exponent": 2,
+              "price": 4194,
+              "total": 4194
+             },
+             "plan": {
+              "interval": {
+               "duration": 6,
+               "unit": "MONTHS"
+              }
+             }
+            }
+           }
+          },
+          "promotion": null,
+          "quantity": {
+           "min": 1,
+           "max": 1
+          }
+         }
+        },
+        {
+         "offer": {
+          "id": "amzn1.twitch.commerce.offer.1ca573b1-eebb-434b-9b2b-c3eb7ee15400",
+          "tagBindings": [
+           {
+            "key": "product_id",
+            "value": "404919824"
+           },
+           {
+            "key": "tier",
+            "value": "1000"
+           },
+           {
+            "key": "channel_id",
+            "value": "812407555"
+           },
+           {
+            "key": "is_anonymous",
+            "value": "$"
+           }
+          ],
+          "listing": {
+           "chargeModel": {
+            "internal": {
+             "previewPrice": {
+              "currency": "CHF",
+              "exponent": 2,
+              "price": 7188,
+              "total": 7188
+             },
+             "plan": {
+              "interval": {
+               "duration": 12,
+               "unit": "MONTHS"
+              }
+             }
+            }
+           }
+          },
+          "promotion": null,
+          "quantity": {
+           "min": 1,
+           "max": 1
+          }
+         }
+        },
+        {
+         "offer": {
+          "id": "amzn1.twitch.commerce.offer.f42b9bc6-949b-46f0-9916-25ab79d57bba",
+          "tagBindings": [
+           {
+            "key": "tier",
+            "value": "1000"
+           },
+           {
+            "key": "channel_id",
+            "value": "812407555"
+           },
+           {
+            "key": "is_anonymous",
+            "value": "$"
+           },
+           {
+            "key": "product_id",
+            "value": "404919824"
+           }
+          ],
+          "listing": {
+           "chargeModel": {
+            "internal": null
+           }
+          },
+          "promotion": null,
+          "quantity": {
+           "min": 1,
+           "max": 1
+          }
+         }
+        },
+        {
+         "offer": {
+          "id": "amzn1.twitch.commerce.offer.cfe3b0dc-a84b-479b-ab68-4f382490e836",
+          "tagBindings": [
+           {
+            "key": "channel_id",
+            "value": "812407555"
+           },
+           {
+            "key": "is_anonymous",
+            "value": "$"
+           },
+           {
+            "key": "product_id",
+            "value": "404919824"
+           },
+           {
+            "key": "tier",
+            "value": "1000"
+           }
+          ],
+          "listing": {
+           "chargeModel": {
+            "internal": {
+             "previewPrice": {
+              "currency": "CHF",
+              "exponent": 2,
+              "price": 2097,
+              "total": 2097
+             },
+             "plan": {
+              "interval": {
+               "duration": 3,
+               "unit": "MONTHS"
+              }
+             }
+            }
+           }
+          },
+          "promotion": null,
+          "quantity": {
+           "min": 1,
+           "max": 1
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "id": "404919825",
+      "name": "satxri__2000",
+      "tier": "2000",
+      "hasAdFree": true,
+      "hasGifs": true,
+      "emotes": [
+       {
+        "id": "emotesv2_40a6db40656b4fe79bd7f07bb5d0d387",
+        "token": "satxriHuh",
+        "assetType": "STATIC"
+       }
+      ],
+      "emoteModifiers": [],
+      "gifting": {
+       "standard": [
+        {
+         "offer": {
+          "id": "amzn1.twitch.commerce.offer.c58677eb-3e56-4249-9d1e-a23ff6eaa2cf",
+          "tagBindings": [
+           {
+            "key": "channel_id",
+            "value": "812407555"
+           },
+           {
+            "key": "is_anonymous",
+            "value": "$"
+           },
+           {
+            "key": "product_id",
+            "value": "404919825"
+           },
+           {
+            "key": "tier",
+            "value": "2000"
+           }
+          ],
+          "listing": {
+           "chargeModel": {
+            "internal": {
+             "previewPrice": {
+              "currency": "CHF",
+              "exponent": 2,
+              "price": 1099,
+              "total": 1099
+             },
+             "plan": {
+              "interval": {
+               "duration": 1,
+               "unit": "MONTHS"
+              }
+             }
+            }
+           }
+          },
+          "promotion": null,
+          "quantity": {
+           "min": 1,
+           "max": 1
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "id": "404919826",
+      "name": "satxri__3000",
+      "tier": "3000",
+      "hasAdFree": true,
+      "hasGifs": true,
+      "emotes": [],
+      "emoteModifiers": [],
+      "gifting": {
+       "standard": [
+        {
+         "offer": {
+          "id": "amzn1.twitch.commerce.offer.f62363c3-8dfb-49a9-872f-f303fdb00e81",
+          "tagBindings": [
+           {
+            "key": "channel_id",
+            "value": "812407555"
+           },
+           {
+            "key": "is_anonymous",
+            "value": "$"
+           },
+           {
+            "key": "product_id",
+            "value": "404919826"
+           },
+           {
+            "key": "tier",
+            "value": "3000"
+           }
+          ],
+          "listing": {
+           "chargeModel": {
+            "internal": {
+             "previewPrice": {
+              "currency": "CHF",
+              "exponent": 2,
+              "price": 2999,
+              "total": 2999
+             },
+             "plan": {
+              "interval": {
+               "duration": 1,
+               "unit": "MONTHS"
+              }
+             }
+            }
+           }
+          },
+          "promotion": null,
+          "quantity": {
+           "min": 1,
+           "max": 1
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "data": {
+   "currentUser": null,
+   "user": {
+    "id": "812407555",
+    "self": null
+   }
+  }
+ },
+ {
+  "data": {
+   "user": {
+    "id": "812407555",
+    "subscriptionProducts": [
+     {
+      "id": "404919824",
+      "offers": null
+     },
+     {
+      "id": "404919825",
+      "offers": null
+     },
+     {
+      "id": "404919826",
+      "offers": null
+     }
+    ]
+   }
+  }
+ },
+ {
+  "errors": [
+   {
+    "message": "service error",
+    "path": [
+     "user",
+     "liveFollowerGiftRecipientsCount"
+    ]
+   }
+  ],
+  "data": {
+   "user": {
+    "id": "812407555",
+    "liveFollowerGiftRecipientsCount": null,
+    "subscriptionProducts": [
+     {
+      "id": "404919824",
+      "self": null,
+      "gifting": {
+       "community": null
+      }
+     },
+     {
+      "id": "404919825",
+      "self": null,
+      "gifting": {
+       "community": null
+      }
+     },
+     {
+      "id": "404919826",
+      "self": null,
+      "gifting": {
+       "community": null
+      }
+     }
+    ]
+   }
+  }
+ }
+]

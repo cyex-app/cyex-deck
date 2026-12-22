@@ -88,8 +88,27 @@ fn singular(name: &str) -> String {
     }
 }
 
+/// L35 "Left out 2 sound files from Windows." for what a file or share code brings that only
+/// works on the other system. Nothing on Windows.
+pub(crate) fn foreign_line(raw: &Value) -> Option<String> {
+    foreign_line_on(cfg!(windows), raw)
+}
+
+fn foreign_line_on(windows: bool, raw: &Value) -> Option<String> {
+    let n = sound_values(raw).into_iter().filter(|s| crate::paths::foreign_on(windows, s)).count();
+    match n {
+        0 => None,
+        1 => Some("Left out 1 sound file from Windows.".to_owned()),
+        n => Some(format!("Left out {} sound files from Windows.", group(n))),
+    }
+}
+
 /// Different non-empty `soundFile` values anywhere in `v`.
 fn sound_files(v: &Value) -> usize {
+    sound_values(v).len()
+}
+
+fn sound_values(v: &Value) -> std::collections::BTreeSet<&str> {
     fn walk<'a>(v: &'a Value, found: &mut std::collections::BTreeSet<&'a str>) {
         match v {
             Value::Object(map) => {
@@ -108,7 +127,7 @@ fn sound_files(v: &Value) -> usize {
     }
     let mut found = std::collections::BTreeSet::new();
     walk(v, &mut found);
-    found.len()
+    found
 }
 
 /// `1000` as `1.000`, the app's grouping.
@@ -163,6 +182,16 @@ mod tests {
             summary(Partition::Commands, &raw),
             [format!("{} commands, only the first {} come in", group(MAX_LINES + 100), group(MAX_LINES)), "1 automation".to_owned()]
         );
+    }
+
+    #[test]
+    fn l35_windows_sound_files_are_counted_off_windows_only() {
+        let raw = json!({"a": {"soundFile": "C:\\a.wav", "b": [{"soundFile": "D:/b.mp3"}, {"soundFile": "/home/me/c.wav"}]}});
+        assert_eq!(foreign_line_on(false, &raw).as_deref(), Some("Left out 2 sound files from Windows."));
+        assert_eq!(foreign_line_on(true, &raw), None);
+        let one = json!({"soundFile": "C:\\a.wav"});
+        assert_eq!(foreign_line_on(false, &one).as_deref(), Some("Left out 1 sound file from Windows."));
+        assert_eq!(foreign_line_on(false, &json!({"soundFile": "/a.wav"})), None);
     }
 
     #[test]

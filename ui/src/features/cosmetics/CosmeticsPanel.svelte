@@ -219,7 +219,7 @@
     padding: 8px 12px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-size: 0.85rem;
   }
   .note {

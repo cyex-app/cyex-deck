@@ -330,7 +330,7 @@
   .global {
     padding: 0 4px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-weight: 600;
   }
   /* V111-53 Row actions: shown on hover or focus, in the gap before the time. */

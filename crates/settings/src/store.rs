@@ -95,7 +95,7 @@ impl Store {
         // V115-01 No settings file at all: a new install. Appearance starts on Mono dark and is
         // written at once, so a later start (appearance.json missing, other files there) can
         // tell an install from before Mono dark, which stays on plain dark or light.
-        let fresh = Partition::ALL.iter().all(|p| !dir.join(p.file_name()).exists());
+        let fresh = Self::is_new_folder(&dir);
         let mut values = BTreeMap::new();
         let mut raw_highlights = None;
         // R19 Partitions that normalizing changed (a one-time move, a sanitize fix): written at flush.
@@ -163,8 +163,9 @@ impl Store {
             let value = match read {
                 Ok(Some(v)) => v,
                 // Not written: with other files there and none for this, it reads the same each start.
-                Ok(None) if p == Partition::Appearance && !fresh => p.existing_default_value(),
-                Ok(None) if p == Partition::Appearance => {
+                // V116-24 The same for the miner (Mining and helper channels off for a new install).
+                Ok(None) if p.new_install_differs() && !fresh => p.existing_default_value(),
+                Ok(None) if p.new_install_differs() => {
                     changed.push(p);
                     p.default_value()
                 }
@@ -273,6 +274,11 @@ impl Store {
         Ok(())
     }
 
+    /// V115-01 V116-24 No settings file at all: a new install.
+    pub fn is_new_folder(dir: &Path) -> bool {
+        Partition::ALL.iter().all(|p| !dir.join(p.file_name()).exists())
+    }
+
     pub fn dir(&self) -> &Path {
         &self.dir
     }
@@ -288,6 +294,12 @@ impl Store {
     /// Typed copy of a partition.
     pub fn read<T: Schema>(&self, p: Partition) -> T {
         T::clone(&self.read_arc(p))
+    }
+
+    /// L150 Typed copy of a partition, or why it doesn't read back. Edits use this, so they
+    /// never start from a default and save it over the real value (an empty tab list).
+    pub fn try_read<T: Schema>(&self, p: Partition) -> serde_json::Result<T> {
+        serde_json::from_value(self.get(p).clone())
     }
 
     /// V115-L3 The partition typed, shared: parsed once per change, not per read.
@@ -328,6 +340,10 @@ impl Store {
     pub fn patch(&mut self, p: Partition, patch: &Value) -> Result<&Value> {
         let mut value = self.values[&p].clone();
         merge_patch(&mut value, patch);
+        // A page reset is explicit. Only a missing field on disk means the legacy look.
+        if p == Partition::Appearance && patch.get("corners").is_some_and(Value::is_null) {
+            value["corners"] = p.default_value()["corners"].clone();
+        }
         self.set(p, value)
     }
 
@@ -533,9 +549,11 @@ impl Store {
                 // V110-F87 Nor arms anything that acts by itself (a restore keeps all of it).
                 let value = if !local && p == Partition::Commands { disarm(value, &self.values[&p]) } else { value };
                 let before = cuts::counts(p, &value);
+                let foreign = if local { None } else { cuts::foreign_line(&value) };
                 let value = p.normalize(value)?;
                 if !local {
                     notes.extend(cuts::lines(p, &before, &cuts::counts(p, &value)));
+                    notes.extend(foreign);
                 }
                 checked.push((p, value));
             }

@@ -181,6 +181,20 @@ pub fn tls() -> Connect {
     })
 }
 
+/// L131 Plain TCP to `addr` (`127.0.0.1:<port>`, a local chat mock in test builds); `None`: no
+/// connection at all, every try fails at once.
+pub fn plain(addr: Option<String>) -> Connect {
+    Arc::new(move || {
+        let addr = addr.clone();
+        Box::pin(async move {
+            let addr = addr.ok_or_else(|| io::Error::other("no chat mock"))?;
+            let tcp = tokio::net::TcpStream::connect(addr).await?;
+            tcp.set_nodelay(true)?;
+            Ok(Box::new(tcp) as BoxStream)
+        })
+    })
+}
+
 enum End {
     Stop,
     AuthFailed,

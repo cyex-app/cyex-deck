@@ -14,12 +14,14 @@
   interface Props {
     label: string;
     onclose: () => void;
+    /** V116-18 A header row of `--chrome-h` holds buttons this many px tall: the x matches them, square, centred in that row. */
+    rowButton?: number;
     /** The content handles Escape itself (Settings: the search first). */
     ownEscape?: boolean;
     children: Snippet;
   }
 
-  let { label, onclose, ownEscape = false, children }: Props = $props();
+  let { label, onclose, ownEscape = false, rowButton, children }: Props = $props();
 
   const TEXT_TYPES = new Set(['text', 'search', 'email', 'url', 'number', 'password', 'tel']);
 
@@ -39,6 +41,15 @@
   /** Menus, dialogs and tooltips opened from the sheet live outside it, in the layers host.
    *  V108-F06 So does a confirm bubble (on the body, [data-layer]): confirming Reset is inside. */
   const inLayer = (n: EventTarget | null) => n instanceof Element && !!n.closest('.layers, [data-layer]');
+
+  /** V116-28 A press that moves or resizes the window: on an empty drag area of the title bar (not
+   *  a tab or button in it), or in the window's outer 6 px. */
+  const EDGE = 6;
+  function windowMove(at: Element, e: MouseEvent): boolean {
+    const edge = e.clientX < EDGE || e.clientY < EDGE || innerWidth - e.clientX <= EDGE || innerHeight - e.clientY <= EDGE;
+    const drag = !!at.closest('[data-tauri-drag-region]') && !at.closest('button, a, input, [role="tab"], [role="button"], [tabindex]');
+    return edge || drag;
+  }
 
   /** The rest of a press that closed the sheet goes nowhere. Outlives the sheet, which is gone by then. */
   function swallowRest() {
@@ -77,6 +88,9 @@
     const onDown = (e: PointerEvent) => {
       const at = e.target instanceof Element ? e.target : null;
       if (!at || sheet.parentElement?.contains(at) || inLayer(at) || at.closest('.controls')) return;
+      // V116-28 Moving, snapping or maximizing the window (its empty title bar) and resizing it
+      // (the outer edge, where Linux hands the press to the page) keep the sheet open.
+      if (windowMove(at, e)) return;
       onclose();
       if (!at.closest('button, a, input, [role="tab"], [role="button"], [tabindex]')) return;
       e.preventDefault();
@@ -106,10 +120,10 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="backdrop" onmousedown={(e) => e.target === e.currentTarget && onclose()} out:fade|global={{ duration: still ? 0 : 100 }}>
+<div class="backdrop" onmousedown={(e) => e.target === e.currentTarget && !windowMove(e.currentTarget, e) && onclose()} out:fade|global={{ duration: still ? 0 : 100 }}>
   <div class="sheet" role="dialog" aria-modal="true" aria-label={label} tabindex="-1" bind:this={box} {onkeydown}>
     {@render children()}
-    <span class="close"><IconButton icon="x" label="Close" hint="Esc" size={15} onclick={onclose} /></span>
+    <span class="close" class:row={rowButton !== undefined} style:--x={rowButton === undefined ? undefined : `${rowButton}px`}><IconButton icon="x" label="Close" hint="Esc" size={15} onclick={onclose} /></span>
   </div>
 </div>
 
@@ -134,7 +148,7 @@
     height: min(clamp(480px, 84vh, 1300px), 100%);
     background: var(--bg);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-dialog);
     box-shadow: var(--shadow-dialog);
     overflow: hidden;
     /* V110-F91 Same entrance as the dialog. */
@@ -148,6 +162,13 @@
     top: 6px;
     /* Clear of the page's scrollbar (11px). */
     right: 17px;
+  }
+  .close.row {
+    top: calc((var(--chrome-h) - var(--x)) / 2);
+  }
+  .close.row :global(.icon-btn) {
+    width: var(--x);
+    height: var(--x);
   }
   /* A small window: the whole window, as the page was. */
   @media (max-width: 900px), (max-height: 560px) {

@@ -17,6 +17,8 @@ use ts_rs::TS;
 
 use crate::whispers::GqlCall;
 
+pub mod after;
+pub mod shop;
 #[cfg(feature = "mocks")]
 mod resub_mock;
 #[cfg(feature = "mocks")]
@@ -44,11 +46,19 @@ fn failed(e: cyex_twitch::Error) -> String {
 }
 
 pub async fn mine(app: &AppHandle, account: &str) -> Result<Subs, String> {
+    // V116-37 Mocks builds: the subs mock answers the Subscriptions page too.
+    if let Some(http) = shop::mock(app)? {
+        return api::mine(&http, cyex_twitch::gql::Auth::PUBLIC).await.map_err(failed);
+    }
     let c = call(app, account)?;
     api::mine(&c.http, c.auth()).await.map_err(failed)
 }
 
 pub async fn channel(app: &AppHandle, account: &str, login: &str) -> Result<Option<ChannelSub>, String> {
+    // V116-SG Mocks builds: the subs mock answers, never Twitch with the real sign-in.
+    if let Some(http) = shop::mock(app)? {
+        return api::channel(&http, cyex_twitch::gql::Auth::PUBLIC, login).await.map_err(failed);
+    }
     let c = call(app, account)?;
     let read = api::channel(&c.http, c.auth(), login).await.map_err(failed)?;
     #[cfg(feature = "mocks")]

@@ -112,7 +112,7 @@
     /* V110-A9 Solid: only the toast blurs. */
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
     font-size: 0.85rem;
     pointer-events: auto;
@@ -187,7 +187,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--muted);
   }
   /* V108-F57i A 24 px hit area around the 18 px box; the look stays. */

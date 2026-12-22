@@ -3,6 +3,7 @@
      repeat counts (C2), near-duplicates (F6), the app it came from (C26), translations
      (C17), power-ups (1.42), link cards (C30) and inline whispers (1.26). -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import { getContext } from 'svelte';
 
   import Icon from '../../components/Icon.svelte';
@@ -250,9 +251,9 @@
             alt=""
             data-tip="Message from {from.name}"
             loading="lazy"
-            decoding="async"
+            decoding={imgDecoding()}
           />{:else}<span class="from" data-tip={from ? `Message from ${from.name}` : 'Message from another channel'}></span>{/if}{/if}
-      <Badges badges={lineBadges(m.source, sender.badges)} {channel} userId={sender.id} {look} />
+      <Badges badges={lineBadges(m.source, sender.badges)} {channel} userId={sender.id} login={inWhispers || has('whisper') ? undefined : sender.login} {look} />
       <span
         class="name {paint ?? ''}"
         class:painted={!!paint}
@@ -293,8 +294,9 @@
     padding: 2px 10px;
     /* Text rows are normal height; a row with an emote grows to fit it (the emote sits on
        the text's middle, margins off; V111-43 below). */
-    font: var(--chat-size) / 1.45 var(--chat-font);
+    font: var(--chat-size) / var(--lh) var(--chat-font);
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
     user-select: text;
     content-visibility: auto;
     contain-intrinsic-size: auto calc(1.45 * var(--chat-size) + 4px);
@@ -435,7 +437,7 @@
     margin: 2px 0 0;
     padding: 0 0 0 10px;
     color: var(--dim);
-    line-height: 1.3;
+    line-height: calc(1.3 + var(--lh-add));
     overflow-wrap: anywhere;
   }
   .recipients .rcp {
@@ -448,7 +450,7 @@
     margin: 2px 0 0 10px;
     padding: 0 4px;
     border: 0;
-    border-radius: 3px;
+    border-radius: var(--r-control);
     background: none;
     color: var(--dim);
     font: inherit;
@@ -564,7 +566,7 @@
   .repeat {
     margin-left: 6px;
     padding: 0 4px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: color-mix(in srgb, var(--red) 18%, transparent);
     color: var(--red);
     font: 700 0.8em var(--font-mono);
@@ -603,7 +605,7 @@
   .effect {
     margin: 4px 6px;
     padding: 6px 10px;
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
     isolation: isolate;
     overflow: hidden;
   }
@@ -622,7 +624,7 @@
     content: '';
     position: absolute;
     inset: 4px;
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
     background: var(--bg);
     opacity: 0.88;
   }
@@ -740,6 +742,7 @@
     font-size: 0.82em;
     line-height: 1;
     white-space: nowrap;
+    -webkit-user-select: none;
     user-select: none;
   }
   .del-hidden {
@@ -762,7 +765,7 @@
     display: none;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: 2px;
+    border-radius: var(--r-surface-2);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
   }
   .line:hover .acts,
@@ -777,7 +780,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: 1px;
+    border-radius: var(--r-inner-1);
     color: var(--muted);
   }
   .acts button:hover {
@@ -814,7 +817,7 @@
     z-index: -1;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
   }
   .end-reply > button:hover {
@@ -846,7 +849,7 @@
   }
   .end-reply:global([data-dock]) > button::before {
     inset: 0;
-    border-radius: 2px;
+    border-radius: var(--r-hair-2);
   }
   /* V101-33 Mod mode's buttons, in front of the line. */
   .mods {
@@ -863,7 +866,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
     color: var(--dim);
   }
   .mb:hover {

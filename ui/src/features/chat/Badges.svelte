@@ -2,7 +2,14 @@
      FFZ's bot badge in place of the mod one; then cyex's (V109-B02), 7TV, BTTV, FFZ and the extra sets (V108-N06). Each
      provider and set has its toggle. Unknown Twitch badges are skipped until their catalog loads
      (V108-BD or is read again because it lacks them). -->
+<script module lang="ts">
+  import { emotesIpc } from '../../ipc/emotes';
+  import { JilBadges, type BadgeImage } from '../emotes/jiltv';
+  const jil = new JilBadges(emotesIpc.jiltv);
+</script>
+
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import type { BadgeDef } from '../../ipc/bindings/BadgeDef';
   import type { BadgeInfo } from '../../ipc/bindings/BadgeInfo';
   import type { Look } from '../../ipc/bindings/Look';
@@ -32,11 +39,12 @@
     channel: string;
     /** The sender, for provider badges. */
     userId?: string;
+    login?: string;
     /** V1051-03 The cosmetics preview: draw this look instead of the user's. */
     look?: Look | null;
   }
 
-  let { badges, channel, userId, look: override }: Props = $props();
+  let { badges, channel, userId, login, look: override }: Props = $props();
 
   // V1051-03 The preview stands still with the rest of the menu.
   const still = $derived(focus.still || (override !== undefined && focus.idle));
@@ -46,6 +54,12 @@
   const sets = $derived(settings.v.emotes.badgeSets);
   /** V112-12 cyex.tv's badges have their own switch (`chat.cyextvCosmetics`, with its paints). */
   const cyextvOn = $derived(CYEXTV_READY && settings.v.chat.cyextvCosmetics);
+  let jilBadge = $state.raw<BadgeImage | null>(null);
+  $effect(() => {
+    jilBadge = null;
+    if (!sets.jiltv || !login || override !== undefined) return;
+    return jil.watch(channel.toLowerCase(), login.toLowerCase(), (badge) => (jilBadge = badge));
+  });
   const room = $derived(on.ffz ? rooms.get(channel) : undefined);
   const extra = $derived.by(() => {
     if (!userId && override === undefined) return [];
@@ -112,7 +126,7 @@
     data-tip={b.title}
     data-tip-img={badgeTip(b, still)}
     loading="lazy"
-    decoding="async"
+    decoding={imgDecoding()}
   />
 {/snippet}
 
@@ -137,14 +151,17 @@
           data-tip-img={badgeLarge(b)}
           data-hint={hint(ref, b)}
           loading="lazy"
-          decoding="async"
+          decoding={imgDecoding()}
         />
       {/if}
     {/if}
   {/each}
 {/if}{#each rest as b, i (restKeys[i])}
   {@render provider(b)}
-{/each}
+{/each}{#if sets.jiltv && jilBadge}
+  <img class="badge pale-edge" src={jilBadge[1]} alt={jilBadge[0]} data-tip={jilBadge[0]}
+    data-tip-img={jilBadge[1]} loading="lazy" decoding={imgDecoding()} referrerpolicy="no-referrer" />
+{/if}
 
 <style>
   .badge {
@@ -154,6 +171,6 @@
     vertical-align: -3px;
   }
   .tile {
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-fixed-2);
   }
 </style>

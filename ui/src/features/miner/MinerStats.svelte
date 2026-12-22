@@ -179,7 +179,7 @@
     padding: 10px 12px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .label {
     color: var(--dim);
@@ -197,7 +197,7 @@
     width: 100%;
     height: 120px;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .chart path {
     fill: none;

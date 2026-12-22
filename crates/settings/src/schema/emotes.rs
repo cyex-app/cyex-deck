@@ -39,6 +39,9 @@ pub struct BadgeSets {
     pub dankchat: bool,
     pub homies: bool,
     pub satorino: bool,
+    pub jilchat: bool,
+    pub moltorino: bool,
+    pub jiltv: bool,
 }
 
 /// Where an emote comes from. Emoji (E1) use the emoji itself as id.

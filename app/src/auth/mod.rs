@@ -5,6 +5,8 @@ mod as_account;
 mod keeper;
 pub mod open;
 mod sign_in;
+#[cfg(feature = "mocks")]
+pub mod test_token;
 
 pub use as_account::{gql_auth, gql_auth_or_public, helix_auth};
 pub use sign_in::{
@@ -15,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use cyex_auth::secrets::KeyringStore;
 use cyex_auth::secrets::{MemoryStore, SecretStore};
-use cyex_auth::{AccountView, CyextvSessions, SevenTvTokens, TokenKind, Vault, views};
+use cyex_auth::{AccountView, CyextvSessions, SevenTvTokens, TokenKind, TokenState, Vault, views};
 use cyex_settings::Partition;
 use cyex_settings::schema::Accounts;
 use cyex_twitch::Http;
@@ -54,10 +56,32 @@ pub struct AuthSnapshot {
 /// V103-01 The sign-in's client ID is built in (`clients::SIGN_IN`); a `.env` left in the
 /// app's data folder from before isn't read, and is deleted on start (`paths::remove_old_env`).
 pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    let vault = Vault::new(Arc::new(KeyringStore));
-    for e in vault.load(&accounts(app)) {
-        eprintln!("auth: couldn't read a token: {e}");
+    // L110 Linux: a keyring that was locked at start hands over the tokens once it's unlocked.
+    if !cfg!(windows) {
+        let app = app.clone();
+        cyex_auth::secrets::on_back(move || {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                // Unlocked while the app was still starting: wait for the vault.
+                for _ in 0..150 {
+                    if app.try_state::<Auth>().is_some() {
+                        return reload(&app);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+            });
+        });
     }
+    // L131 Test builds: the mock sign-in, in memory (no keyring, no keeper).
+    let mock = mock_vault(app);
+    let keep = mock.is_none();
+    let vault = mock.unwrap_or_else(|| {
+        let vault = Vault::new(Arc::new(KeyringStore));
+        for e in vault.load(&accounts(app)) {
+            eprintln!("auth: couldn't read a token: {e}");
+        }
+        vault
+    });
     let store: Arc<dyn SecretStore> = if crate::paths::webview(app).is_some() {
         Arc::new(MemoryStore::default())
     } else {
@@ -72,8 +96,20 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         page: Mutex::default(),
         again: Default::default(),
     });
-    keeper::spawn(app.clone());
+    if keep {
+        keeper::spawn(app.clone());
+    }
     Ok(())
+}
+
+#[cfg(feature = "mocks")]
+fn mock_vault(app: &AppHandle) -> Option<Vault> {
+    test_token::vault(app, &accounts(app))
+}
+
+#[cfg(not(feature = "mocks"))]
+fn mock_vault(_: &AppHandle) -> Option<Vault> {
+    None
 }
 
 impl Auth {
@@ -140,9 +176,18 @@ pub fn update_accounts(app: &AppHandle, f: impl FnOnce(&mut Accounts) -> bool) -
 
 pub fn snapshot(app: &AppHandle) -> AuthSnapshot {
     let auth = app.state::<Auth>();
-    AuthSnapshot {
-        accounts: views(&accounts(app), &auth.vault, &auth.seventv, &auth.cyextv, unix_now()),
+    #[allow(unused_mut)]
+    let mut accounts = views(&accounts(app), &auth.vault, &auth.seventv, &auth.cyextv, unix_now());
+    // V116-SG Mocks builds with the subs mock: every account shows the Subscribe and Gift buttons.
+    #[cfg(feature = "mocks")]
+    if crate::subs::shop::mock_on(app) {
+        for a in &mut accounts {
+            if !a.features.contains(&cyex_auth::caps::Feature::Wallet) {
+                a.features.push(cyex_auth::caps::Feature::Wallet);
+            }
+        }
     }
+    AuthSnapshot { accounts }
 }
 
 pub fn notify(app: &AppHandle) {
@@ -184,12 +229,39 @@ pub fn helix_scoped(app: &AppHandle, user_id: &str, scope: &str) -> Option<(Stri
 
 fn token(app: &AppHandle, user_id: &str, kind: TokenKind) -> Option<(String, String)> {
     let auth = app.state::<Auth>();
-    auth.vault
-        .state(user_id, kind)
-        .usable()
+    let expires_at = accounts(app).get(user_id).and_then(|a| kind.meta(a)).and_then(|m| m.expires_at);
+    handed_out(auth.vault.state(user_id, kind), expires_at, unix_now())
         .then(|| auth.vault.secret(user_id, kind))
         .flatten()
         .map(|s| (s.access, s.client_id))
+}
+
+/// V116-29 A token is used while it's usable and not past its end: one that ran out a moment
+/// ago (the keeper checks it within a minute) isn't sent, so no read goes out with it and fails.
+fn handed_out(state: TokenState, expires_at: Option<i64>, now: i64) -> bool {
+    state.usable() && expires_at.is_none_or(|t| t > now)
+}
+
+/// V116-29 Why the account has no usable token of `kind`, for a log line ("not added", "ran out",
+/// "refused by Twitch", "not in the Credential Manager" / Linux "not in the keyring"). Never the
+/// token itself.
+pub fn why_not(app: &AppHandle, user_id: &str, kind: TokenKind) -> &'static str {
+    let Some(meta) = accounts(app).get(user_id).and_then(|a| kind.meta(a)).cloned() else {
+        return "not added";
+    };
+    why_text(app.state::<Auth>().vault.state(user_id, kind), meta.expires_at, unix_now(), cfg!(windows))
+}
+
+/// `why_not`'s words for a token that was added. `windows`: the store is the Credential Manager,
+/// else the desktop's keyring (Secret Service).
+fn why_text(state: TokenState, expires_at: Option<i64>, now: i64, windows: bool) -> &'static str {
+    match state {
+        TokenState::Invalid => "refused by Twitch or ran out",
+        TokenState::Missing if windows => "not in the Credential Manager",
+        TokenState::Missing => "not in the keyring",
+        s if !handed_out(s, expires_at, now) => "ran out",
+        _ => "usable",
+    }
 }
 
 /// After settings were restored from a backup: re-read tokens for the restored list.
@@ -202,4 +274,29 @@ pub fn reload(app: &AppHandle) {
 
 pub fn unix_now() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v116_29_a_token_past_its_end_isnt_sent() {
+        assert!(handed_out(TokenState::Valid, None, 100));
+        assert!(handed_out(TokenState::Valid, Some(101), 100));
+        assert!(!handed_out(TokenState::Valid, Some(100), 100), "ran out this second");
+        assert!(!handed_out(TokenState::Checking, Some(50), 100));
+        assert!(handed_out(TokenState::Offline, Some(200), 100));
+        assert!(!handed_out(TokenState::Invalid, Some(200), 100));
+        assert!(!handed_out(TokenState::Missing, None, 100));
+    }
+
+    #[test]
+    fn v116_29_why_names_the_systems_store() {
+        assert_eq!(why_text(TokenState::Missing, None, 100, true), "not in the Credential Manager");
+        assert_eq!(why_text(TokenState::Missing, None, 100, false), "not in the keyring");
+        assert_eq!(why_text(TokenState::Invalid, None, 100, false), "refused by Twitch or ran out");
+        assert_eq!(why_text(TokenState::Valid, Some(100), 100, false), "ran out");
+        assert_eq!(why_text(TokenState::Valid, Some(200), 100, true), "usable");
+    }
 }

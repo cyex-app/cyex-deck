@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { AccountView } from '../../ipc/bindings/AccountView';
-import { asksConsent, chosen, doneOf, order, pickNeedsSignIn, plan, sessionLine, sevenTvShared, twitchLeft } from './choice.ts';
+import { asksConsent, chosen, doneOf, order, PART_NAME, pickNeedsSignIn, plan, sessionLine, sevenTvShared, twitchLeft } from './choice.ts';
 
 const ok = { source: 'device', expiresAt: null, state: 'valid' } as AccountView['helix'];
 const bad = { source: 'device', expiresAt: null, state: 'invalid' } as AccountView['helix'];
@@ -23,7 +23,7 @@ test('the two tickboxes are named', () => {
   if (p.kind !== 'ask') return;
   assert.deepEqual(p.items.map((i) => i.part), ['seventv', 'twitch']);
   assert.match(p.items[0].label, /^7TV — /);
-  assert.match(p.items[1].label, /^Subscriptions and wallet — /);
+  assert.match(p.items[1].label, /^Payments and subs — /);
 });
 
 test('chosen runs only ticked parts that are not done', () => {
@@ -57,11 +57,23 @@ test('subscriptions and wallet need both of Twitch’s sign-ins', () => {
   assert.deepEqual(twitchLeft({ helix: ok, gql: ok }), []);
 });
 
+/** The `wallet` feature: a working Twitch sign-in (Rust). */
+const W: AccountView['features'] = ['wallet'];
+
 test('7TV counts as done only signed in with consent', () => {
-  const a = (consent: boolean, signedIn: boolean) => ({ helix: ok, gql: ok, seventv: { consent, signedIn, until: null } });
-  assert.deepEqual(doneOf(a(true, true)), { seventv: true, twitch: true });
-  assert.deepEqual(doneOf(a(false, true)), { seventv: false, twitch: true });
-  assert.deepEqual(doneOf(a(true, false)), { seventv: false, twitch: true });
+  const a = (consent: boolean, signedIn: boolean) => ({ features: W, gql: ok, seventv: { consent, signedIn, until: null } });
+  assert.deepEqual(doneOf(a(true, true), true), { seventv: true, twitch: true });
+  assert.deepEqual(doneOf(a(false, true), true), { seventv: false, twitch: true });
+  assert.deepEqual(doneOf(a(true, false), true), { seventv: false, twitch: true });
+});
+
+test('A3 payments and subs are done only with the app window’s Twitch login too', () => {
+  const s7 = { consent: true, signedIn: true, until: null };
+  assert.equal(doneOf({ features: W, gql: ok, seventv: s7 }, false).twitch, false);
+  assert.equal(doneOf({ features: W, gql: null, seventv: s7 }, true).twitch, false);
+  assert.equal(doneOf({ features: [], gql: ok, seventv: s7 }, true).twitch, false, 'no working Twitch sign-in');
+  assert.equal(doneOf({ features: W, gql: ok, seventv: s7 }, true).twitch, true);
+  assert.equal(PART_NAME.twitch, 'Payments and subs');
 });
 
 test('a both option without consent shows it, and its click gives it', () => {
@@ -78,7 +90,7 @@ test('7TV follows Open in', () => {
 
 test('V113-14 one line about the kept Twitch login, only where it matters', () => {
   assert.match(sessionLine('browser', ['seventv'], false) ?? '', /browser’s login/);
-  assert.match(sessionLine('browser', ['twitch', 'seventv'], false) ?? '', /keeps it/);
+  assert.match(sessionLine('browser', ['twitch', 'seventv'], false) ?? '', /once, in the app/);
   assert.match(sessionLine('app', ['twitch', 'seventv'], false) ?? '', /once/);
   // A kept login, no 7TV, or 7TV alone in an app window: nothing to say.
   assert.equal(sessionLine('browser', ['seventv'], true), null);

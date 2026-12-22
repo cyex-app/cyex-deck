@@ -64,7 +64,7 @@
   <Toggle label="Block ads" checked={p.blockAds} onchange={(v) => settings.patch('player', { blockAds: v })} />
 </Row>
 
-<Row setting="player.lowLatency" label="Low latency" hint="A few seconds behind the stream instead of about ten.">
+<Row setting="player.lowLatency" needs="lowLatency" label="Low latency" hint="A few seconds behind the stream instead of about ten.">
   <Toggle label="Low latency" checked={p.lowLatency} onchange={(v) => settings.patch('player', { lowLatency: v })} />
 </Row>
 
@@ -104,7 +104,6 @@
   setting="player:proxy"
   label="Ad-block proxy"
   hint="When no clean copy is found, streams load through this HTTP proxy, e.g. one in a country without ads."
-  stacked
 >
   {#if proxy}
     <span class="current">Using {proxy}</span>
@@ -130,6 +129,7 @@
   }
   .wide {
     width: 320px;
+    max-width: 100%;
   }
   .current {
     font-family: var(--font-mono);

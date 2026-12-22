@@ -121,7 +121,7 @@
     display: grid;
     grid-template-rows: repeat(7, 1fr);
     gap: 3px;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .grid:focus-visible {
     outline: 2px solid var(--focus-ring);
@@ -139,7 +139,7 @@
     aspect-ratio: 1;
     min-height: 10px;
     max-height: 28px;
-    border-radius: 2px;
+    border-radius: var(--r-hair-2);
   }
   .grid .cell.on {
     box-shadow: 0 0 0 2px var(--focus-ring);

@@ -66,9 +66,16 @@
   const helpers = $derived(((miner.status?.channels ?? []) as Helper[]).filter((c) => c.helperFor));
   const dropKeys = $derived(uniqueKeys(miner.status?.drops ?? [], (d) => d.name + d.game));
   // V107-R8 While off, what the view's own lookup found.
-  const info = $derived(
-    idle ? miner.peeked : new Map((miner.status?.channels ?? []).map((c) => [c.id, c])),
-  );
+  // V117-11 Running, skipped follows aren't in the status: their looked-up rows fill in.
+  const info = $derived.by(() => {
+    if (idle) return miner.peeked;
+    const m = new Map((miner.status?.channels ?? []).map((c) => [c.id, c]));
+    for (const c of s.skip) {
+      const p = miner.peeked.get(c.id);
+      if (p && !m.has(c.id)) m.set(c.id, p);
+    }
+    return m;
+  });
   // V107-R8b Runs again when a channel is added: Rust looks up just the new ones.
   const listed = $derived([...s.starred, ...s.channels, ...s.skip].map((c) => c.id).join());
   $effect(() => {
@@ -132,6 +139,7 @@
   let text = $state('');
   let picked = $state<ChannelInfo | null>(null);
   let box = $state<HTMLElement>();
+  let addRow = $state<HTMLElement>();
 
   const strip = (c: { id: string; login: string; name: string }): TabChannel => ({
     id: c.id,
@@ -311,9 +319,9 @@
     {#if listIgnored(s.source, s.channels.length)}
       <p class="hint">Only your follows are mined now, not this list. Watch priority can mine both.</p>
     {/if}
-    <div class="add">
-      <!-- V108-F12 (S3-01) Esc closes the suggestions. -->
-      <div class="picker" role="presentation" onkeydown={(e) => { if (e.key === 'Escape' && text) { e.stopPropagation(); text = ''; } }}><ChannelPicker bind:text bind:picked onsubmit={() => void add()} /></div>
+    <div class="add" bind:this={addRow}>
+      <!-- V108-F12 (S3-01) Esc closes the suggestions. V116-23 They float, so the table below never moves. -->
+      <div class="picker" role="presentation" onkeydown={(e) => { if (e.key === 'Escape' && text) { e.stopPropagation(); text = ''; } }}><ChannelPicker float row={addRow} bind:text bind:picked onsubmit={() => void add()} /></div>
       <Button disabled={!picked} onclick={() => void add()}>Add</Button>
     </div>
   {:else}
@@ -471,7 +479,7 @@
     padding: 4px 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     color: inherit;
     font: inherit;
     white-space: nowrap;
@@ -550,7 +558,7 @@
   .bar {
     height: 6px;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     overflow: hidden;
   }
   .bar span {

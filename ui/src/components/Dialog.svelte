@@ -113,7 +113,7 @@
     flex-direction: column;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-dialog);
     box-shadow: var(--shadow-dialog);
   }
   /* Only the dialog box itself; what's inside keeps its ring. */
@@ -130,8 +130,13 @@
     justify-content: space-between;
     padding: 10px 8px 4px 16px;
   }
+  /* V116-SG A long title (a channel name) cuts instead of running out of the box. */
   h2 {
+    min-width: 0;
     margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .body {
     min-height: 0;

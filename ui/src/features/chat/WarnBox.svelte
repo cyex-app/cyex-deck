@@ -76,7 +76,7 @@
     padding: 6px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
   }
   .field {
@@ -88,7 +88,7 @@
     padding: 0 12px;
     background: var(--elevated-2);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font: inherit;
     font-weight: 600;

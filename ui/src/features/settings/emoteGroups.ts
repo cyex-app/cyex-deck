@@ -87,6 +87,8 @@ export const GROUPS: Group[] = [
 
 /** The 7TV paint outline: a detail of Name paints, not counted by the group. */
 export const OUTLINE_ID = 'chat.paints.outlineLight';
+/** V116-16 Where 7TV pictures load from: in the 7TV group, not one of its switches. */
+export const SEVENTV_CDN_ID = 'chat.seventvCdn';
 
 export function read(v: Values, c: Child): boolean {
   let at: unknown = v[c.part];
@@ -96,7 +98,7 @@ export function read(v: Values, c: Child): boolean {
 
 /** The group a setting sits in, for the search to open it. */
 export function groupOf(id: string): Group | undefined {
-  if (id === OUTLINE_ID) return GROUPS.find((g) => g.key === 'seventv');
+  if (id === OUTLINE_ID || id === SEVENTV_CDN_ID) return GROUPS.find((g) => g.key === 'seventv');
   return GROUPS.find((g) => g.children.some((c) => c.id === id));
 }
 
@@ -121,7 +123,8 @@ export const masterOn = (v: Values, g: Group): boolean => g.children.some((c) =>
 export function masterStates(g: Group, on: boolean, before?: Record<string, boolean>): [Child, boolean][] {
   if (!on) return g.children.map((c) => [c, false]);
   const kept = g.children.filter((c) => before?.[c.id]);
-  const back = kept.length ? kept : g.children;
+  // Channel-scoped JilTV requests share logins. A blanket enable must not opt in.
+  const back = kept.length ? kept : g.children.filter((c) => c.id !== 'emotes.badgeSets.jiltv');
   return g.children.map((c) => [c, back.includes(c)]);
 }
 

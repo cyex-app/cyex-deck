@@ -59,6 +59,16 @@ const authOnly = () => {
       break;
     }
   }
+  // V116-SG12 A login over another page (Twitch's modal): the fixed box round the card that
+  // covers the window is its backdrop.
+  const cardBox = document.querySelector('.cyex-auth-card');
+  let scrim = null;
+  for (let c = cardBox && cardBox.parentElement; c && c !== document.body; c = c.parentElement) {
+    const r = c.getBoundingClientRect();
+    if (getComputedStyle(c).position === 'fixed' && r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9) { scrim = c; break; }
+  }
+  document.querySelectorAll('.cyex-auth-scrim').forEach((o) => o !== scrim && o.classList.remove('cyex-auth-scrim'));
+  if (scrim) scrim.classList.add('cyex-auth-scrim');
   let card = field;
   for (let i = 0; i < 14 && card.parentElement && card.parentElement !== document.body; i++) {
     card = card.parentElement;
@@ -149,6 +159,17 @@ fn moved(old: Option<(f64, f64)>, new: (f64, f64)) -> bool {
     old.is_none_or(|o| (o.0 - new.0).abs() >= STEP || (o.1 - new.1).abs() >= STEP)
 }
 
+/// The page's card as `Runtime.evaluate` answers it. L44 WebKitGTK has no protocol: the same
+/// script runs through `run_script` and its result is wrapped to the same shape.
+async fn measure(w: &WebviewWindow) -> Option<String> {
+    if cfg!(windows) {
+        let params = format!(r#"{{"expression":{},"returnByValue":true}}"#, Value::String(MEASURE.into()));
+        return crate::sys::devtools::call(w, "Runtime.evaluate", params).await;
+    }
+    let value = crate::sys::run_script(w, MEASURE).await?;
+    Some(format!(r#"{{"result":{{"value":{value}}}}}"#))
+}
+
 fn parse(answer: &str) -> Option<(f64, f64)> {
     let v: Value = serde_json::from_str(answer).ok()?;
     let inner = v.pointer("/result/value")?.as_str()?;
@@ -176,8 +197,7 @@ pub fn follow(app: &AppHandle, label: String, rest: (f64, f64), until: std::time
             if std::time::Instant::now() > end {
                 return;
             }
-            let params = format!(r#"{{"expression":{},"returnByValue":true}}"#, Value::String(MEASURE.into()));
-            let Some(answer) = crate::sys::devtools::call(&w, "Runtime.evaluate", params).await else {
+            let Some(answer) = measure(&w).await else {
                 continue;
             };
             let Some(card) = parse(&answer) else {

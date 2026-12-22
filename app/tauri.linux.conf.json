@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["appimage", "deb", "rpm"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ],
+    "category": "Video",
+    "shortDescription": "A light Twitch viewer",
+    "longDescription": "Watch Twitch streams, chat and clips in one small native window.",
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
+      "deb": {
+        "section": "video",
+        "desktopTemplate": "installer/linux/tauri-entry.desktop",
+        "files": {
+          "/usr/share/applications/app.cyex.deck.desktop": "installer/linux/app.cyex.deck.desktop"
+        },
+        "depends": [
+          "libwebkit2gtk-4.1-0 (>= 2.42)",
+          "libc6 (>= 2.34)",
+          "libgtk-3-0",
+          "libayatana-appindicator3-1",
+          "libsecret-1-0",
+          "gstreamer1.0-plugins-base",
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-bad",
+          "gstreamer1.0-libav"
+        ],
+        "recommends": ["gnome-keyring"]
+      },
+      "rpm": {
+        "desktopTemplate": "installer/linux/tauri-entry.desktop",
+        "files": {
+          "/usr/share/applications/app.cyex.deck.desktop": "installer/linux/app.cyex.deck.desktop"
+        },
+        "depends": [
+          "webkit2gtk4.1 >= 2.42",
+          "gtk3",
+          "libayatana-appindicator-gtk3",
+          "libsecret",
+          "gstreamer1-plugins-base",
+          "gstreamer1-plugins-good",
+          "gstreamer1-plugins-bad-free"
+        ],
+        "recommends": [
+          "gstreamer1-plugin-openh264",
+          "gstreamer1-libav",
+          "gnome-keyring"
+        ]
+      }
+    }
+  }
+}

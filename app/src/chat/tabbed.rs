@@ -1,7 +1,7 @@
 //! V116-11 Whether a channel is open somewhere in the app: a tab's chat (shown, folded away
 //! or asleep: the tab list says so, not what is mounted), or a chat view in any window (a
-//! `#channel` window, a pop-out). A global mention from such a channel belongs to that chat
-//! and its tab, not to the Global mentions list. Rooms only the miner sits in don't count.
+//! `#channel` window, a pop-out). Rooms only the miner sits in don't count. V117-04 A ping
+//! needs this (or a shown feed); V117-16 Global mentions no longer leave such channels out.
 
 use cyex_settings::Partition;
 use cyex_settings::schema::{TabChannel, Tabs};
@@ -94,10 +94,11 @@ mod tests {
         assert!(!in_tabs(&Tabs::default(), Some("42"), "satxris"));
     }
 
-    // V116-13 A word only the Global mentions list has, in a channel open here: the tab lights up
-    // as for a mention, in the row's colour, and counts it once. Not open: a plain message.
+    // V116-13 A word only the Global mentions list has: the tab lights up as for a mention, in
+    // the row's colour, and counts it once. V117-16 Also in a chat that wasn't open when the line
+    // came (the old "not open: a plain message" is gone): it shows that way once opened.
     #[test]
-    fn v116_13_an_open_chat_counts_a_global_word_as_its_mention() {
+    fn v117_16_a_chat_counts_a_global_word_as_its_mention() {
         use std::sync::Arc;
 
         use cyex_chat::build::Me;
@@ -118,13 +119,9 @@ mod tests {
             ..Highlights::default()
         };
         let raw = "@id=m1;user-id=7;room-id=42;tmi-sent-ts=1000 :u7!u@u PRIVMSG #satxris :I just have cyex";
-        let news_of = |home: bool| {
-            let mut r = cyex_chat::Room::new("satxris", Some(Me::new("1", "me", "Me")));
-            r.set_rules(Arc::new(Rules::new(&h)));
-            r.set_home(home);
-            news(&r.handle_line(&Line::parse(raw).unwrap(), 1_000, &NoEmotes))
-        };
-        assert_eq!(news_of(true), News { level: Unread::Mention, mentions: 1, color: Some(0xaa0000) });
-        assert_eq!(news_of(false), News { level: Unread::Message, mentions: 0, color: None });
+        let mut r = cyex_chat::Room::new("satxris", Some(Me::new("1", "me", "Me")));
+        r.set_rules(Arc::new(Rules::new(&h)));
+        let lit = news(&r.handle_line(&Line::parse(raw).unwrap(), 1_000, &NoEmotes));
+        assert_eq!(lit, News { level: Unread::Mention, mentions: 1, color: Some(0xaa0000) });
     }
 }

@@ -302,8 +302,9 @@ impl Protocol for Hermes {
             "welcome" => match self.token.as_ref() {
                 None => Step::Continue,
                 Some(token) => match token() {
-                    Some(t) => Step::Reply(authenticate(&t)),
-                    None => Step::Reconnect,
+                    // L131 The mock sign-in's token never goes to Twitch.
+                    Some(t) if !crate::http::is_test_token(&t) => Step::Reply(authenticate(&t)),
+                    _ => Step::Reconnect,
                 },
             },
             "authenticateResponse" => match frame.authenticate_response.as_ref().map(|r| r.result.as_str()) {
@@ -446,6 +447,14 @@ mod tests {
         let bad = r#"{"id":"c","type":"authenticateResponse","authenticateResponse":{"result":"error","error":"bad"}}"#;
         assert!(matches!(h.read(bad, &tx), Step::Reconnect));
         assert!(!Hermes::anonymous().gated());
+    }
+
+    #[test]
+    fn l131_the_mock_sign_in_is_never_sent() {
+        let mut h = Hermes::signed_in(Box::new(|| Some("cyex-test-abc".into())));
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let welcome = r#"{"id":"a","type":"welcome","welcome":{"keepaliveSec":15,"sessionId":"s"}}"#;
+        assert!(matches!(h.read(welcome, &tx), Step::Reconnect));
     }
 
     #[test]

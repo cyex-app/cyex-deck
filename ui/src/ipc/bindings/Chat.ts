@@ -15,6 +15,7 @@ import type { NameStyle } from "./NameStyle";
 import type { Overlay } from "./Overlay";
 import type { PaintToggles } from "./PaintToggles";
 import type { PauseKey } from "./PauseKey";
+import type { SevenTvCdn } from "./SevenTvCdn";
 import type { ShortenLinks } from "./ShortenLinks";
 import type { SuggestStyle } from "./SuggestStyle";
 import type { Timestamps } from "./Timestamps";
@@ -47,6 +48,10 @@ bttvEmotes: boolean,
  * V110-E13 FFZ emotes, as `seventv_emotes`.
  */
 ffzEmotes: boolean, 
+/**
+ * V116-16 Where 7TV's pictures (emotes, badges, paints, profile pictures) load from.
+ */
+seventvCdn: SevenTvCdn, 
 /**
  * V112-01 cyex.tv emotes, as `seventv_emotes`.
  */

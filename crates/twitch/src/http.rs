@@ -23,6 +23,20 @@ pub const BROWSER_AGENT: &str =
 pub(crate) const MOCK_TOKEN: &str = "mock-token";
 pub(crate) const MOCK_CLIENT: &str = "mock-client";
 
+/// L131 The mock sign-in's tokens (test builds, `CYEX_TWITCH_TEST_TOKEN`) start with this. Such a
+/// token never leaves for Twitch: Helix, GQL, id.twitch.tv and Hermes send nothing real with it
+/// ([`NOWHERE`] or a local mock instead, which gets `mock-token`), and IRC takes it only to the chat mock.
+pub const TEST_TOKEN_PREFIX: &str = "cyex-test-";
+
+/// L131 Whether `token` is the mock sign-in's.
+pub fn is_test_token(token: &str) -> bool {
+    token.starts_with(TEST_TOKEN_PREFIX)
+}
+
+/// L131 Where a call with the mock sign-in's token goes instead of Twitch: nothing listens on
+/// port 0, so it fails at once.
+pub(crate) const NOWHERE: &str = "http://127.0.0.1:0";
+
 impl Http {
     pub fn new() -> Result<Self> {
         Self::build(None)
@@ -320,13 +334,43 @@ const MAX_BODY: usize = 32 << 20;
 /// V110-F85 [`limited`] with a running size limit: `Error::Api` 413 once the body passes
 /// `max`, without having buffered more than `max` plus one chunk. Errors never carry the URL.
 async fn limited_to(req: RequestBuilder, max: usize) -> (Result<Vec<u8>>, Option<RateLimit>) {
-    let mut res = match req.send().await {
+    let (client, req) = req.build_split();
+    let req = match req {
         Ok(r) => r,
         Err(e) => return (Err(Error::Network(e.without_url())), None),
     };
+    // V117-03 Helix calls share the account's points bucket.
+    if let Some(key) = crate::helix::limit::key_of(&req) {
+        return crate::helix::limit::send(&client, req, key, max).await;
+    }
+    once(&client, req, max).await
+}
+
+/// One try of a built request, read up to `max` bytes.
+pub(crate) async fn once(client: &reqwest::Client, req: reqwest::Request, max: usize) -> (Result<Vec<u8>>, Option<RateLimit>) {
+    // V116-42 The host and the time, for the debug report's failed requests (no URL kept).
+    let host = req.url().host_str().unwrap_or("").to_owned();
+    let helix = req.url().path().starts_with("/helix/");
+    let t0 = std::time::Instant::now();
+    let failed = |status: u16| cyex_core::netlog::failed(&host, status, t0.elapsed().as_millis() as u64);
+    let mut res = match client.execute(req).await {
+        Ok(r) => r,
+        Err(e) => {
+            failed(0);
+            return (Err(Error::Network(e.without_url())), None);
+        }
+    };
     let status = res.status();
     let limit = RateLimit::read(res.headers());
+    // V117-03 A Helix 429 is logged once its body is read (the kind and Twitch's message go with it).
+    let late = helix && status.as_u16() == 429;
+    if !status.is_success() && !late {
+        failed(status.as_u16());
+    }
     if res.content_length().is_some_and(|n| n > max as u64) {
+        if late {
+            failed(429);
+        }
         return (Err(too_big()), limit);
     }
     let mut body = Vec::new();
@@ -334,12 +378,23 @@ async fn limited_to(req: RequestBuilder, max: usize) -> (Result<Vec<u8>>, Option
         match res.chunk().await {
             Ok(Some(chunk)) => {
                 if !push_within(&mut body, &chunk, max) {
+                    if late {
+                        failed(429);
+                    }
                     return (Err(too_big()), limit);
                 }
             }
             Ok(None) => break,
-            Err(e) => return (Err(Error::Network(e.without_url())), limit),
+            Err(e) => {
+                if late {
+                    failed(429);
+                }
+                return (Err(Error::Network(e.without_url())), limit);
+            }
         }
+    }
+    if late && cyex_core::netlog::is_on() {
+        cyex_core::netlog::failed_with(&host, 429, t0.elapsed().as_millis() as u64, Some(rate_detail(limit, &body)));
     }
     let out = if status.is_success() {
         Ok(body)
@@ -347,6 +402,17 @@ async fn limited_to(req: RequestBuilder, max: usize) -> (Result<Vec<u8>>, Option
         Err(Error::api(status.as_u16(), &body))
     };
     (out, limit)
+}
+
+/// V117-03 What a Helix 429 was: `bucket` when no points were left, `cap` when some were
+/// (an EventSub cost cap), and Twitch's short message.
+pub(crate) fn rate_detail(limit: Option<RateLimit>, body: &[u8]) -> cyex_core::netlog::Detail {
+    let kind = limit.map(|l| if l.remaining == 0 { "bucket" } else { "cap" });
+    let msg = match Error::api(429, body) {
+        Error::Api { message, .. } => message,
+        _ => String::new(),
+    };
+    cyex_core::netlog::Detail::new(kind, &msg)
 }
 
 fn too_big() -> Error {
@@ -369,7 +435,19 @@ pub(crate) fn push_within(body: &mut Vec<u8>, chunk: &[u8], max: usize) -> bool 
 mod tests {
     use reqwest::header::{HeaderMap, HeaderValue};
 
-    use super::{Http, RateLimit, push_within};
+    use super::{Http, RateLimit, push_within, rate_detail};
+
+    #[test]
+    fn v117_03_a_429_says_bucket_or_cap_and_keeps_a_short_message() {
+        let body = br#"{"error":"Too Many Requests","status":429,"message":"Ratelimit exceeded"}"#;
+        let lim = |remaining| Some(RateLimit { limit: 800, remaining, reset: 1 });
+        let d = rate_detail(lim(0), body);
+        assert_eq!((d.kind, d.msg.as_str()), (Some("bucket"), "Ratelimit exceeded"));
+        assert_eq!(rate_detail(lim(37), body).kind, Some("cap"));
+        assert_eq!(rate_detail(None, body).kind, None);
+        let long = format!(r#"{{"message":"{}"}}"#, "y".repeat(500));
+        assert_eq!(rate_detail(lim(0), long.as_bytes()).msg.chars().count(), 120);
+    }
 
     #[test]
     fn v110_f85_a_body_is_refused_past_the_limit_without_being_kept() {

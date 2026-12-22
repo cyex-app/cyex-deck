@@ -14,6 +14,8 @@ mod cyextv_lines;
 mod cyextv_live;
 pub mod edit;
 mod extra;
+pub use extra::badge_note;
+pub mod jiltv;
 mod ffz_watch;
 mod live;
 mod load;
@@ -196,6 +198,7 @@ pub fn init(app: &AppHandle) {
     looks::spawn(app.clone());
     cyextv::spawn(app.clone());
     cyextv_avatars::init(app);
+    app.manage(jiltv::Cache::default());
     extra::init(app);
     cyex::init(app);
     ffz_watch::init(app);

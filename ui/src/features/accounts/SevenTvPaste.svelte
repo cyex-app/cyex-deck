@@ -171,7 +171,7 @@
     padding: 10px 12px;
     background: var(--bg);
     border: 1px solid var(--accent-border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .paste.bare {
     margin: 0;
@@ -247,11 +247,12 @@
     overflow-x: auto;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font-family: var(--font-mono);
     font-size: 0.8rem;
     white-space: nowrap;
+    -webkit-user-select: all;
     user-select: all;
   }
   .way {

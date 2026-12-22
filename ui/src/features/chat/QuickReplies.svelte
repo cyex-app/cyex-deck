@@ -49,11 +49,10 @@
     place-items: center;
     width: 30px;
     height: 30px;
-    margin-bottom: 1px;
     padding: 0;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     color: var(--muted);
   }
   .quick:hover {

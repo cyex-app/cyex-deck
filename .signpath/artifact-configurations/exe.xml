@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration, slug "exe" (.github/workflows/release-windows.yml).
+  The app exe, uploaded by actions/upload-artifact (a zip with the one file). The metadata is
+  what tauri-build writes into the exe; the version comes from the workflow's `version` parameter.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="cyex-deck.exe" product-name="cyex deck" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

@@ -137,7 +137,7 @@
   code {
     padding: 1px 5px;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-size: 0.75rem;
   }
 </style>

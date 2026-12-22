@@ -13,7 +13,8 @@ import { emotesIpc } from '../../ipc/emotes';
 import { applyAnswer, applyPushed } from './lookMap';
 import { CappedMap } from '../../lib/capped';
 import { paintClassOf } from './paintGate';
-import { loadAll, loadPicture, paintUrls } from './paintPics';
+import { loadAll, loadPicture, paintOn, paintUrls } from './paintPics';
+import { loadVia } from '../../lib/sevenTvCdn';
 
 const BATCH_MS = 60;
 /** V114 Paints known but not drawn, and paint names, kept at most. 7TV has a few hundred paints, so
@@ -95,7 +96,7 @@ class LooksStore {
     };
   }
 
-  /** V108-N06 A badge set came in or went out: everyone drawn asks again. */
+  /** A change to the cross-provider artwork map can affect any cached look. */
   private refresh() {
     for (const id of this.users.keys()) this.queue.add(id);
     if (this.queue.size) this.timer ??= setTimeout(() => this.flush(), BATCH_MS);
@@ -126,7 +127,16 @@ class LooksStore {
   /** `pushed`: a change from Rust. Only users already drawn here are kept (V107-M4). */
   private apply(l: Looks, pushed: boolean) {
     this.note(l.paints);
-    for (const b of l.badges) this.badges.set(`${b.provider}:${b.id}`, b);
+    for (const b of l.badges) {
+      const key = b.provider + ':' + b.id;
+      const prev = this.badges.get(key);
+      if (!prev || prev.title !== b.title || prev.image1x !== b.image1x ||
+          prev.image2x !== b.image2x || prev.image4x !== b.image4x ||
+          prev.imageLarge !== b.imageLarge || prev.stillLarge !== b.stillLarge ||
+          prev.still !== b.still || prev.color !== b.color || prev.replaces !== b.replaces) {
+        this.badges.set(key, b);
+      }
+    }
     if (pushed) applyPushed(this.users, l.users);
     else applyAnswer(this.users, l.users);
   }
@@ -156,12 +166,19 @@ class LooksStore {
       this.pending.delete(p.id);
       // 1.37 Picture paints wait for their pictures (paintPics.ts); a failed CSS picture never recovers.
       const urls = paintUrls(p);
-      if (urls.length)
-        void loadAll(urls, loadPicture, sleep).then(() => {
-          this.addRules(p);
+      if (urls.length) {
+        // V116-16 From the picked host; a picture the mirror misses comes from 7TV's (sevenTvCdn.ts).
+        const used = new Map<string, string>();
+        const load = async (u: string) => {
+          const got = await loadVia(u, loadPicture);
+          if (got) used.set(u, got);
+          return !!got;
+        };
+        void loadAll(urls, load, sleep).then(() => {
+          this.addRules(paintOn(p, used));
           this.readyTick++;
         });
-      else this.addRules(p);
+      } else this.addRules(p);
       any = true;
     }
     return any;

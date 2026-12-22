@@ -1,0 +1,358 @@
+{
+ "data": {
+  "requestInfo": {
+   "countryCode": "CH"
+  },
+  "currentUser": null,
+  "badges": [
+   {
+    "setID": "sub-gifter",
+    "version": "1",
+    "title": "1 Gift",
+    "imageURL": "https://static-cdn.jtvnw.net/badges/v1/sub-gifter-1/2"
+   },
+   {
+    "setID": "sub-gifter",
+    "version": "5",
+    "title": "5 Gifts",
+    "imageURL": "https://static-cdn.jtvnw.net/badges/v1/sub-gifter-5/2"
+   },
+   {
+    "setID": "sub-gifter",
+    "version": "10",
+    "title": "10 Gifts",
+    "imageURL": "https://static-cdn.jtvnw.net/badges/v1/sub-gifter-10/2"
+   },
+   {
+    "setID": "sub-gifter",
+    "version": "25",
+    "title": "25 Gifts",
+    "imageURL": "https://static-cdn.jtvnw.net/badges/v1/sub-gifter-25/2"
+   },
+   {
+    "setID": "premium",
+    "version": "1",
+    "title": "Prime",
+    "imageURL": "https://static-cdn.jtvnw.net/badges/v1/premium-1/2"
+   }
+  ],
+  "user": {
+   "id": "1",
+   "login": "mockchan",
+   "displayName": "MockChan",
+   "profileImageURL": null,
+   "liveFollowerGiftRecipientsCount": null,
+   "broadcastBadges": [
+    {
+     "setID": "subscriber",
+     "version": "0",
+     "title": "Subscriber",
+     "imageURL": "https://static-cdn.jtvnw.net/badges/v1/subscriber-0/2"
+    },
+    {
+     "setID": "subscriber",
+     "version": "3",
+     "title": "3-Month",
+     "imageURL": "https://static-cdn.jtvnw.net/badges/v1/subscriber-3/2"
+    },
+    {
+     "setID": "subscriber",
+     "version": "12",
+     "title": "1-Year",
+     "imageURL": "https://static-cdn.jtvnw.net/badges/v1/subscriber-12/2"
+    },
+    {
+     "setID": "subscriber",
+     "version": "6",
+     "title": "6-Month",
+     "imageURL": "https://static-cdn.jtvnw.net/badges/v1/subscriber-6/2"
+    },
+    {
+     "setID": "subscriber",
+     "version": "2003",
+     "title": "T2 3-Month",
+     "imageURL": "https://static-cdn.jtvnw.net/badges/v1/subscriber-2003/2"
+    }
+   ],
+   "self": null,
+   "subscriptionProducts": [
+    {
+     "id": "p3000",
+     "name": "mockchan_3000",
+     "tier": "3000",
+     "hasAdFree": true,
+     "hasGifs": true,
+     "emotes": [
+      {
+       "id": "e30",
+       "token": "mockEmote30",
+       "assetType": "STATIC"
+      }
+     ],
+     "emoteModifiers": [],
+     "self": null,
+     "offers": null,
+     "gifting": {
+      "standard": [
+       {
+        "offer": {
+         "id": "g3-1",
+         "tagBindings": [],
+         "quantity": {
+          "min": 1,
+          "max": 1
+         },
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 2999,
+             "total": 2999
+            },
+            "plan": {
+             "interval": {
+              "duration": 1,
+              "unit": "MONTHS"
+             }
+            }
+           }
+          }
+         },
+         "promotion": null
+        }
+       }
+      ],
+      "community": null
+     }
+    },
+    {
+     "id": "p1000",
+     "name": "mockchan",
+     "tier": "1000",
+     "hasAdFree": true,
+     "hasGifs": false,
+     "emotes": [
+      {
+       "id": "e1",
+       "token": "mockEmote1",
+       "assetType": "STATIC"
+      },
+      {
+       "id": "e2",
+       "token": "mockEmote2",
+       "assetType": "STATIC"
+      },
+      {
+       "id": "e3",
+       "token": "mockEmote3",
+       "assetType": "ANIMATED"
+      }
+     ],
+     "emoteModifiers": [],
+     "self": null,
+     "offers": null,
+     "gifting": {
+      "standard": [
+       {
+        "offer": {
+         "id": "g1-1",
+         "tagBindings": [],
+         "quantity": {
+          "min": 1,
+          "max": 1
+         },
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 699,
+             "total": 699
+            },
+            "plan": {
+             "interval": {
+              "duration": 1,
+              "unit": "MONTHS"
+             }
+            }
+           }
+          }
+         },
+         "promotion": null
+        }
+       },
+       {
+        "offer": {
+         "id": "g1-12",
+         "tagBindings": [],
+         "quantity": {
+          "min": 1,
+          "max": 1
+         },
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 7188,
+             "total": 7188
+            },
+            "plan": {
+             "interval": {
+              "duration": 12,
+              "unit": "MONTHS"
+             }
+            }
+           }
+          }
+         },
+         "promotion": null
+        }
+       },
+       {
+        "offer": {
+         "id": "g1-6",
+         "tagBindings": [],
+         "quantity": {
+          "min": 1,
+          "max": 1
+         },
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 4194,
+             "total": 4194
+            },
+            "plan": {
+             "interval": {
+              "duration": 6,
+              "unit": "MONTHS"
+             }
+            }
+           }
+          }
+         },
+         "promotion": null
+        }
+       },
+       {
+        "offer": {
+         "id": "g1-6b",
+         "tagBindings": [],
+         "quantity": {
+          "min": 1,
+          "max": 1
+         },
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 4194,
+             "total": 4194
+            },
+            "plan": {
+             "interval": {
+              "duration": 6,
+              "unit": "MONTHS"
+             }
+            }
+           }
+          }
+         },
+         "promotion": null
+        }
+       },
+       {
+        "offer": {
+         "id": "credit",
+         "tagBindings": [],
+         "quantity": {
+          "min": 1,
+          "max": 1
+         },
+         "listing": {
+          "chargeModel": {
+           "internal": null
+          }
+         },
+         "promotion": null
+        }
+       }
+      ],
+      "community": null
+     }
+    },
+    {
+     "id": "p2000",
+     "name": "mockchan_2000",
+     "tier": "2000",
+     "hasAdFree": true,
+     "hasGifs": false,
+     "emotes": [
+      {
+       "id": "e20",
+       "token": "mockEmote20",
+       "assetType": "STATIC"
+      },
+      {
+       "id": "e21",
+       "token": "mockEmote21",
+       "assetType": "STATIC"
+      }
+     ],
+     "emoteModifiers": [
+      {
+       "code": "HF",
+       "name": "Flipped"
+      }
+     ],
+     "self": null,
+     "offers": null,
+     "gifting": {
+      "standard": [
+       {
+        "offer": {
+         "id": "g2-1",
+         "tagBindings": [],
+         "quantity": {
+          "min": 1,
+          "max": 1
+         },
+         "listing": {
+          "chargeModel": {
+           "internal": {
+            "previewPrice": {
+             "currency": "CHF",
+             "exponent": 2,
+             "price": 1099,
+             "total": 1099
+            },
+            "plan": {
+             "interval": {
+              "duration": 1,
+              "unit": "MONTHS"
+             }
+            }
+           }
+          }
+         },
+         "promotion": null
+        }
+       }
+      ],
+      "community": null
+     }
+    }
+   ]
+  }
+ }
+}

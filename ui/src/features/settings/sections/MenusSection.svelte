@@ -108,7 +108,7 @@
     margin-left: 8px;
     padding: 0 6px;
     background: var(--accent-dim);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--accent-text);
     font-size: 0.72rem;
     font-weight: 600;

@@ -246,7 +246,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
   }
   .act:hover,
@@ -283,7 +283,7 @@
     padding: 0 4px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
     font-size: 0.75rem;
     font-weight: 600;
@@ -305,7 +305,7 @@
   .seg {
     display: inline-flex;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     overflow: hidden;
   }
   .seg button {
@@ -354,7 +354,7 @@
     padding: 0 10px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font-size: 0.8rem;
   }

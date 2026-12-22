@@ -200,7 +200,7 @@
     padding: 0;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .time {
     color: var(--muted);

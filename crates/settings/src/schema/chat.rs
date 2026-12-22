@@ -60,6 +60,8 @@ pub struct Chat {
     pub bttv_emotes: bool,
     /// V110-E13 FFZ emotes, as `seventv_emotes`.
     pub ffz_emotes: bool,
+    /// V116-16 Where 7TV's pictures (emotes, badges, paints, profile pictures) load from.
+    pub seventv_cdn: SevenTvCdn,
     /// V112-01 cyex.tv emotes, as `seventv_emotes`.
     pub cyextv_emotes: bool,
     /// V112-12 cyex.tv paints and badges on other people's names. Off: they aren't looked up.
@@ -243,6 +245,7 @@ impl Default for Chat {
             emote_priority: EmoteSource::RANKED.to_vec(),
             emote_size: 100,
             emote_text: EmoteText::Bottom,
+            seventv_cdn: SevenTvCdn::SevenTv,
             emote_same_height: false,
             animate_only_focused: false,
             emote_effects: true,
@@ -647,6 +650,20 @@ pub enum UnlistedEmotes {
     Show,
 }
 
+/// V116-16 The host 7TV pictures load from: a fixed list, never a typed-in host. A value
+/// this version doesn't know (a host offered later, or dropped) reads as 7TV's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum SevenTvCdn {
+    /// lilb's mirror of 7TV's CDN (hosts: cyex_emotes::seventv::cdn).
+    Lilb,
+    /// 7TV's own CDN. Last: `serde(other)` has to be.
+    #[default]
+    #[serde(other)]
+    SevenTv,
+}
+
 /// V113-26 Text next to a taller emote: bottom edges in line (Chatterino), or centred on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -934,6 +951,24 @@ mod tests {
         assert_eq!(c.emote_text, EmoteText::Centred);
         let c: Chat = serde_json::from_str("{}").unwrap();
         assert_eq!(c.emote_text, EmoteText::Bottom);
+    }
+
+    /// V116-16 T4/T5 Files from before, and values this version doesn't offer, load as 7TV's own.
+    #[test]
+    fn v116_16_seventv_cdn_defaults_to_7tv() {
+        assert_eq!(Chat::default().seventv_cdn, SevenTvCdn::SevenTv);
+        let c: Chat = serde_json::from_str(r#"{"ffzEmotes":false}"#).unwrap();
+        assert_eq!(c.seventv_cdn, SevenTvCdn::SevenTv);
+        assert!(!c.ffz_emotes);
+        let c: Chat = serde_json::from_str(r#"{"seventvCdn":"lilb"}"#).unwrap();
+        assert_eq!(c.seventv_cdn, SevenTvCdn::Lilb);
+        for odd in [r#""wsrv""#, r#""x""#, r#""""#, r#""LILB""#] {
+            let c: Chat = serde_json::from_str(&format!(r#"{{"seventvCdn":{odd},"ffzEmotes":false}}"#)).unwrap();
+            assert_eq!(c.seventv_cdn, SevenTvCdn::SevenTv, "{odd}");
+            assert!(!c.ffz_emotes, "the rest is kept ({odd})");
+        }
+        assert_eq!(serde_json::to_string(&SevenTvCdn::Lilb).unwrap(), r#""lilb""#);
+        assert_eq!(serde_json::to_string(&SevenTvCdn::SevenTv).unwrap(), r#""sevenTv""#);
     }
 
     #[test]

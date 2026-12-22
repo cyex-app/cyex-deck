@@ -67,8 +67,7 @@ fn play(app: &AppHandle, e: Entry) {
         let chan = inner.chans.entry(login.clone()).or_insert_with(|| Chan {
             id: e.id.clone(),
             account: "mock".into(),
-            subs: Vec::new(),
-            current: None,
+            ..Chan::default()
         });
         chan.current.as_ref().map(|c| c.session.clone())
     };

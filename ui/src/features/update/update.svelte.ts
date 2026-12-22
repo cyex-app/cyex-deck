@@ -23,6 +23,8 @@ class UpdateStore {
   later = $state(false);
   /** V112-22 Unix seconds of the last check that got an answer, timed or manual (null: none yet this run). */
   checked = $state<number | null>(null);
+  /** L156 Nix owns the install: a found version is told, never downloaded or offered. */
+  managed = $state(false);
 
   async start(): Promise<void> {
     if (this.started) return;
@@ -37,6 +39,7 @@ class UpdateStore {
     const s = startState(await updateIpc.state().catch(() => null), pending);
     this.later = s.later;
     this.checked = s.checked;
+    this.managed = s.managed;
     this.available = s.update;
     ready = true;
   }
@@ -48,7 +51,7 @@ class UpdateStore {
   }
 
   async install(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.managed) return;
     this.busy = true;
     this.error = '';
     this.percent = 0;

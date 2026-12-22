@@ -193,6 +193,12 @@ pub fn on_event(app: &AppHandle, e: &Event) {
 
 fn account(app: &AppHandle) -> Result<GqlCall, String> {
     let id = lock(app).account.clone().ok_or(NO_ACCOUNT)?;
+    // V116-39 Test builds: `CYEX_GQL_BELL_MOCK` (tools/mock/bell.mjs) answers the bell, with a
+    // fake sign-in; test data folder and loopback only (`mock_url::gated`).
+    #[cfg(feature = "mocks")]
+    if let Some(base) = crate::mock_url::gated(app, &["CYEX_GQL_BELL_MOCK"], "bell")? {
+        return Ok(GqlCall::mock(app, &base));
+    }
     GqlCall::new(app, &id).map_err(|_| NO_ACCOUNT.to_owned())
 }
 

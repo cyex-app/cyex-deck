@@ -41,7 +41,7 @@
     height: 28px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     overflow: hidden;
   }
   .mark {
@@ -57,7 +57,7 @@
     bottom: 4px;
     min-width: 2px;
     background: var(--accent-line);
-    border-radius: 2px;
+    border-radius: var(--r-hair-2);
   }
   .piece.vod,
   .piece.clip {

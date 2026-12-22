@@ -62,7 +62,7 @@
       <Button variant="ghost" onclick={() => signIn.cancel()}>Cancel</Button>
     </div>
     <p class="note">
-      Log in there if Twitch asks. The code works for {formatDuration(left)}.
+      Log in there if Twitch asks. The code is copied and works for {formatDuration(left)}.
     </p>
   {:else}
     <p class="lead">Getting a code…</p>
@@ -78,7 +78,7 @@
     padding: 16px 18px;
     background: var(--surface);
     border: 1px solid var(--accent-border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .lead {
     margin: 0 0 8px;
@@ -87,6 +87,7 @@
   .code {
     font: 700 1.9rem/1.2 var(--font-mono);
     letter-spacing: 0.12em;
+    -webkit-user-select: all;
     user-select: all;
   }
   .actions {

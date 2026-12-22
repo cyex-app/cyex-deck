@@ -5,6 +5,11 @@ use serde_json::Value;
 use super::api::ApiError;
 
 pub const OFFLINE: &str = "Can’t reach cyex right now.";
+/// V117-25 Twitch's check was closed or declined.
+pub const UNCONFIRMED: &str = "Confirm it’s you on Twitch to use cyex cosmetics.";
+pub const OTHER_USER: &str = "That’s a different Twitch account.";
+/// V117-25 The server didn't take Twitch's answer.
+pub const REFUSED: &str = "cyex didn’t take Twitch’s answer. Try again.";
 
 pub fn error(e: &ApiError) -> String {
     let fixed = match e.code() {
@@ -17,7 +22,8 @@ pub fn error(e: &ApiError) -> String {
         "owned" => "You already have that.",
         "sold_out" => "Sold out.",
         "too_many" => "Too many tries. Wait a minute.",
-        "signed_out" | "bad_token" | "wrong_client" => "cyex didn’t take this account’s sign-in. Sign in again.",
+        "signed_out" | "bad_token" | "used_token" | "wrong_client" => REFUSED,
+        "update_app" => "Update cyex deck to use cyex cosmetics.",
         _ => "",
     };
     if !fixed.is_empty() {

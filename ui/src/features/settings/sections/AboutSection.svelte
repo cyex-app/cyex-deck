@@ -16,6 +16,11 @@
   import { STORE } from '../../accounts/cyexBadges';
   import SectionHead from '../SectionHead.svelte';
   import ConnectionHealth from './ConnectionHealth.svelte';
+  import DebugSection from './DebugSection.svelte';
+  import ServicesSection from './ServicesSection.svelte';
+
+  // V117-12 The community server's permanent invite.
+  const DISCORD_INVITE = 'https://discord.gg/CwJmNJqBbS';
 
   let version = $state('');
   $effect(() => {
@@ -80,7 +85,12 @@
 <Row setting="about:lastChecked" label="Last checked" hint="Timed checks count too.">
   <span class="when">{lastChecked}</span>
 </Row>
-{#if found}
+{#if found && update.managed}
+  <!-- L156 Nix owns the install: told, not offered. -->
+  <Row setting="about:install" label="{displayVersion(found.version)} is out" hint="Update it through Nix.">
+    <Button small onclick={() => update.openNotes()}>What’s new</Button>
+  </Row>
+{:else if found}
   <!-- V112-22 The badge's own install, here too. -->
   <Row
     setting="about:install"
@@ -101,7 +111,11 @@
     {/if}
   </Row>
 {/if}
-<Row setting="general.updates.check" label="Check for updates" hint="At startup and every 8 hours.">
+<Row
+  setting="general.updates.check"
+  label="Check for updates"
+  hint={update.managed ? 'Updates come through Nix here. This only tells you when one is out.' : 'At startup and every 8 hours.'}
+>
   <Toggle
     label="Check for updates"
     checked={up.check}
@@ -126,9 +140,21 @@
 
 <ConnectionHealth />
 
+<!-- V116-25 Online services live here (was its own page under App). -->
+<ServicesSection />
+
+<!-- V116-42 -->
+<DebugSection />
+
+<SectionHead title="cyex" />
 <!-- V109-B02 -->
 <Row setting="about:badge" label="cyex badges" hint="Founder, Prism or Plus. Pick yours under cyex cosmetics in the account menu.">
   <Button small onclick={(e) => open(e, STORE)}>Get a badge</Button>
+</Row>
+
+<!-- V117-12 A permanent invite to the cyex community Discord. -->
+<Row setting="about:discord" label="Discord" hint="Ask, share ideas, say hi.">
+  <Button small onclick={(e) => open(e, DISCORD_INVITE)}>Join</Button>
 </Row>
 
 <Row setting="about:credit" label="Made by" hint="The rest of cyex lives on the homepage.">
@@ -142,7 +168,7 @@
 <style>
   .chip {
     padding: 2px 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: var(--neutral-chip);
     color: var(--muted);
     font-size: 0.62rem;

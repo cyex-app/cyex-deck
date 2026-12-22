@@ -52,6 +52,6 @@
     width: 7em;
     height: 0.7em;
     background: var(--neutral-chip);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
 </style>

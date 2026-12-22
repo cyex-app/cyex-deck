@@ -59,6 +59,43 @@ fn an_existing_install_stays_on_cyex_dark_or_light() {
     }
 }
 
+/// V116-24 A new install writes the miner with Mining and helper channels off; an install
+/// from before (other files there, no miner file, or a file without the keys) stays on.
+#[test]
+fn v116_24_miner_starts_off_only_for_a_new_install() {
+    use crate::schema::Miner;
+    let tmp = TempDir::new("store-miner-new");
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (mut store, _) = open(tmp.path(), &clock);
+    let m: Miner = store.read(Partition::Miner);
+    assert!(!m.enabled && !m.badges.find_channels);
+    store.flush().unwrap();
+    assert!(tmp.path().join("miner.json").exists());
+    let (store, _) = open(tmp.path(), &clock);
+    let m: Miner = store.read(Partition::Miner);
+    assert!(!m.enabled && !m.badges.find_channels, "after a restart");
+
+    for (name, file, want) in [
+        ("untouched", None, (true, true)),
+        ("bare", Some("{}"), (true, true)),
+        ("stored-off", Some(r#"{"enabled":false,"badges":{"findChannels":false}}"#), (false, false)),
+        ("stored-on", Some(r#"{"enabled":true,"badges":{"findChannels":true}}"#), (true, true)),
+    ] {
+        let tmp = TempDir::new(&format!("store-miner-{name}"));
+        fs::write(tmp.path().join("general.json"), "{}").unwrap();
+        if let Some(json) = file {
+            fs::write(tmp.path().join("miner.json"), json).unwrap();
+        }
+        let (mut store, _) = open(tmp.path(), &clock);
+        let m: Miner = store.read(Partition::Miner);
+        assert_eq!((m.enabled, m.badges.find_channels), want, "{name}");
+        store.flush().unwrap();
+        let (store, _) = open(tmp.path(), &clock);
+        let m: Miner = store.read(Partition::Miner);
+        assert_eq!((m.enabled, m.badges.find_channels), want, "{name} after a restart");
+    }
+}
+
 #[test]
 fn mark_dirty_writes_at_flush() {
     let tmp = TempDir::new("store-mark-dirty");
@@ -334,6 +371,18 @@ fn one_wrong_value_keeps_the_rest_of_the_file() {
     let (again, report) = open(tmp.path(), &clock);
     assert!(report.reset.is_empty());
     assert!(!again.read::<Chat>(Partition::Chat).share_presence);
+}
+
+#[test]
+fn v116_16_a_seventv_cdn_of_the_wrong_type_falls_back_alone() {
+    // T5 A number where a host name belongs: only that field goes back to 7TV's own.
+    let tmp = TempDir::new("store-seventv-cdn");
+    fs::write(tmp.path().join("chat.json"), r#"{"seventvCdn": 5, "sharePresence": false, "presenceOnOnce": true}"#).unwrap();
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (store, _) = open(tmp.path(), &clock);
+    let chat = store.read::<Chat>(Partition::Chat);
+    assert_eq!(chat.seventv_cdn, crate::schema::SevenTvCdn::SevenTv);
+    assert!(!chat.share_presence);
 }
 
 #[test]
@@ -835,7 +884,9 @@ mod merge {
         assert_eq!(h.me.alert.color, "#00ff00");
         assert!(h.me.alert.sound && !h.replies.alert.sound, "V106-09");
         assert_eq!(h.users[0].login, "bob");
-        assert!(h.global && h.global_list[0].alert.sound_file == "C:\\s\\g.wav");
+        // L35 A Windows sound file doesn't survive on Linux.
+        let g = if cfg!(windows) { "C:\\s\\g.wav" } else { "" };
+        assert!(h.global && h.global_list[0].alert.sound_file == g);
         assert!(!h.duplicates_asked);
         store.flush().unwrap();
         let saved: Value = serde_json::from_str(&file(tmp.path(), "highlights.json")).unwrap();
@@ -1445,6 +1496,19 @@ fn screen_reader_mode_is_stored_and_exported() {
     assert!(again.read::<Chat>(Partition::Chat).screen_reader);
 }
 
+/// L150 An edit must not run on a default when the stored value doesn't read back: it would
+/// save an empty tab list over the real one.
+#[test]
+fn l150_try_read_reports_a_value_that_does_not_read_back() {
+    let tmp = TempDir::new("store-try-read");
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (mut store, _) = open(tmp.path(), &clock);
+    // Through `put`, so no typed copy (V115-L3) from before stays.
+    store.put(Partition::Tabs, json!({ "tabs": 5 }));
+    assert!(store.try_read::<crate::schema::Tabs>(Partition::Tabs).is_err());
+    assert!(store.read::<crate::schema::Tabs>(Partition::Tabs).tabs.is_empty(), "plain reads still fall back");
+}
+
 /// V115-L3 A read after any change sees the change: set, patch, reset, import and a restore.
 #[test]
 fn v115_l3_typed_copies_follow_every_change() {
@@ -1546,4 +1610,25 @@ fn caption_settings_travel_with_sparse_tile_overrides() {
         assert!(tiles[1].get("captions").is_none());
         assert!(tiles[1].get("captionLook").is_none());
     }
+}
+
+#[test]
+fn corners_preserve_old_files_and_reset_to_the_install_default() {
+    use crate::schema::Corners;
+    let tmp = TempDir::new("store-corners");
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (mut store, _) = open(tmp.path(), &clock);
+    let p = Partition::Appearance;
+    assert_eq!(store.read::<Appearance>(p).corners, Corners::Rounded);
+    let old: Appearance = serde_json::from_str("{}").unwrap();
+    assert_eq!(old.corners, Corners::Sharp);
+    for value in ["sharp", "rounded"] {
+        store.patch(p, &json!({"corners": value})).unwrap();
+        assert_eq!(serde_json::to_value(store.read::<Appearance>(p)).unwrap()["corners"], value);
+    }
+    store.patch(p, &json!({"corners": "sharp"})).unwrap();
+    store.patch(p, &json!({"corners": null})).unwrap();
+    assert_eq!(store.read::<Appearance>(p).corners, Corners::Rounded);
+    store.patch(p, &json!({"corners": "sharp"})).unwrap();
+    assert_eq!(store.reset(p)["corners"], "rounded");
 }

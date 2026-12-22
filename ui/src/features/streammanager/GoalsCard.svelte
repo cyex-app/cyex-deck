@@ -128,7 +128,7 @@
   }
   .bar {
     height: 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: var(--elevated);
     overflow: hidden;
   }

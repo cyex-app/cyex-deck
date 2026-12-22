@@ -78,7 +78,7 @@
 <Row setting="general.smoothScroll" label="Smooth scrolling" hint="The mouse wheel glides instead of jumping, everywhere in the app.">
   <Toggle label="Smooth scrolling" checked={g.smoothScroll} onchange={(v) => settings.patch('general', { smoothScroll: v })} />
 </Row>
-<Row setting="general.minimizeToTray" label="Minimize to tray" hint="Minimizing hides cyex deck in the tray instead of the taskbar.">
+<Row setting="general.minimizeToTray" needs="tray" label="Minimize to tray" hint="Minimizing hides cyex deck in the tray instead of the taskbar.">
   <Toggle
     label="Minimize to tray"
     checked={g.minimizeToTray}
@@ -86,7 +86,7 @@
   />
 </Row>
 <!-- V110-U50 -->
-<Row setting="general.closeToTray" label="Close to tray" hint="Closing the window keeps cyex deck running in the tray. Quit from the tray menu.">
+<Row setting="general.closeToTray" needs="tray" label="Close to tray" hint="Closing the window keeps cyex deck running in the tray. Quit from the tray menu.">
   <Toggle label="Close to tray" checked={g.closeToTray} onchange={(v) => settings.patch('general', { closeToTray: v })} />
 </Row>
 
@@ -99,7 +99,6 @@
   setting="browse.hiddenCategories"
   label="Hidden categories"
   hint={b.hiddenCategories.length ? 'Left out of Discover. Channels you follow still show on Home.' : 'None. Right-click a category in Discover and pick Hide category.'}
-  stacked={b.hiddenCategories.length > 0}
 >
   {#if b.hiddenCategories.length}
     <div class="hid">
@@ -119,7 +118,6 @@
   setting="browse.hiddenTags"
   label="Hidden tags"
   hint="Live streams with one of these tags are left out of Home and Discover."
-  stacked={b.hiddenTags.length > 0}
 >
   <form
     onsubmit={(e) => {
@@ -128,26 +126,24 @@
     }}
   >
     <input
-      class="field"
+      class="field tag"
       maxlength="40"
       aria-label="Add a tag to hide"
       placeholder={b.hiddenTags.length >= MAX_HIDDEN_TAGS ? 'List is full' : 'Add a tag'}
       disabled={b.hiddenTags.length >= MAX_HIDDEN_TAGS}
       bind:value={newTag} />
   </form>
-  {#if b.hiddenTags.length}
-    <div class="hid">
-      {#each b.hiddenTags as t (t)}
-        <button
-          class="hide"
-          aria-label="Show {t} again"
-          onclick={() => void settings.patch('browse', { hiddenTags: b.hiddenTags.filter((x) => x !== t) })}
-        >
-          {t}<Icon name="x" size={12} />
-        </button>
-      {/each}
-    </div>
-  {/if}
+  {#snippet below()}
+    {#each b.hiddenTags as t (t)}
+      <button
+        class="hide"
+        aria-label="Show {t} again"
+        onclick={() => void settings.patch('browse', { hiddenTags: b.hiddenTags.filter((x) => x !== t) })}
+      >
+        {t}<Icon name="x" size={12} />
+      </button>
+    {/each}
+  {/snippet}
 </Row>
 
 <WatchedCategories />
@@ -155,11 +151,15 @@
 <ResetSection partition="general" page="general" />
 
 <style>
+  .tag {
+    width: 280px;
+    max-width: 100%;
+  }
   .hid {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 4px;
-    margin-top: 6px;
   }
   .hide {
     display: flex;
@@ -169,7 +169,7 @@
     padding: 1px 8px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.78rem;
   }
@@ -182,10 +182,10 @@
     padding: 10px 12px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     font-family: var(--chat-font);
     font-size: var(--chat-size);
-    line-height: 1.55;
+    line-height: calc(1.55 + var(--lh-add));
   }
   .preview b {
     color: var(--accent-text);

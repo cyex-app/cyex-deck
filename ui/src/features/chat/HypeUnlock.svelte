@@ -6,6 +6,7 @@
      revealed with a small overshoot, a glow and a ring of sparkles (about 1 s, transform and
      opacity only); reduced motion shows it plainly. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import { onMount, tick } from 'svelte';
 
   import Icon from '../../components/Icon.svelte';
@@ -126,7 +127,7 @@
         <span class="glow" aria-hidden="true"></span>
         <HypeSparks kind="ring" look={gold ? 'gold' : 'pastel'} />
         <button class="emote" type="button" aria-label="Use {current.name}" use:tooltip={{ label: current.name }} onclick={() => current && use(current)}>
-          <img src={img} alt={current.name} decoding="async" />
+          <img src={img} alt={current.name} decoding={imgDecoding()} />
         </button>
       </div>
       <div class="text">
@@ -152,7 +153,7 @@
     gap: 6px;
     padding: 12px 12px 10px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     background: var(--elevated);
     box-shadow: var(--shadow-pop);
     color: var(--text);
@@ -202,7 +203,7 @@
     place-items: center;
     padding: 4px;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-fixed-3);
     background: none;
     cursor: pointer;
     transition: background-color var(--fast) ease-out;
@@ -264,7 +265,7 @@
     height: 24px;
     padding: 0;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: none;
     color: var(--muted);
     cursor: pointer;

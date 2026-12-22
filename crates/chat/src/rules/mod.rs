@@ -213,20 +213,6 @@ impl Rules {
         self.own_ids = ids;
     }
 
-    /// V116-13 The Global mentions list has something to find.
-    pub fn has_global(&self) -> bool {
-        !self.global.is_empty()
-    }
-
-    /// V116-13 Some Global mentions row matches `text` (a peek at a raw line), so the app asks
-    /// whether the chat is open before the room screens it.
-    pub fn global_hit(&self, text: &str) -> bool {
-        let mut hit = false;
-        if !self.global.is_empty() {
-            self.global.each_match(text, &mut String::new(), |_| hit = true);
-        }
-        hit
-    }
 
     /// C27 This chat never plays sounds or flashes.
     pub fn muted(&self, channel: &str) -> bool {
@@ -393,11 +379,12 @@ impl Rules {
             {
                 pick.take(HighlightKind::FirstMessage, a);
             }
-            // V116-13 A chat open in the app keeps its global mentions (V116-11), so they show
-            // here like the chat's own: a row with the Mentions tab on is a mention, one
-            // without only colours. Last, so any own rule keeps its colour. Sounds and feeds
-            // come from the global path (`chat::global`), not from here.
-            if ctx.home && !own && !self.global.is_empty() && !self.own_ids.contains(&sender.id) {
+            // V116-13 Global mentions rows show here like the chat's own: a row with the Mentions
+            // tab on is a mention, one without only colours. Last, so any own rule keeps its
+            // colour. Sounds and feeds come from the global path (`chat::global`), not from here.
+            // V117-16 In every chat, not only ones open when the line came: a chat opened later
+            // shows its kept lines and history in the row's colour too.
+            if !own && !self.global.is_empty() && !self.own_ids.contains(&sender.id) {
                 let text = plain(&m.body);
                 self.global.each_match(&text, &mut String::new(), |r| {
                     let first = pick.hit.is_none();

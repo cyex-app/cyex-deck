@@ -89,7 +89,7 @@
     background: color-mix(in srgb, var(--on-video) 8%, transparent);
     /* V110-F90 Forced colours draws this edge; otherwise it's invisible. */
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--on-video);
   }
   button:hover {

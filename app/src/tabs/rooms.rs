@@ -29,6 +29,14 @@ pub fn sync(app: &AppHandle) {
         })
         .collect();
     crate::chat::roles::watch(app, stream_only);
+    // V117-03 Shared chat follows the tabs' chats only.
+    crate::chat::shared::on_tabs(app);
+}
+
+/// V117-03 The channels whose chat a tab keeps joined (the miner's own chats left out), lower case.
+pub fn chat_logins(app: &AppHandle) -> std::collections::HashSet<String> {
+    let tabs: Tabs = app.state::<Settings>().read(Partition::Tabs);
+    held(&tabs).into_iter().map(|(_, l)| l.to_ascii_lowercase()).collect()
 }
 
 /// The rooms the tabs keep joined: every tile showing its chat, and every chat folded away (V113-35).

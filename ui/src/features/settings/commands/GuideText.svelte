@@ -26,7 +26,7 @@
     font-size: var(--text-hint);
     padding: 0 4px;
     background: var(--surface);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--text);
     /* rb-10 A chip stays whole; the line wraps between chips. */
     white-space: nowrap;

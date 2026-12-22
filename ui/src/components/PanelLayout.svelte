@@ -402,7 +402,7 @@
     z-index: calc(var(--z-panel) + 2);
     background: var(--accent-wash);
     border: 2px solid var(--accent-border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     pointer-events: none;
   }
   .empty {

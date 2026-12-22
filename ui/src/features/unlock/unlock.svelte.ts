@@ -8,7 +8,11 @@ import { cosmeticsIpc } from '../../ipc/cosmetics';
 import { accounts } from '../../lib/accounts.svelte';
 import { alsoSevenTv } from '../accounts/alsoSevenTv.svelte';
 import { signIn } from '../accounts/signIn.svelte';
-import { doneOf, order, plan, sevenTvShared, twitchLeft, type Entry, type Item, type Part } from './choice';
+import { twitchPages } from '../accounts/twitchPages.svelte';
+import { PAY_NOTES, payLeft, type PayStep } from '../accounts/pay';
+import { subsIpc } from '../../ipc/subs';
+import { gate } from '../../lib/gate.svelte';
+import { doneOf, order, plan, sevenTvShared, type Entry, type Item, type Part } from './choice';
 import { sevenTvNote, type StepState } from './status';
 import type { SevenTvStage } from '../../ipc/bindings/SevenTvStage';
 
@@ -55,6 +59,8 @@ class Unlock {
   ended = $state(false);
   /** V108-7U 7TV from the user's browser: the bookmark and paste route, in the dialog. */
   browser = $state(false);
+  /** V116-26 The Payments and subs step running now. */
+  phase = $state<PayStep | null>(null);
   private hooks: Hooks = {};
   /** Cancel was pressed: the run ends quietly. */
   private stopping = false;
@@ -66,7 +72,7 @@ class Unlock {
     if (this.asked) return;
     const a = accounts.list.find((x) => x.userId === account);
     if (!a) return;
-    const done = doneOf(a);
+    const done = doneOf(a, twitchPages.has(account));
     if (hooks.again) done.seventv = false;
     const p = plan(entry, done, a.seventv.consent);
     if (p.kind === 'none') {
@@ -213,14 +219,29 @@ class Unlock {
     this.timer = setTimeout(() => this.close(), DONE_FOR);
   }
 
-  /** Twitch's sign-ins still missing, each a code approved in the account's Twitch window. */
+  /** V116-26 Payments and subs, in the app whatever "Open in" says: Sign in with Twitch in the
+   * account's own Twitch window (V113-11), so Twitch's login stays there; then, when they're
+   * missing, Extra Twitch features in that same window, signed in, so it's an Authorize click. */
   private async twitch(account: string): Promise<string | null> {
     const a = accounts.list.find((x) => x.userId === account);
     if (!a) return '';
-    for (const kind of twitchLeft(a)) {
-      if (!(await signIn.start(kind, account, true))) return '';
+    try {
+      for (const step of payLeft(a, twitchPages.has(account))) {
+        this.phase = step;
+        if (step === 'login') {
+          if (!(await signIn.start('helix', account, true, 'app'))) return '';
+          // Twitch's sign-in page left no login in the window: twitch.tv's own login there, once.
+          if (!(await subsIpc.webSession(account).catch(() => false)) && !(await subsIpc.connect(account).catch(() => false))) {
+            return PAY_NOTES.login;
+          }
+        } else if (!(await signIn.start('gql', account, true, 'app'))) {
+          return this.stopping ? '' : PAY_NOTES.extra;
+        }
+      }
+      return null;
+    } finally {
+      this.phase = null;
     }
-    return null;
   }
 
   /** The yes (the dialog's sign-in click, with the consent shown), then 7TV's own sign-in
@@ -247,3 +268,5 @@ class Unlock {
 }
 
 export const unlock = new Unlock();
+// V116-26 Every "Payments and subs" flag leads here.
+gate.payAsk = (userId) => unlock.ask('twitch', userId);

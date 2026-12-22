@@ -15,13 +15,16 @@ import type { Reachability } from './bindings/Reachability';
 import type { RoomBadges } from './bindings/RoomBadges';
 
 export const emotesIpc = {
+  /** JilTV badges by login in this channel; null when off or not reachable. */
+  jiltv: (channel: string, users: string[]) =>
+    invoke<Record<string, [string, string]> | null>('emotes_jiltv_badges', { channel, users }),
   /** Who wears what among these users (1.37-1.39). */
   looks: (users: string[]) => invoke<Looks>('emotes_looks', { users }),
   /** V109-F78 Read this user's 7TV paint and badge when a card opens; the answer arrives as a looks push. */
   cardLook: (twitchId: string) => invoke<void>('emotes_card_look', { twitchId }),
   /** Looks that changed, a quarter second after. */
   onLooks: (cb: (looks: Looks) => void) => listen<Looks>('emotes:looks', (e) => cb(e.payload)),
-  /** V108-N06 An extra badge set came in or went out: ask for the looks again. */
+  /** V108-N06 An artwork comparison changed cross-provider deduplication. */
   onBadgeSets: (cb: () => void) => listen<null>('emotes:badge-sets', () => cb()),
   /** V108-C35 An account's Twitch emotes changed (a hype train, a points unlock): menus read again. */
   onMineChanged: (cb: (account: string) => void) =>
@@ -42,6 +45,8 @@ export const emotesIpc = {
   /** C23 */
   /** V108-C16 Their 7TV user id, or null without a 7TV account. */
   seventvUser: (twitchId: string) => invoke<string | null>('emotes_seventv_user', { twitchId }),
+  /** V116-16 Test builds: the local stand-in for the 7TV picture mirror, else null. */
+  cdnMock: () => invoke<string | null>('emotes_cdn_mock'),
   avatar: (login: string) => invoke<Avatar | null>('emotes_avatar', { login }),
   /** V113-21 cyex.tv's picture by Twitch user id. */
   cyextvAvatar: (userId: string) => invoke<Avatar | null>('emotes_cyextv_avatar', { userId }),

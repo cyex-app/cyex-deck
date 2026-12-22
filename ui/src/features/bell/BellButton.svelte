@@ -8,6 +8,7 @@
   import IconButton from '../../components/IconButton.svelte';
   import Popover from '../../components/Popover.svelte';
   import Segmented from '../../components/Segmented.svelte';
+  import TwitchGlitch from '../../components/TwitchGlitch.svelte';
   import type { BellItem } from '../../ipc/bindings/BellItem';
   import type { BellList } from '../../ipc/bindings/BellList';
   import { ago } from '../../lib/format';
@@ -18,6 +19,8 @@
   let { onchannel }: { onchannel: (login: string) => void } = $props();
 
   let open = $state(false);
+  /** V116-39 Items whose picture didn't load: Twitch's glitch instead, never a broken image. */
+  let broken = $state.raw(new Set<string>());
   const LISTS: { value: BellList; label: string }[] = [
     { value: 'viewer', label: 'For you' },
     { value: 'creator', label: 'Your channel' },
@@ -64,9 +67,12 @@
           {#each bell.items as item (item.id)}
             <div class="item" class:unread={!item.read}>
               <button class="main" onclick={() => click(item)}>
-                {#if item.thumbnail}<img src={item.thumbnail} alt="" loading="lazy" />{:else}<span class="ph"
-                    ><Icon name="bell" size={16} /></span
-                  >{/if}
+                {#if item.thumbnail && !broken.has(item.id)}<img
+                    src={item.thumbnail}
+                    alt=""
+                    loading="lazy"
+                    onerror={() => (broken = new Set(broken).add(item.id))}
+                  />{:else}<span class="ph"><TwitchGlitch size={20} /></span>{/if}
                 <span class="text">
                   <span class="body"
                     >{#each parts(item.body) as p, i (i)}{#if p.bold}<b>{p.text}</b>{:else}{p.text}{/if}{/each}</span
@@ -102,7 +108,7 @@
     min-width: 15px;
     height: 15px;
     padding: 0 4px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--r-pill);
     background: var(--red);
     color: var(--on-solid);
     font-size: 10px;
@@ -133,7 +139,7 @@
     padding: 4px 6px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 12px;
   }
@@ -151,7 +157,7 @@
   .item {
     position: relative;
     display: flex;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .item:hover {
     background: var(--surface-hover);
@@ -187,7 +193,7 @@
   .body {
     color: var(--muted);
     font-size: 13px;
-    line-height: 1.35;
+    line-height: calc(1.35 + var(--lh-add));
     overflow-wrap: anywhere;
   }
   .unread .body {
@@ -216,7 +222,7 @@
     padding: 3px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--dim);
   }
   .item:hover .x {

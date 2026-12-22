@@ -7,6 +7,7 @@ import type { CheerTier } from '../../ipc/bindings/CheerTier';
 import type { Provider } from '../../ipc/bindings/Provider';
 import type { Theme } from '../../ipc/bindings/Theme';
 import { type Scale } from '../../lib/scale.ts';
+import { cdnText, cdnUrl, sevenTvEmote } from '../../lib/sevenTvCdn.ts';
 import { saved } from './saved.ts';
 
 export interface Img {
@@ -28,7 +29,8 @@ export interface Frames extends Motion {
 
 /** V105-08 One badge picture for the scale. */
 export function badgeSrc(b: { image1x: string; image2x: string; image4x: string }, scale: Scale): string {
-  return scale === 1 ? b.image1x : scale === 2 ? b.image2x : b.image4x;
+  // V116-16 7TV badges from the picked host (other badges pass through).
+  return cdnUrl(scale === 1 ? b.image1x : scale === 2 ? b.image2x : b.image4x);
 }
 
 /** V110-B1 A badge's 1x/2x/4x pictures as a srcset: the screen picks the one that matches size
@@ -44,13 +46,13 @@ export function badgeSet(b: { image1x: string; image2x: string; image4x: string 
     parts.push(`${url} ${d}`);
   }
   // One picture only: no descriptor gain, the plain src does it.
-  return parts.length > 1 ? parts.join(', ') : undefined;
+  return parts.length > 1 ? cdnText(parts.join(', ')) : undefined;
 }
 
 /** V110-B1 The picture for a badge's hover preview (112 px tall): the largest one there is (the 256 px
  *  one of cyex badges uploaded after that size came, else the 4x). */
 export function badgeLarge(b: { image1x: string; image2x: string; image4x: string; imageLarge?: string | null }): string {
-  return b.imageLarge || b.image4x || b.image2x || b.image1x;
+  return cdnUrl(b.imageLarge || b.image4x || b.image2x || b.image1x);
 }
 
 /** The hover preview picture of a badge: while it is drawn still (reduced motion, paused views) a moving
@@ -59,7 +61,7 @@ export function badgeTip(
   b: { image1x: string; image2x: string; image4x: string; imageLarge?: string | null; still?: string | null; stillLarge?: string | null },
   still: boolean,
 ): string {
-  return still && b.still ? b.stillLarge || b.still : badgeLarge(b);
+  return still && b.still ? cdnUrl(b.stillLarge || b.still) : badgeLarge(b);
 }
 
 /** Twitch's two `<3` hearts: their 3.0 picture is another drawing (an outlined heart, not the
@@ -76,7 +78,8 @@ function emoteUrl(provider: Provider, id: string, theme: Theme, scale: Scale, f:
       return `https://static-cdn.jtvnw.net/emoticons/v2/${e}/${f.still ? 'static' : 'default'}/${theme}/${s}.0`;
     }
     case 'seventv':
-      return `https://cdn.7tv.app/emote/${e}/${scale}x${f.animated && f.still ? '_static' : ''}.webp`;
+      // V116-16 From the host picked in settings.
+      return cdnUrl(sevenTvEmote(id, `${scale}x${f.animated && f.still ? '_static' : ''}.webp`));
     case 'bttv':
       return `https://cdn.betterttv.net/emote/${e}/${f.animated && f.still ? 'static/' : ''}${scale === 4 ? 3 : scale}x.webp`;
     case 'cyextv': {

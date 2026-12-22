@@ -12,9 +12,52 @@ fn main() {
         println!("cargo:rustc-env=DISCORD_CLIENT_ID={id}");
     }
 
+    report_vocab();
+
     // V107-R2 Tauri's manifest (common controls) plus the segment heap.
     let windows = tauri_build::WindowsAttributes::new().app_manifest(include_str!("windows-app-manifest.xml"));
     tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows)).expect("tauri build script failed");
+}
+
+/// V116-42 Words the debug report may show in settings as they are: every field name and
+/// string literal (enum value) in the generated TypeScript bindings. Anything else in a
+/// settings string or key is coded. No bindings folder: an empty list (everything coded).
+fn report_vocab() {
+    let dir = std::path::Path::new("../ui/src/ipc/bindings");
+    if dir.exists() {
+        println!("cargo:rerun-if-changed=../ui/src/ipc/bindings");
+    }
+    let mut words = std::collections::BTreeSet::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let Ok(text) = std::fs::read_to_string(e.path()) else { continue };
+        let b = text.as_bytes();
+        let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'"' {
+                let end = text[i + 1..].find('"').map_or(b.len(), |e| i + 1 + e);
+                let lit = &text[i + 1..end];
+                if !lit.is_empty() && lit.len() <= 40 && lit.bytes().all(|c| ident(c) || c == b'-') {
+                    words.insert(lit.to_owned());
+                }
+                i = end + 1;
+            } else if ident(b[i]) {
+                let start = i;
+                while i < b.len() && ident(b[i]) {
+                    i += 1;
+                }
+                let j = if i < b.len() && b[i] == b'?' { i + 1 } else { i };
+                if j < b.len() && b[j] == b':' && !b[start].is_ascii_digit() {
+                    words.insert(text[start..i].to_owned());
+                }
+            } else {
+                i += 1;
+            }
+        }
+    }
+    let body: String = words.iter().map(|w| format!("{w:?},")).collect();
+    let out = std::path::Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("report_vocab.rs");
+    std::fs::write(out, format!("&[{body}]")).expect("report vocab");
 }
 
 fn discord_client_id() -> Option<String> {

@@ -73,3 +73,20 @@ export function delayVideo(hls: Triggers, appending: string, delay: () => number
     return true;
   };
 }
+
+/** L152 Played less than this: a resync's flush would restart a stream that just started. */
+export const EARLY_S = 1;
+
+interface Ranges {
+  readonly length: number;
+  start(i: number): number;
+  end(i: number): number;
+}
+
+/** L152 Under EARLY_S played since the source was set (`video.played`). A live stream's
+ *  currentTime starts well past 0, so the time played is counted, not the play head. */
+export function justStarted(played: Ranges): boolean {
+  let s = 0;
+  for (let i = 0; i < played.length; i++) s += played.end(i) - played.start(i);
+  return s < EARLY_S;
+}

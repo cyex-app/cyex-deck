@@ -41,6 +41,7 @@ pub mod smilies;
 pub mod standing;
 mod stories;
 pub mod teams;
+pub mod sub_shop;
 pub mod subs;
 mod users;
 mod videos;
@@ -228,6 +229,14 @@ pub(crate) async fn batch(
     Ok(responses.into_iter().map(unwrap).collect())
 }
 
+/// V116-SG10 Several raw operations in one request, each answer as Twitch sent it (its data
+/// and its errors), for reads whose parts are judged one by one.
+pub(crate) async fn batch_raw(http: &Http, auth: Auth<'_>, ops: &[(&str, Value)]) -> Result<Vec<Response<Value>>> {
+    let body: Vec<Value> = ops.iter().map(|(q, v)| json!({ "query": q, "variables": v })).collect();
+    let req = request(http, auth).json(&body);
+    send_json(req).await
+}
+
 /// V110-U68 Several persisted operations in one request: (name, sha256, variables) each,
 /// answered like [`batch`].
 pub(crate) async fn batch_persisted(
@@ -291,6 +300,17 @@ pub(crate) fn request_at(http: &Http, url: &str, auth: Auth<'_>) -> RequestBuild
         return http
             .0
             .post(format!("{b}/gql"))
+            .header("Client-Id", crate::http::MOCK_CLIENT)
+            .header("Authorization", format!("OAuth {}", crate::http::MOCK_TOKEN));
+    }
+    // L131 The mock sign-in's token never goes to Twitch: a local mock at `url` gets `mock-token`,
+    // anything else goes nowhere.
+    if auth.token.is_some_and(crate::http::is_test_token) {
+        let local = url.starts_with("http://127.0.0.1:") && !url.contains('@');
+        let to = if local { url.to_owned() } else { format!("{}/gql", crate::http::NOWHERE) };
+        return http
+            .0
+            .post(to)
             .header("Client-Id", crate::http::MOCK_CLIENT)
             .header("Authorization", format!("OAuth {}", crate::http::MOCK_TOKEN));
     }

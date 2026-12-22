@@ -1,4 +1,4 @@
-<!-- Emotes, badges and paints (2.3, 2.4, C11, E2, E3, E4, D21, V110-E13). Stored in the chat
+<!-- Emotes, badges and paints (2.3, 2.4, C11, E2, E3, E4, D21, V110-E13, V116-16). Stored in the chat
      partition, except the extra badge sets (V108-N06), which are in emotes. One group per
      provider holds its switches. -->
 <script lang="ts">
@@ -15,6 +15,7 @@
   import { cyextvOn } from '../../../lib/cyextv';
   import { GROUPS } from '../emoteGroups';
   import ProviderGroup from './ProviderGroup.svelte';
+  import SevenTvCdnRow from './SevenTvCdnRow.svelte';
   import { PROVIDER_NAMES } from '../../emotes/emotes';
   import { hidden } from '../../emotes/hidden.svelte';
 
@@ -113,7 +114,7 @@
     {/each}
   </ol>
 </Row>
-<Row setting="chat.hiddenEmotes" label="Hidden emotes" hint="Right-click an emote in chat to hide it. Hidden ones show as text." stacked>
+<Row setting="chat.hiddenEmotes" label="Hidden emotes" hint="Right-click an emote in chat to hide it. Hidden ones show as text.">
   {#if c.hiddenEmotes.length}
     <div class="chips">
       {#each c.hiddenEmotes as e (`${e.source}:${e.id}`)}
@@ -134,6 +135,7 @@
   <ProviderGroup group={g}>
     {#snippet extra()}
       {#if g.key === 'seventv'}
+        <SevenTvCdnRow />
         <Row setting="chat.paints.outlineLight" label="Outline paints in light themes" hint="A thin dark edge, so pale paints stay readable.">
           <Toggle
             label="Outline paints in light themes"
@@ -186,7 +188,7 @@
     padding: 0;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
   }
   .order button:disabled {
@@ -195,7 +197,9 @@
   .chips {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 6px;
+    max-width: 360px;
   }
   .chip {
     display: inline-flex;
@@ -205,7 +209,7 @@
     padding: 0 4px 0 10px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-size: 0.82rem;
   }
   .src {

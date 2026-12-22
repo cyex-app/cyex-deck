@@ -23,7 +23,7 @@
     margin: 14px 0 6px;
     padding: 10px 12px 12px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     background: var(--surface);
   }
   legend {

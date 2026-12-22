@@ -344,7 +344,7 @@
     margin: 0 8px 6px;
     padding: 6px 8px 7px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     background: var(--surface);
     color: var(--text);
     /* The washed fill: weak on dark so --text reads, stronger on light. */
@@ -489,7 +489,7 @@
     margin: -5px -4px -5px auto;
     padding: 0;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: none;
     color: var(--text);
     cursor: pointer;

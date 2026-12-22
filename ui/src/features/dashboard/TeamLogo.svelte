@@ -20,7 +20,7 @@
     display: grid;
     place-items: center;
     overflow: hidden;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: var(--surface-hover);
     color: var(--muted);
   }

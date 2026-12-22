@@ -107,7 +107,7 @@
     padding: 10px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .form :global(.field) {
     background: var(--surface);
@@ -151,7 +151,7 @@
     height: 20px;
     padding: 0;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     cursor: pointer;
   }
   .swatch.on {

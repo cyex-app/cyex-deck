@@ -35,7 +35,7 @@
     height: 32px;
     padding: 0 14px;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-size: 0.87rem;
     font-weight: 600;
     white-space: nowrap;
@@ -101,7 +101,7 @@
     background: none;
     color: var(--accent-text);
     font-weight: 500;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
   }
   .hit {
     position: relative;

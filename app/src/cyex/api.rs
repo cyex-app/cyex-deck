@@ -81,8 +81,14 @@ pub struct Session {
     pub expires_at: String,
 }
 
-pub async fn session(http: &Http, base: &str, access: &str) -> Result<Session, ApiError> {
-    let body = json!({ "accessToken": access });
+/// V117-25 What a new session is made from: Twitch's ID token (signed proof of the Twitch user
+/// ID), never a Twitch token.
+pub(super) fn session_body(id_token: &str) -> Value {
+    json!({ "idToken": id_token })
+}
+
+pub async fn session(http: &Http, base: &str, id_token: &str) -> Result<Session, ApiError> {
+    let body = session_body(id_token);
     send(http, Verb::Post, format!("{base}/app/v1/session"), None, Some(&body)).await
 }
 
@@ -176,6 +182,20 @@ pub async fn restore(http: &Http, base: &str, token: &str, id: u64) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v117_25_a_session_is_asked_with_the_id_token_only() {
+        let body = session_body("a.b.c");
+        assert_eq!(body, json!({ "idToken": "a.b.c" }));
+        // No Twitch token ever goes to our server.
+        let text = body.to_string();
+        assert!(!text.contains("access"));
+        let src = include_str!("api.rs");
+        let banned = ["\"access", "Token\""].concat();
+        assert!(!src.contains(&banned), "no body builds an access token");
+        let mod_src = include_str!("mod.rs");
+        assert!(!mod_src.contains("helix_token(") && !mod_src.contains("gql_token("), "cyex never reads Twitch tokens");
+    }
 
     fn reply(status: u16, body: &str) -> Reply {
         Reply {

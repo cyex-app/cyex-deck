@@ -6,6 +6,6 @@ mod limiter;
 mod line;
 pub mod write;
 
-pub use client::{Anonymous, BoxStream, Client, Connect, Credentials, Event, LinkStatus, Login, tls};
+pub use client::{Anonymous, BoxStream, Client, Connect, Credentials, Event, LinkStatus, Login, plain, tls};
 pub use limiter::Window;
 pub use line::{Line, escape, unescape};

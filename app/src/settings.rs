@@ -7,6 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use cyex_auth::secrets::{KeyringStore, MemoryStore, SecretStore};
+use cyex_settings::services::{self, FirstRun};
 use cyex_settings::{BackupStatus, Bundle, Partition, Schema, Store, SystemClock};
 use serde::Serialize;
 use serde_json::Value;
@@ -174,7 +175,10 @@ struct Changed<'a> {
 }
 
 pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    let dir = crate::paths::config(app)?.join("settings");
+    let config = crate::paths::config(app)?;
+    let dir = config.join("settings");
+    // V116-24 Before anything is written: the installer's choices apply only to a new folder.
+    let new_install = Store::is_new_folder(&dir);
     // V111-51 First start on a new version: copy the settings as they are, before anything loads.
     if let Err(e) = Store::snapshot_for_version(&dir, env!("CARGO_PKG_VERSION")) {
         eprintln!("settings: V111-51 version backup: {e}");
@@ -214,6 +218,18 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             "settings: V106-08 presence to 7TV and BTTV turned on once for everyone (it was {})",
             if was_on { "on" } else { "off" }
         );
+    }
+    // V116-24 The installer's optional-services choices, once, then the file goes.
+    let first_run = config.join(services::FIRST_RUN_FILE);
+    let (done, problem) = services::apply_first_run(&mut store, &first_run, new_install);
+    match done {
+        FirstRun::Applied(off) if off.is_empty() => eprintln!("settings: V116-24 installer choices: all on"),
+        FirstRun::Applied(off) => eprintln!("settings: V116-24 installer choices applied, off: {}", off.join(", ")),
+        FirstRun::NotNew => eprintln!("settings: V116-24 installer choices skipped: settings were already there"),
+        FirstRun::None => {}
+    }
+    if let Some(p) = problem {
+        eprintln!("settings: V116-24 {p}");
     }
     let secrets: Arc<dyn SecretStore> = if crate::paths::webview(app).is_some() {
         Arc::new(MemoryStore::default())
@@ -313,7 +329,10 @@ impl Settings {
     ) -> Result<(), String> {
         let value = {
             let mut store = self.lock();
-            let mut typed: T = store.read(p);
+            // L150 Never edit a default: a value that doesn't read back stays as it is.
+            let mut typed: T = store
+                .try_read(p)
+                .map_err(|e| format!("{p:?} wasn't changed, it doesn't read back: {e}"))?;
             if !f(&mut typed) {
                 return Ok(());
             }
@@ -506,6 +525,8 @@ impl Settings {
             crate::discord_activity::refresh(app);
             // captions pass 4: the quality tier moves sessions to another model.
             crate::captions::on_settings(app);
+            // V116-42
+            crate::debug_report::on_settings(app);
         }
         if changed.iter().any(|(p, _)| *p == Partition::Hotkeys) {
             crate::hotkeys::apply(app);
@@ -513,6 +534,7 @@ impl Settings {
         if changed.iter().any(|(p, _)| *p == Partition::Appearance) {
             crate::theme::on_settings(app);
             crate::windows::zoom::apply_all(app);
+            crate::windows::refresh_corners(app);
         }
         if changed.iter().any(|(p, _)| *p == Partition::Plugins) {
             crate::plugins::on_settings(app);

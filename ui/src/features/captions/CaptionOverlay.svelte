@@ -196,14 +196,14 @@
 <style>
   .bounds {position:absolute;inset:0;overflow:hidden;pointer-events:none;}
   .cue {position:absolute;box-sizing:border-box;overflow:hidden;border:none;padding:4px 8px;
-    border-radius:var(--radius);pointer-events:auto;touch-action:none;cursor:move;user-select:none;}
+    border-radius:var(--r-control);pointer-events:auto;touch-action:none;cursor:move;user-select:none;}
   .cue > span:not(.handles) {display:block;white-space:pre;overflow:hidden;text-overflow:ellipsis;letter-spacing:normal;word-spacing:normal;-webkit-text-stroke:var(--stroke) var(--scrim-strong);paint-order:stroke fill;}
   .handles {visibility:hidden;}
   .cue:hover .handles,.cue:focus-visible .handles,.editing .handles {visibility:visible;}
   .actions {position:absolute;top:4px;left:50%;transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto;}
   .actions.compact {left:4px;transform:none;}
   .actions.lower {top:auto;bottom:4px;}
-  .actions button {color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:3px 8px;}
+  .actions button {color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-control);padding:3px 8px;}
   button:focus-visible,.editing {outline:2px solid var(--focus-ring);outline-offset:-2px;}
   @media (forced-colors:active) {
     .cue {background:Canvas!important;color:CanvasText!important;box-shadow:none;}

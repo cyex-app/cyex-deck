@@ -79,7 +79,7 @@
     <Icon name="login" size={18} />
     <div class="text">
       <strong>Twitch sign-in</strong>
-      <span>Chat, mod tools, your follows, payment methods and subscriptions. Add Extra Twitch features later for the rest.</span>
+      <span>Chat, mod tools and your follows. Payments and subs unlock later on the account, with one sign-in in the app.</span>
     </div>
     <Button variant="primary" small disabled={signIn.kind !== null} onclick={() => signIn.start('helix')}>
       Sign in
@@ -118,7 +118,7 @@
     gap: 12px;
     padding: 10px 14px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     transition: border-color var(--fast);
   }
   .place {

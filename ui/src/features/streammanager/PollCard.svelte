@@ -184,7 +184,7 @@
     gap: 8px;
     padding: 5px 8px;
     background: var(--bg);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     overflow: hidden;
     font-size: 0.82rem;
   }

@@ -1,0 +1,43 @@
+# L53 Linux build check. Inert until the user pushes a branch with it to GitHub (never pushed by tools).
+# Compiles and tests the Linux side for real, which Windows can only type-check (tools/linux/flipcheck.mjs).
+name: linux
+on:
+  workflow_dispatch:
+  push:
+    branches: [linux]
+env:
+  # L54 Several tests guard speed with time limits set on the dev PC; a shared 2-core runner in a
+  # debug build misses them. Optimised test builds keep the guards meaningful without loosening them.
+  CARGO_PROFILE_DEV_OPT_LEVEL: 2
+  CARGO_INCREMENTAL: 0
+jobs:
+  gates:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # docs.test.ts reads older settings registries from git history.
+          fetch-depth: 0
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev libsecret-1-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Clippy
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy --workspace --all-targets --features cyex-deck/mocks -- -D warnings
+      - name: Tests
+        run: |
+          cargo test --workspace
+          cargo test --workspace --features cyex-deck/mocks
+      - run: npm run check
+      - run: npm run test:ui

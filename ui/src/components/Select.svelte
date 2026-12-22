@@ -233,7 +233,7 @@
     padding: 4px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
   }
   .option {
@@ -242,7 +242,7 @@
     /* V108-F55 The shared menu's rows: 30 px, the same corners. */
     min-height: 30px;
     padding: 0 8px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--text);
     cursor: pointer;
     gap: 8px;

@@ -58,11 +58,46 @@ pub fn player_close(app: AppHandle, id: String) {
     player::close(&app, &id);
 }
 
+/// L159 A line for logs/player.log (stall steps).
+#[tauri::command]
+pub fn player_log(line: String) {
+    player::log::write(&line);
+}
+
 /// V103-07 Whether another player plays this channel now, so a new one can start paused.
 #[tauri::command]
 pub fn player_playing(app: AppHandle, login: String) -> bool {
     player::plays(&app, &login)
 }
+
+/// V116-40 One live stall line from the player in `logs\player.log`, the session's login in front.
+#[tauri::command]
+pub fn player_stall(app: AppHandle, id: String, line: String) {
+    let login = player::live_login(&app, &id);
+    let text = stall_text(login.as_deref(), &line);
+    // V116-42 The debug report's recording too, while it is on.
+    crate::debug_report::record("stall", serde_json::json!({ "line": &text }));
+    crate::crash::log_line("player.log", &text);
+}
+
+/// V116-40 Login (letters, digits, `_` only) and the line on one line: control characters
+/// become spaces, at most STALL_TEXT chars of it. `log_line` hides token-like runs on top.
+fn stall_text(login: Option<&str>, line: &str) -> String {
+    let login: String = login
+        .unwrap_or("?")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .take(25)
+        .collect();
+    let line: String = line
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(STALL_TEXT)
+        .collect();
+    format!("stall login={} {}", if login.is_empty() { "?" } else { &login }, line.trim())
+}
+
+const STALL_TEXT: usize = 400;
 
 /// 1.19, 1.20 A clip with its video files, or where it is (V109-F73: being made, failed, gone).
 #[tauri::command]
@@ -84,17 +119,17 @@ pub async fn player_storyboard(app: AppHandle, id: String) -> CmdResult<Option<S
     gql::storyboard(&http(&app), &id).await.map_err(message)
 }
 
-/// V114-25 A VOD's chapters, in time order; empty when it has none. Mocks builds with
-/// `CYEX_HLS_MOCK` ask the mock's `/gql` (the one the HLS mock stands in for).
+/// V114-25 A VOD's chapters, in time order, and V117-06 its muted parts; empty when it has
+/// none. Mocks builds with `CYEX_HLS_MOCK` ask the mock's `/gql` (the one the HLS mock stands in for).
 #[tauri::command]
-pub async fn player_chapters(app: AppHandle, id: String) -> CmdResult<Vec<gql::chapters::Chapter>> {
+pub async fn player_marks(app: AppHandle, id: String) -> CmdResult<gql::chapters::VodMarks> {
     let http = http(&app);
     #[cfg(feature = "mocks")]
     let http = match crate::player::mock::base(&app) {
         Some(base) => http.mocked(&base),
         None => http,
     };
-    gql::chapters::chapters(&http, &id).await.map_err(message)
+    gql::chapters::marks(&http, &id).await.map_err(message)
 }
 
 /// P8 Chat from `offset` seconds on, as chat lines.
@@ -285,5 +320,20 @@ fn message(e: cyex_twitch::Error) -> String {
         "Couldn’t reach Twitch.".into()
     } else {
         e.to_string()
+    }
+}
+
+#[cfg(test)]
+mod stall_tests {
+    use super::{STALL_TEXT, stall_text};
+
+    #[test]
+    fn v116_40_stall_line_is_one_clean_line() {
+        assert_eq!(stall_text(Some("illojuan"), "ms=2400 buf=0.12"), "stall login=illojuan ms=2400 buf=0.12");
+        assert_eq!(stall_text(None, "ms=1"), "stall login=? ms=1");
+        let t = stall_text(Some("a/b?c=d"), "x\ny\rz\u{1b}");
+        assert_eq!(t, "stall login=abcd x y z");
+        let long = "9".repeat(STALL_TEXT + 50);
+        assert!(stall_text(Some("x"), &long).len() <= STALL_TEXT + "stall login=x ".len());
     }
 }

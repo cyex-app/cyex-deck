@@ -20,4 +20,8 @@ detail: string,
 /**
  * The category's box art.
  */
-art: string | null, };
+art: string | null, 
+/**
+ * V117-15 A game change (the details carry a game); false for a named moment like "Boss fight".
+ */
+game: boolean, };

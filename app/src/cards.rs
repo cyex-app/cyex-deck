@@ -24,6 +24,10 @@ pub enum Kind {
     Badge,
     /// V115-ST12 Stats gates it itself (`stats::cards`).
     Milestone,
+    /// V117-21 A pop-up that had no desktop notification daemon to go through (Linux): same
+    /// words and click target, always shown.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Notice,
 }
 
 impl Kind {
@@ -32,7 +36,7 @@ impl Kind {
             Kind::Live => c.live,
             Kind::Drop => c.drops,
             Kind::Badge => c.badges,
-            Kind::Milestone => true,
+            Kind::Milestone | Kind::Notice => true,
         }
     }
 }

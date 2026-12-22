@@ -48,7 +48,7 @@
     padding: 4px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
   }
   .head {
@@ -63,7 +63,7 @@
   .row {
     display: flex;
     align-items: center;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
   }
   .row:hover,
   .row.on {
@@ -76,7 +76,7 @@
   button {
     background: none;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--muted);
   }
   .row:hover .pick,
@@ -126,7 +126,7 @@
     content: '';
     position: absolute;
     inset: 2px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-hair-2);
   }
   .x:hover::before {
     background: var(--row-hover);

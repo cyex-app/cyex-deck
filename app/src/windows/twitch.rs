@@ -15,15 +15,86 @@ use cyex_core::color::Theme;
 use cyex_core::palette;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_opener::OpenerExt;
 
 use crate::theme::{self, ThemeLook};
 
 const PREFIX: &str = "twitch-";
 /// Opens `url` (a twitch.tv page) in the account's Twitch window, reusing it when open.
+/// V116-SG14 Under the login mock (mocks build) the same path on the mock, never twitch.tv.
 pub async fn open(app: &AppHandle, account: &str, url: &str) -> Result<(), String> {
-    open_url(app, account, twitch_url(url)?)
+    open_url(app, account, page_target(url, site(app).mock.as_deref())?)
 }
+
+/// A twitch.tv page (https), moved to the login mock's host when there is one.
+fn page_target(url: &str, mock: Option<&str>) -> Result<Url, String> {
+    let page = twitch_url(url)?;
+    let Some(host) = mock else { return Ok(page) };
+    let query = page.query().map(|q| format!("?{q}")).unwrap_or_default();
+    format!("http://{host}{}{query}", page.path()).parse().map_err(|_| "That isn’t a Twitch page.".into())
+}
+
+/// V116-SG7 Twitch's checkout page (built by `subs::shop`): twitch.tv, or the login mock's
+/// `/products/…` in a mocks build.
+pub fn open_checkout(app: &AppHandle, account: &str, url: &str) -> Result<(), String> {
+    let parsed = checkout_url(url, site(app).mock.as_deref())?;
+    open_url(app, account, parsed)
+}
+
+/// A products page on twitch.tv (https) or on the login mock, nothing else.
+fn checkout_url(url: &str, mock: Option<&str>) -> Result<Url, String> {
+    let parsed: Url = url.parse().map_err(|_| "That isn’t a Twitch page.")?;
+    let ok = (parsed.scheme() == "https" && is_twitch(&parsed)) || on_mock(&parsed, mock);
+    if !ok || !parsed.path().starts_with("/products/") {
+        return Err("That isn’t a Twitch page.".into());
+    }
+    Ok(parsed)
+}
+
+/// V116-38 Where a checkout in the Twitch window is: still on it (the products page, Twitch's
+/// login, a payment provider), finished (a success or thank-you address), or gone to another
+/// Twitch page. Only the address is read; nothing on the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckoutStage {
+    Checkout,
+    Done,
+    Left,
+}
+
+const DONE_PARTS: [&str; 8] = ["success", "thank-you", "thankyou", "thanks", "confirmation", "complete", "completed", "receipt"];
+const DONE_VALUES: [&str; 4] = ["success", "succeeded", "complete", "completed"];
+
+pub fn checkout_stage(url: &Url, mock: Option<&str>) -> CheckoutStage {
+    if !(is_twitch(url) || on_mock(url, mock)) {
+        // A payment provider, about:blank, Twitch's sign-in pages elsewhere: still paying.
+        return CheckoutStage::Checkout;
+    }
+    let path = url.path().to_ascii_lowercase();
+    let done_part = path.split('/').any(|p| DONE_PARTS.contains(&p));
+    let done_query = url.query_pairs().any(|(k, v)| {
+        matches!(k.as_ref(), "status" | "result" | "purchase" | "checkout") && DONE_VALUES.contains(&v.to_ascii_lowercase().as_str())
+    });
+    if done_part || done_query {
+        return CheckoutStage::Done;
+    }
+    let host = url.host_str().unwrap_or("");
+    let signing_in = host.starts_with("passport.")
+        || host.starts_with("id.")
+        || ["/login", "/signup", "/passport", "/oauth2", "/two_factor"].iter().any(|p| path.starts_with(p));
+    if path.starts_with("/products/") || signing_in {
+        CheckoutStage::Checkout
+    } else {
+        CheckoutStage::Left
+    }
+}
+
+/// V116-38 Where the account's Twitch window is in a checkout; `None`: the window is closed.
+pub fn checkout_now(app: &AppHandle, account: &str) -> Option<CheckoutStage> {
+    let w = app.get_webview_window(&format!("{PREFIX}{account}"))?;
+    Some(w.url().map_or(CheckoutStage::Checkout, |u| checkout_stage(&u, site(app).mock.as_deref())))
+}
+
+/// V116-SG8 Sent with the account when its Twitch window closes: the sub pop-up reads again.
+pub const CLOSED_EVENT: &str = "twitch-window:closed";
 
 fn open_url(app: &AppHandle, account: &str, url: Url) -> Result<(), String> {
     let accounts = crate::auth::accounts(app);
@@ -60,7 +131,9 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
     let nav_app = app.clone();
     let pop_app = app.clone();
     let mock = site(app).mock;
-    WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    #[cfg(not(windows))]
+    let top_mock = mock.clone();
+    let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(title)
         .inner_size(1100.0, 820.0)
         .min_inner_size(480.0, 420.0)
@@ -70,17 +143,35 @@ fn show(app: &AppHandle, profile: &str, title: &str, url: Url) -> Result<(), Str
         }))
         .background_color(theme::background(app))
         .data_directory(dir)
-        .initialization_script(skin(&look))
+        .initialization_script(skin_for(&look, mock.as_deref()))
         .on_navigation(move |u| {
             let ok = is_twitch(u) || is_payment(u) || u.scheme() == "about" || on_mock(u, mock.as_deref());
+            if super::frame_nav(u) {
+                return true;
+            }
             if !ok && u.scheme() == "https" {
-                let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
+                let _ = crate::sys::browsers::open_url(&nav_app, u.as_str());
             }
             ok
         })
-        .on_new_window(move |u, features| popup(&pop_app, u, features))
-        .build()
-        .map_err(|e| e.to_string())?;
+        .on_new_window(move |u, features| popup(&pop_app, u, features));
+    // L52 The top frame stays on Twitch and its payment pages (`frame_nav` lets iframes through).
+    #[cfg(not(windows))]
+    let builder = {
+        let top = super::TopGuard::new(
+            move |u: &Url| is_twitch(u) || is_payment(u) || u.scheme() == "about" || on_mock(u, top_mock.as_deref()),
+            true,
+        );
+        builder.on_page_load(move |w, p| top.seen(&w, &p))
+    };
+    let window = builder.build().map_err(|e| e.to_string())?;
+    let (close_app, who) = (app.clone(), profile.to_owned());
+    window.on_window_event(move |e| {
+        if matches!(e, tauri::WindowEvent::Destroyed) {
+            use tauri::Emitter;
+            let _ = close_app.emit(CLOSED_EVENT, who.clone());
+        }
+    });
     Ok(())
 }
 
@@ -91,7 +182,8 @@ pub fn sign_out(app: &AppHandle, account: &str) -> Result<(), String> {
     let open = app
         .get_webview_window(&format!("{PREFIX}{account}"))
         .or_else(|| super::sign_in::in_profile(app, account))
-        .or_else(|| super::seventv::in_profile(app, account));
+        .or_else(|| super::seventv::in_profile(app, account))
+        .or_else(|| super::twitch_check::in_profile(app, account));
     if let Some(w) = &open {
         w.clear_all_browsing_data().map_err(|e| e.to_string())?;
     }
@@ -185,6 +277,24 @@ pub const PAGES_CHANGED: &str = "twitch-pages:changed";
 /// twitch.tv's session cookie is there (the window then closes); `false` when the window
 /// was closed first or it took too long.
 pub async fn connect(app: &AppHandle, account: &str) -> Result<bool, String> {
+    connect_then(app, account, None).await
+}
+
+/// V116-SG11 `connect`, and with `next` (a checkout page, checked as `open_checkout` does) the
+/// window stays and goes there once signed in, instead of closing.
+pub async fn connect_then(app: &AppHandle, account: &str, next: Option<&str>) -> Result<bool, String> {
+    let next = next.map(|u| checkout_url(u, site(app).mock.as_deref())).transpose()?;
+    connect_to(app, account, next).await
+}
+
+/// V116-SG14 `connect`, then the same window goes on to `page` (a twitch.tv page, as `open`
+/// checks it): the Subscriptions page's Manage, Resubscribe and Payment methods.
+pub async fn connect_page(app: &AppHandle, account: &str, page: &str) -> Result<bool, String> {
+    let next = page_target(page, site(app).mock.as_deref())?;
+    connect_to(app, account, Some(next)).await
+}
+
+async fn connect_to(app: &AppHandle, account: &str, next: Option<Url>) -> Result<bool, String> {
     let site = site(app);
     let login: Url = site.login.parse().map_err(|_| "That isn’t a Twitch page.")?;
     open_url(app, account, login)?;
@@ -214,6 +324,11 @@ pub async fn connect(app: &AppHandle, account: &str) -> Result<bool, String> {
                 let _ = w.clear_all_browsing_data();
             } else {
                 set_connected(app, account, true);
+                if let Some(next) = next {
+                    w.navigate(next).map_err(|e| e.to_string())?;
+                    let _ = w.set_focus();
+                    return Ok(true);
+                }
             }
             let _ = w.close();
             // V113-14 Gone before this returns: the next check (7TV) won't hit a closing window.
@@ -240,8 +355,8 @@ async fn gone(app: &AppHandle, label: &str) {
 /// V113-14 Whose Twitch login `window`'s profile holds: (user id, login), from Twitch's
 /// validate (the login mock: from its cookie). `None`: couldn't tell.
 async fn owner(app: &AppHandle, window: &tauri::WebviewWindow, site: &Site) -> Option<(String, String)> {
-    let params = serde_json::json!({ "urls": [site.page] }).to_string();
-    let json = crate::sys::devtools::call(window, "Network.getCookies", params).await?;
+    // L120 Through `cookies` (CDP on Windows, WebKit's cookie manager on Linux).
+    let json = super::cookies::for_url(window, &site.page).await?;
     let token = session_token(&json, &site.domain)?;
     if site.mock.is_some() {
         return mock_owner(&token);
@@ -300,7 +415,7 @@ pub async fn adopt(app: &AppHandle, account: &str, all_cookies: &str) -> bool {
     let Some(window) = profile_window(app, account) else {
         return false;
     };
-    let set = crate::sys::devtools::call(&window, "Network.setCookies", params).await.is_some();
+    let set = super::cookies::set(&window, params).await;
     let kept = set && login_state(&window, &site).await == Some(true);
     if kept {
         set_connected(app, account, true);
@@ -309,16 +424,17 @@ pub async fn adopt(app: &AppHandle, account: &str, all_cookies: &str) -> bool {
 }
 
 /// V113-14 Every cookie of `window`'s profile (`Network.getAllCookies`), for `adopt`. The one
-/// place a login is read out of a window.
+/// place a login is read out of a window. L120 Off Windows WebKit answers per page: Twitch's
+/// pages and the login's own (the login mock's, in a mocks build).
 pub(crate) async fn login_cookies(window: &tauri::WebviewWindow) -> Option<String> {
-    crate::sys::devtools::call(window, "Network.getAllCookies", "{}".to_owned()).await
+    super::cookies::all(window, &site(window.app_handle()).page).await
 }
 
 /// V113-14 Clears every cookie of `window`'s profile (`Network.clearBrowserCookies`, awaited,
 /// unlike `clear_all_browsing_data`). `true` when it went through.
 async fn clear_login(window: &tauri::WebviewWindow) -> bool {
     for _ in 0..3 {
-        if crate::sys::devtools::call(window, "Network.clearBrowserCookies", "{}".to_owned()).await.is_some() {
+        if super::cookies::clear(window).await {
             return true;
         }
         // A window just made may not answer yet.
@@ -450,10 +566,8 @@ pub async fn confirm(app: &AppHandle, account: &str, window: &tauri::WebviewWind
 
 /// Whether `window`'s profile holds twitch.tv's login (`auth-token`); `None`: couldn't tell.
 async fn login_state(window: &tauri::WebviewWindow, site: &Site) -> Option<bool> {
-    let params = serde_json::json!({ "urls": [site.page] }).to_string();
-    crate::sys::devtools::call(window, "Network.getCookies", params)
-        .await
-        .and_then(|j| has_session(&j, &site.domain))
+    // L61 L120 Through `cookies` (CDP on Windows, WebKit's cookie manager on Linux).
+    super::cookies::for_url(window, &site.page).await.and_then(|j| has_session(&j, &site.domain))
 }
 
 /// V113-14 Where Twitch's login lives: twitch.tv, or the local login mock in a mocks build
@@ -571,7 +685,7 @@ pub(crate) fn profile_dir(app: &AppHandle, account: &str) -> Option<PathBuf> {
 pub(crate) fn popup(app: &AppHandle, url: Url, features: NewWindowFeatures) -> NewWindowResponse<tauri::Wry> {
     if !(is_twitch(&url) || is_payment(&url) || url.scheme() == "about") {
         if url.scheme() == "https" {
-            let _ = app.opener().open_url(url.as_str(), None::<&str>);
+            let _ = crate::sys::browsers::open_url(app, url.as_str());
         }
         return NewWindowResponse::Deny;
     }
@@ -629,6 +743,26 @@ fn is_payment(url: &Url) -> bool {
     .iter()
     .any(|d| host_is(url, d))
 }
+
+/// V116-31 V116-35 Twitch's own logo keeps Twitch's colours on every theme. The skin recolours
+/// the brand variables and `color`, which Twitch's glitch logo reads for its body and eyes; inside
+/// the logo's link they go back to Twitch purple, so its own markup paints itself (body and eyes
+/// purple, the face white). Only the parts Twitch's animated logo names get a fill, never every
+/// path: forcing all of them filled the face too. The home link and the nav logo only, nothing
+/// else with "logo" in a class name.
+const TWITCH_LOGO: &str = concat!(
+    "html body :is(a[aria-label=\"Twitch Home\"], a[data-a-target=\"home-link\"], ",
+    "[data-a-target=\"top-nav-twitch-logo\"]) ",
+    "{ color: #9146FF !important; --color-fill-brand: #9146FF !important; ",
+    "--color-twitch-purple: #9146FF !important; --color-twitch-purple-9: #9146FF !important; ",
+    "--color-accent: #9146FF !important; --color-text-link: #9146FF !important; } ",
+    "html body :is(a[aria-label=\"Twitch Home\"], a[data-a-target=\"home-link\"], ",
+    "[data-a-target=\"top-nav-twitch-logo\"]) svg :is([class*=\"ScBody\"], [class*=\"ScEyes\"]) ",
+    "{ fill: #9146FF !important; } ",
+    "html body :is(a[aria-label=\"Twitch Home\"], a[data-a-target=\"home-link\"], ",
+    "[data-a-target=\"top-nav-twitch-logo\"]) svg [class*=\"ScFace\"] ",
+    "{ fill: #FFFFFF !important; } "
+);
 
 /// V107-Mz: the Bits page (`/bits`) shows only the packages: the info text, FAQ, banner and
 /// promo callouts go. Twitch's own stable `bits-landing-page*` class names, no hashed ones;
@@ -703,6 +837,12 @@ new MutationObserver(() => { clearTimeout(bitsTimer); bitsTimer = setTimeout(bit
 /// the accent in place of Twitch purple, small corners, the app font, no side or top nav.
 /// Runs in every frame, so it checks it's Twitch's top page before touching anything.
 pub fn skin(look: &ThemeLook) -> String {
+    skin_for(look, None)
+}
+
+/// V116-SG12 The skin, also on the login mock's `127.0.0.1:<port>` (mocks builds; `None` elsewhere,
+/// so it runs on twitch.tv only).
+pub fn skin_for(look: &ThemeLook, mock: Option<&str>) -> String {
     let theme = look.theme;
     let a = &look.accent;
     // A custom theme's colors (U8), else the built-in ones.
@@ -842,14 +982,19 @@ pub fn skin(look: &ThemeLook) -> String {
     let css = format!(
         "html:root, html body, html body .tw-root--theme-dark, html body .tw-root--theme-light,          [class*=\"ScTokenOverrideCSSVars\"], [class*=\"ScAccentRegionCssVars\"],          [class*=\"ScCoreButton\"] {{ {vars} }}          html body {{ background: {bg} !important; }}          .top-nav, [data-a-target=\"top-nav-container\"], #side-nav, [data-test-selector=\"side-nav\"],          .side-nav, #twilight-sticky-footer-root, .persistent-player {{ display: none !important; }}"
     );
-    let css = format!("{css} {BITS_ONLY} {}", super::login::CSS);
+    let css = format!("{css} {BITS_ONLY} {} {} {TWITCH_LOGO}", super::login::CSS, modal_css(theme, bg, elevated, border));
     let css = serde_json::to_string(&css).unwrap_or_default();
+    // V116-SG12 The login mock's host too, in mocks builds only.
+    let host = serde_json::to_string(mock.unwrap_or("")).unwrap_or_default();
     // Runs before the page has a root element: waits for one, and puts the style back if
     // the page drops it.
     format!(
-        "(() => {{ if (window.top !== window || !/(^|\\.)twitch\\.tv$/.test(location.hostname)) return; \
+        "(() => {{ const mock = {host}; \
+         if (window.top !== window || !(/(^|\\.)twitch\\.tv$/.test(location.hostname) || (mock && location.host === mock))) return; \
          try {{ localStorage.setItem('twilight.theme', '{twilight}'); }} catch {{}} \
-         const add = () => {{ if (document.getElementById('cyex-skin')) return; \
+         const add = () => {{ const html = document.documentElement; \
+         if (html) {{ if (location.pathname.startsWith('/products/')) html.dataset.cyexPage = 'products'; else delete html.dataset.cyexPage; }} \
+         if (document.getElementById('cyex-skin')) return; \
          const root = document.head || document.documentElement; if (!root) return; \
          const s = document.createElement('style'); s.id = 'cyex-skin'; s.textContent = {css}; \
          root.appendChild(s); }}; \
@@ -860,9 +1005,54 @@ pub fn skin(look: &ThemeLook) -> String {
     )
 }
 
+/// V116-SG12 Twitch's login over another page (the "Log in to Twitch" modal on a products page)
+/// and the products page itself: the backdrop is the app's ground instead of a black veil, the
+/// login card an elevated panel with a 1px border and 3px corners, centred. The card and the
+/// backdrop are found by `login::JS` (`cyex-auth-card`, `cyex-auth-scrim`); Twitch's modal class
+/// names are a fallback. No coloured edges.
+fn modal_css(theme: Theme, bg: &str, elevated: &str, border: &str) -> String {
+    let shadow = match theme {
+        Theme::Dark => "rgba(0, 0, 0, 0.45)",
+        Theme::Light => "rgba(0, 0, 0, 0.16)",
+    };
+    format!(
+        "html[data-cyex-auth] :is(.cyex-auth-scrim, .ReactModal__Overlay, [class*=\"ModalBackdrop\"]) {{ \
+         background: {bg} !important; backdrop-filter: none !important; }} \
+         html[data-cyex-auth] .cyex-auth-scrim {{ display: flex !important; align-items: center !important; \
+         justify-content: center !important; }} \
+         html[data-cyex-auth] .cyex-auth-card {{ background: {elevated} !important; border: 1px solid {border} !important; \
+         border-radius: 3px !important; box-shadow: 0 16px 48px {shadow} !important; }} \
+         html[data-cyex-auth] .cyex-auth-scrim .cyex-auth-card {{ margin: auto !important; }} \
+         html[data-cyex-page=\"products\"] body, html[data-cyex-page=\"products\"] :is(#root, main) {{ \
+         background: {bg} !important; }}"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v116_38_checkout_stage_from_the_address() {
+        use CheckoutStage::*;
+        let at = |u: &str| checkout_stage(&u.parse().unwrap(), Some("127.0.0.1:5310"));
+        assert_eq!(at("https://www.twitch.tv/products/vixi/ticket?months=1"), Checkout);
+        assert_eq!(at("https://www.twitch.tv/login?redirect=x"), Checkout);
+        assert_eq!(at("https://passport.twitch.tv/two_factor"), Checkout);
+        assert_eq!(at("https://www.paypal.com/checkoutnow?token=x"), Checkout);
+        assert_eq!(at("about:blank"), Checkout);
+        assert_eq!(at("https://www.twitch.tv/products/vixi/ticket/success"), Done);
+        assert_eq!(at("https://www.twitch.tv/products/vixi?status=success"), Done);
+        assert_eq!(at("https://www.twitch.tv/subs/vixi/thank-you"), Done);
+        assert_eq!(at("https://www.twitch.tv/subs/vixi/Confirmation"), Done);
+        assert_eq!(at("http://127.0.0.1:5310/products/vixi/success"), Done);
+        assert_eq!(at("https://www.twitch.tv/vixi"), Left);
+        assert_eq!(at("https://www.twitch.tv/"), Left);
+        // Not Twitch: never "done", whatever the address says; plain http is no Twitch page.
+        assert_eq!(at("https://example.com/success"), Checkout);
+        assert_eq!(at("http://www.twitch.tv/products/vixi/success"), Checkout);
+        assert_eq!(at("http://127.0.0.1:9999/products/vixi/success"), Checkout);
+    }
 
     #[test]
     fn session_cookie_is_found() {
@@ -920,6 +1110,31 @@ mod tests {
         assert_eq!(twitch_cookies(r#"{"cookies":[{"name":"sid","value":"s","domain":"id.twitch.tv"}]}"#, "twitch.tv"), None);
     }
 
+    /// L52 The Linux capture as it runs: a dotted cookie read from WebKit's jar, through the
+    /// protocol shape and the Twitch filter, goes back in dotted, so it reaches every twitch.tv
+    /// host (a bare `twitch.tv` would be that host's alone).
+    #[test]
+    fn l52_a_jar_login_goes_back_in_dotted() {
+        use super::super::cookies::{from_cdp, tests::jar, to_cdp};
+        let covers = |domain: &str, host: &str| match domain.strip_prefix('.') {
+            Some(bare) => host == bare || host.ends_with(&format!(".{bare}")),
+            None => host == domain,
+        };
+        let read = vec![jar("auth-token", "t", ".twitch.tv"), jar("sid", "s", "id.twitch.tv"), jar("x", "y", ".evil.example")];
+        let jar_json = to_cdp(&read);
+        assert_eq!(has_session(&jar_json, "twitch.tv"), Some(true));
+        let written = from_cdp(&twitch_cookies(&jar_json, "twitch.tv").expect("kept"));
+        assert_eq!(written.len(), 2);
+        assert_eq!(written[0], read[0]);
+        for host in ["twitch.tv", "www.twitch.tv", "clips.twitch.tv", "player.twitch.tv"] {
+            assert!(covers(&written[0].domain, host), "{host}");
+        }
+        assert!(!covers(&written[0].domain, "twitch.tv.evil.example"));
+        // What the old path wrote: the dot gone, the cookie only for twitch.tv itself.
+        assert!(!covers("twitch.tv", "www.twitch.tv"));
+        assert_eq!(written[1].domain, "id.twitch.tv");
+    }
+
     #[test]
     fn hosts() {
         let u = |s: &str| s.parse::<Url>().unwrap();
@@ -934,6 +1149,7 @@ mod tests {
     #[test]
     fn skin_is_one_guarded_script() {
         let look = ThemeLook {
+            corners: cyex_settings::schema::Corners::Sharp,
             theme: Theme::Dark,
             palette: None,
             accent: cyex_core::color::accent_tokens("#145aff", Theme::Dark),
@@ -951,5 +1167,60 @@ mod tests {
         // V108-05: login pages hide the third-party and other-device options; sign-up stays.
         assert!(js.contains("html[data-cyex-auth]"));
         assert!(js.contains("aria-label*=") && js.contains("authOnly") && js.contains("sign ?up|create"));
+        // V116-SG12 Twitch only, unless a mock host is named.
+        assert!(js.contains("const mock = \"\";"));
+        // V116-31 V116-35 The logo keeps Twitch's colours, on both themes: the brand variables
+        // back inside its link, the body and eyes purple, the face white; no rule fills every
+        // path, and nothing else with "logo" in a class is touched.
+        assert!(js.contains("a[aria-label=\\\"Twitch Home\\\"]") && js.contains("--color-fill-brand: #9146FF !important"));
+        assert!(TWITCH_LOGO.contains("[class*=\"ScFace\"] { fill: #FFFFFF !important; }"));
+        assert!(!TWITCH_LOGO.contains(":is(path, g, polygon)") && !TWITCH_LOGO.contains("[class*=\"logo\" i]"));
+        assert!(TWITCH_LOGO.matches('{').count() == TWITCH_LOGO.matches('}').count());
+        assert!(skin_for(&look, Some("127.0.0.1:5310")).contains("const mock = \"127.0.0.1:5310\";"));
+    }
+
+    #[test]
+    fn sg12_login_over_a_page_gets_the_app_ground() {
+        for theme in [Theme::Dark, Theme::Light] {
+            let css = modal_css(theme, "#111", "#222", "#333");
+            assert!(css.matches('{').count() == css.matches('}').count());
+            assert!(css.contains(".cyex-auth-scrim") && css.contains(".ReactModal__Overlay") && css.contains("background: #111"));
+            assert!(css.contains("background: #222") && css.contains("border: 1px solid #333") && css.contains("border-radius: 3px"));
+            assert!(css.contains("data-cyex-page=\\\"products\\\"") || css.contains("data-cyex-page=\"products\""));
+            // No coloured edges: no one-sided borders.
+            assert!(!css.contains("border-left") && !css.contains("border-right"));
+        }
+        let look = ThemeLook {
+            corners: cyex_settings::schema::Corners::Sharp,
+            theme: Theme::Light,
+            palette: None,
+            accent: cyex_core::color::accent_tokens("#145aff", Theme::Light),
+            wallpaper: None,
+        };
+        let js = skin(&look);
+        assert!(js.contains("cyex-auth-scrim") && js.contains("cyexPage = 'products'"));
+    }
+
+    #[test]
+    fn sg11_checkout_pages_only() {
+        let m = Some("127.0.0.1:5310");
+        assert!(checkout_url("https://www.twitch.tv/products/xqcow?gift_count=5", None).is_ok());
+        assert!(checkout_url("http://127.0.0.1:5310/products/x", m).is_ok());
+        assert!(checkout_url("https://www.twitch.tv/login", None).is_err());
+        assert!(checkout_url("http://www.twitch.tv/products/x", None).is_err());
+        assert!(checkout_url("http://127.0.0.1:5311/products/x", m).is_err());
+        assert!(checkout_url("https://evil.example/products/x", None).is_err());
+    }
+
+    #[test]
+    fn sg14_pages_go_to_the_login_mock_never_twitch() {
+        let m = Some("127.0.0.1:5310");
+        let real = page_target("https://www.twitch.tv/subs/xqc?x=1", None).unwrap();
+        assert_eq!(real.as_str(), "https://www.twitch.tv/subs/xqc?x=1");
+        let mocked = page_target("https://www.twitch.tv/subs/xqc?x=1", m).unwrap();
+        assert_eq!(mocked.as_str(), "http://127.0.0.1:5310/subs/xqc?x=1");
+        assert_eq!(page_target("https://www.twitch.tv/wallet", m).unwrap().as_str(), "http://127.0.0.1:5310/wallet");
+        assert!(page_target("https://evil.example/subs/x", m).is_err());
+        assert!(page_target("http://www.twitch.tv/subs/x", None).is_err());
     }
 }

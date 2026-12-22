@@ -149,7 +149,7 @@
   .row:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   /* s2-3 The focus color, not the accent: a dark or pale accent hid the line. */
   .row.before {

@@ -347,7 +347,7 @@
     margin: 2px 0;
     height: 28px;
     border: 1px dashed var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .slotline.target {
     border-color: var(--accent);

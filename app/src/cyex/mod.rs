@@ -1,7 +1,9 @@
-//! V109-B02 cyex cosmetics per account: a cyex session made from the account's own Twitch token
-//! (no new sign-in), what it owns and wears (`/me`), equip changes and codes. The session token
-//! lives in the token store (`<twitch id>.cyex`), never in settings or logs. Chat badges
-//! themselves are `crate::emotes::cyex`.
+//! V109-B02 cyex cosmetics per account: a cyex session, what it owns and wears (`/me`), equip
+//! changes and codes. The session token lives in the token store (`<twitch id>.cyex`), never in
+//! settings or logs. Chat badges themselves are `crate::emotes::cyex`.
+//! V117-25 The session is made from Twitch's ID token (signed proof of the Twitch user ID), never
+//! from a Twitch token: Sign in with Twitch brings one along (`from_sign_in`); any other account
+//! gets one from Twitch's check window the first time cyex cosmetics need it (`make`).
 
 mod api;
 mod model;
@@ -20,6 +22,7 @@ use tauri::{AppHandle, Manager};
 pub use model::{CyexEquipped, CyexHistory, CyexMe, CyexView};
 
 use api::ApiError;
+use crate::windows::twitch_check::Check;
 
 /// Mocks builds only: a local cyex API (`http://127.0.0.1:<port>`, test data folder only).
 #[cfg(feature = "mocks")]
@@ -31,6 +34,8 @@ pub struct Cyex {
     me: Mutex<HashMap<String, CyexMe>>,
     /// One session made at a time.
     making: tokio::sync::Mutex<()>,
+    /// V117-25 When each account's last Twitch check ended unfinished.
+    unconfirmed: Mutex<HashMap<String, std::time::Instant>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -49,6 +54,7 @@ pub fn init(app: &AppHandle) {
         sessions: CyexSessions::new(store),
         me: Mutex::default(),
         making: tokio::sync::Mutex::new(()),
+        unconfirmed: Mutex::default(),
     });
 }
 
@@ -68,18 +74,50 @@ fn http(app: &AppHandle) -> Http {
     app.state::<crate::auth::Auth>().http.clone()
 }
 
-/// The account's Twitch tokens, the deck's own first, each with whether it is a Helix (Sign in
-/// with Twitch) one. A mock never gets a real one.
-fn twitch_tokens(app: &AppHandle, account: &str, mocked: bool) -> Vec<(String, bool)> {
-    if mocked {
-        return vec![(format!("mock-token:{account}"), true)];
+/// Where the account's ID token comes from for `base`. A mocked cyex API never gets a real one
+/// and a real one never gets a mock's.
+#[derive(Debug, PartialEq, Eq)]
+enum Proof {
+    /// Twitch's check window (or the Twitch login mock's, with the mocked API).
+    Window,
+    /// Mocks builds, mocked API without the Twitch login mock: a made-up one, no window.
+    Local,
+    /// The Twitch login mock with the real API: nothing.
+    Nowhere,
+}
+
+fn proof_for(api_mocked: bool, login_mocked: bool) -> Proof {
+    match (api_mocked, login_mocked) {
+        (false, false) | (true, true) => Proof::Window,
+        (true, false) => Proof::Local,
+        (false, true) => Proof::Nowhere,
     }
-    let mut out: Vec<(String, bool)> = [(crate::auth::helix_token(app, account), true), (crate::auth::gql_token(app, account), false)]
-        .into_iter()
-        .filter_map(|(t, helix)| t.map(|(access, _)| (access, helix)))
-        .collect();
-    out.dedup_by(|a, b| a.0 == b.0);
-    out
+}
+
+/// Mocks builds only: an unsigned ID token for `account`, for the cyex API mock.
+#[cfg(feature = "mocks")]
+fn local_id_token(account: &str, nonce: &str) -> Option<String> {
+    Some(cyex_auth::oidc::unsigned(account, nonce, cyex_twitch::clients::SIGN_IN))
+}
+
+#[cfg(not(feature = "mocks"))]
+fn local_id_token(_: &str, _: &str) -> Option<String> {
+    None
+}
+
+/// The account's ID token, from Twitch's check (only ever from the user's action in cyex
+/// cosmetics).
+async fn id_token(app: &AppHandle, account: &str, api_mocked: bool) -> Result<String, Fail> {
+    let nonce = cyex_auth::oidc::new_nonce();
+    let login_mocked = crate::windows::twitch::site(app).mock.is_some();
+    match proof_for(api_mocked, login_mocked) {
+        Proof::Local => local_id_token(account, &nonce).ok_or(Fail::Unconfirmed),
+        Proof::Nowhere => Err(Fail::Unconfirmed),
+        Proof::Window => crate::windows::twitch_check::id_token(app, account, &nonce).await.map_err(|c| match c {
+            Check::OtherUser => Fail::OtherUser,
+            Check::Cancelled | Check::Failed => Fail::Unconfirmed,
+        }),
+    }
 }
 
 enum Op<'a> {
@@ -101,9 +139,11 @@ enum Out {
 }
 
 enum Fail {
-    /// No Helix token (Sign in with Twitch) on the account.
-    NoToken,
-    /// V109-B16 A Helix token the server refused.
+    /// V117-25 Twitch's check wasn't finished (closed, declined, couldn't run).
+    Unconfirmed,
+    /// V117-25 Twitch answered for another user.
+    OtherUser,
+    /// V117-25 The server didn't take the ID token.
     Refused,
     Api(ApiError),
 }
@@ -119,32 +159,64 @@ async fn run(http: &Http, base: &str, token: &str, op: &Op<'_>) -> Result<Out, A
     }
 }
 
-/// A new session from the account's Twitch token. A token the server won't take (other client,
-/// revoked) makes way for the next.
+/// Turns Twitch's ID token into a kept session.
+async fn open_session(app: &AppHandle, account: &str, http: &Http, base: &str, id_token: &str) -> Result<String, Fail> {
+    match api::session(http, base, id_token).await {
+        Ok(s) => {
+            let Some(session) = CyexSession::new(&s.session_token, &s.expires_at) else {
+                return Err(Fail::Api(ApiError::Offline));
+            };
+            if let Err(e) = app.state::<Cyex>().sessions.put(account, &session) {
+                eprintln!("cyex: couldn't keep a session: {e}");
+            }
+            Ok(session.token)
+        }
+        Err(e) if matches!(e.code(), "bad_token" | "used_token" | "wrong_client") => Err(Fail::Refused),
+        Err(e) => Err(Fail::Api(e)),
+    }
+}
+
+/// A new session from Twitch's check. One at a time: one waiting behind another finds its
+/// session, or ends with it when that one was cancelled (no second window).
 async fn make(app: &AppHandle, account: &str, http: &Http, base: &str) -> Result<String, Fail> {
     let st = app.state::<Cyex>();
+    let asked = std::time::Instant::now();
     let _one = st.making.lock().await;
-    let mut last = Fail::NoToken;
-    for (access, helix) in twitch_tokens(app, account, base != badges::BASE) {
-        match api::session(http, base, &access).await {
-            Ok(s) => {
-                let Some(session) = CyexSession::new(&s.session_token, &s.expires_at) else {
-                    return Err(Fail::Api(ApiError::Offline));
-                };
-                if let Err(e) = st.sessions.put(account, &session) {
-                    eprintln!("cyex: couldn't keep a session: {e}");
-                }
-                return Ok(session.token);
-            }
-            Err(e) if matches!(e.code(), "wrong_client" | "bad_token") => {
-                if helix {
-                    last = Fail::Refused;
-                }
-            }
-            Err(e) => return Err(Fail::Api(e)),
-        }
+    if let Some(s) = st.sessions.get(account) {
+        return Ok(s.token);
     }
-    Err(last)
+    if lock(&st.unconfirmed).get(account).is_some_and(|at| *at >= asked) {
+        return Err(Fail::Unconfirmed);
+    }
+    let got = match id_token(app, account, base != badges::BASE).await {
+        Ok(t) => open_session(app, account, http, base, &t).await,
+        Err(f) => Err(f),
+    };
+    if matches!(got, Err(Fail::Unconfirmed)) {
+        lock(&st.unconfirmed).insert(account.to_owned(), std::time::Instant::now());
+    }
+    got
+}
+
+/// V117-25 Sign in with Twitch brought Twitch's ID token (checked: this request, this account):
+/// with cyex badges on, the account's cyex session is made in the background. Quiet on failure;
+/// cyex cosmetics' own check covers it later.
+pub fn from_sign_in(app: &AppHandle, account: &str, id_token: String) {
+    if app.try_state::<Cyex>().is_none() || !crate::emotes::cyex::wanted(app) {
+        return;
+    }
+    let (app, account) = (app.clone(), account.to_owned());
+    tauri::async_runtime::spawn(async move {
+        let st = app.state::<Cyex>();
+        let _one = st.making.lock().await;
+        if st.sessions.get(&account).is_some() {
+            return;
+        }
+        let (http, base) = (http(&app), base(&app));
+        if open_session(&app, &account, &http, &base, &id_token).await.is_err() {
+            eprintln!("cyex: no session from the sign-in; cyex cosmetics ask Twitch later");
+        }
+    });
 }
 
 /// Runs `op` with the account's session; a session the server forgot is made again once, then
@@ -207,7 +279,7 @@ fn keep_me(app: &AppHandle, account: &str, me: &CyexMe) {
 
 pub async fn view(app: &AppHandle, account: &str) -> CyexView {
     if !known(app, account) {
-        return CyexView::NoToken;
+        return CyexView::Unconfirmed;
     }
     match with_session(app, account, Op::Me).await {
         Ok(Out::Me(me)) => {
@@ -235,20 +307,23 @@ pub async fn view(app: &AppHandle, account: &str) -> CyexView {
     }
 }
 
-/// V109-B16 What the pop-up shows when the session failed: nothing to sign in with, a sign-in the
-/// server refused, or offline.
+/// What the pop-up shows when the session failed: Twitch's check unfinished, another Twitch
+/// user, an answer the server refused (V117-25), or offline.
 fn failed_view(f: &Fail) -> CyexView {
     match f {
-        Fail::NoToken => CyexView::NoToken,
+        Fail::Unconfirmed => CyexView::Unconfirmed,
+        Fail::OtherUser => CyexView::OtherUser,
         Fail::Refused => CyexView::Refused,
-        Fail::Api(e) if e.signed_out() || matches!(e.code(), "bad_token" | "wrong_client") => CyexView::Refused,
+        Fail::Api(e) if e.signed_out() || matches!(e.code(), "bad_token" | "used_token" | "wrong_client") => CyexView::Refused,
         Fail::Api(_) => CyexView::Offline,
     }
 }
 
 fn fail_text(f: Fail) -> String {
     match f {
-        Fail::NoToken | Fail::Refused => "cyex didn’t take this account’s sign-in. Sign in again.".to_owned(),
+        Fail::Unconfirmed => words::UNCONFIRMED.to_owned(),
+        Fail::OtherUser => words::OTHER_USER.to_owned(),
+        Fail::Refused => words::REFUSED.to_owned(),
         Fail::Api(e) => words::error(&e),
     }
 }
@@ -381,10 +456,29 @@ mod tests {
     }
 
     #[test]
-    fn sign_in_states_tell_none_from_refused() {
-        assert_eq!(failed_view(&Fail::NoToken), CyexView::NoToken);
+    fn check_states_tell_unfinished_other_user_and_refused_apart() {
+        assert_eq!(failed_view(&Fail::Unconfirmed), CyexView::Unconfirmed);
+        assert_eq!(failed_view(&Fail::OtherUser), CyexView::OtherUser);
         assert_eq!(failed_view(&Fail::Refused), CyexView::Refused);
         assert_eq!(failed_view(&Fail::Api(ApiError::Offline)), CyexView::Offline);
+        let used = ApiError::Said { status: 401, code: "used_token".into(), message: String::new() };
+        assert_eq!(failed_view(&Fail::Api(used)), CyexView::Refused);
+        assert_eq!(fail_text(Fail::OtherUser), "That’s a different Twitch account.");
+    }
+
+    #[test]
+    fn v117_25_a_mock_never_meets_real_twitch_or_the_real_api() {
+        assert_eq!(proof_for(false, false), Proof::Window, "real Twitch for the real API");
+        assert_eq!(proof_for(true, true), Proof::Window, "the login mock for the API mock");
+        assert_eq!(proof_for(true, false), Proof::Local, "API mock alone: no window at all");
+        assert_eq!(proof_for(false, true), Proof::Nowhere, "a mock's answer never goes to api.cyex.app");
+    }
+
+    #[cfg(feature = "mocks")]
+    #[test]
+    fn v117_25_the_local_stand_in_reads_like_twitchs() {
+        let t = local_id_token("1294600497", "n0nce-n0nce-n0nce").unwrap();
+        assert_eq!(cyex_auth::oidc::check(&t, "n0nce-n0nce-n0nce", "1294600497"), Ok(()));
     }
 
     #[test]

@@ -111,7 +111,7 @@
     padding: 4px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
   }
   /* V108-N09 One line, newest match first; scrolls sideways when it is longer than the box. */
@@ -126,6 +126,12 @@
     padding: 4px;
     overflow: auto hidden;
     scrollbar-width: none;
+  }
+  /* L28 Older WebKit has no scrollbar-width. */
+  @supports not (scrollbar-width: none) {
+    .strip::-webkit-scrollbar {
+      display: none;
+    }
   }
   /* A soft edge where chips are hidden. */
   .strip.fade-l {
@@ -165,7 +171,7 @@
     padding: 0 8px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     text-align: left;
   }
   /* V110-F86 One cell width for every picture, so labels line up. */

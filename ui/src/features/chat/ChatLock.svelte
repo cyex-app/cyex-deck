@@ -166,7 +166,7 @@
     padding: 7px 9px;
     background: color-mix(in srgb, var(--tint) 12%, var(--surface));
     border: 1px solid color-mix(in srgb, var(--tint) 40%, var(--border-strong));
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     font-size: 0.85rem;
   }
   .lock.ban {
@@ -237,7 +237,7 @@
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font: inherit;
   }
   textarea:focus-visible {

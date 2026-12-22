@@ -195,3 +195,41 @@ async fn discover() {
     assert_eq!(cards.len(), 2);
     println!("xqc last live {:?}", cards[0].last_live);
 }
+
+/// V116-SG Shape check, signed out: the shop's public part still reads. V116-SG10 also for an
+/// offline channel (satxris), with nothing unread. Prints counts and Twitch's messages only.
+#[tokio::test]
+#[ignore = "network"]
+async fn subs_shop_signed_out_shape() {
+    let http = cyex_twitch::Http::new().unwrap();
+    for login in ["satxris", "xqc"] {
+        let read = cyex_twitch::gql::sub_shop::shop(&http, cyex_twitch::gql::Auth::PUBLIC, login, "").await;
+        for f in &read.failures {
+            println!("{login}: {} {} at {} (kept {})", f.op, f.message, f.path, f.kept);
+        }
+        let s = read.shop.unwrap().expect("the channel is there");
+        assert!(!s.tiers.is_empty() && s.unread.is_empty(), "{login}");
+        assert!(s.tiers.iter().any(|t| !t.gift_months.is_empty()), "{login}: gift months");
+    }
+    let s = cyex_twitch::gql::sub_shop::shop(&http, cyex_twitch::gql::Auth::PUBLIC, "xqc", "")
+        .await
+        .shop
+        .unwrap()
+        .expect("xqc is there");
+    assert!(!s.tiers.is_empty());
+    assert!(cyex_twitch::gql::sub_shop::sells(&http, cyex_twitch::gql::Auth::PUBLIC, "xqc").await.unwrap());
+    for t in &s.tiers {
+        println!(
+            "{} {}: emotes {}, self {}, gift months {:?}, community {}",
+            t.tier,
+            t.product,
+            t.emotes.len(),
+            t.offers.len(),
+            t.gift_months.iter().map(|o| o.months).collect::<Vec<_>>(),
+            t.community.is_some()
+        );
+    }
+    println!("country {:?}, sub badges {}, gift badges {}", s.country, s.sub_badges.len(), s.gift_badges.len());
+    let users = cyex_twitch::gql::sub_shop::search_users(&http, cyex_twitch::gql::Auth::PUBLIC, "xqc", 8).await.unwrap();
+    println!("search: {}", users.len());
+}

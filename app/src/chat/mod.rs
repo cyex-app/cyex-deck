@@ -32,6 +32,8 @@ mod overlap;
 pub mod moments;
 mod park;
 pub mod peek;
+// V117-04 Pings only for lines the user can find.
+mod ping;
 pub mod points;
 pub mod points_history;
 pub mod powerups;

@@ -5,6 +5,7 @@
      V108-N09 Suggestions as a row, V108-N20 quick replies, V108-N23 the watch streak prompt. -->
 <script lang="ts">
   import { emojiShortcodes, expandShortcodes } from '../emotes/emoji';
+  import { autosize } from '../../lib/autosize';
   import { tick, untrack } from 'svelte';
 
   import { composing } from '../../lib/keys';
@@ -770,6 +771,7 @@
       <textarea
         bind:this={box}
         bind:value={text}
+        use:autosize={text}
         rows="1"
         aria-label={override ? override.placeholder : replyTo ? 'Reply' : `Message #${room.login}`}
         maxlength={MAX_CHARS * 2}
@@ -929,7 +931,7 @@
     padding: 0;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
   }
   .more:hover,
@@ -952,7 +954,7 @@
     padding-right: 2px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   /* V108-C40b The lock stands where the box did; the box's frame goes, the buttons keep their spots. */
   .compose.locked {
@@ -974,9 +976,19 @@
   .row.locked > :global(.icon-btn) {
     visibility: hidden;
   }
+  /* V117-09 The buttons inside the box stand in a strip as tall as one line of text (the font size
+     changes it), at the bottom: centred on a one-line box, centred on the last line of a longer draft. */
+  .compose {
+    --line-box: max(32px, calc(var(--chat-size) * 1.45 + 12px));
+  }
+  .compose > .slot {
+    display: flex;
+    align-items: center;
+    align-self: flex-end;
+    height: var(--line-box);
+  }
   .compose :global(.smile) {
     height: 30px;
-    margin-bottom: 1px;
   }
   .compose :global(.smile) {
     width: 30px;
@@ -995,7 +1007,7 @@
     /* Height follows the text; the width is the row's, not the placeholder's. */
     field-sizing: content;
     overflow-x: hidden;
-    font: var(--chat-size) / 1.45 'Twemoji Box', var(--chat-font);
+    font: var(--chat-size) / var(--lh) 'Twemoji Box', var(--chat-font);
   }
   /* One line, cut with …, so a narrow chat doesn't get a two-line empty box. */
   textarea::placeholder {
@@ -1041,7 +1053,7 @@
     padding: 2px 8px;
     background: var(--surface);
     border: 1px dashed var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: var(--text-sub);
   }
@@ -1050,7 +1062,7 @@
     height: 34px;
     background: var(--surface);
     border: 1px dashed var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
   }
   .signin:hover {
@@ -1102,7 +1114,7 @@
     padding: 4px 9px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     box-shadow: var(--shadow-pop);
     font-size: 0.8rem;
     pointer-events: none;

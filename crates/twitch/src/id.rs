@@ -89,13 +89,13 @@ pub async fn refresh(http: &Http, client_id: &str, refresh_token: &str) -> Resul
         ("grant_type", "refresh_token"),
         ("refresh_token", refresh_token),
     ];
-    json(http.0.post(format!("{BASE}/token")).form(&form)).await
+    json(http.0.post(format!("{}/token", base(refresh_token))).form(&form)).await
 }
 
 pub async fn validate(http: &Http, token: &str) -> Result<Validation> {
     json(
         http.0
-            .get(format!("{BASE}/validate"))
+            .get(format!("{}/validate", base(token)))
             .header("Authorization", format!("OAuth {token}")),
     )
     .await
@@ -103,13 +103,28 @@ pub async fn validate(http: &Http, token: &str) -> Result<Validation> {
 
 pub async fn revoke(http: &Http, client_id: &str, token: &str) -> Result<()> {
     let form = [("client_id", client_id), ("token", token)];
-    empty(http.0.post(format!("{BASE}/revoke")).form(&form)).await
+    empty(http.0.post(format!("{}/revoke", base(token))).form(&form)).await
+}
+
+/// L131 id.twitch.tv, or nowhere for the mock sign-in's tokens (they never go to Twitch).
+fn base(token: &str) -> String {
+    if crate::http::is_test_token(token) {
+        format!("{}/oauth2", crate::http::NOWHERE)
+    } else {
+        BASE.to_owned()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Error;
+
+    #[test]
+    fn l131_mock_sign_in_tokens_never_reach_twitch() {
+        assert_eq!(base("cyex-test-x"), "http://127.0.0.1:0/oauth2");
+        assert_eq!(base("abc"), BASE);
+    }
 
     #[test]
     fn poll_answers_are_classified() {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { delayVideo, MAX_DELAY, measured, settle, shifted } from './avsync.ts';
+import { delayVideo, justStarted, MAX_DELAY, measured, settle, shifted } from './avsync.ts';
 
 test('the delay is both latencies plus the lookahead', () => {
   assert.equal(measured(0.01, 0.04), 0.056);
@@ -125,4 +125,13 @@ test('an unread delay keeps the one in use and asks again', () => {
   delay = 0.056;
   assert.equal(check(), true);
   assert.equal(resyncs, 1);
+});
+
+const ranges = (...r: [number, number][]) => ({ length: r.length, start: (i: number) => r[i][0], end: (i: number) => r[i][1] });
+
+test('L152 no resync in the first second played, wherever the play head starts', () => {
+  assert.equal(justStarted(ranges()), true);
+  assert.equal(justStarted(ranges([24, 24.9])), true, 'a live start is past 0');
+  assert.equal(justStarted(ranges([24, 25])), false);
+  assert.equal(justStarted(ranges([0, 0.4], [30, 30.7])), false, 'a jump keeps what was played');
 });

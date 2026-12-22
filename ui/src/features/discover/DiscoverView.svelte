@@ -253,7 +253,7 @@
     padding: 0 8px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     color: var(--muted);
     font-size: 0.8rem;
     white-space: nowrap;
@@ -281,7 +281,7 @@
     padding: 0 8px 0 10px;
     background: var(--accent-dim);
     border: 1px solid var(--accent-border);
-    border-radius: var(--radius); /* V110-A16 */
+    border-radius: var(--r-control); /* V110-A16 */
     color: var(--text);
     font-size: 0.8rem;
   }
@@ -297,7 +297,7 @@
   .cat-head img {
     width: 72px;
     height: 96px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     object-fit: cover;
   }
   h1 {

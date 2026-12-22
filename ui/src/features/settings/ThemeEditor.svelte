@@ -196,7 +196,7 @@
     padding: 4px 14px 12px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-dialog);
   }
   .name {
     width: 220px;

@@ -163,7 +163,7 @@
   <Row setting="stats:export" label="Export" hint={S.exportHint}>
     <Button icon="download" disabled={exporting || !hasData} onclick={() => void exportFile()}>Export</Button>
   </Row>
-  <Row setting="stats:delete" label="Delete" stacked>
+  <Row setting="stats:delete" label="Delete">
     <div class="delete">
       <Segmented label="What to delete" options={DELETE_SCOPES} value={scope} onchange={(v) => (scope = v)} neutral />
       <ConfirmButton
@@ -223,10 +223,19 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* V117-19 On the right like the other rows; under the label, still right-aligned, only when the row is too narrow. */
   .delete {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 10px;
+  }
+  :global(.row[data-setting='stats:delete']) {
+    flex-wrap: wrap;
+  }
+  :global(.row[data-setting='stats:delete'] > .control) {
+    flex: 1 1 auto;
+    justify-content: flex-end;
   }
 </style>

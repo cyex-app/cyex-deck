@@ -510,6 +510,17 @@ impl GqlCall {
     pub fn auth(&self) -> gql::Auth<'_> {
         crate::auth::gql_auth(&self.token, &self.client_id)
     }
+
+    /// V116-39 A call to a local mock with a fake sign-in (SEC-01: no real token goes to a
+    /// mock). Mocks builds only.
+    #[cfg(feature = "mocks")]
+    pub fn mock(app: &AppHandle, base: &str) -> Self {
+        Self {
+            http: app.state::<auth::Auth>().http.mocked(base),
+            token: "mock-token".into(),
+            client_id: "mock".into(),
+        }
+    }
 }
 
 fn failed(e: &cyex_twitch::Error) -> String {

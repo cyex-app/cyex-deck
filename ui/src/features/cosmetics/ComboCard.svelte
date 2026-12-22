@@ -1,5 +1,6 @@
 <!-- V1051-04 One combo: its live preview, its name and the worn mark. A click puts it on. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import { tick } from 'svelte';
 
   import Icon from '../../components/Icon.svelte';
@@ -65,7 +66,7 @@
   {:else}
     <span class="live">
       {#if badge}
-        <img src={badgePicture(badge.images, badge.stills, 18, dpr, focus.idle)} width="18" height="18" alt="" decoding="async" />
+        <img src={badgePicture(badge.images, badge.stills, 18, dpr, focus.idle)} width="18" height="18" alt="" decoding={imgDecoding()} />
       {/if}
       <span class="back"><span class="who {owned ? `painted paint-${combo.paint?.id}` : ''}">{name}</span></span>
     </span>
@@ -111,7 +112,7 @@
     overflow: hidden;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     cursor: pointer;
     scroll-snap-align: start;
     transition:
@@ -154,7 +155,7 @@
     min-width: 0;
     padding: 0 6px;
     background: var(--paint-back);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .who {
     padding-block: 0.25em;

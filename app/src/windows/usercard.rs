@@ -148,6 +148,12 @@ fn free_label(app: &AppHandle, base: &str) -> String {
 }
 
 pub fn open(app: &AppHandle, channel: &str, login: &str) -> tauri::Result<()> {
+    // L80 Created where it can share the main window's web process (Linux).
+    let (channel, login) = (channel.to_owned(), login.to_owned());
+    crate::sys::webview::for_shared_process(app, move |app| open_here(app, &channel, &login))
+}
+
+fn open_here(app: &AppHandle, channel: &str, login: &str) -> tauri::Result<()> {
     let route = format!("{KIND}/{channel}/{login}");
     let base = label_for(&route);
     // V111-18 An unpinned card of this user is reused; when every open one is pinned, this
@@ -179,7 +185,7 @@ pub fn open(app: &AppHandle, channel: &str, login: &str) -> tauri::Result<()> {
         .skip_taskbar(true)
         .center()
         .build()?;
-    crate::sys::small_corners(&window);
+    crate::sys::set_corners(&window, None);
     // Placed in physical pixels while still hidden: the mouse may be on a monitor with
     // another scale than the one the window was created on, and Windows rescales it
     // when it moves there.

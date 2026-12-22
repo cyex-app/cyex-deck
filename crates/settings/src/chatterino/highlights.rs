@@ -108,8 +108,14 @@ pub(crate) fn color(argb: &str) -> String {
     }
 }
 
-/// A `file:///` URL to a Windows path, or empty when it isn't a sound file.
+/// A `file:///` URL to a local path, or empty when it isn't a sound file. L54 `file:////server/…`
+/// names a share; Linux would read it as a local `/server/…`, so it's refused on both systems.
 pub(crate) fn sound_file(url: &str) -> String {
+    // The parser folds the extra slashes away, so the share form is caught in the raw text.
+    let after = url.trim().get(5..).filter(|_| url.trim().get(..5).is_some_and(|s| s.eq_ignore_ascii_case("file:")));
+    if after.is_some_and(|r| r.starts_with("////") || r.starts_with(r"//\\")) {
+        return String::new();
+    }
     let Some(path) = url::Url::parse(url)
         .ok()
         .filter(|u| u.scheme() == "file")
@@ -430,8 +436,20 @@ mod tests {
 
     #[test]
     fn sound_urls() {
-        assert_eq!(sound_file("file:///C:/sounds/ping.wav"), r"C:\sounds\ping.wav");
-        assert_eq!(sound_file("file:///C:/a%20b.mp3"), r"C:\a b.mp3");
+        // A file URL turns into the host's own kind of path (L36).
+        #[cfg(windows)]
+        {
+            assert_eq!(sound_file("file:///C:/sounds/ping.wav"), r"C:\sounds\ping.wav");
+            assert_eq!(sound_file("file:///C:/a%20b.mp3"), r"C:\a b.mp3");
+        }
+        #[cfg(not(windows))]
+        {
+            assert_eq!(sound_file("file:///home/me/ping.wav"), "/home/me/ping.wav");
+            assert_eq!(sound_file("file:///home/me/a%20b.mp3"), "/home/me/a b.mp3");
+            assert_eq!(sound_file("file:///home/me/x.exe"), "");
+            // A Windows file URL from a copied settings file (L35, L36).
+            assert_eq!(sound_file("file:///C:/sounds/ping.wav"), "");
+        }
         assert_eq!(sound_file("qrc:/sounds/ping2.wav"), "");
         assert_eq!(sound_file("file:///C:/x.exe"), "");
         // V110-F87 A file on someone's server never comes along.

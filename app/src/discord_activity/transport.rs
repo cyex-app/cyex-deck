@@ -3,9 +3,11 @@
 //! `$TMP`, `$TEMP`, `/tmp`), also in the Flatpak (`app/com.discordapp.Discord/`) and Snap
 //! (`snap.discord/`) folders under each.
 //!
-//! UNVERIFIED on Linux: the unix side is written for the Linux branch and was not compiled or
-//! run here (only `unix_paths` is tested, on Windows). The Linux agent should build it, and
-//! check it against a real Discord (deb, Flatpak and Snap if they can).
+//! Linux: built and tested against a fake Discord on a real Unix socket (`unix_tests.rs`:
+//! plain, Flatpak and Snap folders, a stale socket skipped, a Discord that quits). Not yet
+//! checked against a real Discord (deb, Flatpak, Snap). A connect has no timeout of its own: a
+//! Unix socket refuses at once when nobody listens; only a Discord whose accept queue is full
+//! could hold it.
 
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -42,7 +44,6 @@ impl Endpoints for System {
 #[cfg(unix)]
 pub struct System;
 
-// UNVERIFIED (see the top of this file).
 #[cfg(unix)]
 impl Endpoints for System {
     fn paths(&self) -> Vec<PathBuf> {

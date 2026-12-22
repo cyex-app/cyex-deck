@@ -86,6 +86,7 @@
             </div>
             <span class="status" aria-live="polite">{update.progress}</span>
           {/if}
+          {#if update.managed}<p class="sub">Update it through Nix.</p>{/if}
           {#if update.error}<p class="error" role="alert">{update.error}</p>{/if}
         </div>
         {#if update.downloading}
@@ -96,7 +97,9 @@
           <div class="foot">
             <span class="skip"><Button variant="ghost" small onclick={skip}>Skip this version</Button></span>
             <Button small onclick={later}>Later</Button>
-            <Button variant="primary" small onclick={main}>{u.canInstall ? 'Download and update' : 'Open release page'}</Button>
+            {#if !update.managed}
+              <Button variant="primary" small onclick={main}>{u.canInstall ? 'Download and update' : 'Open release page'}</Button>
+            {/if}
           </div>
         {/if}
       </div>
@@ -129,20 +132,20 @@
     min-width: 0;
     font-size: 0.95rem;
     font-weight: 700;
-    line-height: 1.3;
+    line-height: calc(1.3 + var(--lh-add));
     overflow-wrap: anywhere;
   }
   .chip {
     flex: none;
     margin-top: 1px;
     padding: 2px 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: var(--neutral-chip);
     color: var(--muted);
     font-size: 0.62rem;
     font-weight: 700;
     letter-spacing: 0.06em;
-    line-height: 1.3;
+    line-height: calc(1.3 + var(--lh-add));
     text-transform: uppercase;
   }
   .sub {
@@ -157,7 +160,7 @@
   .bar {
     height: 4px;
     margin-top: 6px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     background: var(--surface);
     overflow: hidden;
   }

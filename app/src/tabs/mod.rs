@@ -14,6 +14,7 @@ mod resume;
 mod rooms;
 
 pub use closed::any as reopenable;
+pub use rooms::chat_logins;
 pub use resume::{clean_exit, resume, session_end, take_pending as resume_pending};
 
 pub use live::snapshot as live;
@@ -83,6 +84,18 @@ pub struct TabsApplied {
     /// The id of a new tab or group.
     pub made: Option<String>,
     pub tabs: Tabs,
+}
+
+/// How many tabs there are.
+pub fn count(app: &AppHandle) -> usize {
+    app.state::<Settings>().read::<Tabs>(Partition::Tabs).tabs.len()
+}
+
+/// L150 Logs a drop in the tab count with the window that caused it.
+pub fn log_close(from: &str, before: usize, after: usize) {
+    if after < before {
+        eprintln!("tabs: {from} closed {} ({before} -> {after})", before - after);
+    }
 }
 
 pub fn apply(app: &AppHandle, op: TabOp) -> Result<TabsApplied, String> {

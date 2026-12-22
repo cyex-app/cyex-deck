@@ -274,7 +274,7 @@
   .slots {
     padding: 1px 6px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     color: var(--muted);
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
@@ -299,7 +299,7 @@
   .pick {
     padding: 2px 8px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: transparent;
     color: var(--muted);
     font-size: 0.75rem;
@@ -333,7 +333,7 @@
     align-items: flex-start;
     gap: 8px;
     padding: 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     transition: opacity var(--fast) var(--ease);
   }
   li:hover {
@@ -391,7 +391,7 @@
     height: 20px;
     padding: 0 3px 0 7px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-compact);
     background: var(--elevated);
     color: var(--text);
     font-size: 0.72rem;
@@ -402,7 +402,7 @@
     display: inline-flex;
     padding: 1px;
     border: 0;
-    border-radius: var(--radius-pill);
+    border-radius: var(--r-pill);
     background: transparent;
     color: var(--dim);
     cursor: pointer;

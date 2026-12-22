@@ -11,8 +11,12 @@ use super::CmdResult;
 
 /// Applies an edit to the tab list.
 #[tauri::command]
-pub fn tabs_apply(app: AppHandle, op: TabOp) -> CmdResult<tabs::TabsApplied> {
-    tabs::apply(&app, op)
+pub fn tabs_apply(app: AppHandle, window: tauri::Window, op: TabOp) -> CmdResult<tabs::TabsApplied> {
+    // L150 Every close is logged with the window that sent it, so a list that empties can be traced.
+    let before = tabs::count(&app);
+    let out = tabs::apply(&app, op)?;
+    tabs::log_close(window.label(), before, out.tabs.tabs.len());
+    Ok(out)
 }
 
 /// U10 Reopens what the last close took. `made` is the tab it shows, if any.

@@ -37,14 +37,14 @@
 
   const WHAT: Record<Part, string> = {
     seventv: 'Your 7TV paint and badge.',
-    twitch: 'Your subs, payment methods, the miner and channel points.',
+    twitch: 'Wallet, subscriptions, Bits, gifting and payment methods. One Twitch sign-in in the app’s Twitch window, then an Authorize click for Extra Twitch features.',
   };
 
   const title = $derived.by(() => {
     if (!asked) return '';
     if (!asked.items && consent && !steps) return `Use 7TV with ${asked.name}?`;
     if (asked.entry === 'seventv' || (steps?.length === 1 && steps[0].part === 'seventv')) return 'Sign in to 7TV';
-    if (asked.entry === 'twitch') return 'Unlock subscriptions and wallet';
+    if (asked.entry === 'twitch') return 'Unlock payments and subs';
     return `Unlock for ${asked.name}`;
   });
 
@@ -59,6 +59,7 @@
       note: current.note,
       code: signIn.code?.userCode ?? null,
       opened: signIn.opened,
+      phase: unlock.phase,
     });
   });
   /** The glyph beside the line: busy, done or failed. */
@@ -191,7 +192,7 @@
   .what {
     margin: 10px 0;
     color: var(--muted);
-    line-height: 1.5;
+    line-height: calc(1.5 + var(--lh-add));
   }
   .line {
     margin: 8px 0 0;
@@ -225,7 +226,7 @@
     padding: 12px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     animation: appear var(--fast) ease-out;
   }
   .glyph {
@@ -259,12 +260,12 @@
   }
   .lead {
     font-weight: 600;
-    line-height: 1.4;
+    line-height: calc(1.4 + var(--lh-add));
   }
   .detail {
     color: var(--muted);
     font-size: var(--text-sub);
-    line-height: 1.45;
+    line-height: calc(1.45 + var(--lh-add));
   }
   .code-row {
     display: flex;

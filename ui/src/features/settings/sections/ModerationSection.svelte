@@ -125,13 +125,7 @@
 
 <SectionHead title="Moderation" level={2} page="moderation" />
 
-<Row setting="chat.timeoutPresets" label="Timeout buttons" hint="Quick durations in chat and on user cards. Up to 8." stacked>
-  {#each c.timeoutPresets as secs (secs)}
-    <span class="chip">
-      {formatDuration(secs)}
-      <button aria-label="Remove {formatDuration(secs)}" onclick={() => removePreset(secs)}>×</button>
-    </span>
-  {/each}
+<Row setting="chat.timeoutPresets" label="Timeout buttons" hint="Quick durations in chat and on user cards. Up to 8.">
   {#if c.timeoutPresets.length < 8}
     <form
       onsubmit={(e) => {
@@ -151,6 +145,14 @@
     </form>
   {/if}
   {#if presetError}<span class="field-error" role="alert">{presetError}</span>{/if}
+  {#snippet below()}
+    {#each c.timeoutPresets as secs (secs)}
+      <span class="chip">
+        {formatDuration(secs)}
+        <button aria-label="Remove {formatDuration(secs)}" onclick={() => removePreset(secs)}>×</button>
+      </span>
+    {/each}
+  {/snippet}
 </Row>
 <!-- V110-M23 Lengths for the mode menus and the ad picker in the stream manager. -->
 <ModePresets
@@ -294,7 +296,7 @@
     padding: 0 10px 0 6px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font-weight: 600;
   }
@@ -338,7 +340,7 @@
     padding: 0 4px 0 10px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font: 600 0.82rem var(--font-mono);
   }
   .chip button {
@@ -360,7 +362,7 @@
   }
   .add {
     width: 130px;
-    height: 28px;
+    height: 30px;
   }
   /* V107-R22 Typed lengths: a refusal reads in red next to its field. */
   .field.bad,
@@ -386,7 +388,7 @@
     padding: 0 6px;
     background: none;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--r-compact);
     color: inherit;
     font: inherit;
     text-decoration: underline dotted var(--dim);
@@ -409,7 +411,7 @@
     padding: 0 10px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
     font-weight: 600;
   }

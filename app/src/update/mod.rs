@@ -1,5 +1,6 @@
 //! V105-20 Update checks: GitHub's releases at startup and every 8 hours (V1061: was 12), conditional requests, silent when offline. Sends nothing about the user, only the normal request.
 
+pub mod assets;
 pub mod install;
 pub mod sign;
 
@@ -71,6 +72,10 @@ pub fn init(app: &AppHandle) {
     app.manage(Updater::default());
     // Leftovers of an earlier update.
     let _ = std::fs::remove_dir_all(install::temp_dir());
+    // L30 A half-finished AppImage download next to the running one.
+    if let Some(a) = assets::running_appimage() {
+        let _ = std::fs::remove_file(assets::partial_path(&a));
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_CHECK).await;
@@ -103,6 +108,8 @@ pub struct UpdateState {
     /// Unix seconds of the last check that got an answer (V112-22).
     #[ts(type = "number | null")]
     pub checked: Option<i64>,
+    /// L156 A package manager (Nix) owns the install: a found version is only told, never offered.
+    pub managed: bool,
 }
 
 pub fn state(app: &AppHandle) -> UpdateState {
@@ -112,6 +119,7 @@ pub fn state(app: &AppHandle) -> UpdateState {
         update: st.available.clone(),
         later: updater.later.load(Ordering::Relaxed),
         checked: st.checked,
+        managed: assets::system_managed(),
     }
 }
 
@@ -194,6 +202,10 @@ pub async fn check(app: &AppHandle, manual: bool) -> CheckResult {
     let skip = if manual { None } else { version::parse(&u.skip) };
     match github::pick(&body, &version::current(), u.prereleases, skip.as_ref()) {
         Ok(Some(update)) => {
+            // L30 The picker knows the Windows installer; Linux swaps in the AppImage. L156 Never
+            // installable when Nix owns the files.
+            let appimage = assets::running_appimage().is_some() && !assets::system_managed();
+            let update = assets::adapt(&body, update, std::env::consts::OS, appimage);
             set_available(app, Some(update.clone()));
             CheckResult::Available { update }
         }

@@ -1,28 +1,20 @@
-// V103-11 Smooth scrolling the way Chatterino does it (c2 `Scrollbar::setDesiredValue`,
-// `ChannelView::wheelEvent`): a wheel notch moves the target 180 px, the view follows in
-// 150 ms on an OutCubic curve, and notches during a glide add to its target while the
-// curve starts again from where the view is. Pure math; `smoothScroll.ts` drives the page.
+// V116-33 Smooth but precise scrolling: the math, no DOM (`smoothScroll.ts` drives the page).
+// Wheel input adds to a target that is clamped to the area at once, so the view can never be
+// sent past an end. The view closes the gap to the target exponentially: `1 - e^(-rate·dt)` of
+// what's left each frame, the same curve at 60, 144 or 360 Hz, never past the target (no
+// overshoot, no rubber band), and the last frame lands on it exactly. A notched wheel follows
+// slowly (the Lenis feel), a touchpad's pixel steps quickly (light smoothing only).
 
-/** Chatterino's scroll animation length (`currentValueAnimation_.setDuration(150)`). */
-export const SCROLL_MS = 150;
-/** px per wheel notch: Chatterino's `angleDelta().y() * 1.5`, 120 per notch. */
+/** px per wheel notch: Chatterino's `angleDelta().y() * 1.5`, 120 per notch (V103-11). */
 export const NOTCH_PX = 180;
-/** Chatterino's `QEasingCurve::OutCubic`, for CSS and Web Animations. */
-export const EASE_OUT_CUBIC = 'cubic-bezier(0.33, 1, 0.68, 1)';
+/** Follow rate for a notched wheel, per second: the gap shrinks to 1/e every 1/RATE s (~83 ms). */
+export const WHEEL_RATE = 12;
+/** Follow rate for a touchpad's (or free-spinning wheel's) pixel steps: ~25 ms. */
+export const FINE_RATE = 40;
+/** Closer than this, the view lands on the target. */
+export const LAND_PX = 0.5;
 /** Positions this close are the same place (Chatterino's `areClose`), in px. */
 const CLOSE = 1;
-
-export const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3;
-
-/** A glide of one scroll area. Times are `performance.now()`. */
-export interface Glide {
-  from: number;
-  to: number;
-  start: number;
-  /** Chatterino's `atBottom_`: set by the target, so the glide keeps to the bottom while
-   * content grows under it. */
-  bottom: boolean;
-}
 
 /** `top` within 0 and `max`; nothing to scroll (`max` below 0) is 0. */
 export function clampTop(top: number, max: number): number {
@@ -40,9 +32,7 @@ export function moves(top: number, by: number, max: number): boolean {
 
 /**
  * Wheel notches in an event, down positive. `wheelDeltaY` is 120 per notch, up positive
- * (Qt's `angleDelta`). 0 when it isn't a notched wheel: touchpads and free-spinning wheels
- * move in small steps already and a page-at-a-time wheel keeps its pages, so those scroll
- * natively.
+ * (Qt's `angleDelta`). 0 when it isn't a notched wheel.
  */
 export function notches(wheelDeltaY: number | undefined, deltaY: number, deltaMode: number): number {
   if (deltaMode === 2) return 0;
@@ -52,60 +42,48 @@ export function notches(wheelDeltaY: number | undefined, deltaY: number, deltaMo
   return Math.sign(n) === Math.sign(deltaY) ? n : 0;
 }
 
+/** What a wheel event asks for: px down and how fast to follow. Null: leave it to the browser
+ *  (a page-at-a-time wheel, no vertical movement). */
+export function wheelStep(wheelDeltaY: number | undefined, deltaY: number, deltaMode: number): { px: number; rate: number } | null {
+  if (deltaMode === 2 || !deltaY) return null;
+  const n = notches(wheelDeltaY, deltaY, deltaMode);
+  if (n) return { px: n * NOTCH_PX, rate: WHEEL_RATE };
+  // Lines without a notch count: Chromium's 100 px per 3 lines.
+  return { px: deltaMode === 1 ? (deltaY * 100) / 3 : deltaY, rate: FINE_RATE };
+}
+
+/** A glide of one scroll area: where the view is (unrounded) and where it is headed. */
+export interface Glide {
+  pos: number;
+  to: number;
+  rate: number;
+  /** Headed for the bottom: stays headed for it while content grows (a busy chat). */
+  bottom: boolean;
+}
+
 /**
- * The target `by` px further: from the playing glide's target, so notches add up, or from
- * `top` when nothing plays. The curve starts again from `top`, where the view is. Null when
- * the target can't move that way (the wheel goes on to the area around it).
+ * The target `by` px further: from the glide's target, so steps add up, or from `top` when
+ * nothing plays. Clamped at once. Null when the target can't move that way (the wheel goes on
+ * to the area around it).
  */
-export function aim(g: Glide | null, top: number, by: number, max: number, now: number): Glide | null {
-  const base = g ? g.to : top;
+export function aim(g: Glide | null, top: number, by: number, max: number, rate: number): Glide | null {
+  const base = g ? clampTop(g.to, max) : top;
   if (!moves(base, by, max)) return null;
   const to = clampTop(base + by, max);
-  return { from: top, to, start: now, bottom: atBottom(to, max) };
+  return { pos: g ? g.pos : top, to, rate, bottom: atBottom(to, max) };
 }
 
-/**
- * The glide after something else moved the view `moved` px since the last frame: the
- * browser keeping lines in place as old ones drop off or grow, keys, code that jumps. It
- * carries on by the same amount from there. One headed for the bottom stays headed for it.
- */
-export function carry(g: Glide, moved: number, max: number): Glide {
-  const shift = Math.abs(moved) > CLOSE ? moved : 0;
-  const to = g.bottom ? Math.max(max, 0) : clampTop(g.to + shift, max);
-  return { from: g.from + shift, to, start: g.start, bottom: g.bottom || atBottom(to, max) };
+/** Something else moved the view `moved` px (lines put in above, old ones dropping off): the
+ *  glide carries on by the same amount from there. */
+export function carry(g: Glide, moved: number): Glide {
+  return { ...g, pos: g.pos + moved, to: g.bottom ? g.to : g.to + moved };
 }
 
-/** Where the view is at `now`. */
-export function positionAt(g: Glide, now: number): number {
-  const t = Math.min(Math.max((now - g.start) / SCROLL_MS, 0), 1);
-  return g.from + (g.to - g.from) * easeOutCubic(t);
-}
-
-/** One frame: where to put the view, and whether the glide is over. */
-export function frame(g: Glide, now: number, max: number): { top: number; done: boolean } {
-  return { top: clampTop(positionAt(g, now), max), done: now - g.start >= SCROLL_MS };
-}
-
-/** V115-S1 A notch handed to the browser (`scrollTo` with `smooth`): where the view set out,
- *  its target, and until when it may still be on its way. */
-export interface Heading {
-  from: number;
-  to: number;
-  until: number;
-}
-
-/** V115-S1 How long a browser glide may take: Chromium's programmatic curve is 200 ms at most;
- *  some room for a late frame. */
-export const ENGINE_MS = 300;
-
-/**
- * V115-S1 Where the next notch counts from: the target of a browser glide still on its way, so
- * notches add up as in `aim`; else where the view is. A view off the glide's path (something
- * moved it: lines put in above, a jump) counts from where it is, so nothing jumps back.
- */
-export function heading(h: Heading | null | undefined, top: number, now: number): number {
-  if (!h || now >= h.until) return top;
-  const lo = Math.min(h.from, h.to) - CLOSE;
-  const hi = Math.max(h.from, h.to) + CLOSE;
-  return top >= lo && top <= hi ? h.to : top;
+/** One frame `dt` ms after the last: where to put the view, and whether it landed. */
+export function step(g: Glide, dt: number, max: number): { glide: Glide; done: boolean } {
+  const to = g.bottom ? Math.max(max, 0) : clampTop(g.to, max);
+  const k = 1 - Math.exp((-g.rate * Math.max(dt, 0)) / 1000);
+  const pos = clampTop(g.pos + (to - g.pos) * k, max);
+  const done = Math.abs(to - pos) < LAND_PX;
+  return { glide: { ...g, pos: done ? to : pos, to }, done };
 }

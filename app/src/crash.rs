@@ -46,6 +46,8 @@ pub fn install(local: &Path) {
         let backtrace = readable(std::backtrace::Backtrace::force_capture().to_string());
         let now = OffsetDateTime::now_utc().to_offset(offset);
         let text = note(&message, &place, &thread, &backtrace, now);
+        // V116-42 The debug report's recording, while it is on.
+        crate::debug_report::record("panic", serde_json::json!({ "place": &place, "thread": &thread }));
         if let Err(e) = write(&dir, now, &text) {
             eprintln!("crash: note not written: {e}");
         }
@@ -123,6 +125,28 @@ fn scrub(text: &str) -> String {
     }
     flush(&mut run, &mut out);
     out
+}
+
+/// Size at which a plain log's old half moves to `<name>.old`.
+const LOG_CAP: u64 = 256 * 1024;
+
+/// V116-SG10 One line to stderr and `logs\<name>` in the local data folder (UTC stamp), with
+/// token-like runs hidden. Over 256 KB the file moves to `<name>.old` first.
+pub fn log_line(name: &str, msg: &str) {
+    let msg = scrub(msg);
+    eprintln!("{name}: {msg}");
+    let Some(dir) = logs_dir() else {
+        return;
+    };
+    let path = dir.join(name);
+    if fs::metadata(&path).is_ok_and(|m| m.len() > LOG_CAP) {
+        let _ = fs::rename(&path, dir.join(format!("{name}.old")));
+    }
+    let _ = fs::create_dir_all(dir);
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+        use std::io::Write;
+        let _ = writeln!(f, "{} UTC {msg}", stamp(OffsetDateTime::now_utc(), "/", " ", ":"));
+    }
 }
 
 fn write(dir: &Path, now: OffsetDateTime, text: &str) -> std::io::Result<()> {

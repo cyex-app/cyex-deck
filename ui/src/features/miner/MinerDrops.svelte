@@ -209,12 +209,12 @@
     gap: 12px;
     padding: 10px;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .art {
     width: 48px;
     height: 64px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     object-fit: cover;
     background: var(--surface-hover);
   }
@@ -279,7 +279,7 @@
     flex: none;
     width: 20px;
     height: 20px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     object-fit: contain;
   }
   .dot {
@@ -306,7 +306,7 @@
     height: 6px;
     overflow: hidden;
     background: var(--surface-hover);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
   }
   .meter span {
     display: block;
@@ -340,7 +340,7 @@
     padding: 2px 4px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.82rem;
     font-weight: 600;

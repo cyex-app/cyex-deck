@@ -40,6 +40,7 @@ pub fn settings_patch(
     patch: Value,
 ) -> CmdResult<Value> {
     rust_owned(partition)?;
+    tabs_by_ops(partition, &patch)?;
     settings.patch(&app, partition, &patch, true)
 }
 
@@ -80,6 +81,16 @@ pub fn settings_reset(app: AppHandle, settings: State<Settings>, partition: Part
 fn rust_owned(partition: Partition) -> CmdResult<()> {
     if partition == Partition::Accounts {
         return Err("Accounts are changed in the account manager.".into());
+    }
+    Ok(())
+}
+
+/// L150 Tabs and groups change only through `tabs_apply`, so no page (one still loading after
+/// a renderer crash, say) can write a whole list, empty or stale, over the saved one.
+fn tabs_by_ops(partition: Partition, patch: &Value) -> CmdResult<()> {
+    let lists = patch.as_object().is_none_or(|o| o.contains_key("tabs") || o.contains_key("groups"));
+    if partition == Partition::Tabs && lists {
+        return Err("Tabs are changed through tab edits.".into());
     }
     Ok(())
 }
@@ -345,4 +356,19 @@ pub fn settings_open_folder(app: AppHandle, settings: State<Settings>) -> CmdRes
 #[tauri::command]
 pub fn settings_take_load_report(settings: State<Settings>) -> crate::settings::LoadNotice {
     settings.take_load_report()
+}
+
+#[cfg(test)]
+mod l150_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn l150_tab_lists_only_change_through_tab_edits() {
+        assert!(tabs_by_ops(Partition::Tabs, &json!({ "tabs": [] })).is_err());
+        assert!(tabs_by_ops(Partition::Tabs, &json!({ "groups": [] })).is_err());
+        assert!(tabs_by_ops(Partition::Tabs, &Value::Null).is_err(), "a whole-partition null");
+        assert!(tabs_by_ops(Partition::Tabs, &json!({ "other": 1 })).is_ok());
+        assert!(tabs_by_ops(Partition::Chat, &json!({ "tabs": [] })).is_ok());
+    }
 }

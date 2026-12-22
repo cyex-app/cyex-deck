@@ -12,7 +12,9 @@ import type { TabChannel } from "./TabChannel";
  */
 export type Miner = { 
 /**
- * D24 Runs whenever the app runs, unless switched off here.
+ * D24 Runs whenever the app runs, unless switched off here. V116-24 A new install starts
+ * off until the user turns Mining on; a stored file without the key is from before and
+ * keeps its old meaning (on).
  */
 enabled: boolean, 
 /**
@@ -65,6 +67,7 @@ goals: boolean,
  */
 chat: ChatPresence, bets: Bets, 
 /**
- * V110-U68 Badge drops: campaigns that give a chat badge for watching.
+ * V110-U68 Badge drops: campaigns that give a chat badge for watching. V116-24 Missing in
+ * a stored file: the defaults from before (helper channels on).
  */
 badges: MinerBadges, };

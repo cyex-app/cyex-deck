@@ -98,7 +98,7 @@
     overflow: hidden;
     width: 48px;
     height: 27px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     border: 1px solid var(--border);
     background: var(--bg);
     cursor: pointer;

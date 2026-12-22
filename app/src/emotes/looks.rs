@@ -87,8 +87,11 @@ pub fn spawn(app: AppHandle) {
             if users.is_empty() {
                 continue;
             }
-            let looks = read(&app, &users);
-            let _ = app.emit(EVENT, looks);
+            // read() caps a single response. Keep the rest of a large push too.
+            for batch in users.chunks(500) {
+                let _ = app.emit(EVENT, read(&app, batch));
+                tokio::task::yield_now().await;
+            }
         }
     });
 }

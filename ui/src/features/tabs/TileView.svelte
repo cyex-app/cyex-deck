@@ -62,7 +62,7 @@
   import { tileCtx } from './menus';
   import TileActions from './TileActions.svelte';
   import { chatRoute, DEFAULT_RATIO, tabs, tiles } from './tabs.svelte';
-  import { chatSideOf, shareOf, TILE_PANELS, tileMin, tileTree, turnedShares } from './tileLayout';
+  import { chatSideIn, chatSideOf, shareOf, TILE_PANELS, tileMin, tileTree, turnedShares } from './tileLayout';
   import { whoName } from '../../lib/who.svelte';
 
   interface Props {
@@ -290,6 +290,10 @@
     chatKept ? tileTree({ stream: streamIn, chat: true, modview: modShown, side: shownSide, ratio, modRow, modShare }) : null,
   );
 
+  /** V117-22 The chat's side of the stream as laid out (a hand-made layout too), so the player's
+   * Hide chat button sits on that edge; while the chat is away, where it comes back. */
+  const chatAt = $derived(chatSideIn(shown) ?? chatSideIn(keptTree) ?? (custom ? chatSideIn(own?.base ?? null) : null) ?? shownSide);
+
   // V103-07 This tile's player over the mod view's stream panel, following it around.
   let hostRect = $state<Rect | null>(null);
   $effect(() => {
@@ -457,6 +461,7 @@
       onlive={() => (shared.replay = false)}
       {actions}
       {onheaderdown}
+      paused={chatKept}
     />
   {:else}
     {#key `${tile.channel.login}/${tile.account}/${tile.filters.join()}`}
@@ -508,6 +513,7 @@
         onbringchat={chatPopped ? () => tabs.dockChat(tile.id) : undefined}
         bare={slot !== null}
         {popout}
+        {chatAt}
       />
     {:else}
       {@render beside()}
@@ -583,7 +589,7 @@
     transform: translateX(-50%);
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
     color: var(--text);
     font-size: 0.78rem;
@@ -638,11 +644,16 @@
     font-size: 0.8rem;
   }
   .popped button,
+  /* V117-30 28 px, as every button in the chat header row (the account and Follow buttons). */
   .replay-btn {
-    padding: 2px 8px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 10px;
     background: var(--accent-dim);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--accent-text);
     font-size: 0.75rem;
     font-weight: 600;
@@ -653,7 +664,7 @@
     z-index: var(--z-panel);
     background: var(--accent-wash);
     border: 2px solid var(--accent-border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     pointer-events: none;
   }
   .center {

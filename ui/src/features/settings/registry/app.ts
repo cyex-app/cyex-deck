@@ -42,7 +42,7 @@ export const APP: Entry[] = [
     id: 'general.smoothScroll',
     page: 'general',
     label: 'Smooth scrolling',
-    description: 'The mouse wheel glides instead of jumping, everywhere in the app.',
+    description: 'The mouse wheel glides instead of jumping, everywhere in the app. Settings always glide.',
     keywords: ['scroll', 'scrolling', 'smooth', 'glide', 'wheel', 'mouse', 'animation', 'chatterino'],
   },
   {
@@ -51,6 +51,7 @@ export const APP: Entry[] = [
     label: 'Minimize to tray',
     description: 'Minimizing hides cyex deck in the tray instead of the taskbar.',
     keywords: ['taskbar', 'system tray', 'background'],
+    needs: 'tray',
   },
   {
     id: 'general.closeToTray',
@@ -58,6 +59,7 @@ export const APP: Entry[] = [
     label: 'Close to tray',
     description: 'Closing the window keeps cyex deck running in the tray. Quit from the tray menu.',
     keywords: ['close', 'exit', 'quit', 'x', 'system tray', 'background'],
+    needs: 'tray',
   },
   // V116-10
   {
@@ -154,11 +156,32 @@ export const APP: Entry[] = [
     keywords: ['release notes', 'changelog', 'changes', 'whats new', 'update', 'version', 'github'],
   },
   {
+    id: 'general.diagnostics',
+    page: 'about',
+    label: 'Record diagnostics',
+    description: 'Records what cyex deck does on this PC, for a report you can send. Off by default.',
+    keywords: ['debug', 'diagnostics', 'report', 'log', 'logs', 'bug', 'stutter', 'lag', 'buffering', 'problem', 'support', 'telemetry'],
+  },
+  {
+    id: 'about:debugReport',
+    page: 'about',
+    label: 'Save report',
+    description: 'One file in Downloads with the recording, logs and system details, sign-ins left out.',
+    keywords: ['debug', 'report', 'diagnostics', 'log', 'logs', 'bug', 'send', 'export', 'support', 'problem'],
+  },
+  {
     id: 'about:badge',
     page: 'about',
     label: 'cyex badges',
     description: 'Get a founder, Prism or Plus badge.',
     keywords: ['cyex', 'badge', 'founder', 'supporter', 'support', 'donate', 'cosmetics'],
+  },
+  {
+    id: 'about:discord',
+    page: 'about',
+    label: 'Discord',
+    description: 'Join the cyex community server.',
+    keywords: ['discord', 'community', 'server', 'invite', 'chat', 'support', 'help', 'join'],
   },
   {
     id: 'about:credit',
@@ -191,6 +214,13 @@ export const APP: Entry[] = [
     description: 'The color of buttons, switches and links.',
     keywords: ['highlight color', 'blue'],
     keys: ['appearance.accents'],
+  },
+  {
+    id: 'appearance.corners',
+    page: 'appearance',
+    label: 'Corners',
+    description: 'Sharp or rounded, everywhere in the app.',
+    keywords: ['rounded', 'round', 'sharp', 'square', 'corners', 'radius', 'edges', 'shape', 'style'],
   },
   {
     id: 'appearance.zoom',
@@ -280,6 +310,7 @@ export const APP: Entry[] = [
     label: 'Streams on their own',
     description: 'Windows’ volume mixer shows streams as “cyex deck - streams”.',
     keywords: ['volume mixer', 'mixer', 'entry', 'combine', 'audio', 'windows'],
+    needs: 'audioSessionNames',
   },
   {
     id: 'general.sound.streamsDevice',
@@ -287,6 +318,7 @@ export const APP: Entry[] = [
     label: 'Streams play on',
     description: 'Streams, VODs, clips and stories.',
     keywords: ['output', 'device', 'speakers', 'headphones', 'audio', 'sink'],
+    needs: 'outputDevices',
   },
   {
     id: 'general.sound.soundsDevice',
@@ -294,6 +326,7 @@ export const APP: Entry[] = [
     label: 'Other sounds play on',
     description: 'Mentions, highlights, live alerts and whispers.',
     keywords: ['output', 'device', 'speakers', 'headphones', 'chime', 'notification sound', 'test sound'],
+    needs: 'outputDevices',
   },
   {
     id: 'general.sound.playInFront',

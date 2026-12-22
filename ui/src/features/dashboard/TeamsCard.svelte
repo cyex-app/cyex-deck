@@ -293,7 +293,7 @@
     display: block;
     width: 90px;
     height: 10px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: var(--surface-hover);
   }
   .rows {
@@ -309,7 +309,7 @@
     align-items: center;
     gap: 10px;
     padding: 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .rows > li:hover {
     background: var(--row-hover);
@@ -361,7 +361,7 @@
     display: inline-block;
     margin-left: 6px;
     padding: 0 6px;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     background: var(--surface-hover);
     color: var(--muted);
     font-size: 0.7rem;

@@ -43,7 +43,7 @@
 <style>
   .md {
     font-size: 0.85rem;
-    line-height: 1.5;
+    line-height: calc(1.5 + var(--lh-add));
     overflow-wrap: anywhere;
   }
   p,
@@ -74,7 +74,7 @@
   code {
     padding: 0 3px;
     background: var(--surface);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font-family: var(--font-mono);
     font-size: 0.8rem;
   }

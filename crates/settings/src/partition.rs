@@ -140,9 +140,17 @@ impl Partition {
             Partition::Appearance => {
                 serde_json::to_value(schema::Appearance::default()).expect("appearance serializes")
             }
+            // V116-24 Mining and helper channels start off; stored files keep the old meaning.
+            Partition::Miner => serde_json::to_value(schema::Miner::default()).expect("miner serializes"),
             _ => Value::Object(Default::default()),
         };
         self.normalize(start).expect("every schema accepts its own defaults")
+    }
+
+    /// V115-01 V116-24 Partitions whose new-install defaults differ from what a missing file
+    /// meant before: a new install writes them at once, so a later start can tell.
+    pub(crate) fn new_install_differs(self) -> bool {
+        matches!(self, Partition::Appearance | Partition::Miner)
     }
 
     /// V115-01 What an install from before a default changed gets for a file that isn't there

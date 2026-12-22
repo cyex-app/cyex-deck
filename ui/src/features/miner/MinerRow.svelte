@@ -144,7 +144,7 @@
     align-items: center;
     column-gap: 8px;
     padding: 4px 8px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     font-size: 0.85rem;
   }
   .row:hover {
@@ -177,7 +177,7 @@
     padding: 2px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     color: var(--dim);
     cursor: grab;
   }
@@ -269,7 +269,7 @@
     flex-shrink: 0;
     padding: 0 6px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.72rem;
   }

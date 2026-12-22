@@ -59,7 +59,7 @@
 <style>
   .split {flex:none;display:flex;align-items:center;height:32px;}
   .split > button {display:grid;place-content:center;width:28px;height:28px;background:transparent;
-    border:none;border-radius:var(--radius);padding:0;color:var(--on-video);font:600 var(--text-base) var(--font-ui);}
+    border:none;border-radius:var(--r-control);padding:0;color:var(--on-video);font:600 var(--text-base) var(--font-ui);}
   .split > button + button {width:18px;}
   .split > button:hover {background:var(--on-video-faint);}
   .split > button[aria-pressed=true] {text-decoration:underline 2px;text-underline-offset:4px;background:var(--scrim-strong);}

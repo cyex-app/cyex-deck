@@ -119,6 +119,7 @@
     min-width: 0;
     min-height: 0;
     background: var(--page);
+    -webkit-user-select: text;
     user-select: text;
   }
   .thread > :global(.input) {

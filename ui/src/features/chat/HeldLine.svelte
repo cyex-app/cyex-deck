@@ -80,7 +80,7 @@
     /* V113-09 A yellow tint, no side bar (user: no coloured left bars anywhere). */
     padding: 2px 0 2px 8px;
     background: color-mix(in srgb, var(--yellow) 8%, transparent);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .held.decided {
     background: none;

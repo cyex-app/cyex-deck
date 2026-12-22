@@ -9,7 +9,7 @@
 // - Labels: a verb first where there is one, sentence case, no full stop.
 // - A menu from a button opens under it; a right-click menu opens at the pointer.
 
-import type { TokenKind } from '../ipc/bindings/TokenKind';
+import type { Lock } from '../lib/gate';
 import type { IconName } from './icons';
 
 export interface MenuItem {
@@ -40,7 +40,7 @@ export interface MenuItem {
   warn?: boolean;
   disabled?: boolean;
   /** V102-20 Greyed out with the sign-in flag; picking it goes to that sign-in. */
-  lock?: TokenKind | null;
+  lock?: Lock | null;
   /** V111-47 With lock: the account that lacks the sign-in (the default one if left out). */
   lockAccount?: string | null;
   /** With `lock`: what picking it does instead of going to Settings, e.g. the sign-in choice. */

@@ -15,7 +15,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use cyex_chat::irc::{self, Client, Event, LinkStatus};
+use cyex_chat::irc::{Client, Event, LinkStatus};
 use cyex_twitch::gql::dashboard::community;
 use tauri::{AppHandle, Manager};
 use tokio::sync::{mpsc, watch};
@@ -132,7 +132,7 @@ pub fn sync(app: &AppHandle, active: bool) {
 async fn run(app: AppHandle, account: String, mut stop: watch::Receiver<bool>) {
     let creds = Arc::new(WriterCreds(AccountCreds::new(app.clone(), account.clone())));
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let (client, task) = Client::with_join_limit(creds, irc::tls(), tx, JOIN_LIMIT);
+    let (client, task) = Client::with_join_limit(creds, super::session::connect(&app, &super::Identity::Account(account.clone())), tx, JOIN_LIMIT);
     tauri::async_runtime::spawn(task);
     let mut joined: BTreeSet<String> = BTreeSet::new();
     let mut roles: Option<(String, Vec<RoleChannel>)> = None;

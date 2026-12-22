@@ -4,6 +4,7 @@
 <script lang="ts">
   import { initials } from './lists';
   import { lookups } from './lookup.svelte';
+  import { imgDecoding } from '../../lib/platform';
 
   interface Props {
     name: string | null;
@@ -22,7 +23,7 @@
 
 <span class="tile" style:width="{size}px" style:height="{height}px" aria-hidden="true">
   {#if src && failed !== src}
-    <img {src} alt="" width={size} height={height} loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={() => (failed = src)} />
+    <img {src} alt="" width={size} height={height} loading="lazy" decoding={imgDecoding()} referrerpolicy="no-referrer" onerror={() => (failed = src)} />
   {:else}
     {initials(name)}
   {/if}
@@ -35,7 +36,7 @@
     place-items: center;
     overflow: hidden;
     background: var(--neutral-chip);
-    border-radius: var(--radius-sm, 2px);
+    border-radius: var(--r-surface-2);
     color: var(--muted);
     font-size: 0.62rem;
     font-weight: 700;

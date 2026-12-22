@@ -2,10 +2,11 @@
 //! overlay click-through (U7, only while an overlay is open), Pause / Resume Discord activity
 //! (V116-10, only while sharing is on) and Quit.
 
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use std::sync::Mutex;
-
 use tauri::{AppHandle, Manager, Theme, Wry};
 
 use crate::{icons, windows};
@@ -25,7 +26,40 @@ const DISCORD_AT: usize = 4;
 const PAUSE: &str = "Pause Discord activity";
 const RESUME: &str = "Resume Discord activity";
 
+static UP: AtomicBool = AtomicBool::new(false);
+
+/// L34 Whether the icon is really in the notification area. "Minimize/close to tray" only
+/// hides the window while it is; otherwise it's a plain minimize or close.
+pub fn is_up() -> bool {
+    UP.load(Ordering::Relaxed)
+}
+
+/// L34 Without a tray watcher (GNOME) no icon is made. On Linux a failed icon isn't fatal
+/// either; the app just has no tray that run. Windows as before. L72 Linux: a watcher that
+/// comes later (GNOME's tray host after login or an unlock) still gets the icon.
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
+    // L136 Without the tray library building the icon aborts the app (libappindicator-sys).
+    if !crate::sys::indicator::loads() {
+        eprintln!("tray: no appindicator library, so no tray icon");
+        return Ok(());
+    }
+    if !crate::platform::tray_possible() {
+        #[cfg(not(windows))]
+        crate::platform::when_tray_comes(app, |app| {
+            let up = is_up() || build(app).is_ok();
+            UP.store(up, Ordering::Relaxed);
+            up
+        });
+        return Ok(());
+    }
+    let built = build(app);
+    if built.is_ok() {
+        UP.store(true, Ordering::Relaxed);
+    }
+    if cfg!(windows) { built } else { Ok(()) }
+}
+
+fn build(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "Show cyex deck", true, None::<&str>)?;
     let streamer = CheckMenuItem::with_id(app, "streamer", "Streamer mode", true, false, None::<&str>)?;
     let click_through = CheckMenuItem::with_id(
@@ -56,6 +90,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .get_webview_window(windows::MAIN)
         .and_then(|w| w.theme().ok())
         .unwrap_or(Theme::Dark);
+    #[cfg(not(windows))]
+    let theme = panel_theme(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(), theme);
 
     TrayIconBuilder::with_id("main")
         .icon(icons::for_theme(theme))
@@ -108,4 +144,27 @@ pub fn set_discord(app: &AppHandle, visible: bool, paused: bool) {
         }
     }
     let _ = items.discord.set_text(if paused { RESUME } else { PAUSE });
+}
+
+/// L75 The panel the icon sits on. GNOME's top bar is dark in light mode too (and GTK reports
+/// a light theme there whatever the color scheme), so GNOME gets the light bars; other
+/// desktops follow the window's theme as Windows follows the taskbar's.
+#[cfg(any(not(windows), test))]
+fn panel_theme(desktop: Option<&str>, window: Theme) -> Theme {
+    let gnome = desktop.is_some_and(|d| d.split(':').any(|p| p.eq_ignore_ascii_case("GNOME")));
+    if gnome { Theme::Dark } else { window }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn l75_gnome_panels_are_dark() {
+        assert_eq!(panel_theme(Some("ubuntu:GNOME"), Theme::Light), Theme::Dark);
+        assert_eq!(panel_theme(Some("GNOME"), Theme::Light), Theme::Dark);
+        assert_eq!(panel_theme(Some("KDE"), Theme::Light), Theme::Light);
+        assert_eq!(panel_theme(None, Theme::Light), Theme::Light);
+        assert_eq!(panel_theme(Some("XFCE"), Theme::Dark), Theme::Dark);
+    }
 }

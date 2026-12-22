@@ -6,10 +6,15 @@ import type { TokenKind } from '../ipc/bindings/TokenKind';
 
 /** The flag's words. V111-47 The two sign-ins go by two names only: `helix` is the Twitch
  * sign-in, `gql` is Extra Twitch features. */
-export const FLAGS: Record<TokenKind, { label: string; hint: string }> = {
+export const FLAGS: Record<Lock, { label: string; hint: string }> = {
   gql: { label: 'Extra Twitch features', hint: 'Needs Extra Twitch features. Click to add them.' },
   helix: { label: 'Twitch sign-in', hint: 'Needs the Twitch sign-in. Click to add it.' },
+  pay: { label: 'Payments and subs', hint: 'Unlock them once with a Twitch sign-in in the app. Click to unlock.' },
 };
+
+/** V116-26 What a greyed-out tool waits for: one of the two sign-ins, or `pay`, the wallet,
+ * subscriptions, Bits, gifting and payment methods (unlocked once in the app, `pay.ts`). */
+export type Lock = TokenKind | 'pay';
 
 /** V111-47 What Rust says when a sign-in is missing (the error contract), word for word. */
 export const NEEDS_TEXT: Record<TokenKind, string> = {
@@ -32,7 +37,7 @@ export function helixUsable(account: Pick<AccountView, 'helix'> | undefined): bo
 }
 
 /** What a greyed-out tool needs, or `null` when it's usable. */
-export function lockFor(can: boolean, kind: TokenKind): TokenKind | null {
+export function lockFor<K extends Lock>(can: boolean, kind: K): K | null {
   return can ? null : kind;
 }
 

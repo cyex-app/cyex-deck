@@ -1,12 +1,14 @@
 <!-- A channel's chat (1.8, 1.9): header with room modes and status, pinned message,
      messages, message box. The header carries the tile's buttons and drag handle. -->
 <script module lang="ts">
+  import { isVisible } from '../../lib/visible';
+
   const views = new Set<HTMLElement>();
   let lastUsed: HTMLElement | null = null;
 
   /** The chat a chat hotkey is for: the focused one, else the last one used, else the first on screen. */
   function hotkeyTarget(): HTMLElement | null {
-    const shown = [...views].filter((v) => v.checkVisibility());
+    const shown = [...views].filter((v) => isVisible(v));
     const focused = shown.find((v) => v.contains(document.activeElement));
     return focused ?? (lastUsed && shown.includes(lastUsed) ? lastUsed : (shown[0] ?? null));
   }
@@ -85,6 +87,8 @@
   import StreakShare from './StreakShare.svelte';
   import type { SendOverride } from './sendOverride';
   import SubDialog from '../subs/SubDialog.svelte';
+  import { parseGift } from '../subs/shop';
+  import { shopState } from '../subs/shopState.svelte';
   import type { TabLook } from '../../ipc/bindings/TabLook';
   import { lookVars } from '../tabs/look';
   import { setEmoteDraw } from '../emotes/emoteDraw';
@@ -324,6 +328,16 @@
     }
     // V111-56 /copy (Chatterino's), typed or from a menu entry.
     else if (a.type === 'copy') void copy(a.text, 'Text');
+    // V116-SG2 /sub, /subscribe, /gift (Rust checked the sign-in and that the channel has subs).
+    else if (a.type === 'shop') {
+      if (!account) return;
+      if (!a.gift) shopState.show(account, a.channel, { tab: 'subscribe' });
+      else {
+        const ask = parseGift(a.args);
+        if ('error' in ask) toast.error(ask.error);
+        else shopState.show(account, a.channel, ask);
+      }
+    }
     else if (a.type === 'popout') {
       if (onpopout) onpopout();
       else toast.info('Only a chat next to a stream pops out.');
@@ -372,7 +386,9 @@
       // V102-20 Greyed out with its flag until the account can.
       subscribe: account
         ? {
-            lock: lockFor(accounts.can('wallet', account), 'helix') ?? lockFor(accounts.can('subs', account), 'gql'),
+            // V116-26 Without the Twitch sign-in: "Payments and subs" and its Unlock; the shop asks for
+            // the app window's login itself at Continue.
+            lock: lockFor(accounts.can('wallet', account), 'pay') ?? lockFor(accounts.can('subs', account), 'gql'),
             unlock: () => unlock.ask('twitch', account),
             run: () => (subscribing = true),
           }
@@ -806,7 +822,7 @@
     padding: 2px 4px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     font-weight: 700;
   }
   .channel:hover {
@@ -846,7 +862,7 @@
     padding: 1px 6px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.72rem;
     font-weight: 600;
@@ -876,6 +892,11 @@
     background: none;
     border-color: transparent;
     color: var(--dim);
+  }
+  /* V117-30 Every button in the row is 28 px, as the account and Follow buttons. */
+  header :global(.icon-btn) {
+    width: 28px;
+    height: 28px;
   }
   /* V108-F60n Narrow: the buttons slim down and the chips give way before the name does. */
   @container chat (max-width: 280px) {

@@ -32,8 +32,6 @@
   .wrap {
     position: relative;
     display: flex;
-    /* Centred in the box like the emote button next to it. */
-    margin-bottom: 1px;
   }
   .trigger {
     display: grid;
@@ -43,7 +41,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
   }
   .trigger:hover,

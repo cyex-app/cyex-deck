@@ -41,7 +41,7 @@
     border: 0;
     background: none;
     color: var(--dim);
-    border-radius: var(--radius);
+    border-radius: var(--r-hair-3);
     align-self: start;
   }
   button.grip {

@@ -1,5 +1,6 @@
 <!-- U4 Streamer mode: when it turns on and what it keeps off your stream. -->
 <script lang="ts">
+  import { sysWord } from '../../../lib/platform';
   import { enterKey } from '../../../lib/keys';
   import SectionHead from '../SectionHead.svelte';
   import Row from '../../../components/Row.svelte';
@@ -26,7 +27,7 @@
     { key: 'hideAvatars', label: 'Profile pictures', hint: 'Blurred on usercards until you click them.' },
     { key: 'hideModActions', label: 'Mod actions', hint: 'Timeouts, bans and deleted messages.' },
     { key: 'hideWhispers', label: 'Whispers', hint: 'In chat, and their pop-ups and sounds.' },
-    { key: 'noNotifications', label: 'Notifications', hint: 'Windows pop-ups and cards in the app: live, drops, badges, whispers, the bell.' },
+    { key: 'noNotifications', label: 'Notifications', hint: `${sysWord('Windows', 'Desktop')} pop-ups and cards in the app: live, drops, badges, whispers, the bell.` },
     { key: 'muteSounds', label: 'Sounds', hint: 'Mentions, highlights and whispers.' },
     { key: 'hideStats', label: 'Stats', hint: 'Covers the Stats page and holds back milestone cards.' },
   ];
@@ -68,8 +69,18 @@
 </Row>
 
 {#if s.when === 'auto'}
-  <Row setting="general.streamer.apps" label="Streaming apps" hint="Their program file names, like obs64.exe." stacked>
-    <div class="apps">
+  <Row setting="general.streamer.apps" label="Streaming apps" hint="Their program file names, like obs64.exe.">
+    <input
+      class="field"
+      placeholder="Add an app"
+      aria-label="Add an app"
+      bind:value={adding}
+      aria-invalid={badName}
+      oninput={() => (badName = false)}
+      onkeydown={(e) => enterKey(e) && addApp()}
+      onblur={addApp}
+    />
+    {#snippet below()}
       {#each s.apps as app (app)}
         <span class="chip" use:tooltip={{ label: app, when: () => app.length > 20 }}
           ><span class="name">{app}</span><button aria-label="Remove {app}" onclick={() => patch({ apps: s.apps.filter((a) => a !== app) })}
@@ -77,18 +88,8 @@
           ></span
         >
       {/each}
-      <input
-        class="field"
-        placeholder="Add an app"
-        aria-label="Add an app"
-        bind:value={adding}
-        aria-invalid={badName}
-        oninput={() => (badName = false)}
-        onkeydown={(e) => enterKey(e) && addApp()}
-        onblur={addApp}
-      />
-    </div>
-    <p class="problem" aria-live="polite">{badName ? APP_NAME_PROBLEM : ''}</p>
+      <p class="problem" aria-live="polite">{badName ? APP_NAME_PROBLEM : ''}</p>
+    {/snippet}
   </Row>
 {/if}
 
@@ -107,12 +108,8 @@
     color: var(--dim);
     font-size: var(--text-hint);
   }
-  .apps {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
+  .field {
+    width: 240px;
     max-width: 100%;
   }
   /* V110-F101 A long name cuts off inside the chip instead of widening the page. */
@@ -123,8 +120,9 @@
     white-space: nowrap;
   }
   .problem {
-    margin: 4px 0 0;
-    min-height: 1lh;
+    flex: 1 0 100%;
+    margin: 0;
+    text-align: right;
     color: var(--red);
     font-size: var(--text-hint);
   }
@@ -138,7 +136,7 @@
     padding: 0 4px 0 9px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     font: 0.78rem var(--font-mono);
   }
   .chip button {

@@ -140,7 +140,7 @@
     padding: 12px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .line {
     display: flex;
@@ -171,7 +171,7 @@
     padding: 0 7px;
     background: var(--elevated-2);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--text);
     font: 0.74rem var(--font-mono);
   }

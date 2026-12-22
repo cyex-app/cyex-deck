@@ -29,6 +29,13 @@ test('V110-E13 off turns all off; on restores what was on, or everything', () =>
   assert.ok(masterStates(seventv, true).every(([, on]) => on));
 });
 
+test('JilTV needs its own opt-in before a group restore can enable it', () => {
+  const g = GROUPS.find((x) => x.key === 'other')!;
+  const id = 'emotes.badgeSets.jiltv';
+  assert.equal(masterStates(g, true).find(([c]) => c.id === id)?.[1], false);
+  assert.equal(masterStates(g, true, { [id]: true }).find(([c]) => c.id === id)?.[1], true);
+});
+
 test('V110-E13 patches nest per partition', () => {
   const other = GROUPS.find((g) => g.key === 'other')!;
   assert.deepEqual(patchFor(masterStates(seventv, false)), {
@@ -46,6 +53,7 @@ test('V110-E13 a closed group sums up its switches', () => {
 test('V110-E13 the search finds the group of a setting', () => {
   assert.equal(groupOf('chat.badges.ffz')?.key, 'ffz');
   assert.equal(groupOf('chat.paints.outlineLight')?.key, 'seventv');
+  assert.equal(groupOf('chat.seventvCdn')?.key, 'seventv', 'V116-16 search opens the 7TV group');
   assert.equal(groupOf('emotes.badgeSets.homies')?.key, 'other');
   assert.equal(groupOf('chat.emoteSize'), undefined);
 });

@@ -1,7 +1,8 @@
 {
   "name": "cyex-deck",
   "private": true,
-  "version": "0.1.14",
+  "license": "GPL-3.0-or-later",
+  "version": "0.1.16",
   "type": "module",
   "scripts": {
     "dev": "tauri dev",

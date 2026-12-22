@@ -46,7 +46,7 @@
     padding: 6px 6px 0;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .col {
     flex: 1;
@@ -61,7 +61,7 @@
   .bar {
     width: 100%;
     background: var(--accent-line);
-    border-radius: var(--radius) var(--radius) 0 0;
+    border-radius: var(--r-hair-3) var(--r-hair-3) 0 0;
   }
   .bar.zero {
     height: 1px !important;

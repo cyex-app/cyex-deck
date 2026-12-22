@@ -4,6 +4,7 @@
      hotkeys (S2) and the media keys (V101-29). -->
 <script lang="ts">
   import { onDestroy, type Snippet } from 'svelte';
+  import { isVisible } from '../../lib/visible';
 
   import { type MenuEntry, openMenu } from '../../components/menu.svelte';
   import { type PlayerControls, players, toggleFullscreen } from './players.svelte';
@@ -50,7 +51,7 @@
       onvolume?.(d);
       wake();
     },
-    visible: () => !!root && root.checkVisibility() && !root.closest('.mini'),
+    visible: () => !!root && isVisible(root) && !root.closest('.mini'),
     say: (t) => readout?.show(t),
     media: () => controls.media?.() ?? null,
   };
@@ -208,7 +209,7 @@
     padding: 0;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--on-video);
     opacity: 0.9;
   }

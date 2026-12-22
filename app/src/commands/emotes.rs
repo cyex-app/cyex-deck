@@ -15,6 +15,16 @@ pub fn emotes_looks(app: AppHandle, window: tauri::Window, users: Vec<String>) -
     emotes::looks_for(&app, window.label(), &users)
 }
 
+/// Opt-in, channel-specific JilTV badge lookup for up to 100 logins.
+#[tauri::command]
+pub async fn emotes_jiltv_badges(
+    app: AppHandle,
+    channel: String,
+    users: Vec<String>,
+) -> Option<std::collections::HashMap<String, (String, String)>> {
+    emotes::jiltv::lookup(&app, channel, users).await
+}
+
 /// V109-F78 A usercard opened: read what this user wears from 7TV, if it isn't known yet.
 /// The answer comes as a normal looks push.
 #[tauri::command]
@@ -67,6 +77,21 @@ pub async fn emotes_avatar(app: AppHandle, login: String) -> Option<cyex_emotes:
 #[tauri::command]
 pub async fn emotes_cyextv_avatar(app: AppHandle, user_id: String) -> Option<cyex_emotes::seventv::api::Avatar> {
     emotes::cyextv_avatar(&app, &user_id).await
+}
+
+/// V116-16 Test builds only: `CYEX_7TV_CDN_MOCK=http://127.0.0.1:<port>` on a test data
+/// folder stands in for the mirror host, so a dead mirror can be tried. `None` otherwise.
+#[tauri::command]
+pub fn emotes_cdn_mock(app: AppHandle) -> Option<String> {
+    #[cfg(feature = "mocks")]
+    {
+        crate::mock_url::gated(&app, &["CYEX_7TV_CDN_MOCK"], "7TV picture").ok().flatten().map(|b| format!("{b}/"))
+    }
+    #[cfg(not(feature = "mocks"))]
+    {
+        let _ = app;
+        None
+    }
 }
 
 /// V108-C16 A Twitch user's 7TV user id, for the usercard's 7TV profile button.

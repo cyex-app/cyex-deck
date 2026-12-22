@@ -15,7 +15,7 @@
     padding: 4px 10px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;

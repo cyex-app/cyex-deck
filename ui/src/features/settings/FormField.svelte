@@ -49,7 +49,7 @@
     margin-left: 6px;
     padding: 0 4px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--muted);
     font-size: 0.68rem;
     font-weight: 600;

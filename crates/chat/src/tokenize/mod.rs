@@ -143,12 +143,19 @@ pub fn tokenize(input: &Input<'_>, me: &[String], emotes: &dyn Emotes) -> Tokens
 
 /// V111-48 `known`: names of the room, so a bare one becomes a mention too.
 pub fn tokenize_with(input: &Input<'_>, me: &[String], emotes: &dyn Emotes, known: Option<Known<'_>>) -> Tokens {
+    tokenize_on(input, me, emotes, known, None)
+}
+
+/// V117-27 `on`: the emote just before this text (a piece read again), so a zero-width emote
+/// at its start stacks on it; it comes back as the first fragment.
+fn tokenize_on(input: &Input<'_>, me: &[String], emotes: &dyn Emotes, known: Option<Known<'_>>, on: Option<Fragment>) -> Tokens {
     let text = input.text;
     let mut found = ranges::emotes(input.emotes);
     found.extend(ranges::gifs(input.gifs));
 
+    let base = on.is_some().then_some(0);
     let mut b = Builder {
-        out: Vec::new(),
+        out: on.into_iter().collect(),
         pending: String::new(),
         me,
         emotes,
@@ -156,7 +163,8 @@ pub fn tokenize_with(input: &Input<'_>, me: &[String], emotes: &dyn Emotes, know
         bits_left: input.bits,
         mentions_me: false,
         known,
-        base: None,
+        base,
+        emoji: None,
         held: None,
         plus_mode: emotes.modifiers(),
         plus_table: None,
@@ -203,6 +211,9 @@ struct Builder<'a> {
     /// C7 The emote zero-width emotes and modifiers land on: the last one, as long as
     /// only spaces followed it.
     base: Option<usize>,
+    /// V117-27 The single emoji word just before, as (start, length) in `pending`: a
+    /// zero-width emote after it, with only spaces between, draws on it.
+    emoji: Option<(usize, usize)>,
     /// C7 BTTV modifier words, held until we know an emote follows.
     held: Option<Held>,
     /// V114-43 The channel's choice of cyex.tv modifiers.
@@ -267,6 +278,7 @@ impl Builder<'_> {
 
     fn word(&mut self, word: &str) {
         if let Some(flag) = bttv_modifier(word) {
+            self.emoji = None;
             match &mut self.held {
                 Some(h) => {
                     h.text.push_str(&self.pending[h.at..]);
@@ -324,6 +336,7 @@ impl Builder<'_> {
             self.release(h);
         }
         self.base = None;
+        self.emoji = None;
         if let Some((login, tail)) = mention(word) {
             self.check_me(login);
             self.push(Fragment::Mention {
@@ -371,6 +384,9 @@ impl Builder<'_> {
             return;
         }
         self.check_me(word);
+        if one_emoji(word) {
+            self.emoji = Some((self.pending.len(), word.len()));
+        }
         self.pending.push_str(word);
     }
 
@@ -411,26 +427,49 @@ impl Builder<'_> {
             Some(p) => ((!p.codes.is_empty()).then_some(p.codes), Some(p.post), p.over),
             None => (None, None, false),
         };
+        let zero = over || found.zero_width;
+        // V117-27 With no emote to land on, a zero-width one lands on the emoji before it
+        // (modifiers don't: they only change emotes).
+        if self.base.is_none()
+            && zero
+            && let Some((at, len)) = self.emoji.take()
+            && self.pending[at + len..].bytes().all(|b| b == b' ')
+        {
+            let text = self.pending[at..at + len].to_owned();
+            self.pending.truncate(at);
+            self.flush();
+            self.out.push(Fragment::Emoji { text, stack: Box::default() });
+            self.base = Some(self.out.len() - 1);
+        }
         if let Some(i) = self.base {
-            let on_top = over || found.zero_width || found.modifier.is_some();
-            if on_top && let Some(Fragment::Emote { stack, mods: base_mods, .. }) = self.out.get_mut(i) {
-                // The spaces between belong to the stack now.
-                self.pending.clear();
-                let flags = found.modifier.unwrap_or(0);
-                if flags & !mods::HIDDEN != 0 {
-                    *base_mods = Some(base_mods.unwrap_or(0) | (flags & !mods::HIDDEN));
+            let on_top = zero || found.modifier.is_some();
+            let layer = |found: Found| Layer {
+                provider: found.provider,
+                id: found.id,
+                name: shared_name(found.name, name),
+                codes: codes.clone(),
+                post: post.clone(),
+                look: found.look,
+            };
+            match self.out.get_mut(i) {
+                Some(Fragment::Emote { stack, mods: base_mods, .. }) if on_top => {
+                    // The spaces between belong to the stack now.
+                    self.pending.clear();
+                    let flags = found.modifier.unwrap_or(0);
+                    if flags & !mods::HIDDEN != 0 {
+                        *base_mods = Some(base_mods.unwrap_or(0) | (flags & !mods::HIDDEN));
+                    }
+                    if flags & mods::HIDDEN == 0 {
+                        stack.get_or_insert_with(Default::default).push(layer(found));
+                    }
+                    return;
                 }
-                if flags & mods::HIDDEN == 0 {
-                    stack.get_or_insert_with(Default::default).push(Layer {
-                        provider: found.provider,
-                        id: found.id,
-                        name: shared_name(found.name, name),
-                        codes,
-                        post,
-                        look: found.look,
-                    });
+                Some(Fragment::Emoji { stack, .. }) if zero => {
+                    self.pending.clear();
+                    stack.push(layer(found));
+                    return;
                 }
-                return;
+                _ => {}
             }
         }
         self.push(Fragment::Emote {
@@ -459,6 +498,7 @@ impl Builder<'_> {
         // V111-20 They're words between: a zero-width emote or modifier after them doesn't
         // reach back over them (it used to, and took them out of the line).
         self.base = None;
+        self.emoji = None;
     }
 
     fn push(&mut self, f: Fragment) {
@@ -466,6 +506,7 @@ impl Builder<'_> {
             self.release(h);
         }
         self.flush();
+        self.emoji = None;
         let emote = matches!(f, Fragment::Emote { .. });
         self.out.push(f);
         self.base = emote.then(|| self.out.len() - 1);
@@ -510,11 +551,58 @@ pub fn retokenize(body: &[Fragment], sender: &str, emotes: &dyn Emotes) -> Optio
             gifs: "",
             bits: 0,
         };
-        let pieces = tokenize(&input, &[], emotes).body;
-        found |= pieces.iter().any(|p| matches!(p, Fragment::Emote { .. }));
+        // V117-27 A zero-width emote that only now turned up (a personal 7TV or cyex.tv one)
+        // still stacks on the emote before the text, as it would have at first.
+        let on = out.pop_if(|p: &mut Fragment| matches!(p, Fragment::Emote { .. } | Fragment::Emoji { .. }));
+        let was: Vec<Fragment> = on.iter().cloned().chain([f.clone()]).collect();
+        let pieces = tokenize_on(&input, &[], emotes, None, on).body;
+        found |= pieces != was;
         out.extend(pieces);
     }
     found.then_some(out)
+}
+
+/// V117-27 `word` is exactly one emoji: a pictograph (with a variation selector, skin tone
+/// or tag characters), pieces joined by ZWJ, a flag (two regional indicators) or a keycap.
+fn one_emoji(word: &str) -> bool {
+    let regional = |c: char| matches!(c as u32, 0x1F1E6..=0x1F1FF);
+    let pictograph = |c: char| {
+        matches!(c as u32,
+            0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2300..=0x23FF | 0x2190..=0x21FF | 0x25A0..=0x25FF
+            | 0x2B00..=0x2BFF | 0x3030 | 0x303D | 0x3297 | 0x3299 | 0xA9 | 0xAE | 0x203C | 0x2049
+            | 0x2122 | 0x2139 | 0x24C2)
+            && !regional(c)
+    };
+    let tail = |c: char| matches!(c as u32, 0xFE0F | 0x1F3FB..=0x1F3FF | 0xE0020..=0xE007F);
+    let mut chars = word.chars().peekable();
+    // Keycap: [0-9#*] FE0F? 20E3.
+    if let Some(&k) = chars.peek()
+        && matches!(k, '0'..='9' | '#' | '*')
+    {
+        chars.next();
+        if chars.peek() == Some(&'\u{FE0F}') {
+            chars.next();
+        }
+        return chars.next() == Some('\u{20E3}') && chars.next().is_none();
+    }
+    loop {
+        match chars.next() {
+            Some(c) if regional(c) => {
+                if !chars.next().is_some_and(regional) {
+                    return false;
+                }
+            }
+            Some(c) if pictograph(c) => {
+                while chars.next_if(|&t| tail(t)).is_some() {}
+            }
+            _ => return false,
+        }
+        match chars.next() {
+            None => return true,
+            Some('\u{200D}') => {}
+            Some(_) => return false,
+        }
+    }
 }
 
 /// `@name,` → (`name`, `,`).
@@ -801,6 +889,12 @@ mod tests {
             match word {
                 "base" | "other" => {}
                 "zw" => f.zero_width = true,
+                // V117-27 cyex.tv ones next to the 7TV ones.
+                "cbase" => f = Found::plain(Provider::Cyextv, word),
+                "czw" => {
+                    f = Found::plain(Provider::Cyextv, word);
+                    f.zero_width = true;
+                }
                 "mod" => f.modifier = Some(mods::FLIP_X),
                 "hid" => f.modifier = Some(mods::HIDDEN | mods::GROW_X),
                 // V111-20 FFZ's real ones, all hidden (flags from its global set, 2026/11/14).
@@ -834,6 +928,111 @@ mod tests {
         assert_eq!(body[1], Fragment::text(" hi "));
         // Nothing to sit on after a word: shown on its own.
         assert!(matches!(&body[2], Fragment::Emote { stack: None, id, .. } if &**id == "zw"));
+    }
+
+    #[test]
+    fn v117_27_zero_width_stacks_across_services() {
+        // cyex.tv on 7TV, 7TV on cyex.tv, and both on one base.
+        for (text, ids) in [("base czw", vec!["czw"]), ("cbase zw", vec!["zw"]), ("base zw czw", vec!["zw", "czw"]), ("cbase czw zw", vec!["czw", "zw"])] {
+            let body = stacked(text, "");
+            assert_eq!(body.len(), 1, "{text}: {body:?}");
+            let Fragment::Emote { stack: Some(stack), .. } = &body[0] else { panic!("{text}: {body:?}") };
+            assert_eq!(stack.iter().map(|l| &*l.id).collect::<Vec<_>>(), ids, "{text}");
+        }
+        // A cyex.tv zero-width emote on a Twitch emote (sub or global, from the tags).
+        let input = Input {
+            text: "Kappa czw",
+            sender: "",
+            emotes: "25:0-4",
+            gifs: "",
+            bits: 0,
+        };
+        let body = tokenize(&input, &[], &Stack).body;
+        assert!(matches!(&body[..], [Fragment::Emote { stack: Some(s), .. }] if &*s[0].id == "czw"), "{body:?}");
+    }
+
+    #[test]
+    fn v117_27_a_zero_width_emote_found_later_stacks_on_the_emote_before() {
+        // The line as first read: a Twitch emote, then a personal emote nobody knew yet.
+        let first = vec![Fragment::emote(Provider::Twitch, "25", "Kappa"), Fragment::text(" zw hi")];
+        let again = retokenize(&first, "", &Stack).expect("something new");
+        assert_eq!(again.len(), 2, "{again:?}");
+        assert!(matches!(&again[0], Fragment::Emote { stack: Some(s), id, .. } if &**id == "25" && &*s[0].id == "zw"), "{again:?}");
+        assert_eq!(again[1], Fragment::text(" hi"));
+        // Nothing new: nothing changes.
+        let plain = vec![Fragment::emote(Provider::Twitch, "25", "Kappa"), Fragment::text(" hi")];
+        assert!(retokenize(&plain, "", &Stack).is_none());
+    }
+
+    fn emoji_stack(f: &Fragment) -> Option<(&str, Vec<&str>)> {
+        match f {
+            Fragment::Emoji { text, stack } => Some((text, stack.iter().map(|l| &*l.id).collect())),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn v117_27_zero_width_emotes_stack_on_an_emoji() {
+        let body = stacked("🙂 zw", "");
+        assert_eq!(body.len(), 1, "{body:?}");
+        assert_eq!(emoji_stack(&body[0]), Some(("🙂", vec!["zw"])));
+        // Mixed services, in order, on one emoji; text before it stays.
+        let body = stacked("hi 🙂  zw czw zw", "");
+        assert_eq!(body.len(), 2, "{body:?}");
+        assert_eq!(body[0], Fragment::text("hi "));
+        assert_eq!(emoji_stack(&body[1]), Some(("🙂", vec!["zw", "czw", "zw"])));
+        // Skin tone, flag, ZWJ family, keycap, text-style sign with selector.
+        for e in ["👍🏽", "🇨🇭", "👨‍👩‍👧", "1️⃣", "❤️", "🏴󠁧󠁢󠁥󠁮󠁧󠁿"] {
+            let body = stacked(&format!("{e} czw"), "");
+            assert_eq!(body.len(), 1, "{e}: {body:?}");
+            assert_eq!(emoji_stack(&body[0]), Some((e, vec!["czw"])), "{e}");
+        }
+        // Text after the stack is its own fragment.
+        let body = stacked("🙂 zw yo", "");
+        assert_eq!(emoji_stack(&body[0]), Some(("🙂", vec!["zw"])));
+        assert_eq!(body[1], Fragment::text(" yo"));
+    }
+
+    #[test]
+    fn v117_27_only_one_emoji_alone_takes_a_zero_width_emote() {
+        for text in ["🙂🙂 zw", "hi🙂 zw", "🙂 hi zw", "🙂hi zw", "👍🏽🇨🇭 zw", "a1️⃣ zw", "🙂 @foo zw", "🙂 h! zw", "‍ zw"] {
+            let body = stacked(text, "");
+            assert!(body.iter().all(|f| !matches!(f, Fragment::Emoji { .. })), "{text}: {body:?}");
+            assert!(matches!(body.last(), Some(Fragment::Emote { stack: None, id, .. }) if &**id == "zw"), "{text}: {body:?}");
+        }
+        assert_eq!(stacked("🙂 hi zw", "")[0], Fragment::text("🙂 hi "));
+        // A modifier doesn't land on an emoji.
+        let body = stacked("🙂 mod", "");
+        assert_eq!(body[0], Fragment::text("🙂 "));
+        assert!(matches!(&body[1], Fragment::Emote { stack: None, mods: None, .. }), "{body:?}");
+        let body = stacked("🙂 hid", "");
+        assert!(body.iter().all(|f| !matches!(f, Fragment::Emoji { .. })), "{body:?}");
+        // A plain emote after an emoji stays text + emote.
+        assert_eq!(stacked("🙂 base", "")[0], Fragment::text("🙂 "));
+    }
+
+    #[test]
+    fn v117_27_a_zero_width_emote_found_later_stacks_on_an_emoji() {
+        let first = vec![Fragment::text("🙂 zw hi")];
+        let again = retokenize(&first, "", &Stack).expect("something new");
+        assert_eq!(again.len(), 2, "{again:?}");
+        assert_eq!(emoji_stack(&again[0]), Some(("🙂", vec!["zw"])));
+        assert_eq!(again[1], Fragment::text(" hi"));
+        // The emoji already carrying a layer takes one more from the text after it.
+        let first = vec![again[0].clone(), Fragment::text(" czw")];
+        let again = retokenize(&first, "", &Stack).expect("something new");
+        assert_eq!(again.len(), 1, "{again:?}");
+        assert_eq!(emoji_stack(&again[0]), Some(("🙂", vec!["zw", "czw"])));
+    }
+
+    #[test]
+    fn v117_27_one_emoji_words() {
+        for e in ["🙂", "👍🏽", "🇨🇭", "👨‍👩‍👧", "❤️", "❤", "#️⃣", "1️⃣", "*⃣", "©️", "™"] {
+            assert!(one_emoji(e), "{e}");
+        }
+        for e in ["", "a", "🙂a", "🙂🙂", "🇨", "🇨🇭🇨", "🙂\u{200d}", "\u{200d}🙂", "1", "1️", "🙂.", "#"] {
+            assert!(!one_emoji(e), "{e:?}");
+        }
     }
 
     #[test]

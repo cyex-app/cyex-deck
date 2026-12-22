@@ -240,7 +240,7 @@
     padding: 3px 9px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font-size: 0.8rem;
   }
@@ -263,12 +263,12 @@
     max-width: 100%;
     height: auto;
     margin-bottom: 8px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .panel {
     break-inside: avoid;
     margin-bottom: 12px;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
   }
   .panel.linked,
   .panel.linked :global(*) {

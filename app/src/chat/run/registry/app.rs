@@ -310,4 +310,28 @@ pub(super) const AFTER: &[Cmd] = &[
     .ex(&[ex("/prediction Win this round?", "(the prediction panel opens)")])
     .errs(&["Sign in with a moderator account to use that.", "/prediction opens a panel. Type it in a chat."])
     .notes("Moderators and up. Predictions need channel points, which come with Affiliate."),
+    // V116-SG2
+    Cmd::new("subscribe", "/subscribe [channel]", "Opens Subscribe for this channel, or another one.", "V116-SG2")
+        .alias(&["sub"])
+        .args(&[opt("channel", "channel")])
+        .changes(Local, "Opens the Subscribe pop-up. Paying happens on Twitch’s own page.")
+        .ex(&[ex("/sub", "(the Subscribe pop-up opens)")])
+        .errs(&[
+            "Sign in to subscribe.",
+            "Needs Sign in with Twitch on this account.",
+            "This channel doesn’t have subs.",
+            "/sub opens a pop-up. Type it in a chat.",
+        ])
+        .notes("Needs Sign in with Twitch on the chat’s account."),
+    Cmd::new("gift", "/gift [count | name [months]]", "Opens Gift subs for this channel: a count, or a person and months.", "V116-SG2")
+        .args(&[opt("count or name", "text"), opt("months", "number")])
+        .changes(Local, "Opens the Gift subs pop-up with the count or person filled in. Paying happens on Twitch’s own page.")
+        .ex(&[ex("/gift 5", "(Gift subs opens with 5 picked)"), ex("/gift somebody 6", "(Gift subs opens for somebody, 6 months)")])
+        .errs(&[
+            "Sign in to subscribe.",
+            "Needs Sign in with Twitch on this account.",
+            "This channel doesn’t have subs.",
+            "/gift opens a pop-up. Type it in a chat.",
+        ])
+        .notes("Needs Sign in with Twitch on the chat’s account. Counts and months are the ones Twitch offers there."),
 ];

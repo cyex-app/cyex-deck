@@ -78,7 +78,7 @@
     padding: 0 8px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--text);
     font-size: 0.95rem;
     text-align: left;

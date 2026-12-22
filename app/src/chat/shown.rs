@@ -144,6 +144,11 @@ fn chats(app: &AppHandle) -> BTreeMap<String, Vec<String>> {
     )
 }
 
+/// V117-17 Logins with a regular chat on screen in any window (overlays and follow views left out).
+pub fn visible_logins(app: &AppHandle) -> HashSet<String> {
+    chats(app).into_keys().map(|l| l.to_ascii_lowercase()).collect()
+}
+
 /// Now, for `chat_shown`.
 pub fn current(app: &AppHandle) -> ChatShown {
     let Some(shown) = app.try_state::<Shown>() else {
@@ -189,6 +194,8 @@ pub fn changed(app: &AppHandle) {
         tokio::time::sleep(QUIET).await;
         if app.state::<Shown>().changes.load(Ordering::Relaxed) == mark {
             send(&app);
+            // V117-17 Shared chat's places go to the chats on screen.
+            super::shared::on_tabs(&app);
         }
     });
 }

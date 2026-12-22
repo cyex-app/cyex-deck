@@ -15,6 +15,8 @@
   import { latest } from '../../lib/latest';
   import { toast } from '../../lib/toast.svelte';
   import { canStop, months, standing, subsGate, tierLabel } from './labels';
+  import { pageGate } from './pageGate.svelte';
+  import { shopState } from './shopState.svelte';
   import { errorText } from '../../lib/errors';
   import Loading from '../../components/Loading.svelte';
   import NeedsSignIn from '../../components/NeedsSignIn.svelte';
@@ -39,8 +41,11 @@
   const can = $derived(gate === 'list');
 
   $effect(() => {
+    // V116-38 Read again when a checkout ended.
+    void shopState.changed;
     if (can) void load();
   });
+  shopState.follow();
 
   const seq = latest();
   let dataFor: string | null = null;
@@ -66,8 +71,15 @@
     }
   }
 
+  /** V116-SG14 Asks for the one Twitch sign-in first when the window has none. */
   function page(kind: TwitchPage, login: string | null = null) {
-    if (account) subsIpc.page(account, kind, login).catch((e) => toast.error(errorText(e)));
+    if (account) void pageGate.open(account, kind, login);
+  }
+
+  /** V116-37 Our Subscribe pop-up for the channel (tiers, prices, emotes, then checkout), open
+   *  in a tab or not; Twitch's page stays one click away there ("More options on Twitch"). */
+  function resub(login: string) {
+    if (account) shopState.show(account, login, { tab: 'subscribe' });
   }
 
   async function stop(id: string, name: string) {
@@ -149,7 +161,7 @@
                 </span>
               </span>
             </button>
-            {#if twitch}<Button small variant="primary" onclick={() => page('subscribe', s.channel.login)}>Resubscribe</Button>{/if}
+            {#if twitch}<Button small variant="primary" onclick={() => resub(s.channel.login)}>Resubscribe</Button>{/if}
           </div>
         {/each}
       {/if}
@@ -211,7 +223,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 4px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
   }
   .row:hover {
     background: var(--row-hover);

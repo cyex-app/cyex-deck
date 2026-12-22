@@ -22,8 +22,16 @@ export const ACCOUNT: Entry[] = [
     id: 'accounts:twitch',
     page: 'accounts',
     label: 'Twitch sign-in',
-    description: 'Chat, mod tools, your follows, payment methods and subscriptions.',
-    keywords: ['log in', 'login', 'add account', 'sign in with twitch', 'helix'],
+    description: 'Adds a Twitch account. Chat, mod tools and your follows.',
+    keywords: ['log in', 'login', 'add account', 'sign in with twitch', 'helix', 'twitch account'],
+  },
+  {
+    id: 'accounts:pay',
+    page: 'accounts',
+    label: 'Payments and subs',
+    description: 'Wallet, subscriptions, Bits, gifting and payment methods. Unlocked once per account with a Twitch sign-in in the app.',
+    keywords: ['wallet', 'subscribe', 'subscriptions', 'bits', 'gift', 'payment methods', 'checkout', 'unlock', 'twitch pages'],
+    anchor: 'accounts.list',
   },
   {
     id: 'accounts:seventv',

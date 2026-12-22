@@ -18,6 +18,11 @@ export const soundIpc = {
     invoke<void>('sound_decoded', pcm ? new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength) : new Uint8Array(), {
       headers: { 'x-id': String(id) },
     }),
+  /** L148 This window has players (`on`) or none: Rust watches the sound server meanwhile. */
+  serverWatch: (on: boolean) => invoke<'ok' | 'stalled' | 'full' | 'gone'>('sound_server_watch', { on }),
+  /** L148 The sound server answers ("ok"), doesn't ("stalled"; L165 "full": its backlog is full) or is gone. */
+  onServer: (cb: (state: 'ok' | 'stalled' | 'full' | 'gone') => void): Promise<UnlistenFn> =>
+    listen<'ok' | 'stalled' | 'full' | 'gone'>('sound:server', (e) => cb(e.payload)),
   /** Rust needs a sound file decoded. Main window only. */
   onDecode: (cb: (d: SoundDecode) => void): Promise<UnlistenFn> =>
     listen<SoundDecode>('sound:decode', (e) => cb(e.payload)),

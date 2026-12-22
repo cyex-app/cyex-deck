@@ -1,6 +1,7 @@
 <!-- A live channel as a card (1.6, 1.7): preview picture with viewers and uptime, then
      name, title and category. Hover shows the quick options. -->
 <script lang="ts">
+  import { imgDecoding } from '../../lib/platform';
   import EmojiText from '../../components/EmojiText.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import { openMenu } from '../../components/menu.svelte';
@@ -50,7 +51,7 @@
     onmousedown={click.onmousedown}
     oncontextmenu={(e) => (e.preventDefault(), openMenu(e, cardMenu(nav, card)))}
   >
-    <img src={preview(card.login, 440, 248, nowMinute())} alt="" loading="lazy" decoding="async" />
+    <img src={preview(card.login, 440, 248, nowMinute())} alt="" loading="lazy" decoding={imgDecoding()} />
     {#if stream.rerun || chip}
       <span class="badges">
         {#if stream.rerun}<span class="tag rerun">Rerun</span>{/if}
@@ -100,7 +101,7 @@
     padding: 0;
     background: var(--surface);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-surface);
     overflow: hidden;
   }
   .picked .pic {
@@ -120,7 +121,7 @@
     position: absolute;
     padding: 0 5px;
     background: var(--scrim-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--on-video);
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
@@ -217,12 +218,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     padding: 0 7px;
-    /* V110-A16 A chip: 3 px corners, 24 px tall. */
+    /* V110-A16 Keep the tag height stable in both looks. */
     height: 24px;
     line-height: 22px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-chip);
     color: var(--muted);
     font-size: 0.72rem;
   }

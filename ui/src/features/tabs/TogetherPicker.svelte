@@ -83,7 +83,7 @@
     gap: 9px;
     min-height: 34px;
     padding: 0 8px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     cursor: pointer;
   }
   .row:hover {
@@ -105,7 +105,7 @@
     width: 16px;
     height: 16px;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     background: var(--surface);
     color: var(--accent-ink);
   }

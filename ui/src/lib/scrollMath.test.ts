@@ -1,123 +1,102 @@
+// V116-33 The precise glide (test plan U1-U8: .claude/runs/2026-12-19-scroll/test-plan.md).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import {
-  aim,
-  atBottom,
-  carry,
-  clampTop,
-  easeOutCubic,
-  ENGINE_MS,
-  frame,
-  type Glide,
-  heading,
-  moves,
-  NOTCH_PX,
-  notches,
-  positionAt,
-  SCROLL_MS,
-} from './scrollMath.ts';
+import { aim, atBottom, carry, clampTop, FINE_RATE, type Glide, moves, NOTCH_PX, notches, step, WHEEL_RATE, wheelStep } from './scrollMath.ts';
 
 const MAX = 1000;
 
-test("Chatterino's curve: OutCubic over 150 ms (V103-11)", () => {
-  assert.equal(easeOutCubic(0), 0);
-  assert.equal(easeOutCubic(1), 1);
-  assert.equal(easeOutCubic(0.5), 0.875);
-  const g: Glide = { from: 100, to: 280, start: 0, bottom: false };
-  assert.equal(positionAt(g, 0), 100);
-  assert.equal(positionAt(g, SCROLL_MS), 280);
-  assert.equal(positionAt(g, SCROLL_MS * 4), 280);
-  assert.equal(positionAt(g, -20), 100);
-  let last = 100;
-  for (let t = 0; t <= SCROLL_MS; t += 5) {
-    const at = positionAt(g, t);
-    assert.ok(at >= last && at <= 280, 'never backs up or overshoots');
-    last = at;
+/** Frames at `hz` until it lands (or `ms` pass): every position, and the time it landed. */
+function run(g: Glide, hz: number, max = MAX, ms = 2000): { tops: number[]; landed: number; g: Glide } {
+  const tops: number[] = [];
+  const dt = 1000 / hz;
+  for (let t = dt; t <= ms; t += dt) {
+    const f = step(g, dt, max);
+    g = f.glide;
+    tops.push(g.pos);
+    if (f.done) return { tops, landed: t, g };
+  }
+  return { tops, landed: Infinity, g };
+}
+
+test('notches: 120 per notch; touchpads and free wheels are not notches', () => {
+  assert.equal(notches(-120, 100, 0), 1);
+  assert.equal(notches(240, -200, 0), -2);
+  assert.equal(notches(-37, 30, 0), 0);
+  assert.equal(notches(undefined, 3, 1), 1);
+  assert.equal(notches(undefined, 1, 2), 0);
+});
+
+test('U4 wheel vs touchpad: notches follow slowly, pixel steps quickly, pages stay native', () => {
+  assert.deepEqual(wheelStep(-120, 100, 0), { px: NOTCH_PX, rate: WHEEL_RATE });
+  assert.deepEqual(wheelStep(-37, 30, 0), { px: 30, rate: FINE_RATE });
+  assert.equal(wheelStep(undefined, 1, 2), null);
+  assert.equal(wheelStep(undefined, 0, 0), null);
+  const fine = run(aim(null, 0, 30, MAX, FINE_RATE)!, 144);
+  assert.ok(fine.landed < 200, `touchpad step lands fast (${fine.landed} ms)`);
+  const wheel = run(aim(null, 0, NOTCH_PX, MAX, WHEEL_RATE)!, 144);
+  assert.ok(wheel.landed > fine.landed);
+});
+
+test('U1 targets add up and clamp to the area at once', () => {
+  let g: Glide | null = null;
+  for (let i = 0; i < 50; i++) g = aim(g, 0, NOTCH_PX, MAX, WHEEL_RATE) ?? g;
+  assert.equal(g!.to, MAX);
+  assert.equal(aim(g, 0, NOTCH_PX, MAX, WHEEL_RATE), null, 'at the end: the wheel goes on to the area around');
+  assert.equal(aim(null, 0, -NOTCH_PX, MAX, WHEEL_RATE), null);
+  assert.equal(clampTop(-5, MAX), 0);
+  assert.equal(clampTop(5, -10), 0);
+  assert.equal(moves(999.5, 10, MAX), false);
+  assert.ok(atBottom(999.2, MAX));
+});
+
+test('U2 never past the target or the ends, always closer', () => {
+  for (const [from, by] of [
+    [0, 900],
+    [800, 900],
+    [500, -900],
+  ]) {
+    const g = aim(null, from, by, MAX, WHEEL_RATE)!;
+    const r = run(g, 60);
+    let prev = from;
+    for (const top of r.tops) {
+      assert.ok(top >= 0 && top <= MAX);
+      assert.ok(Math.abs(g.to - top) <= Math.abs(g.to - prev) + 1e-9, 'monotonic');
+      assert.ok(by > 0 ? top <= g.to : top >= g.to, 'no overshoot');
+      prev = top;
+    }
   }
 });
 
-test('a notch is 180 px; touchpads and free-spinning wheels stay native', () => {
-  assert.equal(NOTCH_PX, 180);
-  assert.equal(notches(-120, 100, 0), 1);
-  assert.equal(notches(240, -200, 0), -2);
-  assert.equal(notches(30, -25, 0), 0);
-  assert.equal(notches(-7, 4, 0), 0);
-  assert.equal(notches(undefined, 3, 1), 1);
-  assert.equal(notches(undefined, 100, 0), 0);
-  assert.equal(notches(-120, 1, 2), 0);
-  assert.equal(notches(-120, -100, 0), 0, 'the two deltas disagree');
-  assert.equal(notches(0, 0, 0), 0);
+test('U3 the same glide at 60, 144 and 360 Hz', () => {
+  const g = aim(null, 0, NOTCH_PX, MAX, WHEEL_RATE)!;
+  const at100 = [60, 144, 360].map((hz) => {
+    let x = g;
+    // 100 ms in whole frames of that rate.
+    const n = Math.round(hz / 10);
+    for (let i = 0; i < n; i++) x = step(x, 100 / n, MAX).glide;
+    return x.pos;
+  });
+  assert.ok(Math.max(...at100) - Math.min(...at100) < 1, `at 100 ms: ${at100}`);
+  const lands = [60, 144, 360].map((hz) => run(g, hz));
+  for (const r of lands) assert.equal(r.g.pos, NOTCH_PX, 'U8 lands exactly');
+  const ts = lands.map((r) => r.landed);
+  assert.ok(Math.max(...ts) - Math.min(...ts) <= 1000 / 60 + 1e-9, `landing times ${ts}`);
 });
 
-test('a notch from rest glides from the view to 180 px further', () => {
-  assert.deepEqual(aim(null, 200, NOTCH_PX, MAX, 10), { from: 200, to: 380, start: 10, bottom: false });
+test('U6 carried by an outside move (lines put in above); bottom glides keep to the bottom', () => {
+  const g = aim(null, 100, NOTCH_PX, MAX, WHEEL_RATE)!;
+  const c = carry(g, 40);
+  assert.equal(c.pos, 140);
+  assert.equal(c.to, 320);
+  const b = aim(null, 900, NOTCH_PX, MAX, WHEEL_RATE)!;
+  assert.ok(b.bottom);
+  assert.equal(carry(b, 40).to, b.to);
+  // The chat grew: the glide follows to the new bottom and lands there.
+  assert.equal(run(b, 144, 1200).g.pos, 1200);
 });
 
-test('retargeting: notches during a glide add to its target, the curve restarts from the view', () => {
-  const g = aim(null, 0, NOTCH_PX, MAX, 0)!;
-  const view = positionAt(g, 50);
-  const again = aim(g, view, NOTCH_PX, MAX, 50)!;
-  assert.deepEqual(again, { from: view, to: 360, start: 50, bottom: false });
-  const back = aim(again, positionAt(again, 60), -NOTCH_PX, MAX, 60)!;
-  assert.equal(back.to, 180, 'turning back counts from the target too');
-  assert.equal(back.from, positionAt(again, 60));
-});
-
-test('clamping: targets stay within the area; no room is no glide', () => {
-  assert.equal(aim(null, 900, NOTCH_PX, MAX, 0)?.to, MAX);
-  assert.equal(aim(null, 90, -NOTCH_PX, MAX, 0)?.to, 0);
-  assert.equal(aim(null, MAX, NOTCH_PX, MAX, 0), null);
-  assert.equal(aim(null, 0, -NOTCH_PX, MAX, 0), null);
-  assert.equal(aim(null, 0, NOTCH_PX, 0, 0), null);
-  const toEnd = aim(null, 850, NOTCH_PX, MAX, 0)!;
-  assert.equal(aim(toEnd, 900, NOTCH_PX, MAX, 20), null, 'the target is already at the end');
-  assert.equal(clampTop(50, -10), 0);
-  assert.equal(clampTop(-5, MAX), 0);
-  assert.equal(clampTop(1200, MAX), MAX);
-  assert.equal(frame({ from: 0, to: 900, start: 0, bottom: false }, SCROLL_MS, 600).top, 600, 'content shrank');
-  assert.ok(moves(0, 2, MAX) && !moves(0, 1, MAX) && !moves(MAX, 5, MAX));
-});
-
-test('at-bottom rule: decided by the target, which then keeps to the bottom as content grows', () => {
-  assert.ok(atBottom(999.5, MAX));
-  assert.ok(!atBottom(990, MAX));
-  assert.ok(atBottom(0, -20), 'nothing to scroll is the bottom');
-  const down = aim(null, 850, NOTCH_PX, MAX, 0)!;
-  assert.equal(down.bottom, true);
-  assert.equal(carry(down, 0, 1300).to, 1300, 'new lines came in: still headed for the bottom');
-  const up = aim(null, MAX, -NOTCH_PX, MAX, 0)!;
-  assert.equal(up.bottom, false);
-  assert.equal(carry(up, 0, 1300).to, 820, 'scrolled up: growth below changes nothing');
-});
-
-test('moved by something else: the glide carries on from there by the same amount', () => {
-  const g: Glide = { from: 500, to: 680, start: 0, bottom: false };
-  assert.deepEqual(carry(g, -40, MAX), { from: 460, to: 640, start: 0, bottom: false });
-  assert.deepEqual(carry(g, 0.6, MAX), g, 'rounding is not a move');
-  const jumped = carry(g, 400, MAX);
-  assert.equal(jumped.to, MAX);
-  assert.equal(jumped.bottom, true, 'a jump past the end lands on the bottom');
-});
-
-test('frames end after 150 ms', () => {
-  const g: Glide = { from: 0, to: 180, start: 100, bottom: false };
-  assert.equal(frame(g, 100 + SCROLL_MS - 1, MAX).done, false);
-  assert.deepEqual(frame(g, 100 + SCROLL_MS, MAX), { top: 180, done: true });
-});
-
-test('V115-S1 browser glides: notches add to a target still on its way', () => {
-  const h = { from: 100, to: 280, until: ENGINE_MS };
-  assert.equal(heading(null, 150, 0), 150, 'nothing on its way: from the view');
-  assert.equal(heading(h, 150, 50), 280, 'on its way: from the target');
-  assert.equal(heading(h, 280, 50), 280, 'arrived early: the same');
-  assert.equal(heading(h, 150, ENGINE_MS), 150, 'over: from the view');
-  assert.equal(heading({ from: 280, to: 100, until: ENGINE_MS }, 200, 10), 100, 'upwards too');
-});
-
-test('V115-S1 a view moved off the glide (lines put in above) counts from where it is', () => {
-  const h = { from: 300, to: 120, until: ENGINE_MS };
-  assert.equal(heading(h, 1800, 50), 1800, 'never back to a target that no longer means the same lines');
-  assert.equal(heading(h, 90, 50), 90);
-  assert.equal(heading(h, 120.6, 50), 120, 'rounding is on the path');
+test('U8 content shrank under a glide: the target follows the end', () => {
+  const g: Glide = { pos: 0, to: 900, rate: WHEEL_RATE, bottom: false };
+  assert.equal(run(g, 60, 600).g.pos, 600);
 });

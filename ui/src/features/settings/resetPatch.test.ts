@@ -10,6 +10,7 @@ test('t5 a page reset keeps what other pages show', () => {
   assert.equal('chatPosition' in general, false, 'chat position moved to Appearance');
   const appearance = pageResetPatch(ENTRIES, 'appearance', 'appearance');
   assert.equal(appearance.tabBarSide, null);
+  assert.equal(appearance.corners, null);
   assert.equal('sound' in general, false, 'Sound has its own page');
   assert.equal('streamer' in general, false, 'Streamer mode has its own page');
 

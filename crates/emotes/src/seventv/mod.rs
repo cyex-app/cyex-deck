@@ -3,6 +3,7 @@
 
 pub mod account;
 pub mod api;
+pub mod cdn;
 pub mod events;
 pub mod paint;
 pub mod socket;

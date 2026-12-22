@@ -52,6 +52,12 @@ pub enum Fragment {
         #[serde(flatten)]
         look: EmoteLook,
     },
+    /// V117-27 One emoji with zero-width emotes drawn on top, in order. Only made when at
+    /// least one sits on it; any other emoji stays in a Text fragment.
+    Emoji {
+        text: String,
+        stack: Box<Vec<Layer>>,
+    },
     /// `@name`. Clicking it opens the usercard.
     Mention {
         text: String,
@@ -277,6 +283,7 @@ impl Fragment {
     pub fn source(&self) -> String {
         match self {
             Fragment::Text { text }
+            | Fragment::Emoji { text, .. }
             | Fragment::Mention { text, .. }
             | Fragment::Channel { text, .. }
             | Fragment::Link { text, .. }

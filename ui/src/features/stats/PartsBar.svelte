@@ -32,14 +32,14 @@
     position: relative;
     height: 8px;
     background: var(--neutral-chip);
-    border-radius: 2px;
+    border-radius: var(--r-hair-2);
   }
   .seg {
     position: absolute;
     top: 0;
     bottom: 0;
     min-width: 2px;
-    border-radius: 2px;
+    border-radius: var(--r-hair-2);
   }
   .seg.live {
     background: var(--accent-line);
@@ -54,6 +54,6 @@
     width: 2px;
     margin-left: -1px;
     background: var(--text);
-    border-radius: 1px;
+    border-radius: var(--r-hair);
   }
 </style>

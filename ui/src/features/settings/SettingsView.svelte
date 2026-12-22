@@ -7,6 +7,7 @@
 
   import Icon from '../../components/Icon.svelte';
   import { ACTIONS } from '../../lib/hotkeys.svelte';
+  import { has } from '../../lib/platform';
   import { quietScroll } from '../../lib/quietScroll';
   import { settings } from '../../lib/settings.svelte';
   import { ENTRIES, GROUPS, hotkeyEntries, PAGES, type PageId } from './registry/index';
@@ -115,7 +116,8 @@
   });
   onDestroy(() => void settings.pruneBlank());
 
-  const docs = buildIndex([...ENTRIES, ...hotkeyEntries(ACTIONS)], PAGES);
+  // L4 What this system can't do isn't listed, so search never leads to a hidden row.
+  const docs = buildIndex([...ENTRIES.filter((e) => has(e.needs)), ...hotkeyEntries(ACTIONS)], PAGES);
   // V107-Mo Coming back to Settings brings the search back (place.svelte.ts).
   let query = $state(settingsPlace.query);
   $effect(() => {
@@ -351,7 +353,8 @@
   </div>
 {/snippet}
 
-<div class="settings" bind:this={root}>
+<!-- V116-33 Settings always glide (smoothScroll.ts). -->
+<div class="settings" data-glide bind:this={root}>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (arrow keys of the buttons inside) -->
   <nav bind:this={nav} use:quietScroll use:measure onkeydown={navkey}>
     {@render searchBox('side')}
@@ -439,7 +442,7 @@
     width: 100%;
     height: auto;
     padding: 12px 10px 4px;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--dim);
     font-size: 0.72rem;
     font-weight: 700;
@@ -506,7 +509,7 @@
     padding: 0 10px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-inner-3);
     color: var(--muted);
     font-weight: 600;
     text-align: left;
@@ -561,7 +564,7 @@
   /* V103-13 A setting search jumped to: tinted over its own background, then fades. */
   .content :global(.found),
   .content :global(.fading) {
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
   }
   .content :global(.found) {
     box-shadow:
@@ -600,6 +603,14 @@
     }
     .inner {
       padding: 18px 16px 28px;
+    }
+  }
+  @container (min-width: 601px) {
+    :global([data-corners='rounded']) nav button {
+      border-radius: var(--r-compact);
+      margin-inline: 4px;
+      padding-inline: 6px;
+      width: calc(100% - 8px);
     }
   }
 </style>

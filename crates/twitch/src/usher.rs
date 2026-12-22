@@ -50,7 +50,12 @@ fn random_p() -> String {
 /// A playlist. Usher's refusals come back as errors carrying its `error_code`, e.g.
 /// `content_geoblocked`, or its text, e.g. `Can not find channel` (offline).
 pub async fn text(http: &Http, url: &str) -> Result<String> {
-    let body = get(http, url, MAX_PLAYLIST).await?;
+    text_within(http, url, None).await
+}
+
+/// V116-19 `text` with its own time limit instead of the client's 20 s (`None`: the client's).
+pub async fn text_within(http: &Http, url: &str, limit: Option<std::time::Duration>) -> Result<String> {
+    let body = get(http, url, MAX_PLAYLIST, limit).await?;
     String::from_utf8(body).map_err(|_| Error::Api {
         status: 200,
         message: "not text".into(),
@@ -59,16 +64,32 @@ pub async fn text(http: &Http, url: &str) -> Result<String> {
 
 /// A VOD segment.
 pub async fn bytes(http: &Http, url: &str) -> Result<Vec<u8>> {
-    get(http, url, MAX_SEGMENT).await
+    get(http, url, MAX_SEGMENT, None).await
 }
 
 /// V110-F59 Most a playlist or a VOD segment may be; a larger reply is refused.
 const MAX_PLAYLIST: usize = 2 * 1024 * 1024;
 const MAX_SEGMENT: usize = 64 * 1024 * 1024;
 
-async fn get(http: &Http, url: &str, max: usize) -> Result<Vec<u8>> {
-    let mut res = http.0.get(url).send().await.map_err(Error::Network)?;
+async fn get(http: &Http, url: &str, max: usize, limit: Option<std::time::Duration>) -> Result<Vec<u8>> {
+    let mut req = http.0.get(url);
+    if let Some(limit) = limit {
+        req = req.timeout(limit);
+    }
+    // V116-42 Failed playlists and segments for the debug report: host category, status, ms.
+    let t0 = std::time::Instant::now();
+    let failed = |status: u16| {
+        let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
+        cyex_core::netlog::failed(&host, status, t0.elapsed().as_millis() as u64);
+    };
+    let mut res = req.send().await.map_err(|e| {
+        failed(0);
+        Error::Network(e)
+    })?;
     let status = res.status();
+    if !status.is_success() {
+        failed(status.as_u16());
+    }
     let mut body = Vec::new();
     if res.content_length().is_some_and(|n| n > max as u64) {
         return Err(too_big(status.as_u16()));

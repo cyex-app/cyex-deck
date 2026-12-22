@@ -43,7 +43,7 @@
     margin: 0 0 16px;
     padding: 8px 6px 8px 12px;
     border: 1px solid var(--border);
-    border-radius: 3px;
+    border-radius: var(--r-surface);
     background: var(--surface);
     font-size: var(--text-sub);
     color: var(--muted);
@@ -56,7 +56,7 @@
     height: 24px;
     padding: 0;
     border: 0;
-    border-radius: 3px;
+    border-radius: var(--r-inner-3);
     background: none;
     color: var(--dim);
     cursor: pointer;

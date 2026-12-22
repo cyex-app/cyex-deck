@@ -42,7 +42,7 @@
     padding: 6px 6px 6px 12px;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     box-shadow: var(--shadow-pop);
   }
   .names {
@@ -65,7 +65,7 @@
     padding: 0 10px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     font-size: 0.8rem;
     white-space: nowrap;
@@ -82,7 +82,7 @@
     height: 28px;
     background: none;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--dim);
   }
   .clear:hover {

@@ -8,6 +8,7 @@
 
   import type { Tab } from '../../ipc/bindings/Tab';
   import { scrollWithin } from '../../lib/scrollWithin';
+  import { isVisible } from '../../lib/visible';
   import { settings } from '../../lib/settings.svelte';
   import { aboveChat, type BarSlots } from './aboveChat.svelte';
   import { type AboveHold, type AboveSpot, aboveOneRow, aboveSpot, holdAt, inHold, linesUp, type Rect, startsHold } from './barLayout';
@@ -115,7 +116,7 @@
     // window's row after "Reopen your tabs?") left the bar parked, hidden, until a tab with a slot.
     void [host, chromeSlot, rowSlot, park];
     // A new tile lays its panels out a frame after it mounts (PanelLayout measures first).
-    const drawn = !!slot && slot.isConnected && slot.checkVisibility() && box(slot).w > 0;
+    const drawn = !!slot && slot.isConnected && isVisible(slot) && box(slot).w > 0;
     const lined = !!(h?.at === 'chat' && drawn && linesUp(box(slot!), h.rect));
     let next = aboveSpot({ theatre, width, slot: drawn, held: h?.at ?? null, lined });
     let at = h?.rect ?? null;
@@ -129,7 +130,7 @@
         }
         const waiting = slot;
         setTimeout(() => {
-          if (slotEl === waiting && !waiting.checkVisibility()) gaveUp = waiting;
+          if (slotEl === waiting && !isVisible(waiting)) gaveUp = waiting;
         }, 300);
       }
       const parent = next === 'slot' ? slot : next === 'chrome' ? chromeSlot : next === 'row' ? rowSlot : park;

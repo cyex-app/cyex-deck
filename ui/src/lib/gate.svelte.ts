@@ -7,7 +7,7 @@ import { accountsIpc } from '../ipc/accounts';
 import type { TokenKind } from '../ipc/bindings/TokenKind';
 import { accounts } from './accounts.svelte';
 import { errorText, rawError } from './errors';
-import { needsKind } from './gate';
+import { needsKind, type Lock } from './gate';
 import { toast } from './toast.svelte';
 
 export interface Want {
@@ -24,9 +24,16 @@ class Gate {
   /** The account row Accounts is pointing at for a moment. */
   lit = $state<Want | null>(null);
 
+  /** V116-26 Opens the Unlock for payments and subs (set by the unlock dialog's module). */
+  payAsk: ((userId: string) => void) | null = null;
+
   /** `userId`: the account the tool is used as (the default account when left out). */
-  ask(kind: TokenKind, userId?: string | null): void {
+  ask(kind: Lock, userId?: string | null): void {
     const who = userId ?? accounts.current?.userId ?? null;
+    if (kind === 'pay') {
+      if (who) this.payAsk?.(who);
+      return;
+    }
     accountsIpc.showSignIn(kind, who).catch((e) => toast.error(errorText(e, 'open the sign-in')));
   }
 

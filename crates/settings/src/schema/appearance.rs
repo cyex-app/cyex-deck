@@ -13,6 +13,8 @@ use super::theme_link::ThemeLink;
 #[serde(default, rename_all = "camelCase")]
 #[ts(export)]
 pub struct Appearance {
+    #[serde(default = "legacy_corners")]
+    pub corners: Corners,
     /// 3.3
     pub theme: Theme,
     /// 3.3, 3.4 `#rrggbb`. Derived tokens come from `cyex_core::color::accent_tokens`.
@@ -75,12 +77,26 @@ impl Default for Appearance {
             offer_together: true,
             tab_unread: TabUnread::All,
             themes: Vec::new(),
+            corners: Corners::Rounded,
             theme_id: MONO_DARK.into(),
             zoom: DEFAULT_ZOOM,
             accents: BTreeMap::new(),
             presets_moved: true,
         }
     }
+}
+
+/// Files saved before the corner preference keep the original appearance.
+fn legacy_corners() -> Corners {
+    Corners::Sharp
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum Corners {
+    Sharp,
+    Rounded,
 }
 
 /// V115-01 What a stored file without `themeId` means: no built-in or custom theme.

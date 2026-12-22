@@ -1,0 +1,199 @@
+# Windows release build, code-signed through SignPath (SignPath Foundation's free OSS certificate).
+#
+# Builds the app exe, has SignPath sign it, packs the NSIS installer around the signed exe, has
+# SignPath sign the installer, then uploads both as the artifact `cyex-deck-windows-signed`.
+# The updater's minisign .sig and the .sha256 are made locally from that artifact (the minisign
+# key never comes here): tools/release.ps1 -FromCi <run id>.
+#
+# Every signing request waits for a manual approval in SignPath.
+# Secrets: SIGNPATH_API_TOKEN, DISCORD_CLIENT_ID.
+# Variables: SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_SIGNING_POLICY_SLUG.
+# Actions are pinned by commit; the comment names the tag.
+
+name: Release (Windows)
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v0.1.15. Run the workflow from that tag; this only double-checks it. Empty for a test build of a branch.'
+        required: false
+        default: ''
+
+# Read-only. actions: read lets SignPath fetch the uploaded artifacts with this run's token.
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RUST_TOOLCHAIN: '1.99.0'
+  NODE_VERSION: '22.23.5'
+  TAURI_CLI: '2.12.1'
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  windows:
+    # Skipped until SignPath has accepted the project and its variables are set, so a tag pushed
+    # before that doesn't end in a failed run.
+    if: vars.SIGNPATH_ORGANIZATION_ID != ''
+    runs-on: windows-latest
+    # About 25 min of build plus two manual approvals (up to 2 h each).
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version
+        id: v
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $semver = (Get-Content app/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($semver -notmatch '^(\d+)\.(\d+)\.(\d+)(.*)$') { throw "Not a version: $semver" }
+          # Display version: patch padded to 2 digits (0.1.5 -> 0.1.05), as tools/release.ps1 tags it.
+          $display = "$($Matches[1]).$($Matches[2]).$('{0:D2}' -f [int]$Matches[3])$($Matches[4])"
+          if ($env:INPUT_TAG -and $env:INPUT_TAG -ne $env:GITHUB_REF_NAME) { throw "Run this from the tag $env:INPUT_TAG (this run is on $env:GITHUB_REF_NAME)." }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$display") { throw "Tag $env:GITHUB_REF_NAME doesn't match app/tauri.conf.json ($semver, tag v$display)." }
+          "semver=$semver" >> $env:GITHUB_OUTPUT
+          "display=$display" >> $env:GITHUB_OUTPUT
+          "Version $semver (v$display), ref $env:GITHUB_REF_NAME, commit $env:GITHUB_SHA"
+
+      - name: Rust
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --no-self-update
+          rustup default $env:RUST_TOOLCHAIN
+          rustc -V; cargo -V
+
+      - name: Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+
+      - name: Tauri CLI matches the installer template
+        run: |
+          $cli = (Get-Content node_modules/@tauri-apps/cli/package.json -Raw | ConvertFrom-Json).version
+          if ($cli -ne $env:TAURI_CLI) { throw "Tauri CLI is $cli; app/installer/installer.nsi is $env:TAURI_CLI's template." }
+
+      # No bundle yet: the exe is signed first, then the installer is packed around it.
+      - name: Build the app
+        env:
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+        run: |
+          npm run tauri -- build --no-bundle --ci
+          if ($LASTEXITCODE) { throw 'Build failed.' }
+
+      - name: Check the exe
+        env:
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+          SEMVER: ${{ steps.v.outputs.semver }}
+        run: |
+          $exe = 'target/release/cyex-deck.exe'
+          $info = (Get-Item $exe).VersionInfo
+          if ($info.ProductName -ne 'cyex deck' -or $info.ProductVersion -ne $env:SEMVER) { throw "Exe metadata: '$($info.ProductName)' $($info.ProductVersion)" }
+          # Discord activity needs the app ID built in (app/build.rs). The value isn't printed.
+          $t = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $exe)))
+          if ($env:DISCORD_CLIENT_ID -notmatch '^\d{15,21}$' -or -not $t.Contains($env:DISCORD_CLIENT_ID)) { throw 'No Discord app ID in the exe (secret DISCORD_CLIENT_ID).' }
+          New-Item -ItemType Directory -Force ci/unsigned-exe | Out-Null
+          Copy-Item $exe ci/unsigned-exe/cyex-deck.exe
+
+      - name: Upload the unsigned exe
+        id: up-exe
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-exe
+          path: ci/unsigned-exe/cyex-deck.exe
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Sign the exe (SignPath)
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: exe
+          github-artifact-id: ${{ steps.up-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: ci/signed-exe
+          parameters: |
+            version: ${{ toJSON(steps.v.outputs.semver) }}
+
+      - name: Put the signed exe in place
+        run: |
+          $signed = 'ci/signed-exe/cyex-deck.exe'
+          $s = Get-AuthenticodeSignature $signed
+          if ($s.Status -ne 'Valid') { throw "Signed exe: $($s.Status) $($s.StatusMessage)" }
+          "Signer: $($s.SignerCertificate.Subject)"
+          Copy-Item $signed target/release/cyex-deck.exe -Force
+
+      # --no-binary-patching: the bundler would otherwise write the bundle type into the exe and
+      # break its signature. Only tauri-plugin-updater reads that marker; the app's updater doesn't.
+      - name: Pack the installer
+        run: |
+          npm run tauri -- bundle --bundles nsis --no-binary-patching --ci
+          if ($LASTEXITCODE) { throw 'Bundle failed.' }
+          $inner = Get-AuthenticodeSignature target/release/cyex-deck.exe
+          if ($inner.Status -ne 'Valid') { throw "The exe lost its signature while bundling: $($inner.Status)" }
+          New-Item -ItemType Directory -Force ci/unsigned-installer | Out-Null
+          Copy-Item "target/release/bundle/nsis/cyex deck_${{ steps.v.outputs.semver }}_x64-setup.exe" "ci/unsigned-installer/cyex-deck_${{ steps.v.outputs.semver }}_x64-setup.exe"
+
+      - name: Upload the unsigned installer
+        id: up-installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-installer
+          path: ci/unsigned-installer/
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Sign the installer (SignPath)
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.up-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: ci/signed-installer
+          parameters: |
+            version: ${{ toJSON(steps.v.outputs.semver) }}
+
+      - name: Check the signed files
+        run: |
+          New-Item -ItemType Directory -Force ci/out | Out-Null
+          Copy-Item ci/signed-exe/cyex-deck.exe ci/out/
+          Copy-Item ci/signed-installer/*.exe ci/out/
+          foreach ($f in Get-ChildItem ci/out/*.exe) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            if ($s.Status -ne 'Valid') { throw "$($f.Name): $($s.Status) $($s.StatusMessage)" }
+            $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$($f.Name)  $h  $($s.SignerCertificate.Subject)"
+          }
+
+      - name: Upload the signed files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cyex-deck-windows-signed
+          path: ci/out/
+          if-no-files-found: error
+          retention-days: 30

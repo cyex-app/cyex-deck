@@ -3,7 +3,6 @@ import { listen } from '@tauri-apps/api/event';
 
 import type { About } from './bindings/About';
 import type { AdState } from './bindings/AdState';
-import type { Chapter } from './bindings/Chapter';
 import type { ChatMessage } from './bindings/ChatMessage';
 import type { Clip } from './bindings/Clip';
 import type { ClipLookup } from './bindings/ClipLookup';
@@ -20,6 +19,7 @@ import type { StoryRing } from './bindings/StoryRing';
 import type { Video } from './bindings/Video';
 import type { VideoKind } from './bindings/VideoKind';
 import type { VideoSort } from './bindings/VideoSort';
+import type { VodMarks } from './bindings/VodMarks';
 import type { VodProgress } from './bindings/VodProgress';
 
 export const playerIpc = {
@@ -34,14 +34,19 @@ export const playerIpc = {
   /** V1061-03 The VOD Twitch lets this account rewind in, or null. */
   rewind: (login: string, account: string | null) => invoke<string | null>('player_rewind', { login, account }),
   close: (id: string) => invoke<void>('player_close', { id }),
+  /** L159 One line to logs/player.log (stall steps and why). */
+  log: (line: string) => invoke<void>('player_log', { line }),
   /** V103-07 Another player plays this channel now, in any window. */
   playing: (login: string) => invoke<boolean>('player_playing', { login }),
+  /** V116-40 One stall line for `logs\player.log`; Rust puts the session's login in front. */
+  stall: (id: string, line: string) => invoke<void>('player_stall', { id, line }),
   /** V109-F73 Ready, still being made, failed or gone. */
   clip: (slug: string) => invoke<ClipLookup>('player_clip', { slug }),
   video: (id: string) => invoke<Video | null>('player_video', { id }),
   storyboard: (id: string) => invoke<Storyboard | null>('player_storyboard', { id }),
   /** V114-25 */
-  chapters: (id: string) => invoke<Chapter[]>('player_chapters', { id }),
+  /** V114-25 chapters, V117-06 muted parts. */
+  marks: (id: string) => invoke<VodMarks>('player_marks', { id }),
   comments: (videoId: string, offset: number) => invoke<ChatMessage[]>('player_comments', { videoId, offset }),
   position: (id: string) => invoke<number | null>('player_position', { id }),
   savePosition: (id: string, at: number, length: number) => invoke<void>('player_save_position', { id, at, length }),

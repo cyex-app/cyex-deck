@@ -7,8 +7,10 @@ import { accountsIpc } from '../../ipc/accounts';
 import type { DeviceStart } from '../../ipc/bindings/DeviceStart';
 import type { Place } from '../../ipc/bindings/Place';
 import type { TokenKind } from '../../ipc/bindings/TokenKind';
+import { copy } from '../../lib/clipboard';
 import { toast } from '../../lib/toast.svelte';
 import { errorText } from '../../lib/errors';
+import { alsoPages } from './alsoPages.svelte';
 import { alsoSevenTv } from './alsoSevenTv.svelte';
 import { placeFor, readPlace, savePlace } from './place';
 import { twitchPages } from './twitchPages.svelte';
@@ -40,10 +42,11 @@ class SignInFlow {
     savePlace(place);
   }
 
-  /** `true` once signed in. `quiet`: the caller shows how it went (no toasts, no GQL offer). */
-  async start(kind: TokenKind, userId: string | null = null, quiet = false): Promise<boolean> {
+  /** `true` once signed in. `quiet`: the caller shows how it went (no toasts, no GQL offer).
+   * `at`: V116-26 where it opens instead of "Open in" (the Unlock: the account's app window). */
+  async start(kind: TokenKind, userId: string | null = null, quiet = false, at?: Place): Promise<boolean> {
     const run = ++this.run;
-    const place = this.place;
+    const place = at ?? this.place;
     this.kind = kind;
     this.forUser = userId;
     this.code = null;
@@ -60,11 +63,15 @@ class SignInFlow {
               if (run !== this.run) return;
               this.code = code;
               this.codeAt = Date.now();
+              // V117-13 The code is on the clipboard by the time Twitch's page opens.
+              void copy(code.userCode, 'Code');
             });
       if (quiet) return true;
       toast.success(`Signed in as ${who.displayName}.`);
       this.offer = kind === 'helix' ? who.userId : null;
-      alsoSevenTv.added(kind, who.userId, before);
+      // V116-SG14 Twitch's pages first (a browser sign-in leaves no login here), then 7TV.
+      const next = () => alsoSevenTv.added(kind, who.userId, before);
+      if (!alsoPages.added(kind, place, who.userId, twitchPages.has(who.userId), next)) next();
       return true;
     } catch (e) {
       if (run === this.run && !quiet) toast.error(errorText(e));

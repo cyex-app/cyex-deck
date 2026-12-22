@@ -4,7 +4,7 @@
 
   interface Props {
     /** V112-23 `off`: shown but not pickable, with `tip` (e.g. "Coming soon") on hover. */
-    options: readonly { value: T; label: string; off?: boolean; tip?: string }[];
+    options: readonly { value: T; label: string; off?: boolean; tip?: string; tag?: string; cornerPreview?: 'sharp' | 'rounded' }[];
     value: T;
     label: string;
     onchange: (value: T) => void;
@@ -12,9 +12,11 @@
     neutral?: boolean;
     /** Wrap onto a second line instead of scrolling sideways. */
     wrap?: boolean;
+    /** V116-SG13 One row across the full width, every option the same width. */
+    fill?: boolean;
   }
 
-  let { options, value, label, onchange, neutral = false, wrap = false }: Props = $props();
+  let { options, value, label, onchange, neutral = false, wrap = false, fill = false }: Props = $props();
 
   // Roving tabindex: one tab stop (the picked option); arrows move and pick.
   const current = $derived(Math.max(options.findIndex((o) => o.value === value), 0));
@@ -31,7 +33,7 @@
 </script>
 
 <!-- svelte-ignore a11y_interactive_supports_focus (the radios inside hold the tab stop) -->
-<div class="seg" class:neutral class:wrap role="radiogroup" aria-label={label} bind:this={group} {onkeydown}>
+<div class="seg" class:neutral class:wrap class:fill role="radiogroup" aria-label={label} bind:this={group} {onkeydown}>
   {#each options as option, i (option.value)}
     <button
       role="radio"
@@ -39,11 +41,13 @@
       tabindex={i === current ? 0 : -1}
       class:on={value === option.value}
       class:off={option.off}
+      class:tagged={!!option.tag || !!option.cornerPreview}
       aria-disabled={option.off || undefined}
       onclick={() => !option.off && onchange(option.value)}
       use:tooltip={{ label: option.tip ?? option.label, when: () => !!option.tip }}
     >
-      <span class="cap-text">{option.label}</span>
+      {#if option.cornerPreview}<span class="sample" class:soft={option.cornerPreview === 'rounded'} aria-hidden="true"></span>{/if}
+      <span class="cap-text">{option.label}</span>{#if option.tag}<span class="tag cap-text">{option.tag}</span>{/if}
     </button>
   {/each}
 </div>
@@ -62,18 +66,65 @@
     gap: 2px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
+  }
+  /* L28 Older WebKit has no scrollbar-width. */
+  @supports not (scrollbar-width: none) {
+    .seg::-webkit-scrollbar {
+      display: none;
+    }
   }
   .seg.wrap {
     flex-wrap: wrap;
     overflow: visible;
+  }
+  .seg.fill {
+    display: flex;
+    width: 100%;
+  }
+  .fill button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* The label and its tag side by side (.cap-text is a block). */
+  button.tagged {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .fill button.tagged {
+    display: flex;
+  }
+  .sample {
+    width: 14px;
+    height: 12px;
+    box-sizing: border-box;
+    flex: none;
+    border: 1px solid currentColor;
+    border-radius: var(--r-preview-sharp);
+  }
+  .sample.soft {
+    border-radius: var(--r-preview-soft);
+  }
+  .tag {
+    color: var(--dim);
+    font-size: 0.72rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  button.on .tag {
+    color: inherit;
   }
   button {
     height: 24px;
     padding: 0 10px;
     background: none;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-inner);
     color: var(--muted);
     font-size: 0.8rem;
     font-weight: 600;

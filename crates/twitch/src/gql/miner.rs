@@ -432,6 +432,15 @@ mod tests {
         assert!(joined::<String, _>(calls).await.is_err());
     }
 
+    /// V117-11 N skipped users cost ceil(N / 100) lookups, none over 100 ids.
+    #[test]
+    fn v117_11_ids_go_in_batches_of_at_most_100() {
+        let ids: Vec<String> = (0..250).map(|n| n.to_string()).collect();
+        let sizes: Vec<usize> = ids.chunks(CHUNK).map(<[String]>::len).collect();
+        assert_eq!(sizes, [100, 100, 50]);
+        assert_eq!(Vec::<String>::new().chunks(CHUNK).count(), 0);
+    }
+
     #[test]
     fn v110_u68_streak_counts_read_as_text_or_number() {
         let at = |v: serde_json::Value| {

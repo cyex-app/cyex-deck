@@ -38,6 +38,9 @@
   import Switcher from '../features/tabs/Switcher.svelte';
   import TabBar from '../features/tabs/TabBar.svelte';
   import ResumeDialog from '../features/tabs/ResumeDialog.svelte';
+  import PageSignIn from '../features/subs/PageSignIn.svelte';
+  import ShopDialog from '../features/subs/ShopDialog.svelte';
+  import { shopState } from '../features/subs/shopState.svelte';
   import { resumeDialog } from '../features/tabs/resume.svelte';
   import TabOverlays from '../features/tabs/TabOverlays.svelte';
   import TabView from '../features/tabs/TabView.svelte';
@@ -81,6 +84,7 @@
   import { decodeSound } from '../lib/sound';
   import { lazy } from '../lib/lazy';
   import { toast } from '../lib/toast.svelte';
+  import { watchTwitchBusy } from '../lib/twitchBusy';
   import { currentWindow } from '../lib/window.svelte';
   import { chatJump } from '../features/chat/chatJump.svelte';
   import DuplicatesDialog from '../features/settings/highlights/DuplicatesDialog.svelte';
@@ -420,6 +424,12 @@
   // V1051-01 Rust plays the app's sounds; this window decodes a sound file the first time.
   $effect(() => {
     const off = soundIpc.onDecode((d) => void decodeSound(d));
+    return () => void off.then((f) => f());
+  });
+
+  // V117-18 An action waiting for Twitch's request budget says so.
+  $effect(() => {
+    const off = watchTwitchBusy();
     return () => void off.then((f) => f());
   });
 
@@ -798,7 +808,7 @@
         <IconButton
           icon="at"
           label="Global mentions"
-          hint={globalTab.unread ? `${globalTab.unread} new` : 'Mentions of you in chats you aren’t in.'}
+          hint={globalTab.unread ? `${globalTab.unread} new` : 'Your global words, from every chat.'}
           active={over === 'mentions'}
           onclick={() => toggleOver('mentions')}
         />
@@ -938,6 +948,9 @@
 {/if}
 <TabOverlays onopen={open} />
 {#if resumeDialog.open}<ResumeDialog />{/if}
+<!-- V116-SG3 Subscribe and gift, from a stream header or /sub, /gift. -->
+{#if shopState.open}{#key shopState.open}<ShopDialog open={shopState.open} />{/key}{/if}
+<PageSignIn />
 <!-- V110-F50 Last in Tab order, drawn in the title bar. -->
 <WindowControls overlay={theatreOn} shown={theatreBar.shown} theatre={theatreOn} onleavetheatre={() => theatre.leave()} />
 <!-- V101-26 Kept on screen in fullscreen. -->
@@ -987,7 +1000,7 @@
     min-width: 15px;
     height: 15px;
     padding: 0 4px;
-    border-radius: 8px;
+    border-radius: var(--r-pill-8);
     background: var(--accent);
     color: var(--accent-ink);
     font-size: 10px;

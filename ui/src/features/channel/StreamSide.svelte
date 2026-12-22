@@ -24,7 +24,7 @@
   import { rewound } from '../player/rewound.svelte';
   import StoryViewer from '../player/StoryViewer.svelte';
   import VodPlayer from '../player/VodPlayer.svelte';
-  import { chatToggle, headerHidden, REST_MS } from '../tabs/theatre';
+  import { chatToggle, chatToggleIcon, headerHidden, REST_MS } from '../tabs/theatre';
   import { theatre } from '../tabs/theatre.svelte';
   import { tabs } from '../tabs/tabs.svelte';
   import { discover } from '../discover/discover.svelte';
@@ -51,9 +51,11 @@
     bare?: boolean;
     /** V111-26 In a pop-out window: no Hide chat button. */
     popout?: boolean;
+    /** V117-22 The chat's side of the stream: the Hide chat button sits on that edge. */
+    chatAt?: 'left' | 'right' | 'top' | 'bottom';
   }
 
-  let { tile, actions, onheaderdown, onpopchat, onbringchat, bare = false, popout = false }: Props = $props();
+  let { tile, actions, onheaderdown, onpopchat, onbringchat, bare = false, popout = false, chatAt = 'right' }: Props = $props();
 
   const shared = $derived(tileState(tile.id));
   const info = $derived(tabs.live[tile.channel.id]);
@@ -91,9 +93,10 @@
 
   const hushed = $derived(shared.overlay !== null || shared.stories);
   /** V110-B10 The button in the player that folds this tile's chat away and back.
-   *  V111-26 In every view, not only theatre; never in a pop-out. */
+   *  V111-26 In every view, not only theatre; never in a pop-out. V117-05 Over a VOD too: there the
+   *  chat is its replay, folded and shown again the same way. */
   const chatButton = $derived(
-    !bare && !popout && !tile.feed && page.kind === 'stream'
+    !bare && !popout && !tile.feed && (page.kind === 'stream' || page.kind === 'vod')
       ? chatToggle(theatre.tile, tile.id, tile.show, tabs.chats.has(tile.id), theatre.chatHidden)
       : null,
   );
@@ -238,8 +241,9 @@
     {/if}
     {#if chatButton}
       <button
-        class="chat-toggle"
+        class="chat-toggle {chatAt}"
         class:resting
+        class:headed={shared.overlay !== null}
         onpointerenter={() => { clearTimeout(restTimer); resting = false; }}
         onpointermove={(e) => e.stopPropagation()}
         onpointerleave={stir}
@@ -247,7 +251,7 @@
         onclick={toggleChat}
         use:tooltip={{ label: chatButton }}
       >
-        <Icon name={chatButton === 'Hide chat' ? 'arrowRightToBar' : 'arrowLeftToBar'} size={16} />
+        <Icon name={chatToggleIcon(chatButton, chatAt)} size={16} />
       </button>
     {/if}
     {#if shared.stories && account}
@@ -296,26 +300,52 @@
   .body:fullscreen {
     background: #000;
   }
-  /* V110-B10 Theatre: at the player's right edge, there while the pointer is over it or the button has the keys. */
+  /* V110-B10 At the player's edge on the chat's side (V117-22), there while the pointer is over it or the button has the keys. */
   .chat-toggle {
     position: absolute;
-    top: 50%;
-    right: 12px;
     z-index: 4;
     display: grid;
     place-items: center;
     width: 32px;
     height: 40px;
-    margin-top: -20px;
     padding: 0;
     /* V110-B11 Square and see-through: the stream stays visible behind it. */
     background: color-mix(in srgb, var(--elevated) 65%, transparent);
     border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--text);
     opacity: 0;
     /* V110-B11 Fades out slowly (going away is never urgent), comes back quickly. */
     transition: opacity calc(var(--slow) * 2) ease-in-out;
+  }
+  .chat-toggle.left,
+  .chat-toggle.right {
+    top: 50%;
+    margin-top: -20px;
+  }
+  .chat-toggle.right {
+    right: 12px;
+  }
+  .chat-toggle.left {
+    left: 12px;
+  }
+  /* Above or under the stream: lying flat, clear of the control bar. */
+  .chat-toggle.top,
+  .chat-toggle.bottom {
+    left: 50%;
+    width: 40px;
+    height: 32px;
+    margin-left: -20px;
+  }
+  .chat-toggle.top {
+    top: 12px;
+  }
+  /* A clip open over the stream has its title bar up there. */
+  .chat-toggle.top.headed {
+    top: 52px;
+  }
+  .chat-toggle.bottom {
+    bottom: 60px;
   }
   .body:hover .chat-toggle:not(.resting),
   /* N2-1 Hovered or focused, it stays: a move on the button doesn't reach .body's stir(). */
@@ -352,7 +382,7 @@
     padding: 1px 8px;
     background: var(--accent-dim);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
     color: var(--accent-text);
     font-size: 0.75rem;
     font-weight: 600;
