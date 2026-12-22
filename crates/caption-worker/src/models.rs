@@ -1,5 +1,6 @@
 //! The real `desk::Engine`: one mapped model per spoken language in use.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -47,15 +48,14 @@ impl Models {
     }
 }
 
-/// The French recogniser writes capitals only and no full stop. The model was made for ordinary
-/// text and turns capitals into nonsense, so such a line is put into sentence case first. Lines
-/// with any small letter are left alone.
-pub fn ordinary(text: &str) -> std::borrow::Cow<'_, str> {
+/// The French recogniser writes capitals only, which nobody likes to read. Such a line gets
+/// sentence case; lines with any small letter are left alone.
+pub fn sentence_case(text: &str) -> Cow<'_, str> {
     let words = text.split_whitespace().filter(|w| w.chars().filter(|c| c.is_uppercase()).count() > 1).count();
     if words < 2 || text.chars().any(char::is_lowercase) {
         return text.into();
     }
-    let mut out = String::with_capacity(text.len() + 1);
+    let mut out = String::with_capacity(text.len());
     let mut first = true;
     for c in text.chars() {
         if first && c.is_alphabetic() {
@@ -65,10 +65,16 @@ pub fn ordinary(text: &str) -> std::borrow::Cow<'_, str> {
             out.extend(c.to_lowercase());
         }
     }
-    if out.ends_with(char::is_alphanumeric) {
-        out.push('.');
-    }
     out.into()
+}
+
+/// The model was made for ordinary text and turns capitals without a full stop into nonsense.
+fn ordinary(text: &str) -> Cow<'_, str> {
+    let mut text = sentence_case(text);
+    if matches!(text, Cow::Owned(_)) && text.ends_with(char::is_alphanumeric) {
+        text.to_mut().push('.');
+    }
+    text
 }
 
 impl Engine for Models {
@@ -95,15 +101,17 @@ impl Engine for Models {
 
 #[cfg(test)]
 mod tests {
-    use super::ordinary;
+    use super::{ordinary, sentence_case};
 
     #[test]
     fn capitals_become_a_sentence() {
         assert_eq!(ordinary("IL Y A L'ÉTÉ À PARIS"), "Il y a l'été à paris.");
+        assert_eq!(sentence_case("IL Y A L'ÉTÉ À PARIS"), "Il y a l'été à paris");
         assert_eq!(ordinary("'ÇA VA BIEN ?"), "'Ça va bien ?");
         // Ordinary text, short shouts and scripts without case stay as they are.
         for s in ["Es la ONU y la OTAN.", "OK", "ONU", "¡GOL!", "你好 世界", ""] {
             assert_eq!(ordinary(s), s);
+            assert_eq!(sentence_case(s), s);
         }
     }
 }

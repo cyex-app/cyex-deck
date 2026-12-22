@@ -12,6 +12,7 @@
 mod desk;
 mod models;
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::io::{BufWriter, Write};
@@ -92,6 +93,13 @@ fn write_loop(mut desk: Desk, from: &mpsc::Receiver<Out>) {
     let mut frames = Vec::with_capacity(4096);
     let mut replies = vec![FromWorker::Ready];
     loop {
+        for m in &mut replies {
+            if let FromWorker::Event(e) = m
+                && let Cow::Owned(text) = models::sentence_case(&e.text)
+            {
+                e.text = text;
+            }
+        }
         if !replies.is_empty() && !send(&mut out, &mut frames, &replies) {
             return;
         }
