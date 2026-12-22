@@ -40,10 +40,12 @@ pub const MAIN: &str = "main";
 /// V114-M11 The GPU process draws with Ganesh instead of Graphite on Dawn and keeps the small
 /// tile and image budgets of low-end mode: about 60 MB less with 60 chats (measured 2026/12/11,
 /// video unchanged at 720p with the same dropped frames).
+/// V118-P1 The GPU process never looks for video encoders: it loaded every encoder the graphics
+/// drivers bring (NVENC, AMF) with the first stream and kept them. The app encodes nothing.
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,\
 OptimizationHints,AutofillServerCommunication --enable-features=NetworkServiceInProcess2 \
 --disable-background-networking --process-per-site --disable-smooth-scrolling \
---disable-skia-graphite --enable-low-end-device-mode";
+--disable-skia-graphite --enable-low-end-device-mode --disable-accelerated-video-encode";
 
 /// V1051-02 The app's WebView2 environment (flags and folder). Windows that share it share one
 /// browser process. Remote pages (Twitch, 7TV) start from this, without the app-only bits.
