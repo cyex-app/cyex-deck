@@ -86,6 +86,9 @@ pub struct Pack {
     pub tier: Tier,
     /// Offered to users. Unlisted packs only load through the developer override.
     pub listed: bool,
+    /// Pass 7: the licence allows us to hand the files out (licence review of
+    /// 2026/12/22). A release build neither offers nor uses a pack without it; test builds do.
+    pub shippable: bool,
     pub setup: Setup,
     /// Speech gate (VAD) before the recogniser; false = every sample goes in (raw).
     pub gated: bool,
@@ -119,18 +122,22 @@ const RT: &str = "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-li
 pub const BASE: &[Pinned] = &[
     Pinned {
         rel: "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/onnxruntime.dll",
+        size: 17_136_128,
         sha256: "422d776ab0e3218260f7f628fcb84606aaa5c21116f720c8619a6da5e0b2e0f9",
     },
     Pinned {
         rel: "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/onnxruntime_providers_shared.dll",
+        size: 10_752,
         sha256: "0190137dee4933261c065c5d030c3568a68c7aa43cad942b4726a07011738bc2",
     },
     Pinned {
         rel: "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/sherpa-onnx-c-api.dll",
+        size: 4_885_504,
         sha256: "ea2b0a61d57160b737360d27431921c5b306beb42215684ffe4494c9aee07e72",
     },
     Pinned {
         rel: "dl/silero_vad.onnx",
+        size: 643_854,
         sha256: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
     },
 ];
@@ -143,9 +150,10 @@ pub const RUNTIME_DIR: &str = RT;
 pub const VAD: &str = "dl/silero_vad.onnx";
 
 macro_rules! pin {
-    ($dir:literal, $file:literal, $sha:literal) => {
+    ($dir:literal, $file:literal, $size:literal, $sha:literal) => {
         Pinned {
             rel: concat!("models/", $dir, "/", $file),
+            size: $size,
             sha256: $sha,
         }
     };
@@ -158,6 +166,7 @@ pub const PACKS: &[Pack] = &[
         kind: Kind::Streaming,
         tier: Tier::Light,
         listed: true,
+        shippable: false,
         setup: Setup::Transducer,
         gated: true,
         dir: "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8",
@@ -166,28 +175,30 @@ pub const PACKS: &[Pack] = &[
         joiner: "joiner.int8.onnx",
         tokens: "tokens.txt",
         files: &[
-            pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8", "encoder.int8.onnx", "100c5616929a131b5b3c8c8ab0d83aaba2cdcae163acd8d190b4e5ffa5f7d051"),
-            pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8", "decoder.int8.onnx", "4f04431988472f8c7b815f942aa6901976929c9e22353029681fcdb262da0164"),
-            pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8", "joiner.int8.onnx", "d2d8e7290a6a8245a83ed211aa0dd8cdf8effb8a7c64fe392399561111b52f30"),
-            pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8", "tokens.txt", "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"),
+            pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8", "encoder.int8.onnx", 131_507_603, "100c5616929a131b5b3c8c8ab0d83aaba2cdcae163acd8d190b4e5ffa5f7d051"),
+            pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8", "decoder.int8.onnx", 3_955_864, "4f04431988472f8c7b815f942aa6901976929c9e22353029681fcdb262da0164"),
+            pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8", "joiner.int8.onnx", 1_408_182, "d2d8e7290a6a8245a83ed211aa0dd8cdf8effb8a7c64fe392399561111b52f30"),
+            pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8", "tokens.txt", 11_896, "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"),
         ],
         lean: Some(Lean {
             dir: "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean",
             files: &[
-                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "encoder.int8.onnx", "3a4ac123d1918f2e5ebdc8eabd59022d366eec8285b03f0e6df8fb0cae838589"),
-                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "encoder.int8.weights", "0b7bdfde1430d3bc3a04b21c082e3638b0257fcfdb038e3f8868bebd220b98e2"),
-                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "decoder.int8.onnx", "6c751333937a509a1c9bd52453009444e7212788eac829da6da457332a2463db"),
-                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "decoder.int8.weights", "518acebe7eb865a15a975846a43fb3c41fa09c242392d8fc93b935f774232004"),
-                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "joiner.int8.onnx", "386689c3f2a0ad540eb11b93670ffc2cbedb90b8aacdfcb790b484d0a8a31ec0"),
-                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "joiner.int8.weights", "70e5fdc97d004f2ebc508943a1a747ccff7683a28b08242859772cd3e36479de"),
-                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "tokens.txt", "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "encoder.int8.onnx", 4_610_284, "3a4ac123d1918f2e5ebdc8eabd59022d366eec8285b03f0e6df8fb0cae838589"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "encoder.int8.weights", 108_527_616, "0b7bdfde1430d3bc3a04b21c082e3638b0257fcfdb038e3f8868bebd220b98e2"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "decoder.int8.onnx", 2_840, "6c751333937a509a1c9bd52453009444e7212788eac829da6da457332a2463db"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "decoder.int8.weights", 4_063_232, "518acebe7eb865a15a975846a43fb3c41fa09c242392d8fc93b935f774232004"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "joiner.int8.onnx", 15_091, "386689c3f2a0ad540eb11b93670ffc2cbedb90b8aacdfcb790b484d0a8a31ec0"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "joiner.int8.weights", 1_442_432, "70e5fdc97d004f2ebc508943a1a747ccff7683a28b08242859772cd3e36479de"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "tokens.txt", 11_896, "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"),
             ],
             cpu_config: None,
             positions: 512,
             window: Window::Chunk { feats: 65, subsampling: 8, left: 70 },
         }),
-        licence: "CC-BY-4.0",
-        attribution: "FastConformer streaming EN by NVIDIA, CC BY 4.0; ONNX export by k2-fsa sherpa-onnx. Training data includes LDC corpora (Fisher, Switchboard, WSJ).",
+        // The export comes from NVIDIA's NGC page, which allows use but no passing on. The CC BY 4.0
+        // model with the same name on Hugging Face is another one.
+        licence: "NVIDIA Technology Access Terms (not cleared)",
+        attribution: "FastConformer streaming EN 480 ms by NVIDIA (NGC); ONNX export by k2-fsa sherpa-onnx. Test only: not shipped. Training data includes LDC corpora (Fisher, Switchboard, WSJ).",
         approx_mib: 181,
     },
     Pack {
@@ -196,6 +207,7 @@ pub const PACKS: &[Pack] = &[
         kind: Kind::Segment,
         tier: Tier::Light,
         listed: true,
+        shippable: true,
         setup: Setup::Segments {
             partial_every: 16_000,
             min_chars: 2,
@@ -216,22 +228,22 @@ pub const PACKS: &[Pack] = &[
         joiner: "joiner.int8.onnx",
         tokens: "tokens.txt",
         files: &[
-            pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8", "encoder.int8.onnx", "17bde3c5005f7a9d0614336ea13db7d2c3c1c4efcacfa380e962b36d768b907e"),
-            pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8", "decoder.int8.onnx", "e759e0c04faa31526c34a96927bd8c69574e9b5e83360559b4f924be98f89f0e"),
-            pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8", "joiner.int8.onnx", "78f941bcda8d7e3d43b89a8fd805a8e77e99d06bde4c6ceedc9ec423ee4d04bd"),
-            pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8", "tokens.txt", "6191b4853e3654f053c42f6fd184ca53b402987aefdd6ff6baa68034d803ee85"),
+            pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8", "encoder.int8.onnx", 131_113_475, "17bde3c5005f7a9d0614336ea13db7d2c3c1c4efcacfa380e962b36d768b907e"),
+            pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8", "decoder.int8.onnx", 3_955_863, "e759e0c04faa31526c34a96927bd8c69574e9b5e83360559b4f924be98f89f0e"),
+            pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8", "joiner.int8.onnx", 1_408_182, "78f941bcda8d7e3d43b89a8fd805a8e77e99d06bde4c6ceedc9ec423ee4d04bd"),
+            pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8", "tokens.txt", 10_871, "6191b4853e3654f053c42f6fd184ca53b402987aefdd6ff6baa68034d803ee85"),
         ],
         lean: Some(Lean {
             dir: "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean",
             files: &[
-                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "encoder.int8.onnx", "b15fc74879d66d2cdcbd9c06ef1f2847d999dbc40c1bc4ce2b7ef6eb10ae3df6"),
-                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "encoder.int8.weights", "9ed03fb88a2d46d89746d000494541661d30244648bb01fee1201a1d521a6e7c"),
-                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "decoder.int8.onnx", "98824ca1601a7a7041ef6f23cd987484a27c9141deabdafadcf48f76c93f98e8"),
-                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "decoder.int8.weights", "c99cdf1c8e592358bd7cb1951a77881f3aab087889f01b98cdfa290dc172a8fb"),
-                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "joiner.int8.onnx", "22fac670d3b2c3a90a81c19506567010c98d0afbf9a58fd4a0a7be7c87ad21c1"),
-                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "joiner.int8.weights", "8bed9ef137c2a87bcf6798817e0f96728677b858af7a24ae455bc34c3cc95a83"),
-                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "tokens.txt", "6191b4853e3654f053c42f6fd184ca53b402987aefdd6ff6baa68034d803ee85"),
-                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "cpu.config", "df3e015e389b92d6c5b60d02bef3023485693ee0186c872cf3ce2c5b5dc7470b"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "encoder.int8.onnx", 4_314_342, "b15fc74879d66d2cdcbd9c06ef1f2847d999dbc40c1bc4ce2b7ef6eb10ae3df6"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "encoder.int8.weights", 108_396_544, "9ed03fb88a2d46d89746d000494541661d30244648bb01fee1201a1d521a6e7c"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "decoder.int8.onnx", 2_839, "98824ca1601a7a7041ef6f23cd987484a27c9141deabdafadcf48f76c93f98e8"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "decoder.int8.weights", 4_063_232, "c99cdf1c8e592358bd7cb1951a77881f3aab087889f01b98cdfa290dc172a8fb"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "joiner.int8.onnx", 15_091, "22fac670d3b2c3a90a81c19506567010c98d0afbf9a58fd4a0a7be7c87ad21c1"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "joiner.int8.weights", 1_442_432, "8bed9ef137c2a87bcf6798817e0f96728677b858af7a24ae455bc34c3cc95a83"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "tokens.txt", 10_871, "6191b4853e3654f053c42f6fd184ca53b402987aefdd6ff6baa68034d803ee85"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "cpu.config", 20, "df3e015e389b92d6c5b60d02bef3023485693ee0186c872cf3ce2c5b5dc7470b"),
             ],
             cpu_config: Some("cpu.config"),
             positions: 512,
@@ -247,6 +259,7 @@ pub const PACKS: &[Pack] = &[
         kind: Kind::Streaming,
         tier: Tier::Light,
         listed: true,
+        shippable: true,
         setup: Setup::Transducer,
         gated: false,
         dir: "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14",
@@ -255,21 +268,21 @@ pub const PACKS: &[Pack] = &[
         joiner: "joiner-epoch-29-avg-9-with-averaged-model.int8.onnx",
         tokens: "tokens.txt",
         files: &[
-            pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14", "encoder-epoch-29-avg-9-with-averaged-model.int8.onnx", "47a94a7fdc8dff63d708be4ea0535747640224467f91e238311f1ddbdd09327e"),
-            pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14", "decoder-epoch-29-avg-9-with-averaged-model.int8.onnx", "e72b2b9ed36355bd0dd43433f7dd258e7226ab54c9ef42b28c73ebb785805623"),
-            pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14", "joiner-epoch-29-avg-9-with-averaged-model.int8.onnx", "fc2f3bb851a15a532c6f2422d53eecd1ca949f12b0897e07a852021c30481711"),
-            pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14", "tokens.txt", "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31"),
+            pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14", "encoder-epoch-29-avg-9-with-averaged-model.int8.onnx", 126_655_903, "47a94a7fdc8dff63d708be4ea0535747640224467f91e238311f1ddbdd09327e"),
+            pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14", "decoder-epoch-29-avg-9-with-averaged-model.int8.onnx", 1_307_157, "e72b2b9ed36355bd0dd43433f7dd258e7226ab54c9ef42b28c73ebb785805623"),
+            pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14", "joiner-epoch-29-avg-9-with-averaged-model.int8.onnx", 259_572, "fc2f3bb851a15a532c6f2422d53eecd1ca949f12b0897e07a852021c30481711"),
+            pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14", "tokens.txt", 4_819, "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31"),
         ],
         lean: Some(Lean {
             dir: "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean",
             files: &[
-                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "encoder-epoch-29-avg-9-with-averaged-model.int8.onnx", "f4665e185b6f6d33eb4d4e5e1d043572fa1d0c21cc8803d1415549d7367b113a"),
-                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "encoder-epoch-29-avg-9-with-averaged-model.int8.weights", "7954fd2deb9bd2b56caf28b4d15281376da2de06bcccaed32d7265542a04c6b0"),
-                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "decoder-epoch-29-avg-9-with-averaged-model.int8.onnx", "e78aca9b31dfb9975fd5b42c7c59c4211705a78e846fef2e053d908dc3870fa0"),
-                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "decoder-epoch-29-avg-9-with-averaged-model.int8.weights", "3479f2030adc172de7357bbce4a81a8bb17bf2b5879111dcb6bff337eddcf902"),
-                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "joiner-epoch-29-avg-9-with-averaged-model.int8.onnx", "24d813029335ec435d89a93c4299155ffdbf6210f28ade4279ccaf6385de0de1"),
-                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "joiner-epoch-29-avg-9-with-averaged-model.int8.weights", "a0f6fe2edb170a06ce5cfe163af76c57be18c197ec278638764f1dbaaad7b08f"),
-                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "tokens.txt", "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "encoder-epoch-29-avg-9-with-averaged-model.int8.onnx", 1_528_590, "f4665e185b6f6d33eb4d4e5e1d043572fa1d0c21cc8803d1415549d7367b113a"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "encoder-epoch-29-avg-9-with-averaged-model.int8.weights", 114_032_640, "7954fd2deb9bd2b56caf28b4d15281376da2de06bcccaed32d7265542a04c6b0"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "decoder-epoch-29-avg-9-with-averaged-model.int8.onnx", 4_931, "e78aca9b31dfb9975fd5b42c7c59c4211705a78e846fef2e053d908dc3870fa0"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "decoder-epoch-29-avg-9-with-averaged-model.int8.weights", 1_376_256, "3479f2030adc172de7357bbce4a81a8bb17bf2b5879111dcb6bff337eddcf902"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "joiner-epoch-29-avg-9-with-averaged-model.int8.onnx", 3_667, "24d813029335ec435d89a93c4299155ffdbf6210f28ade4279ccaf6385de0de1"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "joiner-epoch-29-avg-9-with-averaged-model.int8.weights", 256_000, "a0f6fe2edb170a06ce5cfe163af76c57be18c197ec278638764f1dbaaad7b08f"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "tokens.txt", 4_819, "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31"),
             ],
             cpu_config: None,
             positions: 512,
@@ -285,6 +298,7 @@ pub const PACKS: &[Pack] = &[
         kind: Kind::Streaming,
         tier: Tier::Accurate,
         listed: true,
+        shippable: true,
         setup: Setup::PerStreamLanguage,
         gated: true,
         dir: "models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11",
@@ -293,10 +307,10 @@ pub const PACKS: &[Pack] = &[
         joiner: "joiner.int8.onnx",
         tokens: "tokens.txt",
         files: &[
-            pin!("sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11", "encoder.int8.onnx", "012e9321373af99021415e0b0eb3ec827b4be3153be6f30d9b448fe65e896e68"),
-            pin!("sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11", "decoder.int8.onnx", "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0"),
-            pin!("sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11", "joiner.int8.onnx", "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce"),
-            pin!("sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11", "tokens.txt", "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"),
+            pin!("sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11", "encoder.int8.onnx", 657_601_403, "012e9321373af99021415e0b0eb3ec827b4be3153be6f30d9b448fe65e896e68"),
+            pin!("sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11", "decoder.int8.onnx", 14_978_075, "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0"),
+            pin!("sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11", "joiner.int8.onnx", 9_504_438, "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce"),
+            pin!("sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11", "tokens.txt", 131_440, "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"),
         ],
         lean: None,
         licence: "OpenMDW-1.1",
@@ -310,6 +324,7 @@ pub const PACKS: &[Pack] = &[
         kind: Kind::Streaming,
         tier: Tier::Light,
         listed: false,
+        shippable: false,
         setup: Setup::Transducer,
         gated: true,
         dir: "models/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06",
@@ -318,10 +333,10 @@ pub const PACKS: &[Pack] = &[
         joiner: "joiner.onnx",
         tokens: "tokens.txt",
         files: &[
-            pin!("sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", "encoder.onnx", "d4881c57449d581e0770fd53fa66c2fdc6cd167d92ece7c715e603defc96d9d4"),
-            pin!("sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", "decoder.onnx", "455ba38466fce8d5a57e7db68a323b684079ca4d9e1dd93a740d9b2429aae3b1"),
-            pin!("sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", "joiner.onnx", "d406f616736350e2a7df3e39398b78eb2fc1a2ca6973a19d3853fa3227e25b52"),
-            pin!("sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", "tokens.txt", "396dbeb5f4858875690716084f54e90d339679d0ba3e6b5b584f3d7589254d2d"),
+            pin!("sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", "encoder.onnx", 70_092_599, "d4881c57449d581e0770fd53fa66c2fdc6cd167d92ece7c715e603defc96d9d4"),
+            pin!("sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", "decoder.onnx", 617_488, "455ba38466fce8d5a57e7db68a323b684079ca4d9e1dd93a740d9b2429aae3b1"),
+            pin!("sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", "joiner.onnx", 336_817, "d406f616736350e2a7df3e39398b78eb2fc1a2ca6973a19d3853fa3227e25b52"),
+            pin!("sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", "tokens.txt", 6_310, "396dbeb5f4858875690716084f54e90d339679d0ba3e6b5b584f3d7589254d2d"),
         ],
         lean: None,
         licence: "unclear (test only)",

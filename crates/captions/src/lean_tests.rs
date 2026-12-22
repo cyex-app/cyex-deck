@@ -164,11 +164,16 @@ fn tree(name: &str, sets: &[&[crate::assets::Pinned]]) -> PathBuf {
     let d = std::env::temp_dir().join(format!("cyex-lean-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     for f in sets.iter().copied().flatten() {
-        let p = d.join(f.rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(p, b"x").unwrap();
+        blank(&d, f);
     }
     d
+}
+
+/// The file's size without its content.
+fn blank(root: &Path, f: &crate::assets::Pinned) {
+    let p = root.join(f.rel);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::File::create(p).unwrap().set_len(f.size).unwrap();
 }
 
 fn used(root: &Path, id: &str) -> &'static str {
@@ -184,12 +189,13 @@ fn lm7_a_missing_sidecar_is_not_present() {
         let l = p.lean.as_ref().unwrap();
         let d = tree(id, &[l.files, p.files]);
         assert_eq!(used(&d, id), l.dir);
+        assert!(crate::assets::present(&d, l.files));
         for f in l.files {
             std::fs::remove_file(d.join(f.rel)).unwrap();
             assert!(!packs::present(&d, p), "{}", f.rel);
             assert!(packs::verify(&d, p).is_err());
             assert_eq!(used(&d, id), l.dir, "a damaged lean pack is an error, not a silent swap");
-            std::fs::write(d.join(f.rel), b"x").unwrap();
+            blank(&d, f);
         }
         // No lean folder at all: the untrimmed pack.
         std::fs::remove_dir_all(d.join(l.dir)).unwrap();

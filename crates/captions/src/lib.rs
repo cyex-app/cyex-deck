@@ -14,6 +14,7 @@ pub mod engine;
 pub mod gate;
 pub mod lean;
 pub mod packs;
+pub mod plan;
 pub mod queue;
 pub mod router;
 pub mod scheduler;

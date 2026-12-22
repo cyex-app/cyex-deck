@@ -87,7 +87,8 @@ fn p4_languages_follow_files() {
         for f in set {
             let p: PathBuf = d.join(f.rel);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(p, b"x").unwrap();
+            // The right size, no content.
+            std::fs::File::create(p).unwrap().set_len(f.size).unwrap();
         }
     };
     let has = |p: &Pack| present(&d, p);

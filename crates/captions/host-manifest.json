@@ -1,0 +1,264 @@
+{
+  "about": "Files the app downloads from <base>/<sha256>. Upload only what a pack with \"shippable\": true needs.",
+  "files": [
+    {
+      "path": "dl/silero_vad.onnx",
+      "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+      "size": 643854
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/cpu.config",
+      "sha256": "df3e015e389b92d6c5b60d02bef3023485693ee0186c872cf3ce2c5b5dc7470b",
+      "size": 20
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/decoder.int8.onnx",
+      "sha256": "98824ca1601a7a7041ef6f23cd987484a27c9141deabdafadcf48f76c93f98e8",
+      "size": 2839
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/decoder.int8.weights",
+      "sha256": "c99cdf1c8e592358bd7cb1951a77881f3aab087889f01b98cdfa290dc172a8fb",
+      "size": 4063232
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/encoder.int8.onnx",
+      "sha256": "b15fc74879d66d2cdcbd9c06ef1f2847d999dbc40c1bc4ce2b7ef6eb10ae3df6",
+      "size": 4314342
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/encoder.int8.weights",
+      "sha256": "9ed03fb88a2d46d89746d000494541661d30244648bb01fee1201a1d521a6e7c",
+      "size": 108396544
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/joiner.int8.onnx",
+      "sha256": "22fac670d3b2c3a90a81c19506567010c98d0afbf9a58fd4a0a7be7c87ad21c1",
+      "size": 15091
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/joiner.int8.weights",
+      "sha256": "8bed9ef137c2a87bcf6798817e0f96728677b858af7a24ae455bc34c3cc95a83",
+      "size": 1442432
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/tokens.txt",
+      "sha256": "6191b4853e3654f053c42f6fd184ca53b402987aefdd6ff6baa68034d803ee85",
+      "size": 10871
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/decoder.int8.onnx",
+      "sha256": "6c751333937a509a1c9bd52453009444e7212788eac829da6da457332a2463db",
+      "size": 2840
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/decoder.int8.weights",
+      "sha256": "518acebe7eb865a15a975846a43fb3c41fa09c242392d8fc93b935f774232004",
+      "size": 4063232
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/encoder.int8.onnx",
+      "sha256": "3a4ac123d1918f2e5ebdc8eabd59022d366eec8285b03f0e6df8fb0cae838589",
+      "size": 4610284
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/encoder.int8.weights",
+      "sha256": "0b7bdfde1430d3bc3a04b21c082e3638b0257fcfdb038e3f8868bebd220b98e2",
+      "size": 108527616
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/joiner.int8.onnx",
+      "sha256": "386689c3f2a0ad540eb11b93670ffc2cbedb90b8aacdfcb790b484d0a8a31ec0",
+      "size": 15091
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/joiner.int8.weights",
+      "sha256": "70e5fdc97d004f2ebc508943a1a747ccff7683a28b08242859772cd3e36479de",
+      "size": 1442432
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/tokens.txt",
+      "sha256": "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131",
+      "size": 11896
+    },
+    {
+      "path": "models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/decoder.int8.onnx",
+      "sha256": "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0",
+      "size": 14978075
+    },
+    {
+      "path": "models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/encoder.int8.onnx",
+      "sha256": "012e9321373af99021415e0b0eb3ec827b4be3153be6f30d9b448fe65e896e68",
+      "size": 657601403
+    },
+    {
+      "path": "models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/joiner.int8.onnx",
+      "sha256": "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
+      "size": 9504438
+    },
+    {
+      "path": "models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/tokens.txt",
+      "sha256": "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a",
+      "size": 131440
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/decoder-epoch-29-avg-9-with-averaged-model.int8.onnx",
+      "sha256": "e78aca9b31dfb9975fd5b42c7c59c4211705a78e846fef2e053d908dc3870fa0",
+      "size": 4931
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/decoder-epoch-29-avg-9-with-averaged-model.int8.weights",
+      "sha256": "3479f2030adc172de7357bbce4a81a8bb17bf2b5879111dcb6bff337eddcf902",
+      "size": 1376256
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/encoder-epoch-29-avg-9-with-averaged-model.int8.onnx",
+      "sha256": "f4665e185b6f6d33eb4d4e5e1d043572fa1d0c21cc8803d1415549d7367b113a",
+      "size": 1528590
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/encoder-epoch-29-avg-9-with-averaged-model.int8.weights",
+      "sha256": "7954fd2deb9bd2b56caf28b4d15281376da2de06bcccaed32d7265542a04c6b0",
+      "size": 114032640
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/joiner-epoch-29-avg-9-with-averaged-model.int8.onnx",
+      "sha256": "24d813029335ec435d89a93c4299155ffdbf6210f28ade4279ccaf6385de0de1",
+      "size": 3667
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/joiner-epoch-29-avg-9-with-averaged-model.int8.weights",
+      "sha256": "a0f6fe2edb170a06ce5cfe163af76c57be18c197ec278638764f1dbaaad7b08f",
+      "size": 256000
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/tokens.txt",
+      "sha256": "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31",
+      "size": 4819
+    },
+    {
+      "path": "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/onnxruntime.dll",
+      "sha256": "422d776ab0e3218260f7f628fcb84606aaa5c21116f720c8619a6da5e0b2e0f9",
+      "size": 17136128
+    },
+    {
+      "path": "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/onnxruntime_providers_shared.dll",
+      "sha256": "0190137dee4933261c065c5d030c3568a68c7aa43cad942b4726a07011738bc2",
+      "size": 10752
+    },
+    {
+      "path": "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/sherpa-onnx-c-api.dll",
+      "sha256": "ea2b0a61d57160b737360d27431921c5b306beb42215684ffe4494c9aee07e72",
+      "size": 4885504
+    },
+    {
+      "path": "translate/fra-eng.pack",
+      "sha256": "4238c7bb9e76de91d7a4ea0df6c4a5f7fdf3312863c35e89faf0fd6af8f337cd",
+      "size": 18667712
+    },
+    {
+      "path": "translate/spa-eng.pack",
+      "sha256": "80ad4cdc203a5bbcfbf262744b243bb1b88e2793061c8c1cb89352ab8f08bee1",
+      "size": 18669284
+    }
+  ],
+  "format": 1,
+  "packs": [
+    {
+      "accurate": false,
+      "files": [
+        "3a4ac123d1918f2e5ebdc8eabd59022d366eec8285b03f0e6df8fb0cae838589",
+        "0b7bdfde1430d3bc3a04b21c082e3638b0257fcfdb038e3f8868bebd220b98e2",
+        "6c751333937a509a1c9bd52453009444e7212788eac829da6da457332a2463db",
+        "518acebe7eb865a15a975846a43fb3c41fa09c242392d8fc93b935f774232004",
+        "386689c3f2a0ad540eb11b93670ffc2cbedb90b8aacdfcb790b484d0a8a31ec0",
+        "70e5fdc97d004f2ebc508943a1a747ccff7683a28b08242859772cd3e36479de",
+        "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"
+      ],
+      "id": "en-fastconformer-480",
+      "languages": [
+        "en"
+      ],
+      "licence": "NVIDIA Technology Access Terms (not cleared)",
+      "shippable": false
+    },
+    {
+      "accurate": false,
+      "files": [
+        "b15fc74879d66d2cdcbd9c06ef1f2847d999dbc40c1bc4ce2b7ef6eb10ae3df6",
+        "9ed03fb88a2d46d89746d000494541661d30244648bb01fee1201a1d521a6e7c",
+        "98824ca1601a7a7041ef6f23cd987484a27c9141deabdafadcf48f76c93f98e8",
+        "c99cdf1c8e592358bd7cb1951a77881f3aab087889f01b98cdfa290dc172a8fb",
+        "22fac670d3b2c3a90a81c19506567010c98d0afbf9a58fd4a0a7be7c87ad21c1",
+        "8bed9ef137c2a87bcf6798817e0f96728677b858af7a24ae455bc34c3cc95a83",
+        "6191b4853e3654f053c42f6fd184ca53b402987aefdd6ff6baa68034d803ee85",
+        "df3e015e389b92d6c5b60d02bef3023485693ee0186c872cf3ce2c5b5dc7470b"
+      ],
+      "id": "es-fastconformer-1424",
+      "languages": [
+        "es"
+      ],
+      "licence": "CC-BY-4.0",
+      "shippable": true
+    },
+    {
+      "accurate": false,
+      "files": [
+        "f4665e185b6f6d33eb4d4e5e1d043572fa1d0c21cc8803d1415549d7367b113a",
+        "7954fd2deb9bd2b56caf28b4d15281376da2de06bcccaed32d7265542a04c6b0",
+        "e78aca9b31dfb9975fd5b42c7c59c4211705a78e846fef2e053d908dc3870fa0",
+        "3479f2030adc172de7357bbce4a81a8bb17bf2b5879111dcb6bff337eddcf902",
+        "24d813029335ec435d89a93c4299155ffdbf6210f28ade4279ccaf6385de0de1",
+        "a0f6fe2edb170a06ce5cfe163af76c57be18c197ec278638764f1dbaaad7b08f",
+        "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31"
+      ],
+      "id": "fr-zipformer-2023-04-14",
+      "languages": [
+        "fr"
+      ],
+      "licence": "Apache-2.0",
+      "shippable": true
+    },
+    {
+      "accurate": true,
+      "files": [
+        "012e9321373af99021415e0b0eb3ec827b4be3153be6f30d9b448fe65e896e68",
+        "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0",
+        "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
+        "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"
+      ],
+      "id": "nemotron-3.5-560",
+      "languages": [
+        "en",
+        "es",
+        "fr"
+      ],
+      "licence": "OpenMDW-1.1",
+      "shippable": true
+    }
+  ],
+  "shared": [
+    "422d776ab0e3218260f7f628fcb84606aaa5c21116f720c8619a6da5e0b2e0f9",
+    "0190137dee4933261c065c5d030c3568a68c7aa43cad942b4726a07011738bc2",
+    "ea2b0a61d57160b737360d27431921c5b306beb42215684ffe4494c9aee07e72",
+    "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+  ],
+  "translations": [
+    {
+      "files": [
+        "80ad4cdc203a5bbcfbf262744b243bb1b88e2793061c8c1cb89352ab8f08bee1"
+      ],
+      "from": "es",
+      "id": "spa-eng",
+      "shippable": false
+    },
+    {
+      "files": [
+        "4238c7bb9e76de91d7a4ea0df6c4a5f7fdf3312863c35e89faf0fd6af8f337cd"
+      ],
+      "from": "fr",
+      "id": "fra-eng",
+      "shippable": false
+    }
+  ]
+}

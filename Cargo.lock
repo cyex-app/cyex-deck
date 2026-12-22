@@ -791,7 +791,9 @@ dependencies = [
 name = "cyex-captions"
 version = "0.1.16"
 dependencies = [
+ "cyex-translate",
  "libloading",
+ "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.21",
 ]

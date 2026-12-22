@@ -6,18 +6,39 @@
 //! runs in the worker right before the first load, never at app start (spec 3.7).
 
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
 pub struct Pinned {
     pub rel: &'static str,
+    pub size: u64,
     pub sha256: &'static str,
 }
 
-/// All pinned files exist under `root`. No hashing.
+/// A file of this size is there. No hashing.
+pub fn there(root: &Path, rel: &str, size: u64) -> bool {
+    root.join(rel).metadata().is_ok_and(|m| m.is_file() && m.len() == size)
+}
+
+/// All pinned files exist under `root` with their sizes. No hashing.
 pub fn present(root: &Path, set: &[Pinned]) -> bool {
-    !set.is_empty() && set.iter().all(|p| root.join(p.rel).is_file())
+    !set.is_empty() && set.iter().all(|p| there(root, p.rel, p.size))
+}
+
+/// Whether the file at `path` has this SHA-256 (lower-case hex).
+pub fn is(path: &Path, sha256: &str) -> std::io::Result<bool> {
+    let mut f = std::fs::File::open(path)?;
+    let mut buf = vec![0u8; 1 << 20];
+    let mut h = Sha256::new();
+    loop {
+        match f.read(&mut buf)? {
+            0 => break,
+            n => h.update(&buf[..n]),
+        }
+    }
+    let got: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok(got == sha256)
 }
 
 /// Hashes every pinned file; the first mismatch or missing file is the error.
@@ -25,21 +46,11 @@ pub fn verify(root: &Path, set: &[Pinned]) -> Result<(), String> {
     if set.is_empty() {
         return Err("no caption files for this system".into());
     }
-    let mut buf = vec![0u8; 1 << 20];
     for p in set {
-        let path: PathBuf = root.join(p.rel);
-        let mut f = std::fs::File::open(&path).map_err(|e| format!("{}: {e}", p.rel))?;
-        let mut h = Sha256::new();
-        loop {
-            let n = f.read(&mut buf).map_err(|e| format!("{}: {e}", p.rel))?;
-            if n == 0 {
-                break;
-            }
-            h.update(&buf[..n]);
-        }
-        let got: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        if got != p.sha256 {
-            return Err(format!("{}: not the pinned file", p.rel));
+        match is(&root.join(p.rel), p.sha256) {
+            Ok(true) => {}
+            Ok(false) => return Err(format!("{}: not the pinned file", p.rel)),
+            Err(e) => return Err(format!("{}: {e}", p.rel)),
         }
     }
     Ok(())
@@ -47,6 +58,8 @@ pub fn verify(root: &Path, set: &[Pinned]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     fn tmp(name: &str) -> PathBuf {
@@ -63,7 +76,7 @@ mod tests {
     #[test]
     fn verify_refuses_tampered_and_missing_files() {
         let d = tmp("v");
-        let set = [Pinned { rel: "a/x.bin", sha256: ABC }];
+        let set = [Pinned { rel: "a/x.bin", size: 3, sha256: ABC }];
         assert!(!present(&d, &set));
         assert!(verify(&d, &set).is_err());
         std::fs::write(d.join("a/x.bin"), b"abc").unwrap();

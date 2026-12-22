@@ -59,6 +59,9 @@ pub struct PackInfo {
     pub size: u64,
     /// SHA-256 of the whole file, lower-case hex.
     pub sha256: &'static str,
+    /// Whether the licence allows us to hand it out. Release builds leave the others alone.
+    /// OPUS-MT: the model says Apache-2.0, its training data CC BY-NC-SA 4.0. Open (2026/12/22).
+    pub shippable: bool,
 }
 
 /// The packs' folder under the caption assets.
@@ -79,6 +82,7 @@ pub const PACKS: [PackInfo; 2] = [
         file: "spa-eng.pack",
         size: 18_669_284,
         sha256: "80ad4cdc203a5bbcfbf262744b243bb1b88e2793061c8c1cb89352ab8f08bee1",
+        shippable: false,
     },
     PackInfo {
         pair: "fra-eng",
@@ -87,5 +91,6 @@ pub const PACKS: [PackInfo; 2] = [
         file: "fra-eng.pack",
         size: 18_667_712,
         sha256: "4238c7bb9e76de91d7a4ea0df6c4a5f7fdf3312863c35e89faf0fd6af8f337cd",
+        shippable: false,
     },
 ];

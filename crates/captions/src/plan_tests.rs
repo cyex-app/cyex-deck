@@ -1,0 +1,157 @@
+//! D1-D7 of `docs/captions/pass7-download-test-plan.md`.
+
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use super::*;
+
+fn tmp(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("cyex-plan-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn put(root: &Path, f: &FileSpec, size: u64) {
+    let p = root.join(&f.rel);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::File::create(p).unwrap().set_len(size).unwrap();
+}
+
+/// D1 the runtime, the VAD and one pack's lean files.
+#[cfg(windows)]
+#[test]
+fn d1_files_per_language() {
+    for (lang, id, own) in [("en", "en-fastconformer-480", 7), ("es", "es-fastconformer-1424", 8), ("fr", "fr-zipformer-2023-04-14", 7)] {
+        let p = plan(lang, Tier::Light, false, true).unwrap();
+        assert_eq!((p.pack.id, p.key().as_str(), p.files.len()), (id, id, 4 + own));
+        assert!(p.translation.is_none());
+        assert!(p.files[4..].iter().all(|f| f.rel.contains("-lean/")), "{lang}: the lean files ship");
+    }
+    for lang in packs::LANGUAGES {
+        let p = plan(lang, Tier::Accurate, false, true).unwrap();
+        assert_eq!((p.pack.id, p.files.len()), ("nemotron-3.5-560", 8));
+        for f in &p.files {
+            assert!(f.size > 0 && f.sha256.len() == 64, "{}", f.rel);
+        }
+    }
+    assert!(plan("ko", Tier::Light, false, true).is_none());
+}
+
+/// D2 the translation comes only when English is asked for.
+#[cfg(windows)]
+#[test]
+fn d2_english() {
+    for (lang, file) in [("es", "translate/spa-eng.pack"), ("fr", "translate/fra-eng.pack")] {
+        let (without, with) = (plan(lang, Tier::Light, false, true).unwrap(), plan(lang, Tier::Light, true, true).unwrap());
+        assert_eq!(with.files.len(), without.files.len() + 1);
+        assert_eq!(with.files.last().unwrap().rel, file);
+        assert_ne!(with.key(), without.key());
+    }
+    assert!(plan("en", Tier::Light, true, true).unwrap().translation.is_none());
+}
+
+/// D3 what is there isn't fetched again; a cut-off file isn't there.
+#[cfg(windows)]
+#[test]
+fn d3_missing() {
+    let d = tmp("d3");
+    let p = plan("es", Tier::Light, true, true).unwrap();
+    assert_eq!(bytes(&p.missing(&d)), bytes(&p.files));
+    for f in shared() {
+        put(&d, &f, f.size);
+    }
+    let left = p.missing(&d);
+    assert_eq!(left.len(), p.files.len() - 4);
+    for f in &left {
+        put(&d, f, f.size);
+    }
+    assert!(p.missing(&d).is_empty());
+    put(&d, &left[0], left[0].size - 1);
+    assert_eq!(p.missing(&d), vec![left[0].clone()]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// D4 every pin is the real file. Needs the caption assets: `CYEX_CAPTIONS_ASSETS`.
+#[test]
+fn d4_pins_are_the_files() {
+    let Some(root) = std::env::var_os("CYEX_CAPTIONS_ASSETS").map(PathBuf::from) else { return };
+    for f in known() {
+        let b = std::fs::read(root.join(&f.rel)).unwrap_or_else(|e| panic!("{}: {e}", f.rel));
+        let hash: String = Sha256::digest(&b).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!((b.len() as u64, hash.as_str()), (f.size, f.sha256), "{}", f.rel);
+    }
+}
+
+/// D5 a release build never plans a file whose licence isn't cleared.
+#[test]
+fn d5_only_cleared_packs_in_a_release() {
+    let blocked: Vec<&str> = PACKS.iter().filter(|p| !p.shippable).map(|p| p.id).collect();
+    assert_eq!(blocked, ["en-fastconformer-480", "kroko-en"]);
+    assert!(cyex_translate::PACKS.iter().all(|t| !t.shippable), "OPUS-MT is still open");
+    assert!(offered(false).all(|p| p.shippable && p.listed));
+    for lang in packs::LANGUAGES {
+        assert!(translation(lang, false).is_none(), "{lang}");
+        for tier in [Tier::Light, Tier::Accurate] {
+            if let Some(p) = plan(lang, tier, true, false) {
+                assert!(p.pack.shippable && p.translation.is_none(), "{lang}");
+                let off = PACKS.iter().filter(|p| !p.shippable).flat_map(pack_files);
+                let off: Vec<FileSpec> = off.chain(cyex_translate::PACKS.iter().map(translation_file)).collect();
+                assert!(p.files.iter().all(|f| !off.contains(f)), "{lang}");
+            }
+        }
+    }
+    assert!(!offered(true).any(|p| p.id == "kroko-en"), "unlisted stays unlisted");
+}
+
+/// D6 English in a release build is High accuracy, until a Standard model is cleared.
+#[cfg(windows)]
+#[test]
+fn d6_english_falls_back_to_high_accuracy() {
+    assert_eq!(plan("en", Tier::Light, false, false).unwrap().pack.tier, Tier::Accurate);
+    assert_eq!(plan("en", Tier::Light, false, true).unwrap().pack.tier, Tier::Light);
+    assert_eq!(plan("es", Tier::Light, false, false).unwrap().pack.tier, Tier::Light);
+}
+
+fn manifest() -> Value {
+    let list = |files: Vec<FileSpec>| files.iter().map(|f| f.sha256).collect::<Vec<_>>();
+    let listed = PACKS.iter().filter(|p| p.listed);
+    let mut files: Vec<FileSpec> = shared();
+    files.extend(listed.clone().flat_map(pack_files));
+    files.extend(cyex_translate::PACKS.iter().map(translation_file));
+    files.sort_by(|a, b| a.rel.cmp(&b.rel));
+    files.dedup_by(|a, b| a.sha256 == b.sha256);
+    json!({
+        "format": MANIFEST_FORMAT,
+        "about": "Files the app downloads from <base>/<sha256>. Upload only what a pack with \"shippable\": true needs.",
+        "shared": list(shared()),
+        "packs": listed.map(|p| json!({
+            "id": p.id, "languages": p.languages, "accurate": p.tier == Tier::Accurate,
+            "licence": p.licence, "shippable": p.shippable, "files": list(pack_files(p)),
+        })).collect::<Vec<_>>(),
+        "translations": cyex_translate::PACKS.iter().map(|t| json!({
+            "id": t.pair, "from": t.source, "shippable": t.shippable, "files": [t.sha256],
+        })).collect::<Vec<_>>(),
+        "files": files.iter().map(|f| json!({ "path": f.rel, "size": f.size, "sha256": f.sha256 })).collect::<Vec<_>>(),
+    })
+}
+
+/// D7 the checked-in manifest is this code's.
+#[cfg(windows)]
+#[test]
+fn d7_manifest_is_current() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("host-manifest.json");
+    let want = manifest();
+    if std::env::var_os(MANIFEST_WRITE).is_some() {
+        std::fs::write(&path, serde_json::to_string_pretty(&want).unwrap() + "\n").unwrap();
+    }
+    let have: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(have, want, "run the test once with {MANIFEST_WRITE}=1");
+    let hashes: Vec<&Value> = have["files"].as_array().unwrap().iter().map(|f| &f["sha256"]).collect();
+    let mut once = hashes.clone();
+    once.sort_by_key(|v| v.to_string());
+    once.dedup();
+    assert_eq!(hashes.len(), once.len(), "every file once");
+}

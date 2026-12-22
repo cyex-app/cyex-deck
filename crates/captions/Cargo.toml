@@ -13,6 +13,11 @@ thiserror.workspace = true
 libloading = "0.7"
 # Pinned-asset check before the first load (`assets.rs`). Already in the workspace.
 sha2.workspace = true
+# The translation packs' pins, for the download plan (`plan.rs`).
+cyex-translate = { path = "../translate" }
+
+[dev-dependencies]
+serde_json.workspace = true
 
 # Workspace lints, except that `unsafe` is denied instead of forbidden so the one FFI
 # module (`src/sherpa/ffi.rs`) can allow it, like app/src/sys.
