@@ -15,9 +15,10 @@ import type { Reachability } from './bindings/Reachability';
 import type { RoomBadges } from './bindings/RoomBadges';
 
 export const emotesIpc = {
-  /** Who wears what among these users (1.37-1.39). */
+  /** JilTV badges by login in this channel; null when off or not reachable. */
   jiltv: (channel: string, users: string[]) =>
     invoke<Record<string, [string, string]> | null>('emotes_jiltv_badges', { channel, users }),
+  /** Who wears what among these users (1.37-1.39). */
   looks: (users: string[]) => invoke<Looks>('emotes_looks', { users }),
   /** V109-F78 Read this user's 7TV paint and badge when a card opens; the answer arrives as a looks push. */
   cardLook: (twitchId: string) => invoke<void>('emotes_card_look', { twitchId }),

@@ -5,6 +5,8 @@ type Lookup = (channel: string, users: string[]) => Promise<Record<string, Badge
 type Entry = { watchers: Set<Show>; value: BadgeImage | null; until: number };
 const valid = /^[a-z0-9_]{1,25}$/;
 const TTL = 60_000;
+/** JilTV allows 600 requests a minute per address, and every window asks for itself. */
+const GAP = 1000;
 const MAX = 4000;
 
 export class JilBadges {
@@ -52,7 +54,7 @@ export class JilBadges {
 
   private schedule() {
     if (this.timer || this.running || !this.pending.size) return;
-    this.timer = setTimeout(() => void this.flush(), Math.max(150, this.retry - Date.now()));
+    this.timer = setTimeout(() => void this.flush(), Math.max(GAP, this.retry - Date.now()));
   }
 
   async flush() {

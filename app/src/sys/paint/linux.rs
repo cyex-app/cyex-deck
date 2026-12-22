@@ -82,7 +82,7 @@ pub fn restart_hung(window: &tauri::WebviewWindow) {
 static SAMPLE: std::sync::Mutex<super::hang::Sample> = std::sync::Mutex::new(super::hang::Sample::new());
 
 pub fn hang_note() -> String {
-    SAMPLE.lock().unwrap_or_else(|e| e.into_inner()).note(std::time::Instant::now()).to_owned()
+    SAMPLE.lock().unwrap_or_else(|e| e.into_inner()).note(std::time::Instant::now())
 }
 
 /// L163 Whether a web process of this app (WebKit's web or network process, our children)
