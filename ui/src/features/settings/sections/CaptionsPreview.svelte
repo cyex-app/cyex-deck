@@ -19,7 +19,7 @@
 </div>
 
 <style>
-  .scene {position:relative;height:clamp(152px,25vh,300px);border-radius:var(--radius);overflow:hidden;
+  .scene {position:relative;height:clamp(152px,25vh,300px);border-radius:var(--r-control);overflow:hidden;
     --night:color-mix(in srgb,var(--scrim-strong) 95%,var(--on-video));background:var(--on-video);}
   [data-scene="0"] {background:linear-gradient(145deg,var(--on-video-dim),var(--on-video) 65%);}
   [data-scene="1"] {background:linear-gradient(25deg,var(--night),var(--scrim-strong)),var(--scrim-strong);}
@@ -27,7 +27,7 @@
   [data-scene="3"] {background:repeating-linear-gradient(45deg,var(--scrim) 0 9px,transparent 9px 19px),
     repeating-linear-gradient(115deg,var(--on-video) 0 15px,var(--night) 15px 28px);}
   .samples {display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 12px;}
-  button {color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:5px 9px;}
+  button {color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-control);padding:5px 9px;}
   button:hover {background:var(--surface-hover);}
   button[aria-pressed=true] {color:var(--text);background:var(--accent-dim);box-shadow:inset 0 -2px var(--accent-text);}
   button:last-child {margin-left:auto;}
