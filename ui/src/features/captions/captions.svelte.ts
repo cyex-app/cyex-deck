@@ -2,15 +2,31 @@ import type { CaptionEvent, CaptionFeed, CaptionRequest, CaptionStatus } from '.
 import { defaults, draft, resolveLook, type Look } from './look.ts';
 import { options } from './menuModel.ts';
 
+/** Seconds an unfinished on-device line stays without news. */
+const QUIET = 4;
+/** Seconds a finished one stays: about 15 characters a second, 2 to 6 s. */
+const reading = (text: string) => Math.min(6, Math.max(2, text.length / 15));
+
+interface Line { event: CaptionEvent; until: number }
+
 export function session(feed: CaptionFeed, tile: string, now: () => number,
     show: (value: string) => void, status: (s: CaptionStatus) => void) {
-  let current: CaptionEvent | undefined, unsubscribe: (() => void) | undefined;
+  let current: Line | undefined, unsubscribe: (() => void) | undefined;
+  /** The finished line before the current one, while there is still time to read it. */
+  let above: Line | undefined;
   let newest: CaptionEvent | undefined;
   let key = '', token = 0;
+  // Stream captions carry their own times. On-device ones arrive after the words they stand for,
+  // so they count from their arrival.
+  const until = (e: CaptionEvent) => e.source === 'native'
+    ? e.end + (e.kind === 'final' ? 1.5 : 0)
+    : Math.max(now(), e.end) + (e.kind === 'final' ? reading(e.text) : QUIET);
+  const text = (l: Line | undefined, t: number) => (l && t >= l.event.start && t <= l.until ? l.event.text : '');
   function tick() {
-    const t = now(), c = current;
-    show(c && t >= c.start && t <= c.end + (c.kind === 'final' ? 1.5 : 0) ? c.text : '');
+    const t = now();
+    show([text(above, t), text(current, t)].filter(Boolean).join('\n'));
   }
+  function clear() { current = above = undefined; show(''); }
   function sync(request: CaptionRequest | null) {
     const next = request ? JSON.stringify([request.source, request.spoken, request.show]) : '';
     if (key === next) return;
@@ -18,14 +34,14 @@ export function session(feed: CaptionFeed, tile: string, now: () => number,
     const mine = ++token;
     unsubscribe?.();
     unsubscribe = undefined;
-    current = newest = undefined;
-    show('');
+    newest = undefined;
+    clear();
     status(request ? {state:'starting'} : {state:'off'});
     if (!request) return;
     unsubscribe = feed.open(tile, request, {
       status(s) {
         if (mine !== token) return;
-        if (s.state !== 'listening') { current = undefined; show(''); }
+        if (s.state !== 'listening') clear();
         status(s);
       },
       event(e) {
@@ -33,7 +49,11 @@ export function session(feed: CaptionFeed, tile: string, now: () => number,
         const c = newest;
         if (c && (e.generation < c.generation || (e.generation === c.generation &&
           (e.cue < c.cue || (e.cue === c.cue && e.revision <= c.revision))))) return;
-        current = newest = e;
+        newest = e;
+        const was = current;
+        if (was && (e.source === 'native' || e.generation !== was.event.generation)) above = undefined;
+        else if (was && e.cue !== was.event.cue) above = was.event.kind === 'final' && was.event.text ? was : undefined;
+        current = { event: e, until: until(e) };
         tick();
       },
     });
