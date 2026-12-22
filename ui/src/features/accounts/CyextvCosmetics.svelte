@@ -115,7 +115,7 @@
           </button>
           {#each owned.badges as b (b.id)}
             {@const on = owned.badgeId === b.id}
-            <button class="cell" role="radio" aria-checked={on} class:on class:locked={b.locked} aria-disabled={b.locked} disabled={saving !== null} use:tooltip={{ label: b.locked ? `${b.tooltip || b.name} · ${LOCKED}` : b.tooltip || b.name }} onclick={() => !b.locked && void pick('badge', b.id)}>
+            <button class="cell" role="radio" aria-checked={on} class:on class:locked={b.locked} aria-disabled={b.locked} disabled={saving !== null} use:tooltip={{ label: b.locked ? `${b.name || b.tooltip} · ${LOCKED}` : b.name || b.tooltip }} onclick={() => !b.locked && void pick('badge', b.id)}>
               {#if b.picture}
                 <img class="pic" src={reduced() && b.picture.still ? b.picture.still : b.picture.src} use:srcset={reduced() && b.picture.still ? undefined : b.picture.srcset} width="18" height="18" alt="" decoding={imgDecoding()} />
               {:else}
