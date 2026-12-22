@@ -6,7 +6,6 @@ use cyex_auth::CyextvError;
 use cyex_auth::browser::Listener;
 use cyex_auth::cyextv::{self as flow, Pkce, callback, sessions::Who};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_opener::OpenerExt;
 use tokio::sync::watch;
 
 use super::{Cyextv, lock, state};
@@ -31,7 +30,7 @@ fn open(app: &AppHandle, base: &str, url: &str) -> Result<(), String> {
     if crate::sys::browsers::open_in_last_browser(url) {
         return Ok(());
     }
-    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+    crate::sys::browsers::open_url(app, url)
 }
 
 /// Signs `account` in to cyex.tv. Resolves with the cyex.tv name; errs with the line to show
