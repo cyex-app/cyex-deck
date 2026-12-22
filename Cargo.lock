@@ -946,6 +946,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cyex-translate"
+version = "0.1.16"
+dependencies = [
+ "bytemuck",
+ "libc",
+ "thiserror 2.0.21",
+ "windows",
+]
+
+[[package]]
 name = "cyex-twitch"
 version = "0.1.16"
 dependencies = [

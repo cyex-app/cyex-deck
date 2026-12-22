@@ -1,0 +1,155 @@
+# pair	set	id	emotes	source	output
+spa-eng	clean	8		No abras la puerta.	Do not open the door.
+spa-eng	clean	9		No ganamos esta ronda.	We don't win this round.
+spa-eng	clean	10		Oye, no hay nadie dentro.	Hey, there's no one inside.
+spa-eng	clean	11		Nunca gastes la última moneda.	Never spend the last coin.
+spa-eng	clean	12		Todavía no tengo 3 vidas.	I don't have 3 lives yet.
+spa-eng	clean	13		Tenemos 12 flechas y 3 escudos.	We have 12 arrows and 3 shields.
+spa-eng	clean	14		Ahora el marcador es de 14 a 8.	Now the score is 14 to 8.
+spa-eng	clean	15		Necesitamos 7 billetes para 7 personas.	We need 7 tickets for 7 people.
+spa-eng	clean	16		La partida dura 45 minutos.	The game takes 45 minutes.
+spa-eng	clean	17		Quedan 250 monedas en el banco.	There are 250 coins left in the bank.
+spa-eng	clean	18		Mina espera a Alex.	Mina waits for Alex.
+spa-eng	clean	19		Ahora el jefe acaba de reaparecer.	Now the boss just reappears.
+spa-eng	clean	20		¡Por aquí!	¡Por aquí!
+spa-eng	clean	21		¿Me oyes ahora?	You hear me now?
+spa-eng	clean	22		Oye, defiende el puente hasta que volvamos.	Hey, defend the bridge until we return.
+spa-eng	clean	23		¡Eso fue increíble!	That was amazing!
+spa-eng	clean	24		Si llegamos antes de...	If we arrived before...
+spa-eng	clean	25		Vamos a hacer un speedrun juntos.	We're gonna make a speedrun together.
+spa-eng	clean	26		El tren sale a las 9.	The train is out at 9.
+spa-eng	clean	27		La biblioteca cierra los lunes.	The library is closing on Monday.
+spa-eng	clean	28		Hoy dejé las llaves en casa.	Today I left the keys at home.
+spa-eng	clean	29		Hay 2 pájaros en el muro.	There are 2 birds on the wall.
+spa-eng	clean	30		El agua está fría hoy.	The water is cold today.
+spa-eng	clean	31		¿Puedo comprar una entrada aquí?	Can I buy a ticket here?
+spa-eng	clean	32		Hoy la lluvia empezó temprano.	Today the rain started early.
+spa-eng	clean	33		El autobús número 16 para junto al río.	Bus number 16 for the riverside.
+spa-eng	clean	34		¿Dónde podemos cargar el teléfono?	Where can we charge the phone?
+spa-eng	clean	35		Bueno, la tienda está al lado del museo.	Well, the store is next to the museum.
+spa-eng	clean	36	Kappa	Gracias @Luz por el apoyo Kappa!	Thank you @Luz for the support Kappa!
+spa-eng	clean	37		Oye, visita el canal #rojo y usa !join	Hey, visit the canal #rojo and use !join
+spa-eng	clean	38		Escribe /mods para ver la lista.	Write /mods to see the list.
+spa-eng	clean	39	Kappa	Ahora Kappa dile a @Luz que visite https://example.org/map	Now Kappa tell her to @Luz to visit https://example.org/map
+spa-eng	clean	40	Kappa	Kappa ganamos la final de hoy Kappa!	Kappa We win today's final Kappa!
+spa-eng	clean	41	Kappa PogChamp	Kappa PogChamp!	Kappa PogChamp!
+spa-eng	clean	42		Hoy enviamos la guía a @GG por #ayuda	Today we send the guide to @GG by #ayuda
+spa-eng	clean	43		El equipo se merece un gg.	The team deserves a gg.
+spa-eng	noisy	8		no abras la puerta.	Do not open the door.
+spa-eng	noisy	9		No ganamos esta ronda	We don't win this round
+spa-eng	noisy	10		no hay nadie dentro.	There's no one inside.
+spa-eng	noisy	11		Nunca gastes la última moneda	Never spend the last coin
+spa-eng	noisy	12		todavía no tengo 3 vidas.	I don't have 3 lives yet.
+spa-eng	noisy	13		Tenemos 12 flechas y 3 escudos	We have 12 arrows and 3 shields
+spa-eng	noisy	14		el marcador es de 14 a 8.	the marker is 14 to 8.
+spa-eng	noisy	15		necesitamos 7 billetes para 7 personas.	We need 7 bills for 7 people.
+spa-eng	noisy	16		La partida dura 45 minutos	The game takes 45 minutes
+spa-eng	noisy	17		quedan 250 monedas en el banco.	There are 250 coins left in the bank.
+spa-eng	noisy	18		Mina espera a Alex	Mina waits for Alex.
+spa-eng	noisy	19		el jefe acaba de reaparecer.	The boss just reappears.
+spa-eng	noisy	20		Por aquí	Por aquí
+spa-eng	noisy	21		¿me oyes ahora?	Do you hear me now?
+spa-eng	noisy	22		defiende el puente hasta que volvamos.	He defends the bridge until we return.
+spa-eng	noisy	23		Eso fue increíble	That was amazing
+spa-eng	noisy	24		si llegamos antes de...	If we arrived before...
+spa-eng	noisy	25		Vamos a hacer un speedrun juntos	Let's make a speedrun together
+spa-eng	noisy	26		el tren sale a las 9.	the train exits at 9.
+spa-eng	noisy	27		La biblioteca cierra los lunes	The Library closes Mondays
+spa-eng	noisy	28		dejé las llaves en casa.	I left the keys at home.
+spa-eng	noisy	29		Ay 2 pájaros en el muro.	2 birds on the wall.
+spa-eng	noisy	30		el agua está fría hoy.	The water is cold today.
+spa-eng	noisy	31		Puedo comprar una entrada aquí	I can buy an entry here
+spa-eng	noisy	32		la lluvia empezó temprano.	The rain started early.
+spa-eng	noisy	33		el autobús número 16 para junto al río.	bus number 16 for the riverside.
+spa-eng	noisy	34		Dónde podemos cargar el teléfono	Where can we charge the phone
+spa-eng	noisy	35		la tienda está al lado del museo.	The shop is next to the museum.
+spa-eng	noisy	36	Kappa	Gracias @Luz por el apoyo Kappa	Thank you @Luz for the support Kappa
+spa-eng	noisy	37		visita el canal #rojo y usa !join	visit the canal #rojo and use !join
+spa-eng	noisy	38		Escribe /mods para ver la lista	Write /mods to see the list
+spa-eng	noisy	39	Kappa	Kappa dile a @Luz que visite https://example.org/map	Kappa tell her to @Luz to visit https://example.org/map
+spa-eng	noisy	40	Kappa	Kappa ganamos la final de hoy Kappa	Kappa We win today's final Kappa
+spa-eng	noisy	41	Kappa PogChamp	Kappa PogChamp	Kappa PogChamp
+spa-eng	noisy	42		enviamos la guía a @GG por #ayuda	We send the guide to @GG by #ayuda
+spa-eng	noisy	43		El equipo se merece un gg	The team deserves a gg
+fra-eng	clean	8		N'ouvre pas la porte.	Don't open the door.
+fra-eng	clean	9		On n'a pas gagné cette manche.	We didn't win that round.
+fra-eng	clean	10		Écoute, il n'y a personne à l'intérieur.	Look, there's no one inside.
+fra-eng	clean	11		Ne dépense jamais la dernière pièce.	Never spend the last play.
+fra-eng	clean	12		Je n'ai pas encore 3 vies.	I don't have 3 lives yet.
+fra-eng	clean	13		On a 12 flèches et 3 boucliers.	We have 12 arrows and 3 shields.
+fra-eng	clean	14		Maintenant le score est de 14 à 8.	Now the score is 14 to 8.
+fra-eng	clean	15		Il nous faut 7 billets pour 7 personnes.	We need 7 tickets for 7 people.
+fra-eng	clean	16		La partie dure 45 minutes.	The part lasts 45 minutes.
+fra-eng	clean	17		Il reste 250 pièces à la banque.	There are 250 coins left at the bank.
+fra-eng	clean	18		Mina attend Alex.	Mina is waiting for Alex.
+fra-eng	clean	19		Maintenant le boss vient de réapparaître.	Now the boss just reappeared.
+fra-eng	clean	20		Par ici !	Par ici !
+fra-eng	clean	21		Tu m'entends maintenant ?	Do you hear me now?
+fra-eng	clean	22		Hé, défends le pont jusqu'à notre retour.	Hey, defend the bridge until we return.
+fra-eng	clean	23		C'était trop bien !	It was too good!
+fra-eng	clean	24		Si on arrive avant de...	If we get there before...
+fra-eng	clean	25		On va faire un speedrun ensemble.	We're gonna do a speedrun together.
+fra-eng	clean	26		Le train part à 9 heures.	The train leaves at 9 a.m.
+fra-eng	clean	27		La bibliothèque ferme le lundi.	The library closes on Mondays.
+fra-eng	clean	28		Aujourd'hui j'ai oublié mes clés à la maison.	Today I forgot my keys at home.
+fra-eng	clean	29		Il y a 2 oiseaux sur le mur.	There are 2 birds on the wall.
+fra-eng	clean	30		L'eau est froide aujourd'hui.	The water is cold today.
+fra-eng	clean	31		Est-ce que je peux acheter un billet ici ?	Can I buy a ticket here?
+fra-eng	clean	32		Aujourd'hui la pluie a commencé tôt.	Today the rain began early.
+fra-eng	clean	33		Le bus numéro 16 s'arrête près de la rivière.	The number 16 bus stops near the river.
+fra-eng	clean	34		Où pouvons-nous recharger le téléphone ?	Where can we charge the phone?
+fra-eng	clean	35		Bon, le magasin est à côté du musée.	All right, the store is next to the museum.
+fra-eng	clean	36	Kappa	Merci @Luz pour ton soutien Kappa !	Thank you @Luz for your support Kappa !
+fra-eng	clean	37		Hé, visite la chaîne #rojo et utilise !join	Hey, visit the chain #rojo and use !join
+fra-eng	clean	38		Tape /mods pour voir la liste.	Tape /mods to see the list.
+fra-eng	clean	39	Kappa	Maintenant Kappa dis à @Luz de visiter https://example.org/map	Now Kappa  @Luz to visit https://example.org/map
+fra-eng	clean	40	Kappa	Kappa on a gagné la finale du jour Kappa !	Kappa We won the final of the day Kappa !
+fra-eng	clean	41	Kappa PogChamp	Kappa PogChamp !	Kappa PogChamp !
+fra-eng	clean	42		Aujourd'hui on envoie le guide à @GG via #ayuda	Today we send the guide to @GG via #ayuda
+fra-eng	clean	43		L'équipe mérite un gg.	The team deserves a gg.
+fra-eng	noisy	8		n'ouvre pas la porte.	Don't open the door.
+fra-eng	noisy	9		On n'a pas gagné cette manche	We didn't win this round.
+fra-eng	noisy	10		il n'y a personne à l'intérieur.	There's no one inside.
+fra-eng	noisy	11		Ne dépense jamais la dernière pièce	Never spend the last play
+fra-eng	noisy	12		je n'ai pas encore 3 vies.	I don't have 3 lives yet.
+fra-eng	noisy	13		On a 12 flèches et 3 boucliers	We have 12 arrows and 3 shields
+fra-eng	noisy	14		le score est de 14 à 8.	The score is 14 to 8.
+fra-eng	noisy	15		il nous faut 7 billets pour 7 personnes.	We need 7 tickets for 7 people.
+fra-eng	noisy	16		La partie dure 45 minutes	The part lasts 45 minutes
+fra-eng	noisy	17		il reste 250 pièces à la banque.	There are 250 coins left at the bank.
+fra-eng	noisy	18		Mina attend Alex	Mina is waiting for Alex
+fra-eng	noisy	19		le boss vient de réapparaître.	The boss just reappeared.
+fra-eng	noisy	20		Par ici	Par ici
+fra-eng	noisy	21		tu m'entends maintenant ?	Do you hear me now?
+fra-eng	noisy	22		défends le pont jusqu'à notre retour.	defend the bridge until we return.
+fra-eng	noisy	23		C'était trop bien	It was too good
+fra-eng	noisy	24		si on arrive avant de...	If we get there before...
+fra-eng	noisy	25		On va faire un speedrun ensemble	We're gonna do a speedrun together.
+fra-eng	noisy	26		le train part à 9 heures.	The train leaves at 9 a.m.
+fra-eng	noisy	27		La bibliothèque ferme le lundi	The library closes on Monday
+fra-eng	noisy	28		j'ai oublié mes clés à la maison.	I forgot my keys at home.
+fra-eng	noisy	29		Il y a 2 oiseaux sur le mûr.	There are 2 birds on the ripe.
+fra-eng	noisy	30		l'eau est froide aujourd'hui.	The water is cold today.
+fra-eng	noisy	31		Est-ce que je peux acheter un billet ici	Can I buy a ticket here
+fra-eng	noisy	32		la pluie a commencé tôt.	The rain started early.
+fra-eng	noisy	33		le bus numéro 16 s'arrête près de la rivière.	the number 16 bus stops near the river.
+fra-eng	noisy	34		Où pouvons-nous recharger le téléphone	Where can we charge the phone
+fra-eng	noisy	35		le magasin est à côté du musée.	The store is next to the museum.
+fra-eng	noisy	36	Kappa	Merci @Luz pour ton soutien Kappa	Thank you @Luz for your support Kappa
+fra-eng	noisy	37		visite la chaîne #rojo et utilise !join	visit the chain #rojo and use !join
+fra-eng	noisy	38		Tape /mods pour voir la liste	Tape /mods to see the list
+fra-eng	noisy	39	Kappa	Kappa dis à @Luz de visiter https://example.org/map	Kappa  @Luz to visit https://example.org/map
+fra-eng	noisy	40	Kappa	Kappa on a gagné la finale du jour Kappa	Kappa We won the final of the day Kappa
+fra-eng	noisy	41	Kappa PogChamp	Kappa PogChamp	Kappa PogChamp
+fra-eng	noisy	42		on envoie le guide à @GG via #ayuda	We send the guide to @GG via #ayuda
+fra-eng	noisy	43		L'équipe mérite un gg	The team deserves a gg
+fra-eng	more	0		Attends le prochain tour, s'il te plaît.	Wait for the next round, please.
+fra-eng	more	1		N'ouvre pas la porte avant notre arrivée.	Don't open the door before we arrive.
+fra-eng	more	2		Il nous faut encore 3 joueurs.	We still need 3 players.
+spa-eng	more	0		Espera a la siguiente ronda, por favor.	Wait for the next round, please.
+spa-eng	more	1		No abras la puerta antes de que lleguemos.	Do not open the door before we get there.
+spa-eng	more	2		Necesitamos 3 jugadores más.	We need 3 more players.
+spa-eng	words	10		Vamos a defender el puente hasta que vuelva nuestro equipo.	We're going to defend the bridge until our team returns.
+spa-eng	words	25		Si llegamos al castillo antes de que termine la ronda, podemos esperar junto al puente y proteger a nuestros amigos mientras buscan la última llave.	If we arrive at the castle before the round is over, we can wait next to the bridge and protect our friends as they look for the last key.
+fra-eng	words	10		Nous allons défendre le pont en attendant notre équipe ici.	We will defend the bridge while waiting for our team here.
+fra-eng	words	25		Si nous arrivons au château avant la fin du tour, nous pouvons attendre près du pont et protéger nos amis pendant leur recherche de clés.	If we arrive at the castle before the end of the tour, we can wait near the bridge and protect our friends during their search for keys.
