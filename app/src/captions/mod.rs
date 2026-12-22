@@ -8,16 +8,21 @@
 //! Nothing here runs or loads until the first `caption_open`: no state is built at start
 //! (the registry is created on first use), no thread, no process (spec 3.7).
 
+mod fetch;
 mod frame;
+mod jobs;
+mod offer;
 mod registry;
+mod store;
 mod worker;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{LazyLock, Mutex, MutexGuard, mpsc};
+use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, mpsc};
 
 use cyex_captions::packs::{self, Pack, Spoken, Tier};
 use cyex_captions::CueKind;
+use cyex_captions::plan;
 use cyex_captions::wire::Translation;
 use cyex_settings::Partition;
 use cyex_settings::schema::{CaptionModel, General, Tabs};
@@ -26,10 +31,15 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 
 use crate::settings::Settings;
+pub use jobs::{Snapshot, snapshot as downloads};
+pub use offer::{Models, Offer, Wish, cancel, download, models, offer, remove};
 use registry::{Refused, Registry, Shown};
+use store::Model;
 
 /// Set by the first `caption_open`: until then settings changes skip captions entirely.
 static USED: AtomicBool = AtomicBool::new(false);
+/// For the worker's threads, which have none: set with it.
+static APP: OnceLock<AppHandle> = OnceLock::new();
 
 pub enum Msg {
     Wake,
@@ -68,7 +78,8 @@ pub enum Status {
         source: &'static str,
         spoken: &'static str,
         shown: &'static str,
-        /// Pass 6, only when English is asked for: `loading`, `on` or `failed`.
+        /// Pass 6, only when English is asked for: `loading`, `on` or `failed`. Pass 7:
+        /// `missing` until the translation is downloaded.
         #[serde(skip_serializing_if = "Option::is_none")]
         translation: Option<&'static str>,
     },
@@ -76,8 +87,9 @@ pub enum Status {
 }
 
 impl Status {
-    fn listening(spoken: &'static str) -> Self {
-        Self::Listening { source: "onDevice", spoken, shown: spoken, translation: None }
+    /// `missing`: English is asked for and not downloaded.
+    fn listening(spoken: &'static str, missing: bool) -> Self {
+        Self::Listening { source: "onDevice", spoken, shown: spoken, translation: missing.then_some("missing") }
     }
 
     fn translating(spoken: &'static str, state: Translation) -> Self {
@@ -168,36 +180,42 @@ fn deliver_event(id: u32, shown: &Shown) {
     deliver(id, Some(sink), CaptionMsg::Event { event });
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Available {
     on_device: bool,
-    /// Languages with an installed pack (pass 4: en, es, fr).
+    /// Languages this build captions: installed, or there to download.
     languages: Vec<&'static str>,
-    /// The high-accuracy pack is installed (the setting is offered only then).
+    /// There is a high-accuracy model (the setting is offered only then).
     accurate: bool,
+    /// Bytes to download before it can be used, 0 once it is there.
+    accurate_bytes: u64,
     /// Languages that can be shown in English.
     translate: Vec<&'static str>,
 }
 
-/// Which packs are installed under `root` (files only, no hashing).
-fn installed(root: &Path) -> impl Fn(&Pack) -> bool + '_ {
-    move |p| packs::present(root, p)
-}
-
-/// Whether this build can make captions, and in which languages: the worker exe and, per
-/// language, every pinned file of a pack. Looks for files only (no hashing, no loading).
+/// What this build can caption: the worker exe has to be there and, per language, every pinned
+/// file of a pack or a host to get it from. Looks for files only (no hashing, no request).
 pub fn available() -> Available {
-    let root = worker::exe().is_some_and(|p| p.is_file()).then(worker::assets).flatten();
-    let Some(root) = root else {
-        return Available { on_device: false, languages: Vec::new(), accurate: false, translate: Vec::new() };
+    let Some(root) = worker::exe().is_some_and(|p| p.is_file()).then(store::root).flatten() else {
+        return Available::default();
     };
-    let languages = packs::languages(installed(&root));
-    let accurate = packs::has_tier(Tier::Accurate, installed(&root));
+    let test = store::test_build();
+    let host = jobs::can(&root);
+    let can = |p: &Pack| store::has_pack(&root.path, p) || (host && plan::offered(test).any(|o| o.id == p.id));
+    let languages = packs::languages(can);
     // Without the fast instructions a line takes too long to be worth showing.
-    let english = |l: &&str| cyex_translate::into_english(l).is_some_and(|p| root.join(cyex_translate::DIR).join(p.file).is_file());
+    let english = |l: &&str| store::translation(&root.path, l).is_some() || (host && plan::translation(l, test).is_some());
     let translate = if cyex_translate::supported() { languages.iter().copied().filter(|l| english(l)).collect() } else { Vec::new() };
-    Available { on_device: !languages.is_empty(), languages, accurate, translate }
+    let accurate = packs::has_tier(Tier::Accurate, can);
+    let big = accurate.then(|| plan::plan("en", Tier::Accurate, false, test)).flatten();
+    Available {
+        on_device: !languages.is_empty(),
+        accurate,
+        accurate_bytes: big.map_or(0, |p| jobs::left(&root.path, &p.missing(&root.path))),
+        languages,
+        translate,
+    }
 }
 
 fn tier(app: &AppHandle) -> Tier {
@@ -212,17 +230,14 @@ fn dev_pack() -> Option<String> {
     std::env::var(packs::DEV_OVERRIDE).ok().filter(|v| !v.is_empty())
 }
 
-fn pack_for(spoken: &str, tier: Tier) -> Option<&'static Pack> {
-    let root = worker::assets()?;
-    packs::resolve(spoken, tier, dev_pack().as_deref(), installed(&root))
+/// The installed pack for a language.
+fn pack_for(root: &Path, spoken: &str, tier: Tier) -> Option<&'static Pack> {
+    packs::resolve(spoken, tier, dev_pack().as_deref(), |p| store::has_pack(root, p))
 }
 
-const MAX_TILE_ID: usize = 64;
-
-/// CC on for `tile` in `window`, captioned in `choice` (`auto` or a language tag). Returns the
-/// session id (0: none, the reason is on the channel). `english`: lines in English where that
-/// works, the original otherwise.
-pub fn open(app: &AppHandle, window: &str, tile: &str, choice: &str, english: bool, sink: Sink) -> Result<u32, String> {
+/// What a tile is captioned in. Spec 13: explicit choice, else the broadcast language from the
+/// tab live check, else English.
+fn spoken(app: &AppHandle, tile: &str, choice: &str, offered: &[&'static str]) -> Result<(Spoken, Option<String>), String> {
     if tile.is_empty() || tile.len() > MAX_TILE_ID {
         return Err("Bad tile.".into());
     }
@@ -233,21 +248,26 @@ pub fn open(app: &AppHandle, window: &str, tile: &str, choice: &str, english: bo
     let Some(channel) = tabs.tiles().find(|t| t.id == tile).map(|t| t.channel.id.clone()) else {
         return Err("No such tile.".into());
     };
-    let avail = available();
-    if !avail.on_device {
-        let _ = sink.send(CaptionMsg::Status { status: Status::Unavailable { reason: "noModel" } });
-        return Ok(0);
-    }
-    // Spec 13: explicit choice, else the broadcast language from the tab live check, else en.
     let hint = crate::tabs::live::language(app, &channel);
-    let route = match packs::spoken(choice, hint.as_deref(), &avail.languages) {
-        Spoken::Lang(l) => pack_for(l, tier(app)).map(|p| (l, p.id)),
-        Spoken::Unsupported => None,
+    Ok((packs::spoken(choice, hint.as_deref(), offered), hint))
+}
+
+const MAX_TILE_ID: usize = 64;
+
+/// CC on for `tile` in `window`, captioned in `choice` (`auto` or a language tag). Returns the
+/// session id (0: none, the reason is on the channel). `english`: lines in English where that
+/// works, the original otherwise.
+pub fn open(app: &AppHandle, window: &str, tile: &str, choice: &str, english: bool, sink: Sink) -> Result<u32, String> {
+    let avail = available();
+    let (lang, hint) = spoken(app, tile, choice, &avail.languages)?;
+    let no = |reason| {
+        let _ = sink.send(CaptionMsg::Status { status: Status::Unavailable { reason } });
+        Ok(0)
     };
-    let Some((spoken, pack)) = route else {
-        let _ = sink.send(CaptionMsg::Status { status: Status::Unavailable { reason: "unsupportedLanguage" } });
-        return Ok(0);
-    };
+    let Some(root) = store::root().filter(|_| avail.on_device) else { return no("noModel") };
+    let Spoken::Lang(spoken) = lang else { return no("unsupportedLanguage") };
+    let Some(pack) = pack_for(&root.path, spoken, tier(app)).map(|p| p.id) else { return no("needsDownload") };
+    let _ = APP.set(app.clone());
     USED.store(true, Ordering::Relaxed);
     let _ = sink.send(CaptionMsg::Status { status: Status::Starting });
     let mut s = lock();
@@ -256,7 +276,8 @@ pub fn open(app: &AppHandle, window: &str, tile: &str, choice: &str, english: bo
         e.spoken = spoken;
         e.pack = pack;
         e.hint = hint;
-        e.translate = english && avail.translate.contains(&spoken);
+        e.english = english && avail.translate.contains(&spoken);
+        e.translate = e.english && store::translation(&root.path, spoken).is_some();
     }
     let tx = match &s.manager {
         Some(tx) => tx.clone(),
@@ -282,35 +303,70 @@ pub fn open(app: &AppHandle, window: &str, tile: &str, choice: &str, english: bo
 /// Settings changed: a new quality tier moves every session to its pack (the worker swaps
 /// them; the old pack goes once unused). Nothing at all while captions were never used.
 pub fn on_settings(app: &AppHandle) {
-    if !USED.load(Ordering::Relaxed) {
-        return;
+    if USED.load(Ordering::Relaxed) {
+        reroute(app);
     }
-    let tier = tier(app);
-    let moved: Vec<u32> = {
+}
+
+/// A download is done: running sessions take the better model or the translation. The windows
+/// open the ones that had none.
+fn installed(app: &AppHandle) {
+    on_settings(app);
+}
+
+/// Every session on the pack and translation it should have now. One without a pack any more
+/// ends with `needsDownload`.
+fn reroute(app: &AppHandle) {
+    let (tier, root) = (tier(app), store::root());
+    let mut news: Vec<(u32, Status)> = Vec::new();
+    {
         let mut s = lock();
-        let mut moved = Vec::new();
         for id in s.reg.ids() {
             let Some(e) = s.reg.get_mut(id) else { continue };
             if e.failed || e.spoken.is_empty() {
                 continue;
             }
-            if let Some(p) = pack_for(e.spoken, tier)
-                && p.id != e.pack
-            {
-                e.pack = p.id;
-                moved.push(id);
+            let pack = root.as_ref().and_then(|r| pack_for(&r.path, e.spoken, tier));
+            let translate = e.english && root.as_ref().is_some_and(|r| store::translation(&r.path, e.spoken).is_some());
+            match pack {
+                None => {
+                    e.failed = true;
+                    news.push((id, Status::Unavailable { reason: "needsDownload" }));
+                }
+                Some(p) if p.id != e.pack => {
+                    (e.pack, e.translate) = (p.id, translate);
+                    news.push((id, Status::Starting));
+                }
+                // The worker opens it again; the lines go on.
+                Some(_) => e.translate = translate,
             }
         }
-        if !moved.is_empty()
-            && let Some(tx) = &s.manager
-        {
+        if let Some(tx) = &s.manager {
             let _ = tx.try_send(Msg::Wake);
         }
-        moved
-    };
-    for id in moved {
-        send_status(id, &Status::Starting);
     }
+    for (id, status) in news {
+        send_status(id, &status);
+    }
+}
+
+/// The worker refused a model: its files are checked, the wrong ones go, and the tile offers the
+/// download again. Off the caller's thread, the hashing takes a second.
+fn refused(id: u32, model: Option<Model>, status: Status) {
+    let check = move || {
+        let weeded = store::root().zip(model).is_some_and(|(root, m)| root.own && (m.weed(&root) || !m.whole(&root.path)));
+        if !weeded {
+            return send_status(id, &status);
+        }
+        if let Status::Unavailable { .. } = status {
+            send_status(id, &Status::Unavailable { reason: "needsDownload" });
+        }
+        if let Some(app) = APP.get() {
+            reroute(app);
+            jobs::changed(app);
+        }
+    };
+    let _ = std::thread::Builder::new().name("captions-check".into()).spawn(check);
 }
 
 /// The tile went out of sight (held tab, 0 px, minimised window) or came back. Hidden:

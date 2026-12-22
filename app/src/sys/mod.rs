@@ -16,6 +16,7 @@ pub mod clipboard;
 pub mod corners;
 pub mod devtools;
 pub mod diag;
+pub mod disk;
 pub mod fatal;
 pub mod flash;
 pub mod frame;

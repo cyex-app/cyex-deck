@@ -3,7 +3,7 @@
 use tauri::ipc::{Channel, InvokeBody, Request};
 use tauri::{AppHandle, WebviewWindow};
 
-use crate::captions::{self, Available, CaptionMsg};
+use crate::captions::{self, Available, CaptionMsg, Models, Offer, Snapshot, Wish};
 
 use super::CmdResult;
 
@@ -19,6 +19,40 @@ pub fn caption_available() -> Available {
 #[tauri::command]
 pub fn caption_open(app: AppHandle, window: WebviewWindow, tile: String, spoken: String, english: bool, on_event: Channel<CaptionMsg>) -> CmdResult<u32> {
     captions::open(&app, window.label(), &tile, &spoken, english, on_event)
+}
+
+/// Pass 7: what captions for a tile still have to download. Looks at the disk only.
+#[tauri::command(async)]
+pub fn caption_offer(app: AppHandle, wish: Wish) -> CmdResult<Offer> {
+    captions::offer(&app, &wish)
+}
+
+/// The user pressed Download: the only thing that starts one.
+#[tauri::command(async)]
+pub fn caption_download(app: AppHandle, wish: Wish) -> CmdResult<()> {
+    captions::download(&app, &wish)
+}
+
+#[tauri::command(async)]
+pub fn caption_download_cancel(app: AppHandle, key: String) {
+    captions::cancel(&app, &key);
+}
+
+/// The running downloads; `captions:downloads` brings the changes.
+#[tauri::command]
+pub fn caption_downloads() -> Snapshot {
+    captions::downloads()
+}
+
+/// Settings: the installed models.
+#[tauri::command]
+pub async fn caption_models() -> Models {
+    captions::models().await
+}
+
+#[tauri::command]
+pub async fn caption_remove(app: AppHandle, id: String) -> CmdResult<()> {
+    captions::remove(&app, &id).await
 }
 
 /// The tile went out of sight or came back: hidden tiles get no events, only the newest when

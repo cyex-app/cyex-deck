@@ -85,6 +85,8 @@ windows = { workspace = true, features = [
     "Win32_Graphics_Imaging",
     # V1051-01 Audio sessions and playback (Core Audio). No new crate.
     "Win32_Media_Audio",
+    # Captions pass 7: free space before a download (GetDiskFreeSpaceExW). No new crate.
+    "Win32_Storage_FileSystem",
     # V1051-01 COM (already built for tao and wry).
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",

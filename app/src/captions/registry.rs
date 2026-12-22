@@ -32,8 +32,10 @@ pub struct Entry<S> {
     /// Pass 4: the spoken language and the model pack the session runs on ("" until routed).
     pub spoken: &'static str,
     pub pack: &'static str,
-    /// Pass 6: the tile wants its lines in English.
+    /// Pass 6: the worker translates its lines.
     pub translate: bool,
+    /// Pass 7: the tile wants them in English, whether the translation is here or not.
+    pub english: bool,
     /// Pass 4 (spec 21): the tile isn't on screen. Events are held, newest only, not sent.
     pub hidden: bool,
     held: Option<Shown>,
@@ -135,6 +137,7 @@ impl<S> Registry<S> {
                 spoken: "",
                 pack: "",
                 translate: false,
+                english: false,
                 hidden: false,
                 held: None,
                 hint: None,

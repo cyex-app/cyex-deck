@@ -12,11 +12,12 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::time::{Duration, Instant};
 
-use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker};
+use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker, Translation};
 use cyex_captions::{Generation, SessionId};
 
 use super::registry::Shown;
-use super::{Msg, Status, lock, send_event, send_status};
+use super::store::{self, Model};
+use super::{Msg, Status, lock, refused, send_event, send_status};
 
 /// Worker kept this long after the last session ends, then it exits and its memory is back.
 /// A quick off and on keeps it; a cold start costs under a second (tests/captions/pass6).
@@ -35,15 +36,6 @@ pub fn exe() -> Option<PathBuf> {
     std::env::current_exe().ok().map(|p| p.with_file_name(EXE))
 }
 
-/// Model and runtime files: `CYEX_CAPTIONS_ASSETS` (dev and test builds), else `captions`
-/// beside the app.
-pub fn assets() -> Option<PathBuf> {
-    match std::env::var_os("CYEX_CAPTIONS_ASSETS") {
-        Some(p) if !p.is_empty() => Some(PathBuf::from(p)),
-        _ => std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("captions"))),
-    }
-}
-
 /// Backoff before restart number `n` (1-based): 1, 2, 4, 8 s.
 pub fn backoff(n: usize) -> Duration {
     Duration::from_secs(1 << n.saturating_sub(1).min(4))
@@ -52,8 +44,8 @@ pub fn backoff(n: usize) -> Duration {
 struct Running {
     child: Child,
     stdin: BufWriter<ChildStdin>,
-    /// Sessions the worker has open: the generation and pack it was opened with.
-    open: BTreeMap<u32, (u32, &'static str)>,
+    /// Sessions the worker has open: the pack it was opened with, and whether translated.
+    open: BTreeMap<u32, (&'static str, bool)>,
     broken: bool,
 }
 
@@ -90,7 +82,7 @@ impl Running {
 }
 
 fn spawn(tx: &SyncSender<Msg>) -> Option<Running> {
-    let (exe, assets) = (exe()?, assets()?);
+    let (exe, assets) = (exe()?, store::root()?.path);
     let mut cmd = Command::new(exe);
     cmd.arg("--assets").arg(assets).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
@@ -135,9 +127,10 @@ fn read(stdout: ChildStdout, wake: &SyncSender<Msg>, epoch: u32) {
             FromWorker::Ready => {}
             FromWorker::Opened { session, result } => {
                 let id = session.0 as u32;
-                let spoken = lock().reg.get(id).map_or("", |e| e.spoken);
+                let of = |e: &super::registry::Entry<_>| (e.spoken, e.pack, e.english && !e.translate);
+                let (spoken, pack, missing) = lock().reg.get(id).map_or(("", "", false), of);
                 let status = match result {
-                    Ok(()) => Status::listening(spoken),
+                    Ok(()) => Status::listening(spoken, missing),
                     Err(OpenError::NoModel) => Status::Unavailable { reason: "noModel" },
                     Err(OpenError::Failed) => Status::Unavailable { reason: "failed" },
                     // More languages at once than the worker loads: this one can't run now.
@@ -148,14 +141,24 @@ fn read(stdout: ChildStdout, wake: &SyncSender<Msg>, epoch: u32) {
                 {
                     e.failed = true;
                 }
-                send_status(id, &status);
+                if result == Err(OpenError::NoModel) {
+                    refused(id, Model::by_id(pack), status);
+                } else {
+                    send_status(id, &status);
+                }
             }
             FromWorker::Event(event) => send_event(Shown { event, english: false }),
             FromWorker::Translated(event) => send_event(Shown { event, english: true }),
             FromWorker::Translation { session, state } => {
                 let id = session.0 as u32;
                 let spoken = lock().reg.get(id).map_or("", |e| e.spoken);
-                send_status(id, &Status::translating(spoken, state));
+                let status = Status::translating(spoken, state);
+                if state == Translation::Failed {
+                    let model = cyex_translate::into_english(spoken).map(Model::Translation);
+                    refused(id, model, status);
+                } else {
+                    send_status(id, &status);
+                }
             }
         }
     }
@@ -263,10 +266,11 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
 
         let Some(r) = run.as_mut() else { continue };
         // Keep the worker's sessions in step with the registry.
-        // A session the worker doesn't have, or one moved to another pack (tier change): the
-        // worker opens it there (and drops the old pack once nothing uses it).
+        // A session the worker doesn't have, or one moved to another pack (tier change) or with
+        // its translation there or gone: the worker opens it that way (and drops what nothing
+        // uses any more).
         for w in &wanted {
-            if r.open.get(&w.id).is_none_or(|o| o.1 != w.pack) {
+            if r.open.get(&w.id) != Some(&(w.pack, w.translate)) {
                 let open = ToWorker::Open {
                     session: SessionId(u64::from(w.id)),
                     generation: Generation(w.generation),
@@ -275,7 +279,7 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
                     translate: w.translate,
                 };
                 r.write(&open, &mut buf);
-                r.open.insert(w.id, (w.generation, w.pack));
+                r.open.insert(w.id, (w.pack, w.translate));
             }
         }
         let gone: Vec<u32> = r.open.keys().filter(|id| !wanted.iter().any(|w| w.id == **id)).copied().collect();
