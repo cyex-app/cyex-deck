@@ -4,7 +4,7 @@ export const t = {
   title:'Captions', cc:'CC', open:'Caption controls', disabled:'No captions in this build',
   show:'Show', original:'Original', en:'English', spoken:'Spoken language', source:'Source',
   auto:'Automatic', stream:'Stream', native:'Stream', onDevice:'On-device',
-  contrast:'Contrast', custom:'Custom', adaptive:'Adaptive', solid:'Solid',
+  box:'Box', custom:'Custom', adaptive:'Adaptive', solid:'Solid',
   size:'Text size', smaller:'Smaller text', larger:'Larger text', inherit:'Use default text size',
   position:'Position', positions:['Top','Middle','Bottom'], adjust:'Move and resize',
   reset:'Reset position', more:'More controls', settings:'All caption settings', back:'Back',

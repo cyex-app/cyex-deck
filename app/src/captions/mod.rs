@@ -196,7 +196,7 @@ pub fn available() -> Available {
     let accurate = packs::has_tier(Tier::Accurate, installed(&root));
     // Without the fast instructions a line takes too long to be worth showing.
     let english = |l: &&str| cyex_translate::into_english(l).is_some_and(|p| root.join(cyex_translate::DIR).join(p.file).is_file());
-    let translate = if cyex_translate::supported() { languages.iter().copied().filter(|l| english(&l)).collect() } else { Vec::new() };
+    let translate = if cyex_translate::supported() { languages.iter().copied().filter(|l| english(l)).collect() } else { Vec::new() };
     Available { on_device: !languages.is_empty(), languages, accurate, translate }
 }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CaptionsUI } from './captions.svelte';
   import { options } from './menuModel';
+  import { boxChange } from './look';
   import { t } from './captionText';
   import ColorField from '../settings/ColorField.svelte';
   import { accurateInstalled } from './onDevice.svelte';
@@ -47,7 +48,7 @@
 </div>
 {#each (['color','back'] as const) as key}
   {@const label=key==='color'?t.color:t.background}
-  <div class="line">{label}<ColorField {label} value={look[key]} onchange={v=>cc.change({[key]:v,contrast:look.contrast==='solid'?'custom':look.contrast})}/></div>
+  <div class="line">{label}<ColorField {label} value={look[key]} onchange={v=>cc.change({...(look.contrast==='solid'?boxChange(look,'custom'):{}),[key]:v})}/></div>
 {/each}
 <div class="label">{t.outline}</div>
 <div class="buttons">

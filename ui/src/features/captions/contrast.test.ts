@@ -26,7 +26,7 @@ test('U3 • meaningful dark release with a 7:1 floor for compatible and unsafe 
     },0);
   }
   for(const [color,back] of [['#fffedc','#080410'],['#444444','#eeeeee'],['#ff0000','#444444'],['#ffffff','#000000']]){
-    const look={...defaults,color,back,backOpacity:.4};
+    const look={...defaults,contrast:'adaptive' as const,color,back,backOpacity:.4};
     let a=1;
     for(let i=0;i<20;i++)a=adapt(a,0);
     assert.ok(a<.5);

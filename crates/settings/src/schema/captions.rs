@@ -39,22 +39,22 @@ pub enum CaptionAlign {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum CaptionOutline {
+    None,
     Thin,
-    Thick,
     #[default]
     #[serde(other)]
-    None,
+    Thick,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum CaptionContrast {
-    Custom,
+    Adaptive,
     Solid,
     #[default]
     #[serde(other)]
-    Adaptive,
+    Custom,
 }
 
 /// Captions pass 4: which model set captions use (global only, never per tile).
@@ -120,10 +120,10 @@ impl Default for Captions {
             size: 1.0,
             weight: 600.0,
             color: "#ffffff".into(),
-            outline: CaptionOutline::None,
+            outline: CaptionOutline::Thick,
             back: "#000000".into(),
-            back_opacity: 0.82,
-            contrast: CaptionContrast::Adaptive,
+            back_opacity: 0.0,
+            contrast: CaptionContrast::Custom,
             model: CaptionModel::Standard,
         }
     }
@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(c.place, CaptionPlace { x: 0.0, y: 1.0 });
         assert_eq!((c.max_lines, c.size, c.width, c.back_opacity), (3.0, 0.5, 1.0, 0.0));
         assert_eq!(Captions { place: CaptionPlace::default(), max_lines: 2.0, size: 1.0,
-            width: 0.76, back_opacity: 0.82, ..c }, Captions::default());
+            width: 0.76, ..c }, Captions::default());
         let mut patch: CaptionLook = from_value(json!({"size":9,"spoken":"FR"})).unwrap();
         patch.sanitize();
         assert_eq!(to_value(patch).unwrap(), json!({"size":3.0,"spoken":"fr"}));

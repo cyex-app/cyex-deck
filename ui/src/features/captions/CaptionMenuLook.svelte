@@ -3,6 +3,7 @@
   import { tooltip } from '../../components/tooltip.svelte';
   import { t } from './captionText';
   import { clamp, vertical } from './geometry';
+  import { boxChange, boxOf } from './look';
 
   let { cc }: { cc: CaptionsUI } = $props();
   const look = $derived(cc.look);
@@ -20,10 +21,10 @@
     <button disabled={size>=300} aria-label={t.larger} use:tooltip={t.larger} onclick={()=>bump(10)}>+</button>
   </div>
 </div>
-<div class="label">{t.contrast}</div>
+<div class="label">{t.box}</div>
 <div class="buttons">
-  {#each (['custom','adaptive','solid'] as const) as contrast}
-    <button aria-pressed={look.contrast===contrast} onclick={()=>cc.change({contrast})}>{t[contrast]}</button>
+  {#each (['off','adaptive','solid'] as const) as box}
+    <button aria-pressed={boxOf(look)===box} onclick={()=>cc.change(boxChange(look,box))}>{t[box]}</button>
   {/each}
 </div>
 <div class="label">{t.position}</div>

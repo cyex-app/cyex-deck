@@ -10,7 +10,7 @@
   import { sample, eligible, region } from './sampler';
   import { t } from './captionText';
   import { tooltip } from '../../components/tooltip.svelte';
-  import type { Look } from './look';
+  import { stroke, type Look } from './look';
   import CaptionHandles from './CaptionHandles.svelte';
 
   interface Props {
@@ -45,7 +45,7 @@
     if (context) context.font = current.weight + ' ' + box.font + 'px "' + family + '", sans-serif';
     return wrap(cue,Math.floor(box.width)-18-border*2,box.lines,s=>context?.measureText(s).width ?? s.length*box.font);
   });
-  const border = $derived(current.outline === 'none' ? 0 : current.outline === 'thin' ? 1 : 2);
+  const border = $derived(stroke(current.outline,box.font));
 
   function finish(commit: boolean) {
     drag.end();
@@ -197,7 +197,7 @@
   .bounds {position:absolute;inset:0;overflow:hidden;pointer-events:none;}
   .cue {position:absolute;box-sizing:border-box;overflow:hidden;border:none;padding:4px 8px;
     border-radius:var(--r-control);pointer-events:auto;touch-action:none;cursor:move;user-select:none;}
-  .cue > span:not(.handles) {display:block;white-space:pre;overflow:hidden;text-overflow:ellipsis;letter-spacing:normal;word-spacing:normal;-webkit-text-stroke:var(--stroke) var(--scrim-strong);paint-order:stroke fill;}
+  .cue > span:not(.handles) {display:block;white-space:pre;overflow:hidden;text-overflow:ellipsis;letter-spacing:normal;word-spacing:normal;padding:0 calc(var(--stroke) / 2);-webkit-text-stroke:var(--stroke) black;paint-order:stroke fill;}
   .handles {visibility:hidden;}
   .cue:hover .handles,.cue:focus-visible .handles,.editing .handles {visibility:visible;}
   .actions {position:absolute;top:4px;left:50%;transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto;}

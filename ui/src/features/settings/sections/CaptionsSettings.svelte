@@ -5,7 +5,7 @@
   import NumberField from '../../../components/NumberField.svelte';
   import { tooltip } from '../../../components/tooltip.svelte';
   import { t, language } from '../../captions/captionText';
-  import { defaults, type Look } from '../../captions/look';
+  import { boxChange, boxes, boxOf, defaults, type Box, type Look } from '../../captions/look';
   import { options } from '../../captions/menuModel';
   import type { CaptionCapabilities } from '../../captions/contract';
   import ColorField from '../ColorField.svelte';
@@ -94,8 +94,8 @@
 <Row label={t.outline}>
   <Select label={t.outline} options={choices(['none','thin','thick'])} value={look.outline} onchange={v=>onchange({outline:v as Look['outline']})}/>
 </Row>
-<Row label={t.contrast}>
-  <Select label={t.contrast} options={choices(['custom','adaptive','solid'])} value={look.contrast} onchange={v=>onchange({contrast:v as Look['contrast']})}/>
+<Row label={t.box}>
+  <Select label={t.box} options={choices([...boxes])} value={boxOf(look)} onchange={v=>onchange(boxChange(look,v as Box))}/>
 </Row>
 {#if look.contrast!=='solid'}
   {#each (['color','back'] as const) as key}
