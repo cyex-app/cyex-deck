@@ -3,6 +3,7 @@
   import Row from '../../../components/Row.svelte';
   import Select from '../../../components/Select.svelte';
   import NumberField from '../../../components/NumberField.svelte';
+  import { formatBytes } from '../../../lib/format';
   import { tooltip } from '../../../components/tooltip.svelte';
   import { t, language } from '../../captions/captionText';
   import { boxChange, boxes, boxOf, defaults, type Box, type Look } from '../../captions/look';
@@ -11,8 +12,9 @@
   import ColorField from '../ColorField.svelte';
   import FontPicker from '../FontPicker.svelte';
   import SectionHead from '../SectionHead.svelte';
+  import CaptionModels from './CaptionModels.svelte';
   import CaptionsPreview from './CaptionsPreview.svelte';
-  import { accurateInstalled } from '../../captions/onDevice.svelte';
+  import { accurateMissing, accurateOffered } from '../../captions/onDevice.svelte';
   import { qualities, quality, setQuality, type Quality } from '../../captions/preferences';
 
   let { look: saved, caps, onchange: commit }: { look:Look; caps:CaptionCapabilities; onchange:(v:Partial<Look>)=>void }=$props();
@@ -38,15 +40,13 @@
 
 <SectionHead title={t.title} setting="general.captions">{t.defaultHint}</SectionHead>
 <CaptionsPreview {look} {onchange}/>
-{#if offered.disabled}
-  <p>{t.disabled}</p>
-{:else}
+{#if !offered.disabled}
   <Row label={t.source}>
     <Select label={t.source} options={choices(offered.sources)} value={look.source} onchange={v=>onchange({source:v as Look['source']})}/>
   </Row>
 {/if}
-{#if !offered.disabled && accurateInstalled()}
-  <Row label={t.quality} hint={quality()==='accurate' ? t.accurateHint : undefined} setting="general.captions">
+{#if !offered.disabled && accurateOffered()}
+  <Row label={t.quality} hint={quality()!=='accurate' ? undefined : accurateMissing() ? t.accurateLater(formatBytes(accurateMissing())) : t.accurateHint} setting="general.captions">
     <Select label={t.quality} options={qualities.map(value=>({value,label:t[value]}))} value={quality()}
       onchange={v=>setQuality(v as Quality)}/>
   </Row>
@@ -108,6 +108,7 @@
   </Row>
 {/if}
 <button class="reset" onclick={()=>onchange(defaults)}>{t.resetAll}</button>
+<CaptionModels/>
 
 <style>
   .anchors {display:grid;grid-template-columns:repeat(3,28px);gap:3px;}
@@ -116,5 +117,4 @@
   button[aria-pressed=true] {background:var(--accent-dim);color:var(--text);border-color:var(--accent-border);}
   button[aria-pressed=true]::after {content:'';display:block;background:currentColor;width:6px;height:6px;border-radius:50%;margin:auto;}
   .reset {padding:4px 8px;height:auto;margin:8px 0;}
-  p {color:var(--muted);}
 </style>

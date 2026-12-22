@@ -6,6 +6,7 @@
   import { t, status, language } from './captionText';
   import type { CaptionsUI } from './captions.svelte';
   import { options } from './menuModel';
+  import CaptionDownload from './CaptionDownload.svelte';
   import CaptionMenuLook from './CaptionMenuLook.svelte';
   import CaptionMenuMore from './CaptionMenuMore.svelte';
   import CaptionMenuLanguage from './CaptionMenuLanguage.svelte';
@@ -32,9 +33,12 @@
   {#if view==='root'}
     <div class="line">
       <strong>{t.title}</strong>
-      <Toggle label={t.title} checked={cc.enabled} disabled={offered.disabled} onchange={cc.toggle}/>
+      {#if !cc.needs}<Toggle label={t.title} checked={cc.enabled} disabled={offered.disabled} onchange={cc.toggle}/>{/if}
     </div>
-    <div class="label" role="status">{import.meta.env.DEV ? t.demo+' · ' : ''}{offered.disabled?t.disabled:status(cc.status)}</div>
+    {#if !cc.needs}
+      <div class="label" role="status">{import.meta.env.DEV ? t.demo+' · ' : ''}{offered.disabled?t.disabled:status(cc.status)}</div>
+    {/if}
+    {#if cc.enabled && !import.meta.env.DEV}<CaptionDownload {cc}/>{/if}
     <hr/>
     {#if offered.translate}
       <div class="line">{t.show}
@@ -65,11 +69,11 @@
   .quick :global(.line),.quick :global(.buttons),.back,.line span {display:flex;align-items:center;gap:4px;}
   .quick :global(.line) {justify-content:space-between;min-height:28px;padding:0 5px;flex-wrap:wrap;}
   .quick :global(.label) {color:var(--muted);padding:0 5px;font-size:var(--text-sub);text-transform:none;letter-spacing:normal;font-weight:400;}
-  /* The menu's own rows; Segmented and Toggle bring their style with them. */
-  .quick :global(button:where(:not(.seg *,.toggle))) {border:0;background:transparent;color:var(--text);font:inherit;text-align:start;
+  /* The menu's own rows; Segmented, Toggle and Button bring their style with them. */
+  .quick :global(button:where(:not(.seg *,.toggle,.btn))) {border:0;background:transparent;color:var(--text);font:inherit;text-align:start;
     border-radius:var(--r-control);padding:5px 7px;min-height:28px;transition:background var(--fast);}
   .quick :global(.buttons button) {flex:1;text-align:center;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);}
-  .quick :global(button:where(:not(.seg *,.toggle)):hover) {background:var(--surface-hover);}
+  .quick :global(button:where(:not(.seg *,.toggle,.btn)):hover) {background:var(--surface-hover);}
   .quick :global(button[aria-pressed=true]) {color:var(--accent-text);background:var(--accent-dim);}
   .quick :global(:focus-visible) {outline:2px solid var(--focus-ring);outline-offset:-2px;}
   .quick :global(hr) {border:0;border-top:1px solid var(--border);margin:2px 0;}

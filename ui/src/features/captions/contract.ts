@@ -48,10 +48,11 @@ export type CaptionStatus =
       source: CaptionSource;
       spoken?: string;
       shown?: string;
-      /** Only when English is asked for. Until 'on', and after 'failed', the original is shown. */
-      translation?: 'loading' | 'on' | 'failed';
+      /** Only when English is asked for. Until 'on', and after 'failed', the original is shown.
+       *  'missing': the translation isn't downloaded. */
+      translation?: 'loading' | 'on' | 'failed' | 'missing';
     }
-  | { state: 'unavailable'; reason: 'noModel' | 'noAudio' | 'unsupportedLanguage' | 'failed' };
+  | { state: 'unavailable'; reason: 'noModel' | 'needsDownload' | 'noAudio' | 'unsupportedLanguage' | 'failed' };
 
 export interface CaptionFeed {
   /** Called when a tile's captions are switched on or its request changes. Must be cheap and

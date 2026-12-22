@@ -25,7 +25,29 @@ export const t = {
   quality:'Caption quality', standard:'Standard', accurate:'High accuracy',
   accurateHint:'More accurate, uses about 900 MB while captions are on. Best for one or two streams.',
   loadingAccurate:'Loading high accuracy…',
-  translating:{ loading:'English is loading…', failed:'English unavailable, showing the original' },
+  translating:{ loading:'English is loading…', failed:'English unavailable, showing the original',
+    missing:'English isn’t downloaded yet' },
+  // Pass 7: models are downloaded on first use.
+  needsDownload:'Not downloaded yet', captions:'captions', inEnglish:'in English', translation:'English translation',
+  once:'Downloads once, then runs on this PC.', download:'Download', goOn:'Continue', again:'Try again',
+  waiting:'Waiting for another download', retrying:'Connection lost, trying again…',
+  of:(done:string, total:string) => `${done} of ${total}`, left:(size:string) => `${size} left`,
+  notYet:(name:string) => `${name} captions can’t be downloaded yet.`,
+  problems:{
+    offline:'Couldn’t reach the download server. Check your connection.',
+    gone:'The download isn’t available right now.',
+    wrong:'The download was damaged, so it wasn’t installed.',
+    disk:'Couldn’t save the download. Check that the drive can be written to.',
+    space:(need:string, free:string) => `Not enough space: it needs ${need} and ${free} is free.`,
+  },
+  modelsTitle:'Caption models', modelsHint:'Downloaded when you first turn on captions in a language.',
+  noModels:'None yet. Press CC on a stream to get one.', noHost:'Captions can’t be downloaded in this version yet.',
+  remove:'Remove', removing:'Removing…', removeInUse:'Click to stop its captions and remove it', removeTranslation:'Click to remove it and show the original', inUse:'In use',
+  dismiss:'Dismiss', intoEnglish:(name:string) => `${name} to English`,
+  total:(all:string, shared:string) => `${all} in total, ${shared} of it shared by all models.`,
+  accurateLater:(size:string) => `Downloads ${size} the next time you turn on captions.`,
+  licences:'Licences', licencesTitle:'Caption licences', by:'by', sourcePage:'Source', changed:'Modified:',
+  licencesLead:'Captions run on your PC with these models and tools. Their authors don’t endorse this app or the changes, and give no warranty.',
 };
 let names: Intl.DisplayNames | undefined;
 export function language(tag: string) {

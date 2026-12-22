@@ -67,6 +67,8 @@ export function captions(tile: () => TilePrefs, global: () => Look, media: () =>
     source: CaptionFeed, save: (tile:string, enabled:boolean, look: Partial<Look> | null) => Promise<unknown>,
     patch: (look: Partial<Look>) => void) {
   let editing = $state(false), menu = $state(false);
+  /** CC was just pressed: the menu opens by itself if there is something to download first. */
+  let asked = $state(false);
   let text = $state(''), status = $state<CaptionStatus>({ state:'off' });
   let pending = $state.raw<Local>(), preview = $state.raw<Partial<Look>>();
   const id = $derived(tile().id);
@@ -75,6 +77,8 @@ export function captions(tile: () => TilePrefs, global: () => Look, media: () =>
   const local = $derived(pending ?? {enabled:!!tile().captions,look:tile().captionLook ?? null});
   const enabled = $derived(available && local.enabled);
   const look = $derived(resolveLook(global() ?? defaults,preview ?? local.look));
+  /** Pass 7: on, but its model isn't downloaded. */
+  const needs = $derived(enabled && status.state === 'unavailable' && status.reason === 'needsDownload');
   let timer: ReturnType<typeof setTimeout> | undefined;
   let serial = Promise.resolve();
   function write(value: Local) {
@@ -104,6 +108,11 @@ export function captions(tile: () => TilePrefs, global: () => Look, media: () =>
     finish();
   }
   $effect(() => {
+    if (!asked || !enabled || status.state === 'off' || status.state === 'starting') return;
+    asked = false;
+    if (needs) menu = true;
+  });
+  $effect(() => {
     const target = id, v = media();
     if (!v) return;
     const player = session(source,target,()=>v.currentTime,s=>text=s,s=>status=s);
@@ -119,15 +128,19 @@ export function captions(tile: () => TilePrefs, global: () => Look, media: () =>
     return () => {
       player.sync(null);
       clearTimeout(timer); run.cancel(); preview=undefined;
-      pending=undefined; editing=false; menu=false;
+      pending=undefined; editing=false; menu=false; asked=false;
     };
   });
+  const toggle = () => { if (available) { finish(); editing=false; write({...local,enabled:!enabled}); } };
   return {
+    get tile(){return id;}, get needs(){return needs;},
     get text(){return text;}, get status(){return status;}, get caps(){return caps;},
     get enabled(){return enabled;}, get look(){return look;},
     get adjusting(){return editing;}, set adjusting(v:boolean){editing=v;},
     get open(){return menu;}, set open(v:boolean){menu=v; if(!v)finish();},
-    toggle(){ if (available) { finish(); editing=false; write({...local,enabled:!enabled}); } },
+    toggle,
+    /** The CC button: on and off, or the menu while there is something to download. */
+    press(){ if (needs) menu = !menu; else { asked = !enabled; toggle(); } },
     change, inherit, finish,
     restore(){ const {source,spoken,show} = preview ?? local.look ?? {};
       run.set({...(source && {source}),...(spoken && {spoken}),...(show && {show})});finish(); },

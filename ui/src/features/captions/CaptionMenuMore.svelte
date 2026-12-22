@@ -5,7 +5,7 @@
   import { t } from './captionText';
   import Segmented from '../../components/Segmented.svelte';
   import ColorField from '../settings/ColorField.svelte';
-  import { accurateInstalled } from './onDevice.svelte';
+  import { accurateOffered } from './onDevice.svelte';
   import { qualities, quality, setQuality } from './preferences';
 
   let { cc }: {cc:CaptionsUI} = $props();
@@ -18,7 +18,7 @@
   <Segmented fill label={t.source} options={sources.map(value=>({value,label:t[value]}))}
     value={look.source} onchange={source=>cc.change({source})}/>
 {/if}
-{#if cc.caps.onDevice && accurateInstalled()}
+{#if cc.caps.onDevice && accurateOffered()}
   <div class="label">{t.quality}</div>
   <Segmented fill label={t.quality} options={qualities.map(value=>({value,label:t[value]}))}
     value={quality()} onchange={setQuality}/>

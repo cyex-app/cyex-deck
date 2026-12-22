@@ -44,8 +44,8 @@
 </script>
 
 <div class="split" data-caption bind:this={anchor}>
-  <button aria-label={disabled?t.disabled:t.title} aria-pressed={cc.enabled} aria-disabled={disabled}
-    use:tooltip={disabled?t.disabled:t.title} onclick={cc.toggle} oncontextmenu={open}>{t.cc}</button>
+  <button aria-label={disabled?t.disabled:t.title} aria-pressed={cc.enabled && !cc.needs} aria-disabled={disabled}
+    use:tooltip={disabled?t.disabled:t.title} onclick={cc.press} oncontextmenu={open}>{t.cc}</button>
   <button aria-label={disabled?t.disabled:t.open} aria-haspopup="dialog" aria-expanded={cc.open} aria-disabled={disabled}
     use:tooltip={disabled?t.disabled:t.open} bind:this={trigger} oncontextmenu={open}
     onclick={()=>{if(!disabled)cc.open=!cc.open;}}>
