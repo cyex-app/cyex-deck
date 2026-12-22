@@ -41,6 +41,7 @@ pub struct BadgeSets {
     pub satorino: bool,
     pub jilchat: bool,
     pub moltorino: bool,
+    pub moddex: bool,
     pub jiltv: bool,
 }
 

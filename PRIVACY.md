@@ -41,7 +41,7 @@ Each group here is one switch on the installer page and in Settings > About > On
 - GIF picker (GIPHY): what you search for.
 - Emote cards (api.potat.app, api.ivr.fi): the emote's ID, for its price and status.
 - Shared themes (api.cyex.app): the theme you share or report. Themes added from a link are checked for updates every 6 hours.
-- Off until you turn them on: global mentions (logs.cyex.app, download only), Discord status (through the Discord app on your PC), Discord go-live posts (your own webhook), short links (is.gd or v.gd), image uploads (your own host), an ad-block proxy (your own), extra badge lists (DankChat, FFZ:AP, Chatsen, Chatterino Homies, Satorino, JilChat, Moltorino; nothing about you is sent), JilTV badges (jiltv.app: the channel and the names you see in chat, without your account), plugins and your own commands (only the sites they say they reach).
+- Off until you turn them on: global mentions (logs.cyex.app, download only), Discord status (through the Discord app on your PC), Discord go-live posts (your own webhook), short links (is.gd or v.gd), image uploads (your own host), an ad-block proxy (your own), extra badge lists (DankChat, FFZ:AP, Chatsen, Chatterino Homies, Satorino, JilChat, Moltorino, moddex; nothing about you is sent), JilTV badges (jiltv.app: the channel and the names you see in chat, without your account), plugins and your own commands (only the sites they say they reach).
 
 ## Their privacy policies
 

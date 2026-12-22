@@ -11,6 +11,7 @@ export const BADGE_SETS: { key: keyof BadgeSets; label: string; hint: string }[]
   { key: 'satorino', label: 'Satorino', hint: 'Supporters and people behind the Satorino app.' },
   { key: 'jilchat', label: 'JilChat', hint: 'People on JilChat’s public badge list.' },
   { key: 'moltorino', label: 'Moltorino', hint: 'The supporter badge each person wears in Moltorino.' },
+  { key: 'moddex', label: 'moddex', hint: 'Supporters, verified people and the team of moddex.tv.' },
   { key: 'jiltv', label: 'JilTV', hint: 'JilTV’s own badges. Sends JilTV the channel and the names you see in chat.' },
 ];
 

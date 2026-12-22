@@ -249,7 +249,8 @@ impl RawBadge {
         let one = at("1x").or_else(|| at("2x")).or_else(|| at("4x"))?;
         let two = at("2x").unwrap_or_else(|| one.clone());
         let four = at("4x").unwrap_or_else(|| two.clone());
-        let name = [self.tooltip.trim(), self.name.trim()]
+        // V118-06 The name; the tooltip is a description ("This badge is part of …").
+        let name = [self.name.trim(), self.tooltip.trim()]
             .into_iter()
             .find(|s| !s.is_empty())
             .unwrap_or("Badge");
@@ -481,7 +482,7 @@ mod tests {
         let c = parse_catalog(&fixture("cosmetics.json")).unwrap();
         let b = &c.badges[0];
         assert_eq!(b.provider, Provider::Cyextv);
-        assert_eq!(b.title, "Early bird", "the tooltip first");
+        assert_eq!(b.title, "Early", "the name, not the tooltip");
         assert_eq!(b.image1x, "https://cdn.cyex.tv/cosmetics/badges/b1/1x.webp");
         assert_eq!(b.image2x, "https://cdn.cyex.tv/cosmetics/badges/b1/2x.webp");
         assert_eq!(b.image4x, "https://cdn.cyex.tv/cosmetics/badges/b1/4x.webp");
@@ -490,7 +491,11 @@ mod tests {
         assert_eq!(b.image_large.as_deref(), Some("https://cdn.cyex.tv/cosmetics/badges/b1/256.webp"));
         assert_eq!(b.still_large.as_deref(), Some("https://cdn.cyex.tv/cosmetics/badges/b1/256_static.webp"));
         let n = &c.badges[1];
-        assert_eq!(n.title, "Tester", "the name when there is no tooltip");
+        assert_eq!(n.title, "Tester");
+        // Without a name the tooltip stands in.
+        let mut v = fixture("cosmetics.json");
+        v["badges"][0]["name"] = json!(" ");
+        assert_eq!(parse_catalog(&v).unwrap().badges[0].title, "Early bird");
         assert_eq!(n.image2x, n.image1x, "a missing size borrows the smaller one");
         assert!(n.still.is_none());
         assert_eq!(n.image_large.as_deref(), Some(n.image4x.as_str()), "no large file: the 4x");
