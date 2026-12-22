@@ -5,7 +5,9 @@
 use std::collections::HashMap;
 use std::sync::Once;
 
+use gtk::gdk::EventType;
 use gtk::glib::{self, prelude::ObjectExt};
+use gtk::prelude::WidgetExt;
 use webkit2gtk::{WebProcessTerminationReason, WebViewExt};
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::Type;
@@ -57,8 +59,13 @@ pub fn on_process_failed(webview: &tauri::Webview, f: impl Fn(Failure, i32, i32)
 
 /// The web engine, for the log.
 pub const ENGINE: &str = "WebKit";
+/// V118-10 Not used on Linux: `watch_process` restarts the web process there.
+pub async fn end_browser(_window: &tauri::WebviewWindow) {}
+
 /// L133 WebKitGTK doesn't always flag a hung web process, so the watchdog restarts it.
 pub const RESTARTS_HUNG: bool = true;
+/// L145 L146 Every window shares the web process: it is asked once a tick, shown or not.
+pub const WATCHES_PROCESS: bool = true;
 
 thread_local! {
     /// L138 The view `restart_hung` last restarted, and when (GTK thread).
@@ -156,6 +163,27 @@ fn proc_stat(line: &str) -> Option<ProcStat<'_>> {
 /// monitor or session change, so there is nothing to push.
 pub fn nudge(_webview: &tauri::Webview, done: impl FnOnce(Result<(), String>) + Send + 'static) {
     done(Ok(()));
+}
+
+/// V118-12 Whether the session is Wayland, for the watchdog's gate.
+pub fn on_wayland() -> bool {
+    crate::sys::workarea::on_wayland()
+}
+
+/// V118-12 Calls `f` (on the GTK thread) for each mouse, wheel, key or touch event of the page.
+/// It only listens: the event goes on to WebKit.
+pub fn on_input(window: &tauri::WebviewWindow, f: impl Fn() + Send + 'static) {
+    let _ = window.with_webview(move |w| {
+        w.inner().connect_event(move |_, ev| {
+            if matches!(
+                ev.event_type(),
+                EventType::MotionNotify | EventType::ButtonPress | EventType::Scroll | EventType::KeyPress | EventType::TouchBegin
+            ) {
+                f();
+            }
+            glib::Propagation::Proceed
+        });
+    });
 }
 
 /// Shown, not minimized: tao's own state.
