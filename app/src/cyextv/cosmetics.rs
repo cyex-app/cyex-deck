@@ -1,5 +1,5 @@
 //! V112-16 The picker's cyex.tv side: the badges and paints the account owns on cyex.tv
-//! (`myCosmetics`) and the pick (`selectCosmetics`), None included.
+//! (`me { user { cosmetics } }`) and the pick (`selectCosmetics`), None included.
 
 use cyex_emotes::cyextv::gql::{Choice, Owned};
 use serde::{Deserialize, Serialize};

@@ -1,5 +1,5 @@
 //! V112-15 cyex.tv GraphQL (`POST /v1/gql`) with the app session's Bearer: own cosmetics
-//! (`myCosmetics`, `selectCosmetics`) and, for the chat commands (Phase 6), the sets of a channel
+//! (`me { user { cosmetics } }`, `selectCosmetics`) and, for the chat commands (Phase 6), the sets of a channel
 //! you may change and emote adds, renames and removals. Names checked against the platform's
 //! `schema/schema.graphql` (feat/app-sign-in 0b89a17). The token only ever goes to the client's
 //! own URL and never into an error.
@@ -57,6 +57,11 @@ fn from_code(code: &str, message: &str) -> GqlError {
         _ if message.trim().is_empty() => GqlError::Down,
         _ => GqlError::Said(message.trim().chars().take(200).collect()),
     }
+}
+
+/// Whether the server's schema has no `Me.user` yet (its validation error carries no code).
+fn before_user_graph(e: &GqlError) -> bool {
+    matches!(e, GqlError::Said(m) if m.starts_with("Unknown field \"user\" on type \"Me\""))
 }
 
 /// V114-43 `emoteModifiers` rows as (code, moving); rows without a code are skipped.
@@ -567,11 +572,19 @@ impl Gql {
         Ok(parse_modifiers(&d))
     }
 
-    /// `myCosmetics`: what you own and show.
+    /// `me { user { cosmetics } }`: what you own and show. V118-04 A server from before the user
+    /// graph (platform ADR 0087) refuses `user`; it is asked `myCosmetics` instead.
     pub async fn my_cosmetics(&self, bearer: &str) -> Result<Owned, GqlError> {
-        let q = format!("query MyCosmetics {{ myCosmetics {{ {} }} }}", owned_fields());
-        let d = self.call(bearer, &q, json!({})).await?;
-        d.get("myCosmetics").and_then(|v| parse_owned(v).ok()).ok_or(GqlError::Down)
+        let q = format!("query MyCosmetics {{ me {{ user {{ cosmetics {{ {} }} }} }} }}", owned_fields());
+        let (d, path) = match self.call(bearer, &q, json!({})).await {
+            Err(e) if before_user_graph(&e) => {
+                let q = format!("query MyCosmetics {{ myCosmetics {{ {} }} }}", owned_fields());
+                (self.call(bearer, &q, json!({})).await?, "/myCosmetics")
+            }
+            d => (d?, "/me/user/cosmetics"),
+        };
+        // `user` is null for an account that can't be shown (blocked, being deleted): `Down`.
+        d.pointer(path).and_then(|v| parse_owned(v).ok()).ok_or(GqlError::Down)
     }
 
     /// `selectCosmetics(badgeId, paintId, ownerId)`; answers with what you show now.
@@ -755,6 +768,68 @@ mod tests {
         assert_eq!(o.badges.iter().map(|b| b.locked).collect::<Vec<_>>(), [false, true]);
         assert_eq!(o.paints.iter().map(|p| p.locked).collect::<Vec<_>>(), [true, false]);
         assert!(select_query(Choice::Keep, Choice::Keep, None).0.contains("lockedBadgeIds lockedPaintIds"));
+    }
+
+    /// Answers one request after another on a loopback port; gives back the queries it was sent.
+    fn server(answers: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/v1", l.local_addr().unwrap());
+        let run = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for answer in answers {
+                let (mut s, _) = l.accept().unwrap();
+                let (mut got, mut buf) = (Vec::new(), [0; 4096]);
+                let body = loop {
+                    let n = s.read(&mut buf).unwrap();
+                    got.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&got);
+                    if let Some((_, b)) = text.split_once("\r\n\r\n")
+                        && let Ok(v) = serde_json::from_str::<Value>(b)
+                    {
+                        break v;
+                    }
+                    assert!(n > 0, "cut off");
+                };
+                asked.push(body["query"].as_str().unwrap().to_owned());
+                let out = answer.to_string();
+                write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{out}", out.len()).unwrap();
+            }
+            asked
+        });
+        (base, run)
+    }
+
+    async fn mine(answers: Vec<Value>) -> (Result<Owned, GqlError>, Vec<String>) {
+        let (base, run) = server(answers);
+        let got = Gql::new(Http::new().unwrap(), &base).my_cosmetics("t").await;
+        (got, run.join().unwrap())
+    }
+
+    #[tokio::test]
+    async fn v118_04_own_cosmetics_come_from_the_user_graph() {
+        let (got, asked) = mine(vec![json!({ "data": { "me": { "user": { "cosmetics": owned() } } } })]).await;
+        assert_eq!(got.unwrap().account.display_name, "Ada");
+        assert_eq!(asked.len(), 1);
+        assert!(asked[0].starts_with("query MyCosmetics { me { user { cosmetics { account {"), "{}", asked[0]);
+        // An account that can't be shown, and a refusal at the field: no second question.
+        let (got, _) = mine(vec![json!({ "data": { "me": { "user": null } } })]).await;
+        assert_eq!(got, Err(GqlError::Down));
+        let refused = json!({ "data": { "me": { "user": { "cosmetics": null } } },
+            "errors": [{ "message": "x", "path": ["me", "user", "cosmetics"], "extensions": { "code": "signed_out" } }] });
+        assert_eq!(mine(vec![refused]).await.0, Err(GqlError::SignedOut));
+    }
+
+    #[tokio::test]
+    async fn v118_04_an_older_server_is_asked_the_old_way() {
+        let old = json!({ "data": null, "errors": [{ "message": "Unknown field \"user\" on type \"Me\".", "locations": [] }] });
+        let (got, asked) = mine(vec![old, json!({ "data": { "myCosmetics": owned() } })]).await;
+        assert_eq!(got.unwrap().account.display_name, "Ada");
+        assert!(asked[1].starts_with("query MyCosmetics { myCosmetics { account {"), "{}", asked[1]);
+        // Only that error: any other is the answer.
+        let other = json!({ "data": null, "errors": [{ "message": "Unknown field \"tooltip\" on type \"Badge\"." }] });
+        let (got, asked) = mine(vec![other]).await;
+        assert!(matches!(got, Err(GqlError::Said(_))) && asked.len() == 1);
     }
 
     #[test]
