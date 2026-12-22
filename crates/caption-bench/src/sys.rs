@@ -53,6 +53,22 @@ mod imp {
         }
     }
 
+    /// Asks Windows to give back unused heap pages of this process; seconds it took. Only
+    /// sensible when nothing is loaded.
+    pub fn trim_heaps() -> f64 {
+        use windows::Win32::System::Memory::{HeapOptimizeResources, HeapSetInformation};
+        use windows::Win32::System::SystemServices::{
+            HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, HEAP_OPTIMIZE_RESOURCES_INFORMATION,
+        };
+        let info = HEAP_OPTIMIZE_RESOURCES_INFORMATION { Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, Flags: 0 };
+        let t = std::time::Instant::now();
+        // SAFETY: the structure outlives this synchronous call; no heap means every heap.
+        let _ = unsafe {
+            HeapSetInformation(None, HeapOptimizeResources, Some((&raw const info).cast()), std::mem::size_of_val(&info))
+        };
+        t.elapsed().as_secs_f64()
+    }
+
     pub fn threads() -> u32 {
         // SAFETY: snapshot handle used and dropped here; THREADENTRY32 sized.
         unsafe {
@@ -112,12 +128,17 @@ mod imp {
         }
     }
 
+    /// No counterpart measured here.
+    pub fn trim_heaps() -> f64 {
+        0.0
+    }
+
     pub fn threads() -> u32 {
         status("Threads:") as u32
     }
 }
 
-pub use imp::{cpu_seconds, mem, threads};
+pub use imp::{cpu_seconds, mem, threads, trim_heaps};
 
 fn cmd(program: &str, args: &[&str]) -> String {
     std::process::Command::new(program)

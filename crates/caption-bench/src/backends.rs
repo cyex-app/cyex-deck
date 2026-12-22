@@ -1,6 +1,7 @@
 //! One backend type for the bench over every candidate family (pass 2): the core sherpa
 //! streaming backend, non-streaming models on VAD segments, Vosk/Kaldi streaming.
 
+use cyex_captions::any;
 use cyex_captions::adapters::offline::{OfflineBackend, OfflineStream};
 use cyex_captions::adapters::online::{OnlineBackend, OnlineStream};
 use cyex_captions::sherpa::{SherpaBackend, SherpaStream};
@@ -39,6 +40,8 @@ pub enum Inner {
     Sherpa(SherpaBackend),
     Offline(OfflineBackend),
     Kaldi(OnlineBackend),
+    /// A pack of the app, loaded as its worker does (`--pack ID`).
+    Pack(any::AnyBackend),
 }
 
 /// A candidate backend. `always_speech` replaces the VAD with a detector that always says
@@ -62,13 +65,14 @@ pub enum AnyStream {
     Sherpa(SherpaStream),
     Offline(OfflineStream),
     Kaldi(OnlineStream),
+    Pack(any::AnyStream),
 }
 
 impl AnyBackend {
     /// (decode calls, audio seconds decoded) of the segment path; None for streaming.
     pub fn segment_work(&self) -> Option<(u64, f64)> {
         match &self.inner {
-            Inner::Offline(b) => Some(*b.work.borrow()),
+            Inner::Offline(b) | Inner::Pack(any::AnyBackend::Offline(b)) => Some(*b.work.borrow()),
             _ => None,
         }
     }
@@ -80,6 +84,7 @@ macro_rules! each {
             (Inner::Sherpa($b), AnyStream::Sherpa($s)) => $e,
             (Inner::Offline($b), AnyStream::Offline($s)) => $e,
             (Inner::Kaldi($b), AnyStream::Kaldi($s)) => $e,
+            (Inner::Pack($b), AnyStream::Pack($s)) => $e,
             _ => $default,
         }
     };
@@ -89,7 +94,7 @@ impl AnyBackend {
     /// Segment path: decoded segments per event label, "label: kept/dropped" (None for streaming).
     pub fn event_counts(&self) -> Option<String> {
         match &self.inner {
-            Inner::Offline(b) => Some(
+            Inner::Offline(b) | Inner::Pack(any::AnyBackend::Offline(b)) => Some(
                 b.event_counts
                     .borrow()
                     .iter()
@@ -114,6 +119,7 @@ impl RecognitionBackend for AnyBackend {
             Inner::Sherpa(b) => AnyStream::Sherpa(b.new_stream()?),
             Inner::Offline(b) => AnyStream::Offline(b.new_stream()?),
             Inner::Kaldi(b) => AnyStream::Kaldi(b.new_stream()?),
+            Inner::Pack(b) => AnyStream::Pack(b.new_stream()?),
         })
     }
 
@@ -161,6 +167,16 @@ impl RecognitionBackend for AnyBackend {
                     .collect();
                 b.decode(&mut v);
             }
+            Inner::Pack(b) => {
+                let mut v: Vec<&mut any::AnyStream> = streams
+                    .iter_mut()
+                    .filter_map(|s| match &mut **s {
+                        AnyStream::Pack(x) => Some(x),
+                        _ => None,
+                    })
+                    .collect();
+                b.decode(&mut v);
+            }
         }
     }
 
@@ -184,6 +200,7 @@ impl RecognitionBackend for AnyBackend {
             Inner::Sherpa(b) => b.speech_detector(),
             Inner::Offline(b) => b.speech_detector(),
             Inner::Kaldi(b) => b.speech_detector(),
+            Inner::Pack(b) => b.speech_detector(),
         }
     }
 }

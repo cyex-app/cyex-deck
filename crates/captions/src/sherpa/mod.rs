@@ -43,6 +43,8 @@ pub struct ModelConfig {
     pub rule3_length: f32,
     pub modeling_unit: Option<String>,
     pub bpe_vocab: Option<PathBuf>,
+    /// ONNX Runtime options for the CPU provider (`provider`).
+    pub cpu_config: Option<PathBuf>,
 }
 
 impl ModelConfig {
@@ -57,6 +59,7 @@ impl ModelConfig {
             rule3_length: 20.0,
             modeling_unit: None,
             bpe_vocab: None,
+            cpu_config: None,
         }
     }
 
@@ -130,11 +133,25 @@ pub struct VadConfig {
     pub threshold: f32,
     pub min_silence: f32,
     pub min_speech: f32,
+    /// ONNX Runtime options for the CPU provider (`provider`).
+    pub cpu_config: Option<PathBuf>,
 }
 
 fn cstr(p: &Path) -> Result<CString, BackendError> {
     CString::new(p.to_string_lossy().as_bytes())
         .map_err(|_| BackendError::Model(format!("bad path {}", p.display())))
+}
+
+/// sherpa-onnx's provider string: the CPU, with a file of session options (`cpu:<file>`) if given.
+/// The runtime ends the process when it can't read that file, so it must be there (pinned).
+pub(crate) fn provider(cpu_config: Option<&Path>) -> Result<CString, BackendError> {
+    let Some(f) = cpu_config else { return Ok(cs("cpu")) };
+    if !f.is_file() {
+        return Err(BackendError::Model(format!("{}: missing", f.display())));
+    }
+    let mut s = b"cpu:".to_vec();
+    s.extend_from_slice(cstr(f)?.as_bytes());
+    CString::new(s).map_err(|_| BackendError::Model(format!("bad path {}", f.display())))
 }
 
 fn cs(s: &str) -> CString {
@@ -202,7 +219,7 @@ impl SherpaBackend {
             }
         }
         let tokens = cstr(&m.tokens)?;
-        let provider = cs("cpu");
+        let provider = provider(m.cpu_config.as_deref())?;
         let method = cs("greedy_search");
         let unit = cs(m.modeling_unit.as_deref().unwrap_or(""));
         let bpe = match &m.bpe_vocab {
@@ -397,7 +414,7 @@ unsafe impl Send for SileroVad {}
 impl SileroVad {
     pub fn new(rt: &Runtime, c: &VadConfig) -> Result<Self, BackendError> {
         let model = cstr(&c.model)?;
-        let provider = cs("cpu");
+        let provider = provider(c.cpu_config.as_deref())?;
         let null = ptr::null::<c_char>();
         let cfg = ffi::VadCfg {
             silero: ffi::VadNetCfg {

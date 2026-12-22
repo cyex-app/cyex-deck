@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use crate::adapters::offline::{OfflineBackend, OfflineKind, OfflineModel, OfflineStream};
 use crate::adapters::online::{OnlineBackend, OnlineKind, OnlineStream};
-use crate::adapters::segment::SegConfig;
 use crate::backend::{BackendError, RecognitionBackend, SpeechDetector};
 use crate::engine::{EngineConfig, Pipeline};
 use crate::gate::GateConfig;
@@ -39,24 +38,28 @@ pub fn config(p: &Pack) -> EngineConfig {
 /// Loads a pack's model (files must already be verified).
 pub fn load(root: &Path, p: &Pack) -> Result<AnyBackend, BackendError> {
     let rt_dir = root.join(packs::RUNTIME_DIR);
-    let dir = root.join(p.dir);
+    let used = packs::installed(root, p);
+    let dir = root.join(used.dir);
+    let cpu_config = used.cpu_config.map(|f| dir.join(f));
     let vad = VadConfig {
         model: root.join(packs::VAD),
         threshold: 0.35,
         min_silence: 0.25,
         min_speech: 0.1,
+        cpu_config: cpu_config.clone(),
     };
     let (encoder, decoder, joiner, tokens) = (dir.join(p.encoder), dir.join(p.decoder), dir.join(p.joiner), dir.join(p.tokens));
     Ok(match p.setup {
         Setup::Transducer => {
-            let m = ModelConfig::new(ModelKind::Transducer { encoder, decoder, joiner }, tokens);
+            let mut m = ModelConfig::new(ModelKind::Transducer { encoder, decoder, joiner }, tokens);
+            m.cpu_config = cpu_config;
             AnyBackend::Core(SherpaBackend::new(Runtime::load(&rt_dir)?, &m, Some(vad))?)
         }
         Setup::PerStreamLanguage => {
             let kind = OnlineKind::Transducer { encoder, decoder, joiner, tokens };
             AnyBackend::Online(OnlineBackend::new(&rt_dir, &kind, 1, (2.4, 0.8, 20.0), &[], Some(vad))?)
         }
-        Setup::Segments { partial_every, min_chars, model_type, max_len, cut_search, late_from, partial_late } => {
+        Setup::Segments { min_chars, model_type, .. } => {
             let m = OfflineModel {
                 kind: OfflineKind::Transducer { encoder, decoder, joiner },
                 tokens,
@@ -66,8 +69,9 @@ pub fn load(root: &Path, p: &Pack) -> Result<AnyBackend, BackendError> {
                 speech_events_only: false,
                 min_chars,
                 model_type: model_type.to_owned(),
+                cpu_config,
             };
-            let seg = SegConfig { partial_every, max_len, cut_search, late_from, partial_late };
+            let seg = p.setup.segments().unwrap_or_default();
             AnyBackend::Offline(OfflineBackend::new(&rt_dir, &m, Some(vad), seg)?)
         }
     })

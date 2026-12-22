@@ -8,12 +8,15 @@ use cyex_captions::adapters::offline::{OfflineBackend, OfflineModel};
 use cyex_captions::adapters::online::{OnlineBackend, OnlineKind};
 use cyex_captions::adapters::segment::SegConfig;
 use cyex_captions::adapters::shaper::{ShapeConfig, Shaped};
+use cyex_captions::any;
+use cyex_captions::packs::Pack;
 use cyex_captions::sherpa::{ModelConfig, Runtime, SherpaBackend, VadConfig};
 use cyex_captions::{CueKind, Engine, EngineConfig, GateConfig, Generation, Pipeline, SessionId};
 use serde_json::{Value, json};
 
 use crate::backends::{AnyBackend, Inner, Kind};
 use crate::metrics::{self, Counts};
+use crate::observe::Observe;
 use crate::sys;
 use crate::text;
 use crate::wav;
@@ -60,7 +63,7 @@ pub fn load_refs(repo: &Path, assets: &Path, split: &str, lang: &str) -> Result<
         .collect())
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Backend {
     pub runtime_dir: PathBuf,
     pub model_dir: PathBuf,
@@ -84,6 +87,10 @@ pub struct Backend {
     pub stream_options: Vec<(String, String)>,
     /// Offline backend: explicit model type (`nemo_transducer`), empty = auto.
     pub model_type: String,
+    /// `--cpu-config FILE`: ONNX Runtime options for the recogniser and the VAD.
+    pub cpu_config: Option<PathBuf>,
+    /// `--pack ID`: the app's own pack, files and set-up (`any::load`), under this assets root.
+    pub pack: Option<(PathBuf, &'static Pack)>,
 }
 
 pub type BenchEngine = Engine<Shaped<AnyBackend>>;
@@ -124,6 +131,7 @@ pub fn make_engine(b: &Backend, o: Opts) -> Result<BenchEngine, String> {
         threshold: b.vad_threshold,
         min_silence: 0.25,
         min_speech: 0.1,
+        cpu_config: b.cpu_config.clone(),
     };
     let cfg = EngineConfig {
         pipeline: o.pipeline,
@@ -134,10 +142,20 @@ pub fn make_engine(b: &Backend, o: Opts) -> Result<BenchEngine, String> {
     };
     let shape = b.shape;
     let always_speech = b.vad_off;
+    if let Some((root, pack)) = b.pack.clone() {
+        return Ok(Engine::new(
+            any::config(pack),
+            Box::new(move || {
+                let inner = Inner::Pack(any::load(&root, pack)?);
+                Ok(Shaped::new(AnyBackend { inner, always_speech }, shape))
+            }),
+        ));
+    }
     let loader: Box<dyn FnMut() -> Result<Shaped<AnyBackend>, cyex_captions::BackendError>> = match b.kind {
         Kind::Sherpa => {
             let mut m = ModelConfig::from_dir(&b.model_dir, b.int8).map_err(|e| e.to_string())?;
             m.threads = b.threads;
+            m.cpu_config = b.cpu_config.clone();
             if let Some((r1, r2, r3)) = b.rules {
                 m.rule1_silence = r1;
                 m.rule2_silence = r2;
@@ -156,6 +174,7 @@ pub fn make_engine(b: &Backend, o: Opts) -> Result<BenchEngine, String> {
             m.speech_events_only = b.speech_only;
             m.min_chars = b.min_chars;
             m.model_type = b.model_type.clone();
+            m.cpu_config = b.cpu_config.clone();
             let seg = b.seg;
             Box::new(move || {
                 let s = OfflineBackend::new(&rt_dir, &m, Some(vad.clone()), seg)?;
@@ -436,6 +455,7 @@ struct Lane<'a> {
     done: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 /// N independent streams over `items` (stream k gets items with index ≡ k mod N).
 pub fn multi(
     b: &Backend,
@@ -445,6 +465,7 @@ pub fn multi(
     arrival: &'static str,
     warm: &[f32],
     cer: bool,
+    seen: &mut Observe,
 ) -> Result<MultiResult, String> {
     // Fixture audio is loaded first so it is not counted as engine memory.
     let mut lanes: Vec<Lane> = (0..n)
@@ -477,6 +498,7 @@ pub fn multi(
         l.tail_left = (TAIL_S * 16_000.0) as usize;
     }
     let m0 = sys::mem();
+    seen.ws_before = m0.working_set;
     let mut e = make_engine(b, o)?;
     let tl = Instant::now();
     // Warm-up on one session (not measured).
@@ -551,6 +573,7 @@ pub fn multi(
             {
                 first_partials.push(fp - on);
             }
+            seen.fixture(&it.id, &l.trace.events);
             hyps.push((it.id.clone(), l.trace.hyp()));
             l.trace = Trace::default();
             l.file += 1;
@@ -568,6 +591,8 @@ pub fn multi(
     let cpu = sys::cpu_seconds() - c0;
     let wall = t0.elapsed().as_secs_f64();
     let m_peak = sys::mem();
+    seen.ws_peak = m_peak.peak_working_set;
+    seen.score(items, &hyps, cer);
     peak_private = peak_private.max(m_peak.private);
     let audio_total: f64 = lanes.iter().map(|l| l.fed as f64 / 16_000.0).sum();
     let longest = lanes
@@ -584,8 +609,12 @@ pub fn multi(
     }
     e.unload_now();
     drop(e);
+    if seen.trim {
+        seen.trim_s = Some(sys::trim_heaps());
+    }
     std::thread::sleep(Duration::from_secs(2));
     let m_after = sys::mem();
+    seen.after(b, o, m0)?;
     let cores = std::thread::available_parallelism().map(|x| x.get()).unwrap_or(1) as f64;
     let cpa = cpu / audio_total.max(1e-9);
     let mib = |x: u64| x as f64 / sys::MIB;

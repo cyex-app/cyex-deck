@@ -259,6 +259,8 @@ pub struct OfflineModel {
     pub min_chars: usize,
     /// Explicit sherpa-onnx model type (e.g. `nemo_transducer`); empty = detect from metadata.
     pub model_type: String,
+    /// ONNX Runtime options for the CPU provider, as for the VAD (`VadConfig::cpu_config`).
+    pub cpu_config: Option<PathBuf>,
 }
 
 impl OfflineModel {
@@ -305,6 +307,7 @@ impl OfflineModel {
             speech_events_only: false,
             min_chars: 0,
             model_type: String::new(),
+            cpu_config: None,
         })
     }
 
@@ -384,7 +387,7 @@ impl OfflineBackend {
         };
         let tokens = cstr(&m.tokens)?;
         let lang = CString::new(m.language.as_str()).unwrap_or_default();
-        let provider = CString::new("cpu").unwrap_or_default();
+        let provider = crate::sherpa::provider(m.cpu_config.as_deref())?;
         let model_type = CString::new(m.model_type.as_str()).unwrap_or_default();
         let method = CString::new("greedy_search").unwrap_or_default();
         let task = CString::new("transcribe").unwrap_or_default();

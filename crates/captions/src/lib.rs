@@ -12,6 +12,7 @@ pub mod assets;
 pub mod backend;
 pub mod engine;
 pub mod gate;
+pub mod lean;
 pub mod packs;
 pub mod queue;
 pub mod router;

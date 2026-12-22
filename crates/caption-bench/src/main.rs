@@ -11,6 +11,7 @@ mod backends;
 mod fixtures;
 mod manifest;
 mod metrics;
+mod observe;
 mod report;
 mod run;
 mod synth;
@@ -223,6 +224,14 @@ fn make_backend(
         min_chars: p.min_chars,
         stream_options: p.stream_options,
         model_type: p.model_type,
+        cpu_config: flags.get("cpu-config").map(|f| std::path::absolute(f).unwrap_or_else(|_| PathBuf::from(f))),
+        pack: match flags.get("pack") {
+            Some(id) => {
+                let pack = cyex_captions::packs::by_id(id).ok_or(format!("unknown --pack {id}"))?;
+                Some((assets.to_path_buf(), pack))
+            }
+            None => None,
+        },
     })
 }
 
@@ -641,7 +650,7 @@ fn bench(args: &Args, repo: &Path, assets: &Path) -> ExitCode {
                     let r = if isolate {
                         run_isolated(&args.flags, lang, n, arr)
                     } else {
-                        run::multi(&backend, opts, &a01, n, arr, &warm, cer)
+                        run::multi(&backend, opts, &a01, n, arr, &warm, cer, &mut Default::default())
                     };
                     match r {
                         Ok(mut m) => {
@@ -838,8 +847,16 @@ fn worker(args: &Args, repo: &Path, assets: &Path) -> ExitCode {
         .flatten()
         .take(60 * 16_000)
         .collect();
-    match run::multi(&backend, engine_opts(&args.flags), &a01, n, arrival, &warm, cer) {
+    let mut seen = observe::Observe::default();
+    seen.trim = args.flags.contains_key("trim");
+    match run::multi(&backend, engine_opts(&args.flags), &a01, n, arrival, &warm, cer, &mut seen) {
         Ok(mut m) => {
+            if let Some(p) = args.flags.get("observe")
+                && let Err(e) = std::fs::write(p, format!("{:#}\n", seen.json(&m)))
+            {
+                eprintln!("{p}: {e}");
+                return ExitCode::from(EXIT_INTEGRITY);
+            }
             m.isolated = true;
             m.process_base_mib = base as f64 / sys::MIB;
             println!("{}", report::multi_json(&m));

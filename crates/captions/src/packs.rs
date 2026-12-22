@@ -10,12 +10,18 @@
 //!   language set per stream (gated).
 //! - Kroko EN: unlisted (unclear licence); only a developer override reaches it.
 //!
+//! Pass 6: the three standard packs also have lean files (`lean.rs`): the same weights in less
+//! memory. They are what is installed; the untrimmed files stay known as the fallback.
+//!
 //! Pure data and look-ups: nothing here loads anything. `present` only looks for files (the CC
 //! button); `verify` hashes them in the worker right before a load.
 
 use std::path::Path;
 
+use crate::adapters::segment::SegConfig;
+use crate::any;
 use crate::assets::{self, Pinned};
+use crate::lean::{Lean, Window};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
@@ -61,6 +67,18 @@ pub enum Setup {
     },
 }
 
+impl Setup {
+    /// The segment path's settings.
+    pub fn segments(&self) -> Option<SegConfig> {
+        match *self {
+            Setup::Segments { partial_every, max_len, cut_search, late_from, partial_late, .. } => {
+                Some(SegConfig { partial_every, max_len, cut_search, late_from, partial_late })
+            }
+            _ => None,
+        }
+    }
+}
+
 pub struct Pack {
     pub id: &'static str,
     pub languages: &'static [&'static str],
@@ -79,9 +97,11 @@ pub struct Pack {
     pub tokens: &'static str,
     /// Every model file, pinned (the runtime and VAD are in `BASE`).
     pub files: &'static [Pinned],
+    /// The same model in less memory; used when its folder is installed and the set-up fits.
+    pub lean: Option<Lean>,
     pub licence: &'static str,
     pub attribution: &'static str,
-    /// Worker memory with one stream, measured (pass 3, isolated worker), MiB.
+    /// Worker memory with one stream, measured (isolated worker, private), MiB.
     pub approx_mib: u32,
 }
 
@@ -151,9 +171,24 @@ pub const PACKS: &[Pack] = &[
             pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8", "joiner.int8.onnx", "d2d8e7290a6a8245a83ed211aa0dd8cdf8effb8a7c64fe392399561111b52f30"),
             pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8", "tokens.txt", "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"),
         ],
+        lean: Some(Lean {
+            dir: "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean",
+            files: &[
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "encoder.int8.onnx", "3a4ac123d1918f2e5ebdc8eabd59022d366eec8285b03f0e6df8fb0cae838589"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "encoder.int8.weights", "0b7bdfde1430d3bc3a04b21c082e3638b0257fcfdb038e3f8868bebd220b98e2"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "decoder.int8.onnx", "6c751333937a509a1c9bd52453009444e7212788eac829da6da457332a2463db"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "decoder.int8.weights", "518acebe7eb865a15a975846a43fb3c41fa09c242392d8fc93b935f774232004"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "joiner.int8.onnx", "386689c3f2a0ad540eb11b93670ffc2cbedb90b8aacdfcb790b484d0a8a31ec0"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "joiner.int8.weights", "70e5fdc97d004f2ebc508943a1a747ccff7683a28b08242859772cd3e36479de"),
+                pin!("sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean", "tokens.txt", "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"),
+            ],
+            cpu_config: None,
+            positions: 512,
+            window: Window::Chunk { feats: 65, subsampling: 8, left: 70 },
+        }),
         licence: "CC-BY-4.0",
         attribution: "FastConformer streaming EN by NVIDIA, CC BY 4.0; ONNX export by k2-fsa sherpa-onnx. Training data includes LDC corpora (Fisher, Switchboard, WSJ).",
-        approx_mib: 218,
+        approx_mib: 181,
     },
     Pack {
         id: "es-fastconformer-1424",
@@ -186,9 +221,25 @@ pub const PACKS: &[Pack] = &[
             pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8", "joiner.int8.onnx", "78f941bcda8d7e3d43b89a8fd805a8e77e99d06bde4c6ceedc9ec423ee4d04bd"),
             pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8", "tokens.txt", "6191b4853e3654f053c42f6fd184ca53b402987aefdd6ff6baa68034d803ee85"),
         ],
+        lean: Some(Lean {
+            dir: "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean",
+            files: &[
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "encoder.int8.onnx", "b15fc74879d66d2cdcbd9c06ef1f2847d999dbc40c1bc4ce2b7ef6eb10ae3df6"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "encoder.int8.weights", "9ed03fb88a2d46d89746d000494541661d30244648bb01fee1201a1d521a6e7c"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "decoder.int8.onnx", "98824ca1601a7a7041ef6f23cd987484a27c9141deabdafadcf48f76c93f98e8"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "decoder.int8.weights", "c99cdf1c8e592358bd7cb1951a77881f3aab087889f01b98cdfa290dc172a8fb"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "joiner.int8.onnx", "22fac670d3b2c3a90a81c19506567010c98d0afbf9a58fd4a0a7be7c87ad21c1"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "joiner.int8.weights", "8bed9ef137c2a87bcf6798817e0f96728677b858af7a24ae455bc34c3cc95a83"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "tokens.txt", "6191b4853e3654f053c42f6fd184ca53b402987aefdd6ff6baa68034d803ee85"),
+                pin!("sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean", "cpu.config", "df3e015e389b92d6c5b60d02bef3023485693ee0186c872cf3ce2c5b5dc7470b"),
+            ],
+            cpu_config: Some("cpu.config"),
+            positions: 512,
+            window: Window::Input { subsampling: 8 },
+        }),
         licence: "CC-BY-4.0",
         attribution: "FastConformer ES by NVIDIA, CC BY 4.0; ONNX export by k2-fsa sherpa-onnx. Training data includes Fisher Spanish (LDC).",
-        approx_mib: 322,
+        approx_mib: 159,
     },
     Pack {
         id: "fr-zipformer-2023-04-14",
@@ -209,9 +260,24 @@ pub const PACKS: &[Pack] = &[
             pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14", "joiner-epoch-29-avg-9-with-averaged-model.int8.onnx", "fc2f3bb851a15a532c6f2422d53eecd1ca949f12b0897e07a852021c30481711"),
             pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14", "tokens.txt", "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31"),
         ],
+        lean: Some(Lean {
+            dir: "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean",
+            files: &[
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "encoder-epoch-29-avg-9-with-averaged-model.int8.onnx", "f4665e185b6f6d33eb4d4e5e1d043572fa1d0c21cc8803d1415549d7367b113a"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "encoder-epoch-29-avg-9-with-averaged-model.int8.weights", "7954fd2deb9bd2b56caf28b4d15281376da2de06bcccaed32d7265542a04c6b0"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "decoder-epoch-29-avg-9-with-averaged-model.int8.onnx", "e78aca9b31dfb9975fd5b42c7c59c4211705a78e846fef2e053d908dc3870fa0"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "decoder-epoch-29-avg-9-with-averaged-model.int8.weights", "3479f2030adc172de7357bbce4a81a8bb17bf2b5879111dcb6bff337eddcf902"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "joiner-epoch-29-avg-9-with-averaged-model.int8.onnx", "24d813029335ec435d89a93c4299155ffdbf6210f28ade4279ccaf6385de0de1"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "joiner-epoch-29-avg-9-with-averaged-model.int8.weights", "a0f6fe2edb170a06ce5cfe163af76c57be18c197ec278638764f1dbaaad7b08f"),
+                pin!("sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean", "tokens.txt", "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31"),
+            ],
+            cpu_config: None,
+            positions: 512,
+            window: Window::Chunk { feats: 39, subsampling: 2, left: 64 },
+        }),
         licence: "Apache-2.0",
         attribution: "Streaming Zipformer FR (icefall, shaojieli), Apache-2.0; LibriSpeech (CC BY 4.0) + Common Voice 12 (CC0).",
-        approx_mib: 176,
+        approx_mib: 105,
     },
     Pack {
         id: "nemotron-3.5-560",
@@ -232,6 +298,7 @@ pub const PACKS: &[Pack] = &[
             pin!("sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11", "joiner.int8.onnx", "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce"),
             pin!("sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11", "tokens.txt", "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"),
         ],
+        lean: None,
         licence: "OpenMDW-1.1",
         attribution: "Nemotron 3.5 ASR Streaming 0.6B by NVIDIA, OpenMDW-1.1; ONNX export by k2-fsa sherpa-onnx.",
         approx_mib: 785,
@@ -256,6 +323,7 @@ pub const PACKS: &[Pack] = &[
             pin!("sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", "joiner.onnx", "d406f616736350e2a7df3e39398b78eb2fc1a2ca6973a19d3853fa3227e25b52"),
             pin!("sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", "tokens.txt", "396dbeb5f4858875690716084f54e90d339679d0ba3e6b5b584f3d7589254d2d"),
         ],
+        lean: None,
         licence: "unclear (test only)",
         attribution: "Kroko streaming Zipformer EN (Banafo). Test only: not shipped.",
         approx_mib: 164,
@@ -269,15 +337,35 @@ pub fn by_id(id: &str) -> Option<&'static Pack> {
     PACKS.iter().find(|p| p.id == id)
 }
 
+/// The files of a pack that are used under a root.
+#[derive(Clone, Copy)]
+pub struct Installed {
+    pub dir: &'static str,
+    pub files: &'static [Pinned],
+    pub cpu_config: Option<&'static str>,
+}
+
+/// Lean when its folder is there and the set-up stays inside its position tables, else the
+/// untrimmed files. An incomplete lean folder is not swapped for the other one: `present` and
+/// `verify` report it.
+pub fn installed(root: &Path, p: &Pack) -> Installed {
+    match &p.lean {
+        Some(l) if root.join(l.dir).is_dir() && l.fits(&p.setup, &any::config(p)) => {
+            Installed { dir: l.dir, files: l.files, cpu_config: l.cpu_config }
+        }
+        _ => Installed { dir: p.dir, files: p.files, cpu_config: None },
+    }
+}
+
 /// Runtime, VAD and the pack's model files all exist under `root`. No hashing.
 pub fn present(root: &Path, p: &Pack) -> bool {
-    assets::present(root, BASE) && assets::present(root, p.files)
+    assets::present(root, BASE) && assets::present(root, installed(root, p).files)
 }
 
 /// Hashes the runtime, VAD and the pack's files.
 pub fn verify(root: &Path, p: &Pack) -> Result<(), String> {
     assets::verify(root, BASE)?;
-    assets::verify(root, p.files)
+    assets::verify(root, installed(root, p).files)
 }
 
 /// The pack for `lang` at `tier`, among the packs `has` says are installed. The chosen tier
