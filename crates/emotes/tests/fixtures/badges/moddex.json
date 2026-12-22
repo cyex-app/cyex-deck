@@ -1,0 +1,70 @@
+[
+  {
+    "slug": "admin",
+    "name": "moddex admin",
+    "animated": false,
+    "static": null,
+    "images": {
+      "1": "https://moddex.tv/badges/admin/1x.webp",
+      "2": "https://moddex.tv/badges/admin/2x.webp",
+      "4": "https://moddex.tv/badges/admin/4x.webp"
+    },
+    "users": [
+      "1001"
+    ]
+  },
+  {
+    "slug": "translator",
+    "name": "moddex translator",
+    "animated": false,
+    "static": null,
+    "images": {
+      "1": "https://moddex.tv/badges/translator/1x.webp",
+      "2": "https://moddex.tv/badges/translator/2x.webp",
+      "4": "https://moddex.tv/badges/translator/4x.webp"
+    },
+    "users": []
+  },
+  {
+    "slug": "supporter",
+    "name": "moddex supporter",
+    "animated": false,
+    "static": null,
+    "images": {
+      "1": "https://moddex.tv/badges/supporter/1x.webp",
+      "2": "https://moddex.tv/badges/supporter/2x.webp",
+      "4": "https://moddex.tv/badges/supporter/4x.webp"
+    },
+    "users": [
+      "1002"
+    ]
+  },
+  {
+    "slug": "supporter-animated",
+    "name": "moddex supporter",
+    "animated": true,
+    "static": "supporter",
+    "images": {
+      "1": "https://moddex.tv/badges/supporter-animated/1x.webp",
+      "2": "https://moddex.tv/badges/supporter-animated/2x.webp",
+      "4": "https://moddex.tv/badges/supporter-animated/4x.webp"
+    },
+    "users": [
+      "1003"
+    ]
+  },
+  {
+    "slug": "verified",
+    "name": "moddex verified",
+    "animated": false,
+    "static": null,
+    "images": {
+      "1": "https://moddex.tv/badges/verified/1x.webp",
+      "2": "https://moddex.tv/badges/verified/2x.webp",
+      "4": "https://moddex.tv/badges/verified/4x.webp"
+    },
+    "users": [
+      "1004"
+    ]
+  }
+]

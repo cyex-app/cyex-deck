@@ -3,4 +3,4 @@
 /**
  * V108-N06 FFZ:AP, Chatsen, DankChat and Homies badges; V114-04 Satorino (off by default too).
  */
-export type BadgeSets = { ffzap: boolean, chatsen: boolean, dankchat: boolean, homies: boolean, satorino: boolean, jilchat: boolean, moltorino: boolean, jiltv: boolean, };
+export type BadgeSets = { ffzap: boolean, chatsen: boolean, dankchat: boolean, homies: boolean, satorino: boolean, jilchat: boolean, moltorino: boolean, moddex: boolean, jiltv: boolean, };

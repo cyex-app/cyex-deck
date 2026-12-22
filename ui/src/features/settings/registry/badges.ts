@@ -19,5 +19,6 @@ export const BADGES: Entry[] = [
   set('satorino', 'Satorino', 'Supporters and people behind the Satorino app.'),
   set('jilchat', 'JilChat', 'People on JilChat’s public badge list.'),
   set('moltorino', 'Moltorino', 'The supporter badge each person wears in Moltorino.'),
+  set('moddex', 'moddex', 'Supporters, verified people and the team of moddex.tv.'),
   set('jiltv', 'JilTV', 'JilTV’s own badges. Sends JilTV the channel and the names you see in chat.'),
 ];

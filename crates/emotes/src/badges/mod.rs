@@ -12,6 +12,7 @@ pub mod cyex;
 pub mod dankchat;
 pub mod ffzap;
 pub mod homies;
+pub mod moddex;
 pub mod satorino;
 
 use std::collections::HashMap;
@@ -39,13 +40,15 @@ pub enum BadgeSet {
     Satorino,
     JilChat,
     Moltorino,
+    /// V118-05
+    Moddex,
     /// V109-B02 cyex's own badges. The app loads them itself (with an ETag, its own switch);
     /// they draw before 7TV's, right after Twitch's.
     Cyex,
 }
 
 impl BadgeSet {
-    pub const ALL: [BadgeSet; 8] = [
+    pub const ALL: [BadgeSet; 9] = [
         BadgeSet::FfzAp,
         BadgeSet::Chatsen,
         BadgeSet::DankChat,
@@ -53,6 +56,7 @@ impl BadgeSet {
         BadgeSet::Satorino,
         BadgeSet::JilChat,
         BadgeSet::Moltorino,
+        BadgeSet::Moddex,
         BadgeSet::Cyex,
     ];
 
@@ -66,6 +70,7 @@ impl BadgeSet {
             BadgeSet::Satorino => "satorino",
             BadgeSet::JilChat => "jilchat",
             BadgeSet::Moltorino => "moltorino",
+            BadgeSet::Moddex => "moddex",
             BadgeSet::Cyex => "cyex",
         }
     }
@@ -108,6 +113,7 @@ pub async fn fetch(http: &Http, set: BadgeSet) -> Result<Loaded> {
         BadgeSet::DankChat => http.get_json::<dankchat::Raw>(dankchat::URL).await.map(Into::into),
         BadgeSet::Homies => homies::fetch(http).await,
         BadgeSet::Satorino => http.get_json::<satorino::Raw>(satorino::URL).await.map(Into::into),
+        BadgeSet::Moddex => http.get_json::<Vec<moddex::Group>>(moddex::URL).await.map(Into::into),
         BadgeSet::JilChat | BadgeSet::Moltorino => community::fetch(http, set).await,
         BadgeSet::Cyex => {
             let kinds = cyex::fetch_kinds(http, cyex::BASE).await.ok();
