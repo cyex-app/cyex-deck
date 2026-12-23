@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { layer } from '../../lib/escape';
   import { containRect } from '../player/videoRect';
-  import { layout, reposition, resize, safeRect, snap, clamp, rest, lift, type Grip } from './geometry';
+  import { layout, reposition, resize, safeRect, snap, clamp, rest, lift, pullsUp, type Grip } from './geometry';
   import { wrap } from './wrap';
   import { rolled, rows, type Row } from './steady';
   import { gesture } from './drag';
@@ -36,13 +36,18 @@
   let guide = $state.raw<{ x?: number; y?: number }>({});
   const drag = gesture();
   let start: Look | undefined, captured = $state<number>();
+  /** The draft is drawn at its own place, not lifted over the controls. */
+  let free = $state(false);
   const current = $derived(draft ?? look);
   const box = $derived(layout(safe,picture.height,current));
   // V118-39 Only the big player: the small one has its own bar, the settings preview none.
   const up = $derived(video && !mini ? lift(box,hostHeight) : 0);
   const palette = $derived(colors(current,light === undefined ? alpha : adapt(0,light)));
   const family = $derived(current.font === 'app' ? 'IBM Plex Sans' : current.font);
-  const cue = $derived(text || (adjusting ? t.preview : ''));
+  /** V118-48 The last text stays while the box is moved: it must not go away under the pointer. */
+  let kept = '';
+  $effect.pre(() => { if (text) kept = text; });
+  const cue = $derived(text || (adjusting ? t.preview : draft || captured !== undefined ? kept : ''));
   let context: CanvasRenderingContext2D | null;
   const lines = $derived.by(() => {
     if (!box.visible || !cue) return [];
@@ -72,6 +77,7 @@
     drag.end();
     start = undefined;
     guide = {};
+    free = false;
     if (captured !== undefined && button?.hasPointerCapture(captured)) button.releasePointerCapture(captured);
     captured = undefined;
     if (commit && draft) {
@@ -81,16 +87,20 @@
     draft = undefined;
     if (adjusting) { close(); button?.blur(); }
   }
+  /** As it is seen: over the controls it stands higher than its place. */
+  function raised(): Look {
+    const over = up && !free && button?.closest('.shell.show, .shell:has([data-bar] :focus-visible)');
+    return over ? {...current,place:reposition(safe,box,0,-up,current.place)} : current;
+  }
   function down(e: PointerEvent) {
     if (start || e.button || !e.isPrimary || !button) return;
     e.stopPropagation();
     button.focus({preventScroll:true});
     button.setPointerCapture(e.pointerId);
     captured = e.pointerId;
-    // From where it is seen: over the controls it stands higher than its place.
-    const raised = up && button.closest('.shell.show, .shell:has([data-bar] :focus-visible)') ? up : 0;
-    start = raised ? {...current,place:reposition(safe,box,0,-raised,current.place)} : current;
-    drag.begin(e.pointerId,(e.target as HTMLElement).dataset.grip as Grip || 'move',e.clientX,e.clientY);
+    const mode = (e.target as HTMLElement).dataset.grip as Grip || 'move';
+    start = pullsUp(mode) ? raised() : current;
+    drag.begin(e.pointerId,mode,e.clientX,e.clientY);
   }
   function move(e: PointerEvent) {
     const delta = drag.delta(e.pointerId,e.clientX,e.clientY);
@@ -103,13 +113,15 @@
       guide = to;
       value = { place: to.place };
     } else value = resize(safe,picture.height,start,mode,dx,dy);
+    if (pullsUp(mode)) free = true;
     draft = {...start,...value};
   }
   $effect(() => {
     if (!button) return;
     const cancel = () => { if (start) finish(false); };
     window.addEventListener('blur',cancel);
-    return () => window.removeEventListener('blur',cancel);
+    // Without its button no pointer event ends the press.
+    return () => { window.removeEventListener('blur',cancel); cancel(); };
   });
   function end(e: PointerEvent) {
     if (drag.end(e.pointerId)) finish(e.type==='pointerup');
@@ -120,7 +132,10 @@
     e.preventDefault(); e.stopPropagation();
     if (!delta) {finish(e.key==='Enter');return;}
     const {dx,dy,size}=delta;
-    draft={...current,place:reposition(safe,box,dx,dy,current.place),size:clamp(current.size+size,.5,3)};
+    // V118-49 Up or down starts from where it is seen, else the first steps only use up the lift.
+    const from = dy ? raised() : current;
+    if (dy) free = true;
+    draft={...from,place:reposition(safe,layout(safe,picture.height,from),dx,dy,from.place),size:clamp(from.size+size,.5,3)};
   }
   $effect(() => {
     if (!adjusting && !draft) return;
@@ -207,7 +222,7 @@
   {/if}
   {#if visible && lines.length}
     <button type="button" class="cue" data-caption bind:this={button}
-      class:editing={adjusting || !!draft} class:held={captured !== undefined && !!draft} style:--lift={up+'px'} use:tooltip={t.help}
+      class:editing={adjusting || !!draft} class:held={free && !!draft} style:--lift={up+'px'} use:tooltip={t.help}
       style:left={box.left+'px'} style:top={box.top+'px'} style:width={box.width+'px'} style:height={box.height+'px'}
       style:font-family={'"'+family+'", sans-serif'} style:font-size={box.font+'px'} style:font-weight={current.weight}
       style:line-height={box.lineHeight+'px'} style:text-align={current.align} style:color={palette.color}

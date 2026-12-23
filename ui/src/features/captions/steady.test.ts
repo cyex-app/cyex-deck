@@ -76,3 +76,46 @@ test('V118-36 while someone talks a line only grows or moves up by one', () => {
     assert.deepEqual(lines, ['Hello again'], 'nothing from before the silence comes back');
   }
 });
+
+/** What the page draws of rows. */
+const drawn = (r: ReturnType<typeof rows>) => r.map((l) => l.words.map((w) => w.text).join(' '));
+
+test('V118-44 a word that grows is drawn as it is now', () => {
+  const after = (...texts: string[]) => drawn(texts.reduce((r, t) => rows(r, t.split('\n')), [] as ReturnType<typeof rows>)).join('\n');
+  assert.equal(after('i got ban', 'i got banned.'), 'i got banned.');
+  assert.equal(after('why did cool ferre', 'why did cool ferret get'), 'why did cool ferret get');
+  assert.equal(after('こん', 'こんにちは'), 'こんにちは');
+  assert.equal(after('a b\nc d', 'c deep e'), 'c deep e', 'also in a line that moved up');
+  const a = rows([], ['i got ban']), b = rows(a, ['i got banned then']);
+  assert.equal(b[0].id, a[0].id, 'the same line');
+  assert.deepEqual(b[0].words.map((w) => w.wait), [0, .09, .18, 0], 'a grown word does not wait again');
+});
+test('V118-44 what is drawn is what the session wants, for any revisions', () => {
+  let seed = 7;
+  const r = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const pick = (n: number) => Math.floor(r() * n);
+  const some = () => ['i', 'ban', 'ferret', 'to', 'stream', 'año', 'こん', 'שלום', 'antidisestablishmentarianism'][pick(9)];
+  for (let i = 0; i < 4000; i++) {
+    let sink!: Parameters<CaptionFeed['open']>[2], now = 1, want: string[] = [], row: ReturnType<typeof rows> = [];
+    const feed: CaptionFeed = { open: (_t, _r, s) => { sink = s; return () => {}; },
+      capabilities: () => ({ languages: [], native: true, onDevice: true, translateToEnglish: true }) };
+    const width = 8 + pick(40), limit = 1 + pick(3), source = pick(8) ? 'onDevice' : 'native', translated = !!pick(2);
+    const s = session(feed, 'a', () => now, (text) => { want = wrap(text, width, limit, (x) => x.length); row = rows(row, want); }, () => {});
+    s.sync({ source: 'auto', spoken: 'auto', show: 'original' });
+    let words: string[] = [], cue = 0, revision = 0, start = now;
+    for (let k = 0; k < 14; k++) {
+      const how = pick(6);
+      if (how < 2 || !words.length) words.push(...Array.from({ length: 1 + pick(4) }, some));
+      else if (how === 2) words[words.length - 1] += ['s', '.', 'ning'][pick(3)];
+      else if (how === 3) words[pick(words.length)] = some();
+      else if (how === 4) words = words.slice(0, pick(words.length + 1));
+      const final = !pick(4);
+      sink.event({ tile: 'a', generation: 1, cue, revision: ++revision, kind: final ? 'final' : 'partial', start, end: now + (source === 'native' ? 3 : 0),
+        text: words.join(' '), source, spoken: 'es', shown: translated ? 'en' : 'es' });
+      assert.deepEqual(drawn(row), want, `case ${i}, step ${k}`);
+      for (let t = pick(6); t > 0; t--) { now += .25; s.tick(); assert.deepEqual(drawn(row), want, `case ${i}, step ${k}, later`); }
+      assert.equal(new Set(row.map((l) => l.id)).size, row.length);
+      if (final) { cue++; revision = 0; words = []; start = now; }
+    }
+  }
+});
