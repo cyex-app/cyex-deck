@@ -90,3 +90,16 @@ test('T4 a seek, an empty line and switching off leave nothing behind',()=>{
   f.send({...heard,generation:2,cue:4,start:50,end:51,text:'last'});
   f.state.sync(null);assert.equal(f.value,'');
 });
+test('V118-46 paused, all of the line shows, also what comes after the pause',()=>{
+  let paused=false,now=5,value='';
+  let sink!:Parameters<CaptionFeed['open']>[2];
+  const feed:CaptionFeed={open(_id,_request,s){sink=s;return ()=>{};},capabilities:()=>({languages:['en'],native:false,onDevice:true,translateToEnglish:true})};
+  const s=session(feed,'a',()=>now,text=>value=text,()=>{},()=>paused);
+  s.sync({source:'auto',spoken:'auto',show:'original'});
+  const say=(revision:number,text:string,shown='en')=>sink.event({tile:'a',generation:1,cue:1,revision,kind:'partial',start:4,end:5,text,source:'onDevice',spoken:'es',shown});
+  say(1,'he said that');assert.equal(value,'','one opinion only');
+  paused=true;s.tick();assert.equal(value,'he said that');
+  say(2,'he said this one');assert.equal(value,'he said this one');
+  paused=false;now=5.1;
+  say(3,'he said this one again');assert.equal(value,'he said this one','what showed stays');
+});
