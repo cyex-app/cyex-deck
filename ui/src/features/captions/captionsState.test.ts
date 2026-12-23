@@ -52,14 +52,15 @@ const heard = { source: 'onDevice', start: 1 } as const;
 test('T1 an unfinished line shows although its words are over',()=>{
   const f=fixture();f.state.sync(f.request);
   f.time(5);f.send({...heard,kind:'partial',end:4.8,text:'I think'});
-  assert.equal(f.value,'I think');
+  assert.equal(f.value,'I','the last word may be half (V118-36)');
+  f.time(5.71);assert.equal(f.value,'I think');
   f.time(6);f.send({...heard,kind:'partial',revision:2,end:5.9,text:'I think so'});
   f.time(9.9);assert.equal(f.value,'I think so');
   f.time(10.1);assert.equal(f.value,'','nothing more came: gone after 4 s');
 });
 test('T2 a finished line stays long enough to read, 2 to 6 s',()=>{
-  const f=fixture();f.state.sync(f.request);
   for(const [text,stay] of [['Yes.',2],['x'.repeat(60),4],['x'.repeat(400),6]] as const){
+    const f=fixture();f.state.sync(f.request);
     f.time(10);f.send({...heard,cue:text.length,end:9.8,text});
     f.time(10+stay-.05);assert.equal(f.value,text);
     f.time(10+stay+.05);assert.equal(f.value,'');
@@ -69,12 +70,12 @@ test('T3 a finished line moves up while the next one is spoken',()=>{
   const f=fixture();f.state.sync(f.request);
   f.time(10);f.send({...heard,end:9.8,text:'x'.repeat(60)});
   f.time(10.04);f.send({...heard,cue:2,kind:'partial',start:9.9,end:10,text:'And'});
-  assert.equal(f.value,'x'.repeat(60)+'\nAnd');
+  f.time(10.8);assert.equal(f.value,'x'.repeat(60)+'\nAnd');
   f.time(13);f.send({...heard,cue:2,revision:2,kind:'partial',start:9.9,end:12.9,text:'And then'});
-  f.time(14.1);assert.equal(f.value,'And then','read by now');
+  f.time(14.1);assert.equal(f.value,'x'.repeat(60)+'\nAnd then','stays while the next one is spoken (V118-36)');
   f.send({...heard,cue:2,revision:3,start:9.9,end:14,text:'And then he left.'});
   f.time(14.2);f.send({...heard,cue:3,kind:'partial',start:14.1,end:14.2,text:'So'});
-  assert.equal(f.value,'And then he left.\nSo','only the last finished line');
+  f.time(15);assert.equal(f.value,'And then he left.\nSo','only the last finished line');
 });
 test('T4 a seek, an empty line and switching off leave nothing behind',()=>{
   const f=fixture();f.state.sync(f.request);
@@ -82,6 +83,7 @@ test('T4 a seek, an empty line and switching off leave nothing behind',()=>{
   f.time(3);assert.equal(f.value,'','back before it was said');
   f.time(10);f.send({...heard,cue:2,start:9.9,end:10,text:'four five'});
   f.time(50);f.send({...heard,generation:2,cue:3,kind:'partial',start:49,end:50,text:'new place'});
+  f.time(50.8);
   assert.equal(f.value,'new place','no line from before the seek');
   f.send({...heard,generation:2,cue:3,revision:2,start:49,end:50,text:''});
   assert.equal(f.value,'');

@@ -14,7 +14,7 @@ export type Look = Geometry & CaptionRequest & {
 
 export const defaults: Look = {
   source: 'auto', spoken: 'auto', show: 'original',
-  place: { x: .5, y: 1 }, width: .76, maxLines: 2, align: 'center', font: 'app',
+  place: { x: .5, y: 1 }, width: .76, maxLines: 2, align: 'start', font: 'app',
   size: 1, weight: 600, color: '#ffffff', outline: 'thick', back: '#000000', backOpacity: 0, contrast: 'custom',
 };
 

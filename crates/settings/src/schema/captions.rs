@@ -115,7 +115,8 @@ impl Default for Captions {
             place: CaptionPlace::default(),
             width: 0.76,
             max_lines: 2.0,
-            align: CaptionAlign::Center,
+            // V118-36 Centred, every new word would push the whole line sideways.
+            align: CaptionAlign::Start,
             font: "app".into(),
             size: 1.0,
             weight: 600.0,

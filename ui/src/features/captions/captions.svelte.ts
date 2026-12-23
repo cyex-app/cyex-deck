@@ -1,18 +1,20 @@
 import type { CaptionEvent, CaptionFeed, CaptionRequest, CaptionStatus } from './contract.ts';
 import { defaults, draft, resolveLook, type Look } from './look.ts';
 import { options } from './menuModel.ts';
+import { REST, steady } from './steady.ts';
 
 /** Seconds an unfinished on-device line stays without news. */
 const QUIET = 4;
 /** Seconds a finished one stays: about 15 characters a second, 2 to 6 s. */
 const reading = (text: string) => Math.min(6, Math.max(2, text.length / 15));
 
-interface Line { event: CaptionEvent; until: number }
+interface Line { event: CaptionEvent; until: number; text: string; at: number; grow: ReturnType<typeof steady> }
 
 export function session(feed: CaptionFeed, tile: string, now: () => number,
     show: (value: string) => void, status: (s: CaptionStatus) => void) {
   let current: Line | undefined, unsubscribe: (() => void) | undefined;
-  /** The finished line before the current one, while there is still time to read it. */
+  /** The finished line before the current one. V118-36 On-device it stays as long as the current
+   *  one: going on its own would pull the line being spoken up. */
   let above: Line | undefined;
   let newest: CaptionEvent | undefined;
   let key = '', token = 0;
@@ -21,9 +23,10 @@ export function session(feed: CaptionFeed, tile: string, now: () => number,
   const until = (e: CaptionEvent) => e.source === 'native'
     ? e.end + (e.kind === 'final' ? 1.5 : 0)
     : Math.max(now(), e.end) + (e.kind === 'final' ? reading(e.text) : QUIET);
-  const text = (l: Line | undefined, t: number) => (l && t >= l.event.start && t <= l.until ? l.event.text : '');
+  const text = (l: Line | undefined, t: number) => (l && t >= l.event.start && t <= l.until ? l.text : '');
   function tick() {
-    const t = now();
+    const t = now(), c = current;
+    if (c?.event.kind === 'partial' && c.event.source !== 'native' && t - c.at >= REST) c.text = c.grow.rest();
     show([text(above, t), text(current, t)].filter(Boolean).join('\n'));
   }
   function clear() { current = above = undefined; show(''); }
@@ -52,8 +55,12 @@ export function session(feed: CaptionFeed, tile: string, now: () => number,
         newest = e;
         const was = current;
         if (was && (e.source === 'native' || e.generation !== was.event.generation)) above = undefined;
-        else if (was && e.cue !== was.event.cue) above = was.event.kind === 'final' && was.event.text ? was : undefined;
-        current = { event: e, until: until(e) };
+        else if (was && e.cue !== was.event.cue) above = was.event.kind === 'final' && was.event.text && was.until >= now() ? was : undefined;
+        const grow = was && was.event.cue === e.cue && was.event.generation === e.generation ? was.grow : steady();
+        const plain = e.source === 'native' || e.kind === 'final';
+        current = { event: e, until: until(e), at: now(), grow,
+          text: plain ? e.text : grow.next(e.text, !!e.shown && !!e.spoken && e.shown !== e.spoken) };
+        if (above) above.until = current.until = Math.max(above.until, current.until);
         tick();
       },
     });

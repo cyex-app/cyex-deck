@@ -4,6 +4,7 @@
   import { containRect } from '../player/videoRect';
   import { layout, reposition, resize, safeRect, clamp, type Grip } from './geometry';
   import { wrap } from './wrap';
+  import { rolled, rows, type Row } from './steady';
   import { gesture } from './drag';
   import { step } from './keys';
   import { adapt, brightness, colors } from './contrast';
@@ -46,6 +47,21 @@
     return wrap(cue,Math.floor(box.width)-18-border*2,box.lines,s=>context?.measureText(s).width ?? s.length*box.font);
   });
   const border = $derived(stroke(current.outline,box.font));
+  // V118-36 A line that moves up slides there, so the eye can follow it.
+  let before: string[] = [];
+  let shown = $state.raw<Row[]>([]);
+  $effect.pre(() => {
+    const now = lines;
+    untrack(()=>{ shown = rows(shown,now); });
+  });
+  $effect(() => {
+    const now = lines, up = rolled(before,now);
+    before = now;
+    if (!up || !button || adjusting || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const from = untrack(()=>box.lineHeight)*up;
+    for (const line of button.querySelectorAll(':scope > span:not(.handles)'))
+      line.animate([{transform:`translateY(${from}px)`},{transform:'none'}],{duration:180,easing:'cubic-bezier(.2,0,0,1)'});
+  });
 
   function finish(commit: boolean) {
     drag.end();
@@ -181,7 +197,7 @@
       style:--stroke={border+'px'} onpointerdown={down} onpointermove={move} onpointerup={end}
       onlostpointercapture={end} onpointercancel={end} onkeydown={key} oncontextmenu={(e)=>e.preventDefault()}
       onblur={()=>{if (!adjusting && !start && draft) finish(true);}}>
-      {#each lines as line}<span dir="auto">{line}</span>{/each}
+      {#each shown as row (row.id)}<span dir="auto">{#each row.words as w, i}{i ? ' ' : ''}<i class:still={adjusting} style:animation-delay={w.wait+'s'}>{w.text}</i>{/each}</span>{/each}
       <span class="handles"><CaptionHandles /></span>
     </button>
     {#if adjusting}
@@ -195,9 +211,14 @@
 
 <style>
   .bounds {position:absolute;inset:0;overflow:hidden;pointer-events:none;}
-  .cue {position:absolute;box-sizing:border-box;overflow:hidden;border:none;padding:4px 8px;
+  /* The line being spoken is always the lowest one. */
+  .cue {position:absolute;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;overflow:hidden;border:none;padding:4px 8px;
     border-radius:var(--r-control);pointer-events:auto;touch-action:none;cursor:move;user-select:none;}
   .cue > span:not(.handles) {display:block;white-space:pre;overflow:hidden;text-overflow:ellipsis;letter-spacing:normal;word-spacing:normal;padding:0 calc(var(--stroke) / 2);-webkit-text-stroke:var(--stroke) black;paint-order:stroke fill;}
+  .cue i {font-style:inherit;animation:word 200ms ease-out backwards;}
+  .cue i.still {animation:none;}
+  @keyframes word {from {opacity:0;}}
+  @media (prefers-reduced-motion:reduce) {.cue i {animation:none;}}
   .handles {visibility:hidden;}
   .cue:hover .handles,.cue:focus-visible .handles,.editing .handles {visibility:visible;}
   .actions {position:absolute;top:4px;left:50%;transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto;}
