@@ -110,6 +110,10 @@ pub fn start(app: &AppHandle) {
                 }
             }
             for e in batch.events {
+                if e.kind == "whisper" {
+                    crate::whispers::mock_incoming(&app, &e.event);
+                    continue;
+                }
                 crate::moderation::feeds::mock_event(&app, &e.channel, &e.kind, &e.event);
             }
         }
