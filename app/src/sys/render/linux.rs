@@ -2,8 +2,20 @@
 
 use std::sync::OnceLock;
 
+use super::after_hang::{self, On, State};
+
 /// V117-01 The switches `tune_renderer` set itself, for `--diagnose` and the debug report.
 static SET: OnceLock<Vec<&'static str>> = OnceLock::new();
+
+/// V118-29 What a hang needs to know later: set only when NVIDIA's own driver draws.
+static HANG: OnceLock<Hang> = OnceLock::new();
+struct Hang {
+    on: On,
+    /// This run is without the renderer because of the note.
+    by_note: bool,
+    /// It is without it at all.
+    off: bool,
+}
 
 /// L123 Turns WebKit's DMABUF renderer off when there is no GPU render node (see
 /// `dmabuf_off`). L137 Then NVIDIA's driver workarounds (`nvidia_switch`, V117-01
@@ -45,8 +57,50 @@ pub fn tune_renderer() {
             unsafe { std::env::set_var(var, "1") };
             set_here.push(var);
         }
+        // V118-29 Last: only when nobody chose anything about the renderer.
+        if let Some(on) = running() {
+            let by_note = after_hang::applies(noted(&on), set(super::DMABUF_OFF) || set_here.contains(&super::DMABUF_OFF));
+            if by_note {
+                eprintln!("render: a page hung before, so {}=1", super::DMABUF_OFF);
+                // SAFETY: as above, before any other thread exists.
+                unsafe { std::env::set_var(super::DMABUF_OFF, "1") };
+                set_here.push(super::DMABUF_OFF);
+            }
+            let off = std::env::var(super::DMABUF_OFF).is_ok_and(|v| v != "0");
+            let _ = HANG.set(Hang { on, by_note, off });
+        }
     }
     let _ = SET.set(set_here);
+}
+
+/// V118-29 The app and NVIDIA driver running now (`None`: the driver doesn't say).
+fn running() -> Option<On> {
+    let driver = std::fs::read_to_string("/sys/module/nvidia/version").ok()?.trim().to_owned();
+    Some(On { app: env!("CARGO_PKG_VERSION").into(), driver })
+}
+
+fn note_path() -> Option<std::path::PathBuf> {
+    Some(crate::sys::diag::logs_dir()?.join("after-hang.txt"))
+}
+
+fn noted(on: &On) -> Option<State> {
+    after_hang::read(&std::fs::read_to_string(note_path()?).ok()?, on)
+}
+
+/// V118-29 The watchdog ended a page that never answered. The log line about it, if this changes
+/// how the app starts next time.
+pub fn note_hang() -> Option<&'static str> {
+    let h = HANG.get()?;
+    let state = after_hang::after_hang(noted(&h.on), h.by_note, h.off)?;
+    let path = note_path()?;
+    std::fs::write(path, after_hang::write(state, &h.on)).ok()?;
+    after_hang::line(Some(state), false)
+}
+
+/// V118-29 For `--diagnose`, the debug report and the start log.
+pub fn after_hang_line() -> Option<&'static str> {
+    let h = HANG.get()?;
+    after_hang::line(noted(&h.on), h.by_note)
 }
 
 /// V118-18 The virtio feature bits of a render node's card (`None` for any other card).

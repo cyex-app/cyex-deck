@@ -561,6 +561,10 @@ fn after_the_end(seen: BTreeSet<u32>) {
     if !crate::sys::paint::WATCHES_PROCESS {
         return;
     }
+    // V118-29 The next start may go without WebKit's DMABUF renderer (NVIDIA's own driver).
+    if let Some(line) = crate::sys::render::note_hang() {
+        log(line);
+    }
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(2)).await;
         evidence("2 s after the end", seen.clone()).await;

@@ -5,10 +5,12 @@
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
+#[cfg(any(not(windows), test))]
+mod after_hang;
 
-pub use imp::tune_renderer;
+pub use imp::{note_hang, tune_renderer};
 #[cfg(not(windows))]
-pub use imp::workarounds;
+pub use imp::{after_hang_line, workarounds};
 /// WebKitGTK's switch for its DMABUF renderer: set to anything but `0`, the renderer is off.
 #[cfg(any(not(windows), test))]
 const DMABUF_OFF: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
