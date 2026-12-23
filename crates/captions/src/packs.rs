@@ -113,9 +113,9 @@ pub struct Pack {
 /// Offered languages, in menu order.
 pub const LANGUAGES: [&str; 3] = ["en", "es", "fr"];
 
-/// Most packs loaded at once. Two light packs already pass the 200-300 MB target (EN + ES is
-/// about 670 MiB); a third language waits until one is free.
-pub const MAX_LOADED: usize = 2;
+/// Most packs loaded at once: every light one of the beta (about 150 MB each since they are lean).
+/// One more, such as the accurate one beside them, is refused until one is free.
+pub const MAX_LOADED: usize = 3;
 
 const VAD_PIN: Pinned = Pinned {
     rel: VAD,
