@@ -101,6 +101,12 @@ fn runtime() {
 }
 
 fn main() {
+    // V118-17 Linux: the plugin scan run of `scan_ahead` below. Everything is set for it already.
+    if sys::media::scanned() {
+        return;
+    }
+    // V118-15 First of all: programs the app starts get the user's environment, not ours.
+    sys::child_env::remember();
     // L45 Before any thread: the web processes inherit the name their audio shows in the mixer.
     sys::audio::name_streams();
     // L167 And their way to the sound server: a link the app can cut while it doesn't answer.
@@ -123,6 +129,8 @@ fn main() {
     if debug_report::asked() {
         std::process::exit(debug_report::cli());
     }
+    // V118-17 Linux: GStreamer's plugin scan beside the start, not in the page at its first video.
+    sys::media::scan_ahead();
     sys::diag::log_start();
     // V111-25 A mocks build never runs on the real settings: without a test data folder it
     // stops before it reads or writes anything (an agent's test run once started without one).

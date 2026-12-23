@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 /// Read once: the libraries don't change while the app runs.
 pub fn low_latency_works() -> bool {
     static WORKS: OnceLock<bool> = OnceLock::new();
-    *WORKS.get_or_init(|| super::low_latency_stack(gstreamer_version(), Some(webkit_version())))
+    *WORKS.get_or_init(|| super::low_latency_stack(gstreamer_version().map(|(a, b, _)| (a, b)), Some(webkit_version())))
 }
 
 /// The WebKitGTK the app runs on (an AppImage's own or the system's).
@@ -21,7 +21,7 @@ fn webkit_version() -> (u32, u32) {
 
 /// The GStreamer WebKit plays with: the one its library pulled in (an AppImage finds its own
 /// through the binary's run path). `None` when it doesn't load.
-fn gstreamer_version() -> Option<(u32, u32)> {
+pub fn gstreamer_version() -> Option<(u32, u32, u32)> {
     type Version = unsafe extern "C" fn(*mut u32, *mut u32, *mut u32, *mut u32);
     // SAFETY: a valid C string; null on failure, checked before use.
     let handle = unsafe { libc::dlopen(c"libgstreamer-1.0.so.0".as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) };
@@ -39,12 +39,12 @@ fn gstreamer_version() -> Option<(u32, u32)> {
     let (mut major, mut minor, mut micro, mut nano) = (0, 0, 0, 0);
     // SAFETY: four valid out pointers.
     unsafe { version(&mut major, &mut minor, &mut micro, &mut nano) };
-    Some((major, minor))
+    Some((major, minor, micro))
 }
 
 /// L157 For `--diagnose`: GStreamer's full version and, for each name, its rank (`None` when the
 /// element isn't there), with this process's `GST_PLUGIN_FEATURE_RANK` applied. Starts
-/// GStreamer in this process (a registry scan), so only the diagnose run calls it. `None`
+/// GStreamer in this process (a registry scan), so only the diagnose and the scan run (V118-17) call it. `None`
 /// when GStreamer doesn't load or start.
 pub fn element_ranks(names: &[&str]) -> Option<(String, Vec<Option<u32>>)> {
     type Init = unsafe extern "C" fn(*mut i32, *mut *mut *mut libc::c_char, *mut *mut libc::c_void) -> i32;
@@ -106,6 +106,52 @@ pub fn element_ranks(names: &[&str]) -> Option<(String, Vec<Option<u32>>)> {
         })
         .collect();
     Some((version, ranks))
+}
+
+/// V118-17 The switch of the scan run (`scan_ahead`).
+const SCAN: &str = "--scan-media";
+static SCANNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// V118-17 Whether the scan run still goes; the first video waits for it (`mediaScan.ts`).
+pub fn scanning() -> bool {
+    SCANNING.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// V118-17 GStreamer scans its plugins once per registry file and plugin folder, in the page's
+/// main thread at its first video: 14 s from a cold hard disk, about 1 s from a warm one. The
+/// page stands still for it, and a hang restart in the middle threw the result away, so the
+/// next page began again. An AppImage scans on every start (its mount has a new name each
+/// time). So a run of this program with `--scan-media` does it at start, beside the window,
+/// with the environment the web processes get; with an up-to-date registry it ends in about
+/// 20 ms. Called after every switch of `main` is set.
+pub fn scan_ahead() {
+    use std::process::{Command, Stdio};
+    let Ok(exe) = std::env::current_exe() else { return };
+    let child = Command::new(exe).arg(SCAN).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    match child {
+        Ok(mut child) => {
+            use std::sync::atomic::Ordering::Release;
+            SCANNING.store(true, Release);
+            let waits = std::thread::Builder::new().name("media-scan".into()).spawn(move || {
+                let _ = child.wait();
+                SCANNING.store(false, Release);
+            });
+            if waits.is_err() {
+                SCANNING.store(false, Release);
+            }
+        }
+        Err(e) => eprintln!("media: no plugin scan ahead: {e}"),
+    }
+}
+
+/// V118-17 Whether this is the scan run; it has then done its work and `main` returns.
+pub fn scanned() -> bool {
+    let asked = std::env::args_os().nth(1).is_some_and(|a| a == SCAN);
+    if asked {
+        // Starting GStreamer brings the registry up to date and writes it.
+        let _ = element_ranks(&[]);
+    }
+    asked
 }
 
 /// L81 Sets `GST_PLUGIN_FEATURE_RANK` for the web processes (see `feature_ranks`). Called

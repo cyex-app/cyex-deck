@@ -26,5 +26,7 @@ export const systemIpc = {
   frame: (visible: boolean) => invoke<void>('system_frame', { visible }),
   /** L146 This page loads right after a hang restart: its players start held. */
   heldAfterHang: () => invoke<boolean>('system_held_after_hang'),
+  /** V118-17 Linux: resolves when the plugin scan at start is done (at once elsewhere). */
+  mediaReady: () => invoke<void>('system_media_ready'),
   openUpload: (url: string) => invoke<void>('upload_open_link', { url }),
 };

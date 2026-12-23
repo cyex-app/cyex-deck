@@ -1,7 +1,8 @@
 //! V117-04 A ping (sound, flash, pop-up) only for a line the user can find: its chat is open
 //! (a tab or a chat window), or it lands in a feed that shows somewhere (a feed tab, the Global
-//! mentions tab, a pop-out). Lines of rooms only the miner sits in went to a Mentions feed
-//! without a tab and still played the sound: a ping with nothing to see.
+//! mentions tab, a pop-out). V118-07 That second half is for Global mentions rows, which ask for
+//! every channel. A chat's own rules ping only where the chat is open ([`chat`]): with a Mentions
+//! tab, every room only the miner sits in used to ping for the user's words and regexes.
 
 use cyex_settings::Partition;
 use cyex_settings::schema::{FeedKind, Highlights, Tabs};
@@ -9,7 +10,13 @@ use tauri::{AppHandle, Manager};
 
 use crate::settings::Settings;
 
-/// Whether a line of `channel` (`room_id` when known) that goes to `routes` can be seen.
+/// V118-07 Whether the chat rules' match in `channel` may ping: only a chat the user has open.
+/// A room joined for the miner alone keeps its lines in the feeds, silently.
+pub fn chat(app: &AppHandle, channel: &str) -> bool {
+    super::tabbed::open(app, None, channel)
+}
+
+/// Whether a Global mentions line of `channel` (`room_id` when known) that goes to `routes` can be seen.
 pub fn visible(app: &AppHandle, channel: &str, room_id: Option<&str>, routes: &[String]) -> bool {
     if super::tabbed::open(app, room_id, channel) {
         return true;

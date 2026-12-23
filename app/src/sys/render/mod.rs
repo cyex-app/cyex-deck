@@ -18,6 +18,13 @@ const NV_EXPLICIT_SYNC_OFF: &str = "__NV_DISABLE_EXPLICIT_SYNC";
 /// V117-01 WebKitGTK's switch that keeps DMA-BUF out of its GL video sink's caps (`1` or `true`).
 #[cfg(any(not(windows), test))]
 const DMABUF_SINK_OFF: &str = "WEBKIT_GST_DMABUF_SINK_DISABLED";
+/// V118-08 WebKitGTK's switch for its GL video sink (only `1` counts): frames are converted and
+/// uploaded by the CPU, so nothing of GStreamer's GL upload runs.
+#[cfg(any(not(windows), test))]
+const GL_SINK_OFF: &str = "WEBKIT_GST_DISABLE_GL_SINK";
+/// V118-08 GStreamer's own switch for udmabuf in its GL upload, since 1.28.9 and 1.29.3 (any value counts).
+#[cfg(any(not(windows), test))]
+const UDMABUF_OFF: &str = "GST_DISABLE_UDMABUF";
 
 /// L123 Whether to turn WebKit's DMABUF renderer off: only when there is no GPU render node
 /// (`/dev/dri/renderD*`), so Mesa draws with llvmpipe, and the user hasn't set the variable
@@ -40,6 +47,28 @@ fn nvidia(cards: &[(String, Option<String>)]) -> bool {
     })
 }
 
+/// V118-14 A graphics card as `/sys/class/drm` shows it: NVIDIA's own driver or not, and
+/// whether a screen is connected to one of its outputs.
+#[cfg(any(not(windows), test))]
+struct Gpu {
+    nvidia: bool,
+    screen: bool,
+}
+
+/// V118-14 Whether NVIDIA's card only stands by, so none of its workarounds apply: a laptop in
+/// Ubuntu's or Mint's "on-demand" (or power saving) mode, all screens on the other card, and
+/// the app not sent to NVIDIA by hand (`offload`). `prime` is `/etc/prime-discrete`. Anything
+/// unclear counts as NVIDIA drawing, as before: without its workarounds the window can stay
+/// blank or the video green, with them needlessly on the page is drawn by the CPU.
+#[cfg(any(not(windows), test))]
+fn nvidia_stands_by(prime: Option<&str>, gpus: &[Gpu], offload: bool) -> bool {
+    let mode = prime.map(str::trim);
+    matches!(mode, Some("on-demand" | "off"))
+        && !offload
+        && gpus.iter().any(|g| !g.nvidia && g.screen)
+        && !gpus.iter().any(|g| g.nvidia && g.screen)
+}
+
 /// L137 The variable to set to `1` for NVIDIA's driver, or `None`: on X11 WebKit's DMABUF
 /// renderer off (blank or crashing windows), on Wayland the driver's explicit sync off
 /// (protocol errors that close the app). A value the user set wins, as in L123.
@@ -60,9 +89,23 @@ fn nvidia_switch(wayland: bool, dmabuf_set: bool, sync_set: bool) -> Option<&'st
 /// (avdec_h264) is copied into a linear udmabuf and handed on as DMA-BUF, which NVIDIA's
 /// driver imports for YUV only as an external texture (WebKit bug 260654: green). Without
 /// DMA-BUF in the sink's caps the frames go up as GL textures, as with 1.24.
+///
+/// V118-08 That switch alone left the picture green on 1.28.2 (the same tester, 0.1.16): the
+/// GL upload also offers the decoder a udmabuf pool, whatever the sink takes, and imports
+/// those frames itself. So by GStreamer's version: from 1.28.9 its own switch turns udmabuf
+/// off, and the 1.28 (and 1.29) before it go without the GL sink, at more CPU. Older ones have
+/// no udmabuf. A video switch the user set wins over all of them
+/// (`WEBKIT_GST_DISABLE_GL_SINK=0 cyex-deck` starts without ours).
 #[cfg(any(not(windows), test))]
-fn nvidia_video_switch(sink_set: bool) -> Option<&'static str> {
-    (!sink_set).then_some(DMABUF_SINK_OFF)
+fn nvidia_video_switches(gstreamer: Option<(u32, u32, u32)>, set: impl Fn(&str) -> bool) -> Vec<&'static str> {
+    if [DMABUF_SINK_OFF, GL_SINK_OFF, UDMABUF_OFF].into_iter().any(set) {
+        return Vec::new();
+    }
+    match gstreamer {
+        Some(v) if v >= (1, 29, 3) || ((1, 28, 9)..(1, 29, 0)).contains(&v) => vec![DMABUF_SINK_OFF, UDMABUF_OFF],
+        Some(v) if v >= (1, 28, 0) => vec![DMABUF_SINK_OFF, GL_SINK_OFF],
+        _ => vec![DMABUF_SINK_OFF],
+    }
 }
 
 /// V117-01 The `--diagnose` line for the switches the app set itself (`set` = their names), in
@@ -75,29 +118,51 @@ fn workaround_line(set: &[&str]) -> String {
             DMABUF_OFF => "web view without DMA-BUF renderer",
             NV_EXPLICIT_SYNC_OFF => "NVIDIA explicit sync off",
             DMABUF_SINK_OFF => "NVIDIA video without DMA-BUF (green picture fix)",
+            GL_SINK_OFF => "NVIDIA video without the GL sink (green picture fix for GStreamer 1.28)",
+            UDMABUF_OFF => "GStreamer without udmabuf (green picture fix)",
             other => other,
         })
         .collect();
     if words.is_empty() {
         "workarounds set by the app: none".into()
     } else {
-        format!("workarounds set by the app: {} (to undo one, start with its switch set to 0)", words.join(", "))
+        format!("workarounds set by the app: {} (to undo a video one, start with WEBKIT_GST_DISABLE_GL_SINK=0; any other, with its switch set to 0)", words.join(", "))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        DMABUF_OFF, DMABUF_SINK_OFF, NV_EXPLICIT_SYNC_OFF, dmabuf_off, nvidia, nvidia_switch, nvidia_video_switch,
+        DMABUF_OFF, DMABUF_SINK_OFF, GL_SINK_OFF, NV_EXPLICIT_SYNC_OFF, UDMABUF_OFF, dmabuf_off, nvidia, nvidia_stands_by, nvidia_switch,
+        nvidia_video_switches,
         workaround_line,
     };
 
     #[test]
     fn v117_01_nvidia_keeps_dmabuf_out_of_the_video_sink_unless_the_user_set_it() {
-        assert_eq!(nvidia_video_switch(false), Some(DMABUF_SINK_OFF));
+        assert_eq!(nvidia_video_switches(Some((1, 24, 2)), |_| false), [DMABUF_SINK_OFF]);
         assert_eq!(DMABUF_SINK_OFF, "WEBKIT_GST_DMABUF_SINK_DISABLED");
         // Theirs wins: `WEBKIT_GST_DMABUF_SINK_DISABLED=0` turns the fix off.
-        assert_eq!(nvidia_video_switch(true), None);
+        assert!(nvidia_video_switches(Some((1, 24, 2)), |s| s == DMABUF_SINK_OFF).is_empty());
+    }
+
+    /// The Mint tester: GStreamer 1.28.2, 0.1.16 with the switch above, still green.
+    #[test]
+    fn v118_08_gstreamer_1_28_needs_more_than_the_dmabuf_switch() {
+        let on = |v| nvidia_video_switches(v, |_| false);
+        assert_eq!((GL_SINK_OFF, UDMABUF_OFF), ("WEBKIT_GST_DISABLE_GL_SINK", "GST_DISABLE_UDMABUF"));
+        for v in [(1, 28, 0), (1, 28, 2), (1, 28, 8), (1, 29, 1), (1, 29, 2)] {
+            assert_eq!(on(Some(v)), [DMABUF_SINK_OFF, GL_SINK_OFF], "{v:?}");
+        }
+        for v in [(1, 28, 9), (1, 28, 12), (1, 29, 3), (1, 30, 0), (2, 0, 0)] {
+            assert_eq!(on(Some(v)), [DMABUF_SINK_OFF, UDMABUF_OFF], "{v:?}");
+        }
+        for v in [None, Some((1, 22, 0)), Some((1, 26, 11))] {
+            assert_eq!(on(v), [DMABUF_SINK_OFF], "{v:?}");
+        }
+        for theirs in [DMABUF_SINK_OFF, GL_SINK_OFF, UDMABUF_OFF] {
+            assert!(nvidia_video_switches(Some((1, 28, 2)), |s| s == theirs).is_empty(), "{theirs}");
+        }
     }
 
     #[test]
@@ -105,7 +170,8 @@ mod tests {
         assert_eq!(workaround_line(&[]), "workarounds set by the app: none");
         let line = workaround_line(&[NV_EXPLICIT_SYNC_OFF, DMABUF_SINK_OFF]);
         assert!(line.contains("NVIDIA explicit sync off, NVIDIA video without DMA-BUF"), "{line}");
-        assert!(!line.contains("WEBKIT_"), "{line}");
+        // The names stay in words; only the hint on undoing them names a switch.
+        assert!(!line.split(" (to undo").next().unwrap_or_default().contains("WEBKIT_"), "{line}");
         assert!(workaround_line(&[DMABUF_OFF]).contains("web view without DMA-BUF renderer"));
     }
 
@@ -135,6 +201,23 @@ mod tests {
         assert!(!nvidia(&[card("0x10de\n", None)]));
         assert!(!nvidia(&[card("0x1002\n", Some("amdgpu"))]));
         assert!(!nvidia(&[]));
+    }
+
+    #[test]
+    fn v118_14_a_hybrid_laptop_keeps_gpu_drawing_while_nvidia_stands_by() {
+        let gpu = |nvidia, screen| super::Gpu { nvidia, screen };
+        let laptop = [gpu(false, true), gpu(true, false)];
+        assert!(nvidia_stands_by(Some("on-demand\n"), &laptop, false));
+        assert!(nvidia_stands_by(Some("off"), &laptop, false));
+        // NVIDIA mode, sent to NVIDIA by hand, or a system that doesn't say: as before.
+        assert!(!nvidia_stands_by(Some("on"), &laptop, false));
+        assert!(!nvidia_stands_by(Some("on-demand"), &laptop, true));
+        assert!(!nvidia_stands_by(None, &laptop, false));
+        // A screen on the NVIDIA card (a desktop with both, or an external one), or none seen.
+        assert!(!nvidia_stands_by(Some("on-demand"), &[gpu(false, true), gpu(true, true)], false));
+        assert!(!nvidia_stands_by(Some("on-demand"), &[gpu(false, false), gpu(true, true)], false));
+        assert!(!nvidia_stands_by(Some("on-demand"), &[gpu(false, false), gpu(true, false)], false));
+        assert!(!nvidia_stands_by(Some("on-demand"), &[gpu(true, false)], false));
     }
 
     #[test]

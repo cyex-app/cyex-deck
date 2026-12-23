@@ -652,8 +652,8 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
         crate::feeds::activity::seen(app, channel, m);
     }
     for (m, outcome) in outcomes {
-        // V117-04 Not for a line nobody can find (a room only the miner sits in, a feed without a tab).
-        if outcome.pings() && !muted && super::ping::visible(app, channel, None, &outcome.routes) {
+        // V118-07 Only a chat the user has open (never a room only the miner sits in).
+        if outcome.pings() && !muted && super::ping::chat(app, channel) {
             mention::notify(app, channel, &m, &outcome, false);
             // V117-16 Its Global mentions copy still shows, but doesn't ping again.
             super::global::chat_pinged(app, &m.id);

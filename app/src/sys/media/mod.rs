@@ -5,9 +5,9 @@
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
 
-pub use imp::{low_latency_works, tune_decoders};
+pub use imp::{low_latency_works, scan_ahead, scanned, scanning, tune_decoders};
 #[cfg(not(windows))]
-pub use imp::element_ranks;
+pub use imp::{element_ranks, gstreamer_version};
 
 /// L153 The oldest media stack Twitch's low latency is used on: GStreamer 1.24 with WebKitGTK
 /// 2.52 (Ubuntu 24.04's, played clean). Low latency appends the segment still being made in

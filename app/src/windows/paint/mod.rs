@@ -6,6 +6,8 @@
 //! - F02 The main page pings once a second from an animation frame (`ui/src/lib/frameWatch.ts`).
 //!   No ping for 3 s while the window is shown and the page still answers: nudge. Still
 //!   none 3 s later: reload, at most once per 2 min.
+//! - V118-10 The browser process ended (WebView2 can't come back from that in the same run), or
+//!   a restarted page still doesn't answer: the app starts itself again (`relaunch`).
 //! - F03 Display, DPI, resume, monitor-on and unlock: every window is nudged after 500 ms.
 //!
 //! Each step goes to stderr and to `logs\paint.log` in the local data folder.
@@ -21,16 +23,19 @@ use crate::sys::paint::{Failure, Notice};
 
 mod decide;
 mod log;
+mod relaunch;
+
+pub use relaunch::{Show, resume, retry_start};
 
 #[allow(unused_imports)] // the module's public names, as before the split
 pub use decide::{Gate, HUNG, Page, RELOAD_GAP, RETRY, RateLimit, STALL, Step, decide, hung, stalled};
-use decide::{LOAD_GRACE, disk_wait, held_after, hung_wait, may_restart, next_streak, process_hung, skipped_reload};
+use decide::{LOAD_GRACE, disk_wait, held_after, hung_wait, may_restart, next_streak, process_hung, restart_app, skipped_reload};
 use log::log;
 
 /// A hidden page in the foreground window is nudged at most this often (never reloaded).
 const HIDDEN_GAP: Duration = Duration::from_secs(60);
 /// A page that crashed or hung reloads at most this often.
-const CRASH_GAP: Duration = Duration::from_secs(10);
+const CRASH_GAP: Duration = Duration::from_secs(5);
 /// Display and power changes settle this long before the nudge.
 const SETTLE: Duration = Duration::from_millis(500);
 const TICK: Duration = Duration::from_secs(1);
@@ -49,6 +54,22 @@ struct Entry {
     skipped_nudges: RateLimit,
     /// The stall (its `frame`) already logged as unanswered.
     unanswered: Option<Instant>,
+    /// V118-10 Hang restarts since its last frame.
+    hang_restarts: u32,
+}
+
+impl Entry {
+    fn new(now: Instant, visible: bool) -> Self {
+        Self {
+            page: Page::fresh(now, visible),
+            gate: Gate::default(),
+            reloads: RateLimit::new(RELOAD_GAP),
+            hidden_nudges: RateLimit::new(HIDDEN_GAP),
+            skipped_nudges: RateLimit::new(RELOAD_GAP),
+            unanswered: None,
+            hang_restarts: 0,
+        }
+    }
 }
 
 pub struct Paint {
@@ -57,6 +78,8 @@ pub struct Paint {
     /// Webviews with the `ProcessFailed` handler.
     attached: Mutex<HashSet<String>>,
     crash_reloads: Mutex<HashMap<String, RateLimit>>,
+    /// V118-10 Webviews with a crash reload waiting for its turn.
+    reload_waits: Mutex<HashSet<String>>,
     nudge_round: AtomicU64,
     asleep: AtomicBool,
     monitor_off: AtomicBool,
@@ -101,6 +124,7 @@ impl Default for Paint {
             pages: Mutex::default(),
             attached: Mutex::default(),
             crash_reloads: Mutex::default(),
+            reload_waits: Mutex::default(),
             nudge_round: AtomicU64::default(),
             asleep: AtomicBool::default(),
             monitor_off: AtomicBool::default(),
@@ -138,6 +162,34 @@ pub fn init(app: &AppHandle) {
 /// V110-F03 The main window hears about the monitor and the session.
 pub fn watch(main: &WebviewWindow) {
     crate::sys::paint::watch_display(main);
+    let app = main.app_handle().clone();
+    crate::sys::paint::on_input(main, move || {
+        let Some(state) = app.try_state::<Paint>() else { return };
+        if let Some(e) = lock(&state.pages).get_mut(super::MAIN) {
+            e.page.touched(Instant::now());
+        }
+    });
+}
+
+/// V118-12 V118-13 A window of ours got the focus (Linux; Windows tells unlocks reliably).
+pub fn focused(app: &AppHandle, label: &str) {
+    if crate::sys::paint::WATCHES_PROCESS
+        && let Some(state) = app.try_state::<Paint>()
+    {
+        got_focus(&state, label, Instant::now());
+    }
+}
+
+/// V118-13 No window gets the focus behind a lock screen: a locker that never told logind of
+/// the unlock (hyprlock, swaylock) left the watchdog off for the rest of the run.
+fn got_focus(state: &Paint, label: &str, now: Instant) {
+    if state.locked.swap(false, Ordering::Relaxed) {
+        log("focus while locked: unlocked");
+        touch_all(state);
+    }
+    if let Some(e) = lock(&state.pages).get_mut(label) {
+        e.page.touched(now);
+    }
 }
 
 /// V110-F01 The `ProcessFailed` handler, once per webview.
@@ -155,26 +207,62 @@ pub fn attach(webview: &Webview) {
 fn failed(app: &AppHandle, label: &str, kind: Failure, reason: i32, code: i32) {
     log(&format!("{label}: process failed: {kind:?} (reason {reason}, exit code {code})"));
     match kind {
+        // V118-11 WebKitGTK says so after 3 s without an answer, also for a page that is only busy
+        // and for a sign-in or checkout page being filled in: logged only, the watchdog restarts
+        // a real hang after its own waits.
+        Failure::Unresponsive if crate::sys::paint::WATCHES_PROCESS => {}
         Failure::RenderExited | Failure::Unresponsive => {
             let Some(state) = app.try_state::<Paint>() else { return };
-            let allowed = lock(&state.crash_reloads)
-                .entry(label.to_owned())
-                .or_insert(RateLimit::new(CRASH_GAP))
-                .take(Instant::now());
-            match app.get_webview_window(label) {
-                Some(w) if allowed => {
-                    log(&format!("{label}: reload"));
-                    if let Err(e) = w.reload() {
-                        log(&format!("{label}: reload failed: {e}"));
-                    }
-                }
-                Some(_) => log(&format!("{label}: reload skipped (one ran under {} s ago)", CRASH_GAP.as_secs())),
-                None => {}
+            let wait = {
+                let mut reloads = lock(&state.crash_reloads);
+                let limit = reloads.entry(label.to_owned()).or_insert(RateLimit::new(CRASH_GAP));
+                let now = Instant::now();
+                if limit.take(now) { None } else { Some(limit.left(now)) }
+            };
+            match wait {
+                None => crash_reload(app, label),
+                Some(wait) => reload_later(app, label, wait),
             }
         }
+        // The sign-in windows have browser processes of their own; the main window's is the app's.
+        Failure::BrowserExited if label == super::MAIN => relaunch::restart(app, "WebView2's browser process ended"),
+        Failure::BrowserExited => {}
         Failure::GpuExited => nudge_soon(app, "gpu process exited"),
         Failure::Other(_) => {}
     }
+}
+
+fn crash_reload(app: &AppHandle, label: &str) {
+    let Some(w) = app.get_webview_window(label) else { return };
+    log(&format!("{label}: reload"));
+    if let Err(e) = w.reload() {
+        log(&format!("{label}: reload failed: {e}"));
+    }
+}
+
+/// V118-10 A page that died again right after its reload: nothing else brings it back (a dead
+/// page answers no script, so the watchdog only waits), so its next reload runs when it may.
+fn reload_later(app: &AppHandle, label: &str, wait: Duration) {
+    let Some(state) = app.try_state::<Paint>() else { return };
+    if !lock(&state.reload_waits).insert(label.to_owned()) {
+        return;
+    }
+    log(&format!("{label}: reload in {} ms (one ran under {} s ago)", wait.as_millis(), CRASH_GAP.as_secs()));
+    let (app, label) = (app.clone(), label.to_owned());
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(wait).await;
+        let Some(state) = app.try_state::<Paint>() else { return };
+        lock(&state.reload_waits).remove(&label);
+        if let Some(l) = lock(&state.crash_reloads).get_mut(&label) {
+            l.take(Instant::now());
+        }
+        // Back by itself meanwhile (a hang that passed, the user's own reload).
+        if let Some(w) = app.get_webview_window(&label)
+            && crate::sys::run_script(&w, "1").await.is_none()
+        {
+            crash_reload(&app, &label);
+        }
+    });
 }
 
 /// A page (re)loads: its pings count again after `LOAD_GRACE`.
@@ -213,21 +301,12 @@ pub fn frame(app: &AppHandle, label: &str, visible: bool) {
         Some(e) => {
             restart(&mut e.page, now);
             e.page.visible = true;
+            e.hang_restarts = 0;
         }
         // A late ping for a window that closed doesn't bring its entry back.
         None if app.get_webview_window(label).is_none() => {}
         None => {
-            pages.insert(
-                label.to_owned(),
-                Entry {
-                    page: Page::fresh(now, visible),
-                    gate: Gate::default(),
-                    reloads: RateLimit::new(RELOAD_GAP),
-                    hidden_nudges: RateLimit::new(HIDDEN_GAP),
-                    skipped_nudges: RateLimit::new(RELOAD_GAP),
-                    unanswered: None,
-                },
-            );
+            pages.insert(label.to_owned(), Entry::new(now, visible));
         }
     }
 }
@@ -337,7 +416,7 @@ async fn watchdog(app: AppHandle) {
             touch_all(&state);
         }
         last = now;
-        if crate::sys::paint::RESTARTS_HUNG {
+        if crate::sys::paint::WATCHES_PROCESS {
             watch_process(&app, &state).await;
             check(&app, &state, now).await;
             // L145 The scripts to a hung page wait up to 2 s each: that time isn't sleep.
@@ -452,7 +531,7 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
 
 /// L146 Whether a page loading now starts its players held (a hang restart ran just before).
 pub fn held_after_hang(app: &AppHandle) -> bool {
-    app.try_state::<Paint>().is_some_and(|s| {
+    crate::sys::paint::WATCHES_PROCESS && app.try_state::<Paint>().is_some_and(|s| {
         let (last, prev) = (*lock(&s.last_restart), *lock(&s.prev_restart));
         held_after(last, prev, s.sound_stalled.load(Ordering::Relaxed), Instant::now())
     })
@@ -473,6 +552,7 @@ fn gate(app: &AppHandle, state: &Paint, label: &str) -> Option<Gate> {
         suspended: relaxed(&state.asleep) || relaxed(&state.monitor_off) || relaxed(&state.locked),
         dragging: relaxed(&state.dragging),
         foreground: crate::sys::paint::foreground(&window),
+        wayland: crate::sys::paint::on_wayland(),
     })
 }
 
@@ -491,6 +571,8 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
             // Shown again or brought to the front: a fresh start, not a stall.
             if (e.gate.minimized && !g.minimized) || (!e.gate.foreground && g.foreground && !e.page.visible) {
                 restart(&mut e.page, now);
+                // V118-12 On Wayland this is the window getting the focus.
+                e.page.touched(now);
             }
             e.gate = g;
             stalled(&e.page, &g, now)
@@ -502,6 +584,7 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
         let answered = crate::sys::run_script(&w, "1").await.is_some();
         let at = Instant::now();
         let mut restart_hung = false;
+        let mut restart_app_now = false;
         let step = {
             let mut pages = lock(&state.pages);
             let Some(e) = pages.get_mut(&label) else { continue };
@@ -518,9 +601,13 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
                     }
                     // L133 WebKitGTK may never report the hang: after `HUNG`, end its web process and load the page again.
                     let on_disk = disk_wait(state.on_disk.load(Ordering::Relaxed), at.saturating_duration_since(e.page.frame));
-                    if !answered && crate::sys::paint::RESTARTS_HUNG && hung(&e.page, &e.gate, at, hung_wait_now(state, at)) && !on_disk && may_restart_now(state, at) {
+                    let restarts = !answered && crate::sys::paint::RESTARTS_HUNG;
+                    if restarts && !crate::sys::paint::WATCHES_PROCESS && restart_app(e.hang_restarts, &e.page, &e.gate, at) {
+                        restart_app_now = true;
+                    } else if restarts && hung(&e.page, &e.gate, at, hung_wait_now(state, at)) && !on_disk && may_restart_now(state, at) {
                         log(&format!("{label}: no answer for {quiet} ms: restart the page ({})", crate::sys::script_note()));
                         e.page = Page::fresh(at + LOAD_GRACE, true);
+                        e.hang_restarts += 1;
                         restart_hung = true;
                     }
                     Step::None
@@ -552,6 +639,12 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
                 }
             }
         };
+        if restart_app_now {
+            log(&format!("{label}: still no answer after its restart: ending WebView2"));
+            crate::sys::paint::end_browser(&w).await;
+            relaunch::restart(app, "WebView2 doesn't answer");
+            continue;
+        }
         if restart_hung {
             restarted(state, at);
             log(&format!("{label}: ending its web process (restart request)"));
@@ -593,4 +686,24 @@ pub fn dev(app: &AppHandle, action: &str) -> serde_json::Value {
         .collect();
     let t = lock(&state.test);
     serde_json::json!({ "nudges": t.nudges, "reloads": t.reloads, "pages": pages })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v118_13_focus_ends_a_lock_nobody_ended() {
+        let state = Paint::default();
+        let t0 = Instant::now();
+        frame_entry(&state, t0);
+        state.locked.store(true, Ordering::Relaxed);
+        got_focus(&state, super::super::MAIN, t0 + Duration::from_secs(1));
+        assert!(!state.locked.load(Ordering::Relaxed));
+        assert!(lock(&state.pages)[super::super::MAIN].page.input.is_some());
+    }
+
+    fn frame_entry(state: &Paint, at: Instant) {
+        lock(&state.pages).insert(super::super::MAIN.to_owned(), Entry::new(at, true));
+    }
 }

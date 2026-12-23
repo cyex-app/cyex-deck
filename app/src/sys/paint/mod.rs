@@ -4,7 +4,7 @@
 
 /// What a webview's `ProcessFailed` said (V110-F01).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(windows), allow(dead_code))] // GpuExited is built by WebView2 only; WebKit has no GPU notice (L16).
+#[cfg_attr(not(windows), allow(dead_code))] // GpuExited and BrowserExited are built by WebView2 only; WebKit has no such notice (L16).
 pub enum Failure {
     /// The page's renderer crashed or was ended.
     RenderExited,
@@ -12,7 +12,9 @@ pub enum Failure {
     Unresponsive,
     /// The GPU process went away (WebView2 starts a new one).
     GpuExited,
-    /// Anything else (browser, utility, frame renderer…): logged only.
+    /// WebView2's browser process ended: every window's page is gone for good (V118-10).
+    BrowserExited,
+    /// Anything else (utility, frame renderer…): logged only.
     Other(i32),
 }
 
@@ -135,7 +137,7 @@ pub use imp::hang_note;
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
 
-pub use imp::{ENGINE, RESTARTS_HUNG, foreground, nudge, on_process_failed, painting, restart_hung, shown, watch_display, web_process_on_disk};
+pub use imp::{ENGINE, RESTARTS_HUNG, WATCHES_PROCESS, end_browser, foreground, nudge, on_input, on_process_failed, on_wayland, painting, restart_hung, shown, watch_display, web_process_on_disk};
 #[cfg(windows)]
 pub use imp::on_message;
 

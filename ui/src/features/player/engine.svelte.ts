@@ -59,6 +59,11 @@ import { playRefusal, shownOf, StallWatch, type WatchCounts } from './stallWatch
 import { isTorn, tornDue, tornStart } from './torn';
 import { rec } from '../../lib/debugRecord.svelte';
 import { hostKind } from './hostKind';
+import { scanGate } from './mediaScan';
+import { systemIpc } from '../../ipc/system';
+
+/** V118-17 One question for all players of this page. */
+const pluginScan = scanGate(() => systemIpc.mediaReady());
 
 let hlsModule: Promise<typeof HlsType> | null = null;
 
@@ -668,6 +673,13 @@ export class Engine {
     const known = soundGate.known();
     if (known) {
       await known;
+      if (this.session !== session || this.gone) return;
+    }
+    // V118-17 Nor while the plugin scan at start still runs: the page would stand still for its own.
+    const scan = platform.os === 'linux' ? pluginScan.wait() : undefined;
+    if (scan) {
+      this.waiting = true;
+      await scan;
       if (this.session !== session || this.gone) return;
     }
     // L148 A new source tears the old player down: not while the sound server doesn't answer.

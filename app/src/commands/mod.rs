@@ -519,6 +519,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         system::system_trim_memory,
         system::system_frame,
         system::system_held_after_hang,
+        system::system_media_ready,
         #[cfg(feature = "mocks")]
         system::dev_paint,
         #[cfg(feature = "mocks")]
