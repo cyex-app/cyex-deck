@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { StreamLoader } from './fmp4Stream.ts';
-import {
+import { Patience,
   beforeStart,
   behindLive,
   broadcastLatency,
@@ -270,4 +270,26 @@ test('V116-41 a hung live segment is asked again after 2,5 s (low latency) or 4 
   assert.ok((low?.maxTimeToFirstByteMs ?? 0) * ((low?.timeoutRetry?.maxNumRetry ?? 0) + 1) >= 10_000);
   // The replay and rewind keep their own policies.
   assert.equal('fragLoadPolicy' in dvrConfig(30), false);
+});
+
+test('V118-51 a slow line gets more time at each try, a hung request is still asked again fast', () => {
+  const p = new Patience(2500);
+  // What hls.js reads for each load.
+  const policy = liveFragPolicy(true, p).default;
+  const limit = () => ({ ...policy }).maxTimeToFirstByteMs;
+  assert.equal(limit(), 2500);
+  // Every segment answers after 3 s: the second try has the time.
+  p.timedOut();
+  assert.equal(limit(), 5000);
+  p.timedOut();
+  assert.equal(limit(), 10_000);
+  p.timedOut();
+  assert.equal(limit(), 10_000, 'never past the 10 s it was before V116-41');
+  // It came, but late: the next one keeps the time.
+  p.came(3000);
+  assert.equal(limit(), 10_000);
+  // Quick again (one hung request): back to asking again after 2,5 s.
+  p.came(120);
+  assert.equal(limit(), 2500);
+  assert.equal(liveFragPolicy(false).default.maxTimeToFirstByteMs, 4000);
 });

@@ -14,7 +14,7 @@ import { platform, steersSpeed } from '../../lib/platform';
 import { settings } from '../../lib/settings.svelte';
 import { Away, awayMs, outOfSight } from './away';
 import { GRAPH_EVENT, graphDelay } from './gain';
-import { behindLive, broadcastLatency, dvrConfig, addAhead, type Ahead, EDGE_SNAPS, EDGE_WINDOW_MS, edgeJump, liveConfig, liveGain, shiftAheads, liveState, maxLatency, needsLiveSeek, PAUSE_STOP_MS, pausedBehind, rangeEnd } from './liveEdge';
+import { behindLive, broadcastLatency, dvrConfig, addAhead, type Ahead, LIVE_FIRST_BYTE_MS, Patience, EDGE_SNAPS, EDGE_WINDOW_MS, edgeJump, liveConfig, liveGain, shiftAheads, liveState, maxLatency, needsLiveSeek, PAUSE_STOP_MS, pausedBehind, rangeEnd } from './liveEdge';
 import { MANIFEST_POLICY } from './recheck';
 import { failReason, networkFailure } from './failReason';
 import {
@@ -152,6 +152,8 @@ export class Engine {
   /** V116-40 Stalls for `logs\player.log`; what it read before one. */
   private readonly stallLog = new StallLog();
   private lastAhead = Number.NaN;
+  /** V118-51 How long a segment may send nothing; kept across loads, the line stays the same. */
+  private readonly patience: Patience;
   private endSn: number | null = null;
   /** V116-40 This load has played: a `waiting` from now on is a stall, not the start. */
   private played = false;
@@ -248,6 +250,7 @@ export class Engine {
     private readonly live: boolean,
     private readonly lowLatency: boolean,
   ) {
+    this.patience = new Patience(lowLatency ? LIVE_FIRST_BYTE_MS.low : LIVE_FIRST_BYTE_MS.normal);
     const on = (name: string, f: () => void) => video.addEventListener(name, f);
     const set = {
       play: () => {
@@ -787,6 +790,7 @@ export class Engine {
       this.lastErr = `${d.details}${d.error?.message ? `: ${d.error.message}` : ''}`.slice(0, 160);
       // V116-42 Host kind and status only, never the address.
       rec('player-error', { type: d.type, details: d.details, fatal: d.fatal, status: d.response?.code ?? 0, host: hostKind(d.frag?.url ?? d.url ?? '') });
+      if (this.hls === hls && d.details === Hls.ErrorDetails.FRAG_LOAD_TIMEOUT) this.patience.timedOut();
       this.watchError(Hls, d);
       this.onError(Hls, d);
     });
@@ -799,6 +803,7 @@ export class Engine {
     hls.on(Hls.Events.FRAG_LOADED, (_, d) => {
       // V116-40 First byte and whole load (ms) of the last segments, for the stall log.
       const l = d.frag.stats.loading;
+      if (this.hls === hls) this.patience.came(l.first - l.start);
       if (this.liveSrc && this.hls === hls && typeof d.frag.sn === 'number') this.stallLog.frag({ sn: d.frag.sn, ttfb: l.first - l.start, load: l.end - l.start });
       if (!this.erred || this.hls !== hls) return;
       this.erred = false;
@@ -856,7 +861,7 @@ export class Engine {
     if (this.dvr) return { ...common, lowLatencyMode: false, ...dvrConfig(this.startAt) };
     // V1061-01 No hls.js catch-up rate: it does nothing without low latency mode (Q14 a). V108-LL2
     // steers the speed itself (steer.ts).
-    return { ...common, lowLatencyMode: false, ...liveConfig(this.lowLatency) };
+    return { ...common, lowLatencyMode: false, ...liveConfig(this.lowLatency, this.patience) };
   }
 
   private apply(smooth: boolean): void {

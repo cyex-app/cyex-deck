@@ -113,7 +113,7 @@ export function pausedBehind(atPause: number | null, pausedMs: number): number |
 }
 
 /** The live part of the hls.js config (today's values). */
-export function liveConfig(lowLatency: boolean): Partial<HlsConfig> {
+export function liveConfig(lowLatency: boolean, patience?: Patience): Partial<HlsConfig> {
   const c: Partial<HlsConfig> = {
     // Segments still being made sit at the end: start two from the end.
     // V108-LL5 hls.js never syncs closer than one EXT-X-TARGETDURATION from the listed end; with
@@ -124,7 +124,7 @@ export function liveConfig(lowLatency: boolean): Partial<HlsConfig> {
     backBufferLength: 10,
     maxBufferLength: 12,
     maxMaxBufferLength: 20,
-    fragLoadPolicy: liveFragPolicy(lowLatency),
+    fragLoadPolicy: liveFragPolicy(lowLatency, patience),
   };
   // V108-LL3 Low latency plays the segment still being made as it arrives (progressive.ts):
   // Twitch's newest frames show about a second sooner. Rewind, replay and VODs load whole.
@@ -140,10 +140,47 @@ export function liveConfig(lowLatency: boolean): Partial<HlsConfig> {
 export const LIVE_FIRST_BYTE_MS = { low: 2500, normal: 4000 } as const;
 export const LIVE_TIMEOUT_TRIES = 3;
 
-export function liveFragPolicy(lowLatency: boolean): HlsConfig['fragLoadPolicy'] {
+/** V118-51 The longest wait for a first byte: hls.js's own, and ours before V116-41. */
+export const FIRST_BYTE_MAX_MS = 10_000;
+
+/** V118-51 How long the next segment may send nothing. Asking again starts the wait over: on a line
+ *  (or a PC) where every answer takes 3 s, no segment ever came within 2,5 s; hls.js then jumped to
+ *  the edge, went through the qualities and stood for 20 s and more. So each try that got nothing
+ *  doubles the time for the next, and an answer well within the first limit sets it back: one hung
+ *  request is still asked again after 2,5 s. */
+export class Patience {
+  private late = 0;
+  private readonly first: number;
+
+  constructor(first: number) {
+    this.first = first;
+  }
+
+  get ms(): number {
+    return Math.min(FIRST_BYTE_MAX_MS, this.first * 2 ** this.late);
+  }
+
+  /** A segment sent nothing in time. */
+  timedOut(): void {
+    this.late = Math.min(this.late + 1, 4);
+  }
+
+  /** A segment came, its first byte after `ms`. */
+  came(ms: number): void {
+    if (ms <= this.first * 0.8) this.late = 0;
+  }
+}
+
+export function liveFragPolicy(
+  lowLatency: boolean,
+  patience = new Patience(lowLatency ? LIVE_FIRST_BYTE_MS.low : LIVE_FIRST_BYTE_MS.normal),
+): HlsConfig['fragLoadPolicy'] {
   return {
     default: {
-      maxTimeToFirstByteMs: lowLatency ? LIVE_FIRST_BYTE_MS.low : LIVE_FIRST_BYTE_MS.normal,
+      // Read by hls.js at every load.
+      get maxTimeToFirstByteMs() {
+        return patience.ms;
+      },
       // A 2 s segment that trickles in for 20 s is as good as gone.
       maxLoadTimeMs: 20_000,
       timeoutRetry: { maxNumRetry: LIVE_TIMEOUT_TRIES, retryDelayMs: 0, maxRetryDelayMs: 0 },
