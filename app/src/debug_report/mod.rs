@@ -179,7 +179,7 @@ fn sample_loop(run: u64) {
             sample["topFiles"] = json!(files);
         }
         // V118-43 Linux only, once a minute: each open file is looked at.
-        if round_no % 6 == 0 && let Some(fences) = crate::sys::usage::most_fences(&pids) {
+        if round_no.is_multiple_of(6) && let Some(fences) = crate::sys::usage::most_fences(&pids) {
             sample["fences"] = json!(fences);
         }
         if !each.is_empty() {
