@@ -24,6 +24,11 @@ const DMABUF_SINK_OFF: &str = "WEBKIT_GST_DMABUF_SINK_DISABLED";
 /// uploaded by the CPU, so nothing of GStreamer's GL upload runs.
 #[cfg(any(not(windows), test))]
 const GL_SINK_OFF: &str = "WEBKIT_GST_DISABLE_GL_SINK";
+/// V118-43 WebKitGTK's switch that has the CPU paint the page while the GPU still puts it and the video
+/// together (anything but `0`). Ours never; who sets it chose their own cure for the fence leak.
+#[cfg(any(not(windows), test))]
+#[cfg_attr(windows, allow(dead_code))]
+pub const CPU_PAINT: &str = "WEBKIT_SKIA_ENABLE_CPU_RENDERING";
 /// V118-08 GStreamer's own switch for udmabuf in its GL upload, since 1.28.9 and 1.29.3 (any value counts).
 #[cfg(any(not(windows), test))]
 const UDMABUF_OFF: &str = "GST_DISABLE_UDMABUF";

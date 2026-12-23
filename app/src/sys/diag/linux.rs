@@ -433,7 +433,7 @@ pub fn text() -> String {
         "WEBKIT_DISABLE_COMPOSITING_MODE",
         "WEBKIT_GST_DISABLE_GL_SINK",
         "WEBKIT_GST_DMABUF_SINK_DISABLED",
-        "WEBKIT_SKIA_ENABLE_CPU_RENDERING",
+        crate::sys::render::CPU_PAINT,
         "GST_DISABLE_UDMABUF",
         "__NV_DISABLE_EXPLICIT_SYNC",
         media::HW_DECODE_VAR,
