@@ -29,6 +29,7 @@
   import SeekBar from './SeekBar.svelte';
   import GearButton from './GearButton.svelte';
   import Shell from './Shell.svelte';
+  import { graphLost } from './graphLost.svelte';
   import { useSound } from './sound.svelte';
   import Stats from './Stats.svelte';
   import { rememberStats, statsWanted } from './statsPref';
@@ -313,14 +314,17 @@
 <div class="vod {mini ? corner : ''}" class:mini class:held class:listing>
   <!-- V108-F42 As in LivePlayer: a hushed tile's press only moves the sound. -->
   <Shell bind:this={shell} {controls} {menu} press={!hushed && !(tile && tabs.soundElsewhere(tile.id))} pinned={!engine?.playing && !mini} onvolume={(s) => sound.step(s)}>
-    <video
-      bind:this={video}
-      playsinline
-      {ontimeupdate}
-      ondurationchange={ontimeupdate}
-      onpause={save}
-      onended={save}
-    ></video>
+    <!-- V118-23 -->
+    {#key graphLost.times}
+      <video
+        bind:this={video}
+        playsinline
+        {ontimeupdate}
+        ondurationchange={ontimeupdate}
+        onpause={save}
+        onended={save}
+      ></video>
+    {/key}
     {#if pip}<PipNotice name={info?.channelName ? whoName(info.channelLogin, info.channelName) : tile ? whoName(tile.channel.login, tile.channel.name) : 'The video'} avatar={null} />{/if}
     {#if failure}
       <div class="center">

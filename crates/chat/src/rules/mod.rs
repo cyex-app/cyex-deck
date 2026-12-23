@@ -14,7 +14,7 @@ use cyex_settings::schema::{Alert, BlockedShow, Highlights};
 
 use crate::lookalike;
 use crate::mentions::{self, MentionSet};
-use crate::model::{ChatMessage, Client, Flag, Fragment, Highlight, HighlightKind, NoticeKind, plain};
+use crate::model::{ChatMessage, Client, Flag, Fragment, Highlight, HighlightKind, ModRole, NoticeKind, Sender, plain};
 use crate::similar::{RepeatCheck, SimilarCheck};
 use compile::Rule;
 use when::{Cond, Ctx};
@@ -28,6 +28,9 @@ pub fn import_regex(pattern: &str) -> Result<String, String> {
         None => Ok(rust),
     }
 }
+
+/// V118-31 What a reply shows instead of a hidden person's line.
+const QUOTE_HIDDEN: &str = "Message hidden";
 
 /// What happened to a message, for the app: sounds, the taskbar, pop-ups, feed tabs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -97,7 +100,9 @@ pub struct Rules {
     apps: Vec<(Client, Alert, Option<Cond>)>,
     /// V110-C59 The longest burst any rule asks for, (messages, ms): rooms count only then.
     burst: Option<(usize, i64)>,
+    /// V118-30 Ignored highlights: by user id, and by login where the id isn't known.
     never: HashSet<String>,
+    never_ids: HashSet<String>,
     /// C27 Channels that never ping.
     muted: HashSet<String>,
     /// C28
@@ -172,7 +177,8 @@ impl Rules {
             badges,
             apps,
             burst,
-            never: h.never.iter().cloned().collect(),
+            never: h.never.iter().filter(|l| !h.never_ids.contains_key(*l)).cloned().collect(),
+            never_ids: h.never_ids.values().cloned().collect(),
             muted: h.muted.iter().cloned().collect(),
             hidden_users: h.hidden_users.iter().filter(|u| u.channel.is_empty()).map(|u| u.id.clone()).collect(),
             hidden_here: h.hidden_users.iter().filter(|u| !u.channel.is_empty()).fold(
@@ -219,9 +225,17 @@ impl Rules {
         self.muted.contains(channel)
     }
 
-    /// V107-Mq This login never highlights (global mentions check it too).
-    pub fn never(&self, login: &str) -> bool {
-        self.never.contains(login)
+    /// V107-Mq, V118-30 This person's highlights are ignored (global mentions check it too). A
+    /// name whose id is known matches by id alone, so a rename changes nothing.
+    pub fn never(&self, s: &Sender) -> bool {
+        self.never_ids.contains(&s.id) || self.never.contains(&s.login)
+    }
+
+    /// V118-30 Something an ignored person typed that Activity lists: a highlighted message or an
+    /// announcement. Subs, raids and other events aren't about what they wrote and stay.
+    pub fn ignored_line(&self, m: &ChatMessage) -> bool {
+        let typed = m.has(Flag::Highlighted) || m.notice.as_ref().is_some_and(|n| n.kind == NoticeKind::Announcement);
+        typed && m.sender.as_ref().is_some_and(|s| self.never(s))
     }
 
     /// The text ignores match against: C32 folds look-alike letters.
@@ -239,28 +253,45 @@ impl Rules {
         self.hidden_users.contains(id) || self.hidden_here.get(id).is_some_and(|c| c.contains(channel))
     }
 
-    /// F2 Hidden from `ctx`'s room, given our role in it. Copies still go to `routes`.
-    pub fn hidden(&self, m: &ChatMessage, ctx: &Ctx, routes: &mut Vec<String>) -> bool {
-        let channel = ctx.channel;
-        let role = match ctx.role {
-            Some(crate::model::ModRole::Broadcaster) => Role::Broadcaster,
-            Some(_) => Role::Moderator,
-            None => Role::Viewer,
-        };
-        if m.sender.as_ref().is_some_and(|s| self.hides_user(&s.id, channel)) {
+    /// V118-31 The same people are hidden in every chat.
+    pub fn hides_same(&self, other: &Self) -> bool {
+        self.hidden_users == other.hidden_users
+    }
+
+    /// V118-31 `id` is hidden for you in every chat.
+    pub fn hides_everywhere(&self, id: &str) -> bool {
+        self.hidden_users.contains(id)
+    }
+
+    /// V118-31 Nothing of `id` shows in `channel`: hidden for you, or blocked on Twitch and not let
+    /// through by "Still show them" for our `role` there (asked only then; `None`: a viewer or
+    /// not known). Chats, Global mentions, quoted replies and Activity all ask this.
+    pub fn hides_person(&self, id: &str, channel: &str, role: impl FnOnce() -> Option<ModRole>) -> bool {
+        if self.hides_user(id, channel) {
             return true;
         }
-        if let (Some(show), Some(s)) = (self.blocked, &m.sender)
-            && self.blocked_ids.contains(&s.id)
+        let Some(show) = self.blocked.filter(|_| self.blocked_ids.contains(id)) else { return false };
+        !match show {
+            BlockedShow::Never => false,
+            BlockedShow::Moderator => role().is_some(),
+            BlockedShow::Broadcaster => role() == Some(ModRole::Broadcaster),
+        }
+    }
+
+    /// V118-31 A reply that quotes someone hidden or blocked: the quote goes, the reply stays.
+    pub fn hush_quote(&self, m: &mut ChatMessage, ctx: &Ctx) {
+        if let Some(r) = m.reply.as_mut()
+            && !r.parent_user.is_empty()
+            && self.hides_person(&r.parent_user, ctx.channel, || ctx.role)
         {
-            let shown = match show {
-                BlockedShow::Never => false,
-                BlockedShow::Moderator => role != Role::Viewer,
-                BlockedShow::Broadcaster => role == Role::Broadcaster,
-            };
-            if !shown {
-                return true;
-            }
+            r.parent_body = QUOTE_HIDDEN.to_owned();
+        }
+    }
+
+    /// F2 Hidden from `ctx`'s room, given our role in it. Copies still go to `routes`.
+    pub fn hidden(&self, m: &ChatMessage, ctx: &Ctx, routes: &mut Vec<String>) -> bool {
+        if m.sender.as_ref().is_some_and(|s| self.hides_person(&s.id, ctx.channel, || ctx.role)) {
+            return true;
         }
         let text = self.text_of(m);
         let mut hide = false;
@@ -305,14 +336,11 @@ impl Rules {
         if m.has(Flag::Mention) {
             m.flags.retain(|f| *f != Flag::Mention);
         }
-        if let Some(sender) = m.sender.as_ref() {
-            if self.never.contains(&sender.login) {
-                // Never highlights, but your name still lights up the tab.
-                if mentioned {
-                    m.set(Flag::Mention);
-                }
-                return Outcome::default();
-            }
+        // V118-30 Ignored highlights: nothing they type lights up, pings, counts as a mention or
+        // reaches a feed, your name and replies included. Only the event rows below still see them.
+        let ignored = m.sender.as_ref().is_some_and(|s| self.never(s));
+        mentioned &= !ignored;
+        if let Some(sender) = m.sender.as_ref().filter(|_| !ignored) {
             // Q4 Both always go to the Mentions tab (sanitize locks `show` on too).
             for a in me.into_iter().chain(reply) {
                 pick.mention(a);
@@ -404,7 +432,7 @@ impl Rules {
         }
         let notice = match m.notice.as_ref().map(|n| n.kind) {
             Some(NoticeKind::Sub | NoticeKind::Gift) => Some(HighlightKind::Sub),
-            Some(NoticeKind::Announcement) => Some(HighlightKind::Announcement),
+            Some(NoticeKind::Announcement) if !ignored => Some(HighlightKind::Announcement),
             Some(NoticeKind::Milestone) => Some(HighlightKind::WatchStreak),
             _ => None,
         };
@@ -450,14 +478,6 @@ impl Pick {
     fn mention(&mut self, a: &Alert) {
         self.take(HighlightKind::Mention, a);
     }
-}
-
-/// Our role in a room, for blocked users (F2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Role {
-    Viewer,
-    Moderator,
-    Broadcaster,
 }
 
 #[cfg(test)]

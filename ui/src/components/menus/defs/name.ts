@@ -31,6 +31,8 @@ export interface NameCtx {
   search: boolean;
   /** Their user id is known. */
   userId: boolean;
+  /** V118-30 Their highlights are ignored. */
+  ignored: boolean;
   /** Mod actions on them; `null` when the account may not. */
   mod: ModUser | null;
   act: {
@@ -41,6 +43,8 @@ export interface NameCtx {
     logs(): void;
     copyName(): void;
     hide(): void;
+    /** Ignores their highlights, or allows them again. */
+    ignoreHighlights(): void;
     block(): void;
     unblock(): void;
     openChat(): void;
@@ -78,6 +82,17 @@ export const NAME_DEF: MenuDef<NameCtx> = {
     row('mod', 'Mod or Unmod', 'shield', mod(modRoleEntry), { when: 'mods', mod: true, renamable: false }),
     row('vip', 'VIP or Unvip', 'gem', mod(vipRoleEntry), { when: 'mods', mod: true, renamable: false }),
     row('hide', 'Hide user for me', 'eyeOff', (c) => ({ label: 'Hide user for me', icon: 'eyeOff', note: 'Only for you, not on Twitch', run: c.act.hide })),
+    // V118-30 Only here too: their messages stay, but never light up, ping or reach your mentions.
+    row(
+      'ignoreHighlights',
+      'Ignore or allow highlights',
+      'bellOff',
+      (c) =>
+        c.ignored
+          ? { label: 'Allow highlights', icon: 'bell', run: c.act.ignoreHighlights }
+          : { label: 'Ignore highlights', icon: 'bellOff', note: 'You still see their messages', run: c.act.ignoreHighlights },
+      { renamable: false },
+    ),
     row(
       'block',
       'Block on Twitch',
@@ -115,6 +130,7 @@ export const NAME_DEF: MenuDef<NameCtx> = {
     item('logs'),
     SEP,
     item('hide'),
+    item('ignoreHighlights'),
     item('block'),
     SEP,
     item('entries'),
@@ -150,6 +166,7 @@ export function nameSample(who: Who): NameCtx {
     mention: true,
     search: true,
     userId: true,
+    ignored: false,
     mod: who === 'mod' ? sampleMod() : null,
     act: {
       usercard: noop,
@@ -159,6 +176,7 @@ export function nameSample(who: Who): NameCtx {
       logs: noop,
       copyName: noop,
       hide: noop,
+      ignoreHighlights: noop,
       block: noop,
       unblock: noop,
       openChat: noop,

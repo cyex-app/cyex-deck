@@ -24,7 +24,7 @@ fn lists(p: Partition) -> &'static [(&'static str, &'static str, usize)] {
             ("badges", "badge rules", MAX_RULES),
             ("apps", "app rules", MAX_RULES),
             ("ignores", "ignores", MAX_RULES),
-            ("never", "never-highlight names", MAX_NEVER),
+            ("never", "ignored highlights", MAX_NEVER),
             ("muted", "silent chats", MAX_NEVER),
             ("filters", "filters", MAX_FILTERS),
         ],

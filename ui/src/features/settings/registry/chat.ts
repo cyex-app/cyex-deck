@@ -589,13 +589,6 @@ export const CHAT: Entry[] = [
     anchor: 'highlights.global',
   },
   {
-    id: 'highlights.never',
-    page: 'highlights',
-    label: 'Never highlight',
-    description: 'These names never light up or play sounds, e.g. bots.',
-    keywords: ['bots', 'exclude'],
-  },
-  {
     id: 'highlights.muted',
     page: 'highlights',
     label: 'Silent chats',
@@ -633,11 +626,26 @@ export const CHAT: Entry[] = [
     keywords: ['blocked'],
   },
   {
+    id: 'highlights:blockedList',
+    page: 'ignores',
+    label: 'People you blocked on Twitch',
+    description: 'Your block list on Twitch, with Unblock.',
+    keywords: ['blocked', 'block list', 'blocklist', 'unblock', 'blocked users', 'ignored', 'muted'],
+  },
+  {
     id: 'highlights.hiddenUsers',
     page: 'ignores',
     label: 'Hidden for you',
     description: 'People you hid from their name’s menu or with /hideuser.',
-    keywords: ['hide user', 'hideuser', 'ignore user', 'mute user'],
+    keywords: ['hide user', 'hideuser', 'unhide', 'hidden', 'ignore user', 'ignored', 'mute user', 'muted'],
+  },
+  {
+    id: 'highlights.never',
+    page: 'ignores',
+    label: 'Ignored highlights',
+    description: 'You see their messages, but they never light up, ping or land in your mentions.',
+    keywords: ['never highlight', 'ignore highlight', 'ignorehighlights', 'ignore user', 'ignored', 'muted', 'bots', 'exclude'],
+    keys: ['highlights.neverIds'],
   },
 
   // Filters

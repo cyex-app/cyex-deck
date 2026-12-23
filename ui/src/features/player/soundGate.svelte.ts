@@ -40,6 +40,11 @@ class SoundGate {
     return blocks(this.s.state);
   }
 
+  /** V118-23 No server at all (L160): nothing waits, and nothing gets sound. */
+  get gone(): boolean {
+    return this.s.state === 'gone';
+  }
+
   /** L165 Calls into `el`'s sound (play, pause, seek, volume, teardown) must wait now. */
   holds(el: HTMLMediaElement): boolean {
     void this.marks;

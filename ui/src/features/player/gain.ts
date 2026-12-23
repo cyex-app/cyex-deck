@@ -6,13 +6,18 @@
 // V1051-01 Its own AudioContext (the app's chime plays in Rust now). It plays on the streams'
 // device through an audio player of its own (routeOutput).
 import { measured } from './avsync';
-import { LIMITER, LIMITER_MAKEUP, needsResume } from './boost';
+import { graphGain, LIMITER, LIMITER_MAKEUP, mayBuild, needsResume } from './boost';
 import { routeOutput } from './output.svelte';
 import { platform } from '../../lib/platform';
+import { graphLost } from './graphLost.svelte';
+import { soundGate } from './soundGate.svelte';
 
 const gains = new WeakMap<HTMLMediaElement, { node: GainNode; chain: AudioNode[] }>();
-/** L146 Boosted players whose graph waits for their first play, with the gain to set then. */
-const unwaited = new WeakMap<HTMLMediaElement, number>();
+/** L146 Boosted players whose graph waits for their first play (V118-23 or for the context to
+ *  run), with the gain to set then. */
+const unwaited = new Map<HTMLMediaElement, number>();
+let looking: ReturnType<typeof setTimeout> | undefined;
+const armedPlay = new WeakSet<HTMLMediaElement>();
 /** Time constant of a gain change, in seconds. */
 const GLIDE = 0.02;
 
@@ -21,19 +26,52 @@ let boostCtx: AudioContext | undefined;
 let outEl: HTMLAudioElement | undefined;
 let outNode: MediaStreamAudioDestinationNode | undefined;
 
+/** V118-23 Linux: the context's output doesn't survive the sound server. After a stall it plays on
+ *  once it was suspended and resumed. When the server is gone its clock stands for good, and a
+ *  video in it hangs at the next source: the context is closed then, and once the server is back
+ *  its players start over with new video elements (graphLost.svelte.ts). */
+let died = false;
+function watchServer(): void {
+  if (platform.os !== 'linux' || watching) return;
+  watching = true;
+  soundGate.onChange(({ back }) => {
+    if (soundGate.gone && boostCtx) {
+      void boostCtx.close().catch(() => {});
+      boostCtx = undefined;
+      died = true;
+    }
+    if (!back) return;
+    if (died) {
+      died = false;
+      graphLost.times++;
+    } else if (boostCtx) {
+      const ctx = boostCtx;
+      void ctx.suspend().then(() => ctx.resume()).catch(() => {});
+    }
+    for (const [video, value] of [...unwaited]) put(video, value, true);
+  });
+}
+let watching = false;
+
 /** The window's one boost context, made the first time a player is boosted. */
 function boostContext(): AudioContext {
   if (!boostCtx) {
+    watchServer();
     const ctx = (boostCtx = new AudioContext());
     // L22 A WebKitGTK build without MediaStream output would go silent here: it plays to the
     // context's own output instead (the streams' device setting then has no say).
-    if (typeof ctx.createMediaStreamDestination === 'function' && 'srcObject' in HTMLMediaElement.prototype) {
+    // V118-23 So does every WebKitGTK: a video's sound sent through a MediaStream into an audio player
+    // came out silent (2.52.6, GStreamer 1.24 and 1.28). Linux has no device setting.
+    if (platform.os !== 'linux' && typeof ctx.createMediaStreamDestination === 'function' && 'srcObject' in HTMLMediaElement.prototype) {
       outNode = ctx.createMediaStreamDestination();
       outEl = new Audio();
       outEl.srcObject = outNode.stream;
       routeOutput(outEl);
     }
-    ctx.addEventListener('statechange', () => keepRunning(ctx));
+    ctx.addEventListener('statechange', () => {
+      keepRunning(ctx);
+      waited();
+    });
     keepRunning(ctx);
   }
   return boostCtx;
@@ -78,19 +116,48 @@ export function graphDelay(video: HTMLMediaElement): number | null {
 /** K3 Sent on the video at each gain change once it's in the graph: its delay may be new. */
 export const GRAPH_EVENT = 'cyexgraph';
 
-/** Sets the boost's gain on `video`. Builds the graph only when `build` (the player is boosted). */
-export function setGain(video: HTMLMediaElement, value: number, build: boolean): void {
+/** V118-23 Builds the graphs that waited for the context to run. */
+function waited(): void {
+  clearTimeout(looking);
+  if (boostCtx?.state !== 'running') return;
+  for (const [video, value] of [...unwaited]) if (!video.paused) put(video, value, true);
+}
+
+/** Sets the boost's gain on `video`. Builds the graph only when `build` (the player is boosted).
+ *  `heard`: what the element itself is set to, 0 while muted. */
+export function setGain(video: HTMLMediaElement, value: number, build: boolean, heard: number): void {
+  put(video, graphGain(platform.os === 'linux', value, heard), build);
+}
+
+function put(video: HTMLMediaElement, value: number, build: boolean): void {
   let node = gains.get(video)?.node;
   // Players never boosted don't get an AudioContext at all.
   if (!node && !build) return void unwaited.delete(video);
-  // L146 Linux: a paused player's graph waits for its first play. Starting the context waits on
-  // the sound server, so a held player (after a freeze, L146) must not build it before that.
-  if (!node && platform.os === 'linux' && video.paused) {
-    if (!unwaited.has(video)) video.addEventListener('play', () => unwaited.has(video) && setGain(video, unwaited.get(video)!, true), { once: true });
+  const linux = platform.os === 'linux';
+  // L146 A paused one doesn't start the context either, nor anyone while the server can't take it.
+  const context = linux && ((!node && video.paused) || soundGate.blocked || soundGate.gone) ? null : boostContext();
+  if (!node && !mayBuild(linux, video.paused, context)) {
+    watchServer();
     unwaited.set(video, value);
+    if (!armedPlay.has(video)) {
+      armedPlay.add(video);
+      video.addEventListener('play', () => {
+        armedPlay.delete(video);
+        const next = unwaited.get(video);
+        if (next !== undefined) put(video, next, true);
+      }, { once: true });
+    }
+    if (!context) return;
+    keepRunning(context);
+    // Running, but its clock hasn't moved yet: looked at again.
+    if (context.state === 'running') {
+      clearTimeout(looking);
+      looking = setTimeout(waited, 100);
+    }
     return;
   }
   unwaited.delete(video);
+  if (node && !boostCtx) return;
   const ctx = boostContext();
   if (!node) {
     node = ctx.createGain();
@@ -117,6 +184,7 @@ export function setGain(video: HTMLMediaElement, value: number, build: boolean):
 
 /** Takes a closed player's boost graph out of the context, so channel switches don't pile them up. */
 export function releaseGain(video: HTMLMediaElement): void {
+  unwaited.delete(video);
   const g = gains.get(video);
   if (!g) return;
   gains.delete(video);

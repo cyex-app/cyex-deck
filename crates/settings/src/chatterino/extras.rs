@@ -199,7 +199,7 @@ pub fn parse(
             Some(l) => out.never.push(l),
             None => out
                 .skipped
-                .push(skip(pattern, "Never highlight takes one name per row, no regex.")),
+                .push(skip(pattern, "Ignored highlights take names, no regex.")),
         }
     }
     for m in file.pings.map(|p| p.muted).unwrap_or_default() {

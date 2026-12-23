@@ -129,6 +129,7 @@ impl Room {
             );
         }
         rules.replace(m, &ctx);
+        rules.hush_quote(m, &ctx);
         if m.notice.is_none()
             && let Some(sender) = m.sender.as_ref().map(|s| s.id.clone())
         {
@@ -169,6 +170,7 @@ impl Room {
             return false;
         }
         rules.replace(m, &ctx);
+        rules.hush_quote(m, &ctx);
         rules.highlight(m, &ctx);
         true
     }
@@ -225,3 +227,5 @@ mod tests;
 mod when_tests;
 #[cfg(test)]
 mod global_tests;
+#[cfg(test)]
+mod ignore_tests;

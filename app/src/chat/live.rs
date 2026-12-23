@@ -85,7 +85,10 @@ pub fn on_event(app: &AppHandle, e: &Event) {
             if queue_moved(&e.payload) {
                 let _ = app.emit("mod:redemptions", &login);
             }
-            if let Some(text) = redemption_line(&e.payload) {
+            // V118-31 Nor by someone hidden or blocked.
+            if let Some(text) = redemption_line(&e.payload)
+                && !by_hidden(app, &login, &e.payload)
+            {
                 super::notice_line(app, &login, NoticeKind::Redemption, &text);
                 // V114-37
                 crate::feeds::activity::redeemed(app, &login, &text);
@@ -101,6 +104,16 @@ fn queue_moved(payload: &Value) -> bool {
         payload.get("type").and_then(Value::as_str),
         Some("reward-redeemed" | "redemption-status-update")
     )
+}
+
+fn by_hidden(app: &AppHandle, login: &str, payload: &Value) -> bool {
+    redeemer(payload)
+        .is_some_and(|id| super::rules::current(app).hides_person(id, login, || super::roles::best(app, login)))
+}
+
+/// Who redeemed, by user id.
+fn redeemer(payload: &Value) -> Option<&str> {
+    payload.pointer("/data/redemption/user/id")?.as_str()
 }
 
 /// "Name redeemed Hydrate · 500", for rewards redeemed without a message.
@@ -153,6 +166,7 @@ mod tests {
         );
         assert_eq!(redemption_line(&redeemed(Some("hi"), true)), None);
         assert_eq!(redemption_line(&redeemed(None, true)), None);
+        assert_eq!(redeemer(&redeemed(None, false)), Some("1"), "V118-31 hidden people are left out by id");
         assert_eq!(
             redemption_line(&json!({"type":"community-goal-updated","data":{}})),
             None

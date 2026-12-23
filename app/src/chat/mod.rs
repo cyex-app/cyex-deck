@@ -5,6 +5,7 @@
 //! `cyex_chat`.
 
 pub mod badge_refresh;
+pub mod blocks;
 pub mod catalog;
 pub mod channels;
 mod colorcycle;

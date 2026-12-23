@@ -36,9 +36,15 @@ phrases: Array<PhraseRule>, users: Array<UserRule>, badges: Array<BadgeRule>,
  */
 apps: Array<AppRule>, 
 /**
- * Logins that never highlight or play sounds, e.g. bots. V107-Mq One per row.
+ * V118-30 "Ignored highlights": their messages show, but never light up, ping or reach a feed.
+ * Logins, V107-Mq one per row.
  */
 never: Array<string>, 
+/**
+ * V118-30 The Twitch user id of a `never` login, where it is known, so a rename keeps them
+ * ignored. Logins without one match by name.
+ */
+neverIds: { [key in string]: string }, 
 /**
  * C27 Channel logins whose chats never play sounds or flash. V107-Mq One per row.
  */

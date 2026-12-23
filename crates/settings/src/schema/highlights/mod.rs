@@ -12,6 +12,8 @@ pub use rules::{
 };
 pub use when::{LiveWhen, RoleWhen, When};
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -24,7 +26,7 @@ pub(crate) const MAX_RULES: usize = 200;
 pub(crate) const MAX_WORDS: usize = 300;
 /// V104-02
 pub(crate) const MAX_GLOBAL: usize = 100;
-pub(crate) const MAX_NEVER: usize = 500;
+pub const MAX_NEVER: usize = 500;
 pub(crate) const MAX_FILTERS: usize = 50;
 const MAX_FILTER_CHARS: usize = 2000;
 const MAX_NAME_CHARS: usize = 40;
@@ -52,9 +54,13 @@ pub struct Highlights {
     pub badges: Vec<BadgeRule>,
     /// C26
     pub apps: Vec<AppRule>,
-    /// Logins that never highlight or play sounds, e.g. bots. V107-Mq One per row.
+    /// V118-30 "Ignored highlights": their messages show, but never light up, ping or reach a feed.
+    /// Logins, V107-Mq one per row.
     #[serde(deserialize_with = "logins::de_logins")]
     pub never: Vec<String>,
+    /// V118-30 The Twitch user id of a `never` login, where it is known, so a rename keeps them
+    /// ignored. Logins without one match by name.
+    pub never_ids: BTreeMap<String, String>,
     /// C27 Channel logins whose chats never play sounds or flash. V107-Mq One per row.
     #[serde(deserialize_with = "logins::de_logins")]
     pub muted: Vec<String>,
@@ -108,6 +114,7 @@ impl Default for Highlights {
             badges: Vec::new(),
             apps: Vec::new(),
             never: Vec::new(),
+            never_ids: BTreeMap::new(),
             muted: Vec::new(),
             lookalikes: false,
             global: false,
@@ -195,6 +202,12 @@ impl Schema for Highlights {
         for list in [&mut self.never, &mut self.muted] {
             logins::clean(list, MAX_NEVER);
         }
+        // V118-30 Ids of names no longer on the list go.
+        self.never_ids = std::mem::take(&mut self.never_ids)
+            .into_iter()
+            .map(|(login, id)| (login.to_ascii_lowercase(), id))
+            .filter(|(login, id)| !id.is_empty() && self.never.contains(login))
+            .collect();
         // V108-N07 One entry per person and chat; "everywhere" swallows the chat-only ones.
         self.hidden_users.retain(|u| !u.id.is_empty());
         for u in &mut self.hidden_users {
@@ -375,6 +388,23 @@ mod tests {
             assert!(has(token, list[0]) && has(token, list[1]), "{token}");
         }
         assert_eq!(LINE[0], cyex_core::color::DEFAULT_ACCENT);
+    }
+
+    /// V118-30 Ignored highlights: an older file has no ids; a new one keeps those of listed names
+    /// only, and what an older version saves (names alone) still reads.
+    #[test]
+    fn v118_30_ignored_names_keep_their_ids() {
+        let mut h: Highlights =
+            serde_json::from_str(r#"{"never":["Bob","amy"],"neverIds":{"Bob":"7","gone":"8","amy":""}}"#).unwrap();
+        h.sanitize();
+        assert_eq!(h.never, ["bob", "amy"]);
+        assert_eq!(h.never_ids.iter().map(|(l, i)| (l.as_str(), i.as_str())).collect::<Vec<_>>(), [("bob", "7")]);
+        h.never.clear();
+        h.sanitize();
+        assert!(h.never_ids.is_empty(), "allowed again: the id goes too");
+        let mut old: Highlights = serde_json::from_str(r#"{"never":"nightbot"}"#).unwrap();
+        old.sanitize();
+        assert_eq!((old.never.len(), old.never_ids.len()), (1, 0));
     }
 
     /// V108-N07 Old entries (no channel) load as "everywhere"; one entry per person and chat.
