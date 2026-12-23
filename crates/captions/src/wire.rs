@@ -45,6 +45,8 @@ pub enum OpenError {
     Failed,
     /// The pack would be one more than the worker loads at once (`packs::MAX_LOADED`).
     TooMany,
+    /// The runtime itself can't be loaded on this PC; the models are fine.
+    Runtime,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -239,6 +241,7 @@ impl FromWorker {
                     Err(OpenError::NoModel) => 1,
                     Err(OpenError::Failed) => 2,
                     Err(OpenError::TooMany) => 3,
+                    Err(OpenError::Runtime) => 4,
                 });
             }
             Self::Translation { session, state } => {
@@ -277,6 +280,7 @@ impl FromWorker {
                     1 => Err(OpenError::NoModel),
                     2 => Err(OpenError::Failed),
                     3 => Err(OpenError::TooMany),
+                    4 => Err(OpenError::Runtime),
                     _ => return Err(WireError::Malformed),
                 };
                 Self::Opened { session, result }
@@ -430,6 +434,7 @@ mod tests {
             FromWorker::Opened { session: SessionId(1), result: Ok(()) },
             FromWorker::Opened { session: SessionId(1), result: Err(OpenError::NoModel) },
             FromWorker::Opened { session: SessionId(1), result: Err(OpenError::Failed) },
+            FromWorker::Opened { session: SessionId(1), result: Err(OpenError::Runtime) },
             FromWorker::Opened { session: SessionId(1), result: Err(OpenError::TooMany) },
             FromWorker::Translation { session: SessionId(2), state: Translation::Loading },
             FromWorker::Translation { session: SessionId(2), state: Translation::Ready },

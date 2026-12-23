@@ -20,7 +20,8 @@ export const t = {
   defaultHint:'Streams you changed in their CC menu keep their own look.', demo:'Sample captions',
   languageHead:'Language', placeHead:'Position and size', textHead:'Text and background',
   look:'Appearance', off:'Off', starting:'Starting…', noModel:'No model installed', noAudio:'No audio', noAudioNotice:'No audio to caption',
-  unsupportedLanguage:'Language unavailable', failed:'Captions unavailable', listening:'Listening',
+  unsupportedLanguage:'Language unavailable', failed:'Captions unavailable', cantStart:'Captions can’t start. Install cyex deck again to repair them.',
+  needsRuntime:'Captions need Microsoft’s Visual C++ Redistributable (x64). Install it, then turn them on again.', listening:'Listening',
   search:'Find a language', recent:'Recently used', languages:'Languages', detected:'Detected',
   horizontal:'Horizontal', vertical:'Vertical', sample:'Preview background', settingsHint:'Text, position, language and contrast',
   weightNames:['Regular','Semibold','Bold'],
@@ -66,8 +67,10 @@ export function status(s: CaptionStatus) {
 }
 /** Pass 4: what the picture says when CC is on but can't caption. Only a stream without sound
  *  gets a line there (it would otherwise look like captions that never come). Pass 5: while the
- *  High accuracy model loads (up to about 15 s from a slow drive) the picture says so too. */
+ *  High accuracy model loads (up to about 15 s from a slow drive) the picture says so too.
+ *  V118-58 And when captions can't start on this PC at all. */
 export function notice(s: CaptionStatus, accurate = false) {
   if (s.state === 'starting') return accurate ? t.loadingAccurate : '';
-  return s.state === 'unavailable' && s.reason === 'noAudio' ? t.noAudioNotice : '';
+  if (s.state !== 'unavailable') return '';
+  return s.reason === 'noAudio' ? t.noAudioNotice : s.reason === 'cantStart' || s.reason === 'needsRuntime' ? t[s.reason] : '';
 }

@@ -27,6 +27,26 @@ pub const QUEUE: usize = 48;
 /// More crashes than this within `CRASH_WINDOW` and it stays down until CC is off everywhere.
 const MAX_CRASHES: usize = 5;
 const CRASH_WINDOW: Duration = Duration::from_secs(120);
+/// So many for a worker that ended before its first word: it won't start here.
+const MAX_DUDS: usize = 2;
+/// V118-58 The worker or its runtime can't start on this PC; the models are fine.
+const CANT_START: &str = "cantStart";
+
+/// The Visual C++ runtime came with this copy of the app.
+pub fn brings_runtime() -> bool {
+    exe().is_some_and(|p| p.with_file_name(cyex_captions::VC_RUNTIME_DIR).is_dir())
+}
+
+/// The worker runs, its libraries don't load. Without our own copy of Microsoft's runtime that is what
+/// is missing, and the user can install it; else the app's files are broken.
+fn no_runtime(windows: bool, brought: bool) -> &'static str {
+    if windows && !brought { "needsRuntime" } else { CANT_START }
+}
+
+/// After `crashes` in the window: whether it stays down, and what the tiles say then.
+fn gives_up(crashes: usize, spoke: bool) -> (bool, &'static str) {
+    if spoke { (crashes >= MAX_CRASHES, "failed") } else { (crashes >= MAX_DUDS, CANT_START) }
+}
 const TICK: Duration = Duration::from_millis(250);
 
 pub const EXE: &str = if cfg!(windows) { "cyex-caption-worker.exe" } else { "cyex-caption-worker" };
@@ -101,6 +121,7 @@ fn spawn(tx: &SyncSender<Msg>) -> Option<Running> {
         let mut s = lock();
         s.worker_pid = Some(child.id());
         s.epoch += 1;
+        s.spoke = false;
         s.epoch
     };
     let wake = tx.clone();
@@ -130,6 +151,7 @@ fn read(stdout: ChildStdout, wake: &SyncSender<Msg>, epoch: u32) {
                 super::foreign();
                 break;
             }
+            lock().spoke = true;
         }
         let Ok(m) = m else { break };
         match m {
@@ -142,6 +164,7 @@ fn read(stdout: ChildStdout, wake: &SyncSender<Msg>, epoch: u32) {
                     Ok(()) => Status::listening(spoken, missing),
                     Err(OpenError::NoModel) => Status::Unavailable { reason: "noModel" },
                     Err(OpenError::Failed) => Status::Unavailable { reason: "failed" },
+                    Err(OpenError::Runtime) => Status::Unavailable { reason: no_runtime(cfg!(windows), brings_runtime()) },
                     // More languages at once than the worker loads: this one can't run now.
                     Err(OpenError::TooMany) => Status::Unavailable { reason: "unsupportedLanguage" },
                 };
@@ -202,9 +225,10 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
             while crashes.front().is_some_and(|t| now.duration_since(*t) > CRASH_WINDOW) {
                 crashes.pop_front();
             }
-            let given_up = crashes.len() >= MAX_CRASHES;
+            let (given_up, reason);
             {
                 let mut s = lock();
+                (given_up, reason) = gives_up(crashes.len(), s.spoke);
                 s.epoch += 1;
                 s.restarts += 1;
                 s.given_up = given_up;
@@ -221,7 +245,7 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
                     }
                 }
             }
-            let status = if given_up { Status::Unavailable { reason: "failed" } } else { Status::Starting };
+            let status = if given_up { Status::Unavailable { reason } } else { Status::Starting };
             for id in sessions {
                 send_status(id, &status);
             }
@@ -256,7 +280,7 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
         if run.is_none() && !wanted.is_empty() && next_start.is_none_or(|t| now >= t) {
             run = spawn(tx);
             if run.is_none() {
-                // No exe or no files: say so instead of retrying forever.
+                // No exe, or something keeps it from starting: say so instead of retrying forever.
                 let ids: Vec<u32> = wanted.iter().map(|w| w.id).collect();
                 {
                     let mut s = lock();
@@ -267,7 +291,7 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
                     }
                 }
                 for id in ids {
-                    send_status(id, &Status::Unavailable { reason: "noModel" });
+                    send_status(id, &Status::Unavailable { reason: CANT_START });
                 }
                 continue;
             }
@@ -328,6 +352,22 @@ pub fn offer(tx: &SyncSender<Msg>, m: Msg) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v118_58_the_missing_runtime_is_named_only_where_it_can_be_installed() {
+        assert_eq!(no_runtime(true, false), "needsRuntime");
+        assert_eq!(no_runtime(true, true), "cantStart");
+        assert_eq!(no_runtime(false, false), "cantStart");
+    }
+
+    #[test]
+    fn v118_58_a_worker_that_never_starts_is_given_up_early_and_named() {
+        assert_eq!(gives_up(1, false), (false, "cantStart"));
+        assert_eq!(gives_up(2, false), (true, "cantStart"));
+        // One that worked keeps its five tries.
+        assert_eq!(gives_up(4, true), (false, "failed"));
+        assert_eq!(gives_up(5, true), (true, "failed"));
+    }
 
     // I7 a full queue drops instead of blocking, and its size bounds the memory.
     #[test]

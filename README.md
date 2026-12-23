@@ -365,10 +365,12 @@ The first start compiles everything, which takes a few minutes. After that, UI c
 ### Build the installer
 
 ```powershell
+cargo build --release --locked -p cyex-caption-worker
+powershell -ExecutionPolicy Bypass -File app\installer\vc-runtime.ps1 -Out target\release
 npm run build
 ```
 
-This makes `target\release\cyex-deck.exe`, which runs on its own, and the installer in `target\release\bundle\nsis\`. The first build downloads NSIS by itself.
+The first two lines make what captions need beside the app. The last one makes `target\release\cyex-deck.exe`, which runs on its own, and the installer in `target\release\bundle\nsis\`. The first build downloads NSIS by itself.
 
 | Build problem | What to do |
 |---|---|

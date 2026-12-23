@@ -94,6 +94,8 @@ jobs:
         run: |
           cargo build --release --locked -p cyex-caption-worker
           if ($LASTEXITCODE) { throw 'Build failed.' }
+          # The Visual C++ runtime its libraries need, signed by Microsoft already.
+          ./app/installer/vc-runtime.ps1 -Out target/release
 
       # No bundle yet: the exes are signed first, then the installer is packed around them.
       - name: Build the app

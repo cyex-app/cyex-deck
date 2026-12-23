@@ -176,6 +176,7 @@ fn handle(engine: &mut Router<AnyBackend>, lanes: &mut Lanes, m: ToWorker, out: 
                 Some(p) => match engine.open(session, generation, p, Some(lang.as_str()).filter(|l| !l.is_empty())) {
                     Ok(()) => Ok(()),
                     Err(RouteError::TooMany) => Err(OpenError::TooMany),
+                    Err(RouteError::Engine(EngineError::Backend(BackendError::Runtime(_)))) => Err(OpenError::Runtime),
                     Err(RouteError::Engine(EngineError::Backend(_))) => Err(OpenError::NoModel),
                     Err(RouteError::Engine(_)) => Err(OpenError::Failed),
                 },
