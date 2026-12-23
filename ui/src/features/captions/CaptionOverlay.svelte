@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { layer } from '../../lib/escape';
   import { containRect } from '../player/videoRect';
-  import { layout, reposition, resize, safeRect, snap, clamp, type Grip } from './geometry';
+  import { layout, reposition, resize, safeRect, snap, clamp, rest, lift, type Grip } from './geometry';
   import { wrap } from './wrap';
   import { rolled, rows, type Row } from './steady';
   import { gesture } from './drag';
@@ -29,14 +29,17 @@
   let button = $state<HTMLButtonElement>();
   let picture = $state(containRect(0,0,0,0));
   let safe = $state(containRect(0,0,0,0));
+  let hostHeight = $state(0);
   let visible = $state(false), paused = $state(true), fontRevision = $state(0);
   let alpha = $state(1), draft = $state.raw<Look>();
   /** V118-37 Where the dragged box has snapped: 0, .5 or 1 of the area. */
   let guide = $state.raw<{ x?: number; y?: number }>({});
   const drag = gesture();
-  let start: Look | undefined, captured: number | undefined;
+  let start: Look | undefined, captured = $state<number>();
   const current = $derived(draft ?? look);
   const box = $derived(layout(safe,picture.height,current));
+  // V118-39 Only the big player: the small one has its own bar, the settings preview none.
+  const up = $derived(video && !mini ? lift(box,hostHeight) : 0);
   const palette = $derived(colors(current,light === undefined ? alpha : adapt(0,light)));
   const family = $derived(current.font === 'app' ? 'IBM Plex Sans' : current.font);
   const cue = $derived(text || (adjusting ? t.preview : ''));
@@ -84,7 +87,9 @@
     button.focus({preventScroll:true});
     button.setPointerCapture(e.pointerId);
     captured = e.pointerId;
-    start = current;
+    // From where it is seen: over the controls it stands higher than its place.
+    const raised = up && button.closest('.shell.show, .shell:has([data-bar] :focus-visible)') ? up : 0;
+    start = raised ? {...current,place:reposition(safe,box,0,-raised,current.place)} : current;
     drag.begin(e.pointerId,(e.target as HTMLElement).dataset.grip as Grip || 'move',e.clientX,e.clientY);
   }
   function move(e: PointerEvent) {
@@ -136,10 +141,10 @@
       if (!w || !h) return;
       const p=containRect(w,h,v?.videoWidth ?? w,v?.videoHeight ?? h);
       const inset=v ? (compact ? 40 : Math.min(38,h*.1)) : 6;
-      const bottom=v ? (compact ? 42 : Math.min(88,h*.54)) : 6;
+      const bottom=v ? (compact ? 42 : rest(h)) : 6;
       const a=safeRect(p,Math.max(4,inset-p.top),Math.max(4,bottom-(h-p.top-p.height)));
       if (start && (picture.width!==p.width || picture.height!==p.height)) finish(false);
-      picture=p;safe=a;fontRevision++;
+      picture=p;safe=a;hostHeight=h;fontRevision++;
     }
     function schedule() { if(active && !frame) frame=requestAnimationFrame(measure); }
     const ro=new ResizeObserver(schedule);
@@ -202,7 +207,7 @@
   {/if}
   {#if visible && lines.length}
     <button type="button" class="cue" data-caption bind:this={button}
-      class:editing={adjusting || !!draft} use:tooltip={t.help}
+      class:editing={adjusting || !!draft} class:held={captured !== undefined && !!draft} style:--lift={up+'px'} use:tooltip={t.help}
       style:left={box.left+'px'} style:top={box.top+'px'} style:width={box.width+'px'} style:height={box.height+'px'}
       style:font-family={'"'+family+'", sans-serif'} style:font-size={box.font+'px'} style:font-weight={current.weight}
       style:line-height={box.lineHeight+'px'} style:text-align={current.align} style:color={palette.color}
@@ -224,6 +229,11 @@
 
 <style>
   .bounds {position:absolute;inset:0;overflow:hidden;pointer-events:none;}
+  /* V118-39 Low while the controls are hidden, above them while they show. */
+  .cue {transition:translate var(--base) var(--ease);}
+  :global(.shell.show) .cue:not(.held),:global(.shell:has([data-bar] :focus-visible)) .cue:not(.held) {translate:0 calc(-1 * var(--lift));}
+  .cue.held {transition:none;}
+  @media (prefers-reduced-motion:reduce) {.cue {transition:none;}}
   /* The line being spoken is always the lowest one. */
   .cue {position:absolute;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;overflow:hidden;border:none;padding:4px 8px;
     border-radius:var(--r-control);pointer-events:auto;touch-action:none;cursor:move;user-select:none;}

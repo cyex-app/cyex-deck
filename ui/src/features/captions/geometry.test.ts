@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { containRect } from '../player/videoRect.ts';
-import { layout, safeRect, resize, snap, vertical, reposition } from './geometry.ts';
+import { layout, safeRect, resize, rest, lift, snap, vertical, reposition } from './geometry.ts';
 
 const desired = {place:{x:.3,y:.4},width:.5,size:1,maxLines:2};
 const safe = {left:20,top:18,width:800,height:400};
@@ -51,7 +51,7 @@ test('G1b • adversarial tiles, insets and gestures stay inside the picture', (
     const aspect = [9 / 16, 16 / 9, 32 / 9, 21 / 9, 1, 0][i % 6];
     const p = containRect(w, h, aspect, aspect ? 1 : 0);
     // The overlay's inset rule (CaptionOverlay measure()).
-    const inset = Math.min(38, h * .1), bottom = Math.min(88, h * .54);
+    const inset = Math.min(38, h * .1), bottom = rest(h);
     const a = safeRect(p, Math.max(4, inset - p.top), Math.max(4, bottom - (h - p.top - p.height)));
     const d = { width: r() * 1.4, place: { x: r(), y: r() }, size: .5 + r() * 2.5, maxLines: 1 + i % 3 };
     const b = layout(a, p.height, d);
@@ -59,6 +59,10 @@ test('G1b • adversarial tiles, insets and gestures stay inside the picture', (
     if (a.width < 44 || a.height < 22) { assert.equal(b.visible, false); continue; }
     assert.ok(b.visible && b.font >= 11 && b.lines >= 1);
     assert.ok(inside(b, p) && inside(b, a), JSON.stringify({ w, h, aspect, a, b }));
+    // Up over the controls it stays in the picture's frame and clears them where it can.
+    const up = lift(b, h);
+    assert.ok(up >= 0 && b.top - up >= -1e-6);
+    if (b.top - up > 1e-6) assert.ok(b.top + b.height - up <= h - Math.min(58, h * .54) + 1e-6);
     // A drag far outside and a resize from each grip still land inside.
     const moved = layout(a, p.height, { ...d, place: reposition(a, b, (r() - .5) * 1e5, (r() - .5) * 1e5, d.place) });
     assert.ok(inside(moved, p));
@@ -118,4 +122,11 @@ test('V118-37 a dragged box snaps to the edges and the middle',()=>{
   assert.deepEqual(snap(a,{...b,width:1000},{x:.3,y:.3}).place,{x:.3,y:.3},'as wide as the area: nothing to snap');
   const tight=[0,.1,.25,.4,.5,.75,1].map(x=>snap(a,{...b,width:970},{x,y:.3}).x);
   assert.deepEqual(tight,[0,0,undefined,.5,.5,undefined,1],'a little room still has free places');
+});
+test('V118-39 low in small windows, over the controls only while they show',()=>{
+  // The owner's window: a picture 373 px high, captions 57 px. It kept 88 px free.
+  assert.ok(rest(373) < 18 && rest(373) > 6); assert.equal(rest(2000),40);
+  const low={top:373-rest(373)-57,height:57};
+  assert.ok(Math.abs(low.top+low.height-lift(low,373)-(373-58))<1e-9);
+  assert.equal(lift({top:100,height:57},373),0,'higher up it stays');
 });

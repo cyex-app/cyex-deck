@@ -34,6 +34,14 @@ export function reposition(a: Rect, b: Rect, dx: number, dy: number, prior: Plac
   };
 }
 
+/** V118-39 Room under the captions while the player's controls are hidden. */
+export const rest = (height: number) => clamp(height * .045, 6, 40);
+/** What the controls and the seek line above them take, with a little air. */
+const CONTROLS = 58;
+/** How far a box moves up while the controls show, so that it isn't under them. */
+export const lift = (b: { top: number; height: number }, height: number) =>
+  Math.min(Math.max(0, b.top), Math.max(0, b.top + b.height - (height - Math.min(CONTROLS, height * .54))));
+
 /** V118-37 Pixels from an edge or the middle at which a dragged box lands exactly there. */
 export const SNAP = 12;
 const stops = [.5, 0, 1];
