@@ -10,7 +10,7 @@
 mod imp;
 
 pub use imp::{
-    allow_speaker_choice, clear_picture_cache, for_shared_process, in_shared_process, last_probe_reply, low_memory, on_page_close, probe, run_script,
+    allow_speaker_choice, clear_picture_cache, for_shared_process, in_shared_process, last_probe_reply, low_memory, on_page_close, on_steps, probe, run_script,
     script_note, share_process_of,
 };
 #[cfg(not(windows))]

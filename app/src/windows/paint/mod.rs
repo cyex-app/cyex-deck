@@ -12,7 +12,7 @@
 //!
 //! Each step goes to stderr and to `logs\paint.log` in the local data folder.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -24,6 +24,7 @@ use crate::sys::paint::{Failure, Notice};
 mod decide;
 mod log;
 mod relaunch;
+pub mod steps;
 
 pub use relaunch::{Show, resume, retry_start};
 
@@ -527,12 +528,64 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
         return;
     }
     log(&format!("web process: no answer for {quiet} ms: restart the page ({}; {})", crate::sys::script_note(), memory_note()));
+    let Some(seen) = before_the_end(at).await else { return };
+    let at = Instant::now();
     if let Some(e) = lock(&state.pages).get_mut("main") {
         e.page = Page::fresh(at + LOAD_GRACE, true);
     }
     restarted(state, at);
     log("web process: ending it (restart request)");
     crate::sys::paint::restart_hung(&main);
+    after_the_end(seen);
+}
+
+/// V118-26 A page hangs (Linux): its last steps and what our processes do go to the log before its web
+/// process is ended. Takes a good second. `None`: it answered meanwhile, so it goes on.
+async fn before_the_end(since: Instant) -> Option<BTreeSet<u32>> {
+    if !crate::sys::paint::WATCHES_PROCESS {
+        return Some(BTreeSet::new());
+    }
+    log(&format!("hang: last steps (ms ago): {}", steps::last()));
+    let seen = evidence("before the end", BTreeSet::new()).await;
+    if crate::sys::last_probe_reply().is_some_and(|r| r > since) {
+        log("web process: answers again, no restart");
+        return None;
+    }
+    Some(seen)
+}
+
+/// V118-26 The same look 2 s and 10 s after the end: a process that is still there was stuck outside
+/// its own code (a driver), and a new page that is stuck as well waits for the same thing.
+fn after_the_end(seen: BTreeSet<u32>) {
+    if !crate::sys::paint::WATCHES_PROCESS {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        evidence("2 s after the end", seen.clone()).await;
+        tokio::time::sleep(Duration::from_secs(7)).await;
+        evidence("10 s after the end", seen).await;
+    });
+}
+
+/// One line per process of ours to the log; which there are. `also`: ended ones to look for too.
+#[cfg(target_os = "linux")]
+async fn evidence(when: &str, also: BTreeSet<u32>) -> BTreeSet<u32> {
+    // A look at a process in a bad state may block; the restart doesn't wait for it.
+    let look = tauri::async_runtime::spawn_blocking(move || crate::sys::paint::evidence(&also));
+    let Ok(Ok((lines, pids))) = tokio::time::timeout(Duration::from_secs(4), look).await else {
+        log(&format!("hang, {when}: the processes couldn't be read"));
+        return BTreeSet::new();
+    };
+    for l in lines {
+        log(&format!("hang, {when}: {l}"));
+    }
+    pids
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn evidence(_when: &str, also: BTreeSet<u32>) -> BTreeSet<u32> {
+    also
 }
 
 /// L146 Whether a page loading now starts its players held (a hang restart ran just before).
@@ -663,9 +716,11 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
             continue;
         }
         if restart_hung {
-            restarted(state, at);
+            let Some(seen) = before_the_end(at).await else { continue };
+            restarted(state, Instant::now());
             log(&format!("{label}: ending its web process (restart request)"));
             crate::sys::paint::restart_hung(&w);
+            after_the_end(seen);
         }
         match step {
             Step::None => {}

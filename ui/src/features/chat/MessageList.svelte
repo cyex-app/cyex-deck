@@ -76,6 +76,7 @@
   import { chatAsleep, chatKept } from './chatKept';
   import { linuxWindow, WINDOW } from './lineWindow';
   import { platform } from '../../lib/platform';
+  import { step as note } from '../../lib/steps';
 
   interface Props {
     room: ChatRoom;
@@ -254,6 +255,7 @@
   // that's playing takes the growth along for the rest of its time.
   const grown = new ResizeObserver(() => {
     if (!following || paused || !list || away()) return;
+    note('grown', list.scrollHeight - list.clientHeight - list.scrollTop);
     // V116-34 Growth slides in too (on the playing slide's spring), instead of jumping.
     const at = c.smoothNewMessages ? mark() : null;
     toBottom();
@@ -286,6 +288,7 @@
     stopGlide();
     const distance = was.x + moved;
     if (distance > list.clientHeight / 2) return;
+    note('glide', distance);
     spring = slideFrom(distance, was.v, now);
     const k = keyframes(spring);
     slide = lines.animate(
@@ -317,6 +320,7 @@
     boxHeight = list.clientHeight;
     tall = boxHeight;
     if (!was || was === boxHeight) return;
+    note('height', boxHeight, was);
     const top = scroll.resized(metrics(list), was);
     if (Math.abs(top - list.scrollTop) >= 1) {
       stopScroll(list);
@@ -412,6 +416,7 @@
     untrack(() => (left = out ? (left ?? newest) : null));
   });
   const drawn = $derived(left ?? newest);
+  $effect(() => note('away', away() ? 1 : 0));
 
   // V108-C01 A chat that opens (a tab switch) draws its newest FIRST lines; the rest of the window
   // goes in the frame after they're on screen, so an emote-spam chat isn't one 50+ ms task.
@@ -424,6 +429,7 @@
         const anchor = lines?.lastElementChild;
         const top = anchor?.getBoundingClientRect().top ?? 0;
         widening = 0;
+        note('window', drawn.length);
         if (!scroll.widen()) return;
         void tick().then(() => {
           if (sticks) return toBottom();
@@ -439,6 +445,7 @@
   /** Near the top, older lines were put in above (chatScroll): the view stays on the same lines.
    * Measured before the lines are drawn. */
   function anchorOlder() {
+    note('older', drawn.length);
     const anchor = lines?.firstElementChild;
     const top = anchor?.getBoundingClientRect().top ?? 0;
     void tick().then(() => {
@@ -566,8 +573,35 @@
   function setPicked(id: string | null) {
     picked = id;
     pickHot(owner, id);
-    scroll.pick(id !== null);
+    if (linux) inPlace(() => scroll.pick(id !== null));
+    else scroll.pick(id !== null);
   }
+
+  /** V118-24 Lines that `draw` puts in above move nothing (WebKitGTK has no scroll anchoring). */
+  function inPlace(draw: () => void) {
+    const n = drawn.length;
+    const anchor = lines?.lastElementChild;
+    const top = anchor?.getBoundingClientRect().top ?? 0;
+    draw();
+    if (drawn.length <= n) return;
+    void tick().then(() => {
+      const moved = anchor?.isConnected ? anchor.getBoundingClientRect().top - top : 0;
+      if (list && Math.abs(moved) >= 1) list.scrollTop += moved;
+      measure();
+    });
+  }
+
+  // V118-24 Selected text keeps as many lines drawn as elsewhere, so it stays while new lines come.
+  $effect(() => {
+    if (!linux) return;
+    const check = () => {
+      const s = getSelection();
+      const on = !!s && !s.isCollapsed && !!list?.contains(s.anchorNode);
+      inPlace(() => scroll.select(on));
+    };
+    document.addEventListener('selectionchange', check);
+    return () => document.removeEventListener('selectionchange', check);
+  });
 
   /** The line el, when it takes part: a deleted line the setting hides isn't drawn. */
   const lineEl = (id: string) => list?.querySelector<HTMLElement>(`.line[data-id="${CSS.escape(id)}"]`) ?? null;

@@ -528,3 +528,25 @@ test('V118-24 Linux: the window follows the list’s height, scrolling up still 
   assert.equal(s.scrolled(at(900, 2400)), 'older');
   assert.equal(s.drawn.length, 120 + STEP);
 });
+
+test('V118-24 Linux: a picked line or selected text draws as many lines as elsewhere', () => {
+  const msgs = make(0, 400);
+  const s = new ChatScroll({ lines: () => msgs, messages: () => msgs, onshrink: () => {}, window: () => 78 }, { pauseOnHover: true, pauseStillTenths: 0 }, new FakeClock());
+  s.widen();
+  s.select(true);
+  assert.equal(s.drawn.length, WINDOW);
+  assert.equal(s.narrow, false, 'stays until the selection goes');
+  s.select(false);
+  assert.equal(s.narrow, true);
+  s.widen();
+  assert.equal(s.drawn.length, 78);
+  s.pick(true);
+  assert.equal(s.drawn.length, WINDOW, 'the arrow keys reach as far up');
+  s.pick(false);
+  s.widen();
+  // Everywhere else nothing changes.
+  const w = setup(400).s;
+  w.select(true);
+  assert.equal(w.drawn.length, WINDOW);
+  assert.equal(w.narrow, false);
+});

@@ -107,6 +107,8 @@ export class ChatScroll<T extends Item = Item> {
   #menu = $state(false);
   /** V108-F54 A line is picked with the keyboard. */
   #picked = $state(false);
+  /** V118-24 Text of this list is selected. */
+  #selecting = $state(false);
   #opts = $state.raw<ScrollOpts>({ pauseOnHover: false, pauseStillTenths: 0 });
   /** Last message when the pause began. */
   #pausedAt = $state<string | undefined>();
@@ -206,7 +208,7 @@ export class ChatScroll<T extends Item = Item> {
   }
 
   #full(): number {
-    return this.#src.window?.() ?? WINDOW;
+    return this.#picked || this.#selecting ? WINDOW : (this.#src.window?.() ?? WINDOW);
   }
 
   /** V108-C01 The first lines are on screen: draw the whole window (V118-24 on Linux fewer lines, by the
@@ -288,7 +290,21 @@ export class ChatScroll<T extends Item = Item> {
   pick(on: boolean): void {
     if (on === this.#picked) return;
     this.#picked = on;
+    this.#whole(on);
     this.#settle();
+  }
+
+  /** V118-24 Text of the list is selected (or not any more): with a smaller window, the lines new ones
+   *  push up would leave the page, and the selection with them, much sooner than elsewhere. */
+  select(on: boolean): void {
+    if (on === this.#selecting) return;
+    this.#selecting = on;
+    this.#whole(on);
+  }
+
+  /** Draws the whole window at once, where it is smaller. It shrinks again in `widen`. */
+  #whole(on: boolean): void {
+    if (on && this.#src.window) this.#size = WINDOW;
   }
 
   /** The user drags the scrollbar. */

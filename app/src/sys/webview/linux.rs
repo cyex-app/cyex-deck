@@ -13,7 +13,7 @@ use webkit2gtk::gio::Cancellable;
 use webkit2gtk::glib::prelude::ObjectExt;
 use webkit2gtk::{
     CookieManagerExt, DeviceInfoPermissionRequest, GeolocationPermissionRequest, MediaKeySystemPermissionRequest,
-    NotificationPermissionRequest, PermissionRequest, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest, WebViewExt, WebsiteData, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes, glib,
+    NotificationPermissionRequest, PermissionRequest, PermissionRequestExt, SettingsExt, UserContentManagerExt, UserMediaPermissionRequest, WebViewExt, WebsiteData, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes, glib,
 };
 
 use super::{JarCookie, SameSite};
@@ -398,6 +398,23 @@ pub fn share_process_of(window: &tauri::WebviewWindow) {
         return;
     }
     let _ = window.with_webview(|w| SHARED.with(|s| *s.borrow_mut() = Some(w.inner())));
+}
+
+/// V118-26 The page's steps (`ui/src/lib/steps.ts`) go to `f`, one line each. Only for the app's own
+/// windows. A message goes out while the page's script still runs, so it is here before a hang.
+pub fn on_steps(window: &tauri::WebviewWindow, f: fn(&str)) {
+    let _ = window.with_webview(move |w| {
+        // `false`: a related view shares its manager, and the handler is there already.
+        if let Some(m) = w.inner().user_content_manager()
+            && m.register_script_message_handler("steps")
+        {
+            m.connect_script_message_received(Some("steps"), move |_, r| {
+                if let Some(v) = r.js_value().filter(ValueExt::is_string) {
+                    f(&v.to_string());
+                }
+            });
+        }
+    });
 }
 
 /// L80 Relates the new window to the main window's view, so it joins that web process. Only

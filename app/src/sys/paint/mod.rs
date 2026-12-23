@@ -130,6 +130,10 @@ fn notify(n: Notice) {
 
 #[cfg(any(not(windows), test))]
 mod hang;
+#[cfg(any(target_os = "linux", test))]
+mod evidence;
+#[cfg(target_os = "linux")]
+pub use evidence::collect as evidence;
 #[cfg(not(windows))]
 pub use imp::hang_note;
 

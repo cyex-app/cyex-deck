@@ -50,6 +50,37 @@ pub fn own_pids() -> HashSet<u32> {
     HashSet::from([std::process::id()])
 }
 
+/// V118-26 What a process of ours is, from its name in `/proc`.
+#[cfg(any(target_os = "linux", test))]
+fn role(name: &str) -> &'static str {
+    match name {
+        n if n.starts_with("WebKitWeb") => "web",
+        n if n.starts_with("WebKitNetwork") => "network",
+        n if n.starts_with("WebKitGPU") => "gpu",
+        n if n.starts_with("WebKit") => "webkit",
+        _ => "app",
+    }
+}
+
+/// V118-26 Which process is which (Linux): role and shared memory in bytes (`RssShmem`), where
+/// pictures and video wait that no process counts as its own.
+#[cfg(target_os = "linux")]
+pub fn roles(pids: &HashSet<u32>) -> Vec<(u32, &'static str, u64)> {
+    pids.iter()
+        .filter_map(|&pid| {
+            let s = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+            let field = |key: &str| s.lines().find_map(|l| l.strip_prefix(key)).map(str::trim);
+            let kb: u64 = field("RssShmem:").and_then(|v| v.split_whitespace().next()?.parse().ok()).unwrap_or(0);
+            Some((pid, if pid == std::process::id() { "app" } else { role(field("Name:")?) }, kb * 1024))
+        })
+        .collect()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn roles(_pids: &HashSet<u32>) -> Vec<(u32, &'static str, u64)> {
+    Vec::new()
+}
+
 /// V118-19 The open files of the process that has the most (Linux): video buffers that are never
 /// let go show up there, not in its memory (V118-18).
 #[cfg(target_os = "linux")]
@@ -155,5 +186,11 @@ mod tests {
         assert!(got[0].1.private > 0);
         assert!(got[0].1.cpu_s >= 0.0);
         assert!(own_pids().contains(&me));
+    }
+
+    #[test]
+    fn v118_26_a_process_is_named_by_what_it_does() {
+        // `/proc` cuts names to 15 letters.
+        assert_eq!(["WebKitWebProces", "WebKitNetworkPr", "WebKitGPUProces", "cyex-deck"].map(role), ["web", "network", "gpu", "app"]);
     }
 }

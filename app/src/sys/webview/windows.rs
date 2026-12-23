@@ -197,6 +197,9 @@ pub async fn clear_picture_cache(window: &tauri::WebviewWindow) -> Result<(), St
 /// `--process-per-site` (`windows::BROWSER_ARGS`) already gives every app window one renderer.
 pub fn share_process_of(_window: &tauri::WebviewWindow) {}
 
+/// V118-26 Linux only: WebView2 says itself what a hung page did (`paint::Failure`).
+pub fn on_steps(_window: &tauri::WebviewWindow, _f: fn(&str)) {}
+
 /// L80 The builder as it is (see `share_process_of`).
 pub fn in_shared_process(
     builder: tauri::WebviewWindowBuilder<'_, tauri::Wry, tauri::AppHandle>,

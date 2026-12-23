@@ -5,6 +5,7 @@ import { SvelteMap } from 'svelte/reactivity';
 
 import type { RoomBadges } from '../../ipc/bindings/RoomBadges';
 import { emotesIpc } from '../../ipc/emotes';
+import { step } from '../../lib/steps';
 import { LastRead } from '../../lib/capped';
 
 /** V114 Channels whose FFZ badge pictures are kept. V114-M40 Past this, the ones no badge has read
@@ -50,7 +51,10 @@ class Rooms {
     if (this.started) return;
     this.started = true;
     void emotesIpc.onLoaded((login) => {
-      if (this.asked.has(login)) void this.load(login);
+      if (this.asked.has(login)) {
+        step('emotes');
+        void this.load(login);
+      }
     });
   }
 }

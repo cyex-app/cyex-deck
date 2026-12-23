@@ -15,7 +15,9 @@ import { plugins } from '../features/plugins/plugins.svelte';
 import { density } from '../lib/density.svelte';
 import { redrawLines } from '../lib/redrawLines';
 import { focus } from '../lib/focus.svelte';
+import { onShown } from '../lib/awake';
 import { startFrameWatch } from '../lib/frameWatch';
+import { step, stepsOfMain } from '../lib/steps';
 import { guardLinks } from '../lib/linkGuard';
 import { startMemTrim } from '../lib/memTrim';
 import { guardNativeMenu } from '../lib/nativeMenu';
@@ -96,5 +98,7 @@ export function useRootEffects(): void {
   $effect(() => startMemTrim(systemIpc.trimMemory));
   // V110-F02 The main window tells Rust it still draws (the frame watchdog).
   $effect(() => (currentWindow.isMain ? startFrameWatch(systemIpc.frame) : undefined));
+  if (currentWindow.isMain) stepsOfMain();
+  $effect(() => onShown((hidden) => step('shown', hidden ? 0 : 1)));
   useMediaSession();
 }
