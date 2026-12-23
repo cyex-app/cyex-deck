@@ -103,7 +103,7 @@ fn next(row: u32) -> Next {
 }
 
 const GAVE_UP: &str = "cyex deck’s window keeps closing. A new graphics driver or a restart of your PC often helps.\n\n\
-Retry starts cyex deck again, Cancel closes it.";
+Try again, or cancel to close cyex deck.";
 
 /// V118-S1 Returns once `ending` said no `CALM` times in a row: a shutdown takes this app with it,
 /// a called-off one leaves it running with a dead window.
