@@ -1,7 +1,7 @@
 //! Captions pass 7: the models on disk. Where they live, which are there, and how they go.
 //!
 //! Only files this build has pins for are ever touched, and only in the app's own folder: with
-//! `CYEX_CAPTIONS_ASSETS` the files are somebody else's and stay as they are.
+//! `CYEX_CAPTIONS_ASSETS` (test builds only) the files are somebody else's and stay as they are.
 
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
@@ -27,9 +27,13 @@ pub struct Root {
     pub own: bool,
 }
 
-/// `CYEX_CAPTIONS_ASSETS` if set, else `captions` in the app's local data folder.
+/// `captions` in the app's local data folder; test builds take `CYEX_CAPTIONS_ASSETS` first.
 pub fn root() -> Option<Root> {
-    choose(std::env::var_os("CYEX_CAPTIONS_ASSETS").as_deref(), crate::paths::current().map(|d| d.local.as_path()))
+    #[cfg(feature = "mocks")]
+    let var = std::env::var_os("CYEX_CAPTIONS_ASSETS");
+    #[cfg(not(feature = "mocks"))]
+    let var: Option<std::ffi::OsString> = None;
+    choose(var.as_deref(), crate::paths::current().map(|d| d.local.as_path()))
 }
 
 fn choose(var: Option<&OsStr>, local: Option<&Path>) -> Option<Root> {
