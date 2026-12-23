@@ -30,6 +30,9 @@ pub struct Stitcher {
     gone_switches: u64,
     last: Option<Last>,
     target: u32,
+    /// V118-50 The quality the stream's segments come from, and whether it just became another.
+    encode: String,
+    changed: bool,
 }
 
 #[derive(Debug)]
@@ -48,6 +51,15 @@ struct Last {
 }
 
 impl Stitcher {
+    /// V118-50 The quality the next segments come from (the variant's id and height). Another one than before
+    /// (a restart without it) is another encode: the next segment gets a discontinuity.
+    pub fn encode(&mut self, id: &str) {
+        if self.encode != id {
+            self.changed = !self.encode.is_empty();
+            self.encode = id.to_owned();
+        }
+    }
+
     /// Adds what's new in `segments` from `source`. A switch of source is marked.
     pub fn push<'a>(&mut self, source: Source, target: u32, segments: impl IntoIterator<Item = &'a Segment>) {
         self.target = self.target.max(target);
@@ -57,7 +69,7 @@ impl Stitcher {
             }
             // A switch, or a jump in time where a break was cut out: hls.js then lines the
             // next segment up again instead of shifting video and padding audio apart.
-            let jump = self.last.as_ref().is_some_and(|l| {
+            let jump = std::mem::take(&mut self.changed) && self.last.is_some() || self.last.as_ref().is_some_and(|l| {
                 l.source != source
                     || matches!((l.time, s.time), (Some(lt), Some(t)) if t > lt + (l.duration * 1000.0) as i64 + 1000)
             });
