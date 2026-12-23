@@ -150,16 +150,18 @@ fn sample_loop(run: u64) {
         if first || now.is_empty() {
             continue;
         }
-        record(
-            "usage",
-            json!({
-                "cpu": round(used / wall / cores * 100.0),
-                "cpuCore": round(used / wall * 100.0),
-                "memMB": round(mem as f64 / 1_048_576.0),
-                "topMB": round(top as f64 / 1_048_576.0),
-                "procs": now.len(),
-            }),
-        );
+        let mut sample = json!({
+            "cpu": round(used / wall / cores * 100.0),
+            "cpuCore": round(used / wall * 100.0),
+            "memMB": round(mem as f64 / 1_048_576.0),
+            "topMB": round(top as f64 / 1_048_576.0),
+            "procs": now.len(),
+        });
+        // V118-19 Linux only.
+        if let Some(files) = crate::sys::usage::most_open_files(&pids) {
+            sample["topFiles"] = json!(files);
+        }
+        record("usage", sample);
     }
 }
 

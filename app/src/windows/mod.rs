@@ -19,7 +19,7 @@ pub mod zoom;
 
 pub use layouts::{apply_layout, delete_layout, save_layout};
 pub use panels::{PanelRegistry, close as close_panel, open_panel, route_of, routes as panel_routes};
-pub use usercard::open as open_usercard;
+pub use usercard::{open as open_usercard, settings_key as panel_key};
 
 use cyex_settings::Partition;
 use cyex_settings::schema::{General, Windows};
@@ -40,10 +40,12 @@ pub const MAIN: &str = "main";
 /// V114-M11 The GPU process draws with Ganesh instead of Graphite on Dawn and keeps the small
 /// tile and image budgets of low-end mode: about 60 MB less with 60 chats (measured 2026/12/11,
 /// video unchanged at 720p with the same dropped frames).
+/// V118-P1 The GPU process never looks for video encoders: it loaded every encoder the graphics
+/// drivers bring (NVENC, AMF) with the first stream and kept them. The app encodes nothing.
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,\
 OptimizationHints,AutofillServerCommunication --enable-features=NetworkServiceInProcess2 \
 --disable-background-networking --process-per-site --disable-smooth-scrolling \
---disable-skia-graphite --enable-low-end-device-mode";
+--disable-skia-graphite --enable-low-end-device-mode --disable-accelerated-video-encode";
 
 /// V1051-02 The app's WebView2 environment (flags and folder). Windows that share it share one
 /// browser process. Remote pages (Twitch, 7TV) start from this, without the app-only bits.
@@ -97,7 +99,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .min_inner_size(720.0, 420.0)
         .always_on_top(saved.main_pinned);
     let (main, placed) = geometry::on_builder(app, main, saved.main.as_ref(), (720.0, 420.0), (1280.0, 800.0));
-    let main = main.build()?;
+    let main = main.build().inspect_err(|e| paint::retry_start(app, &e.to_string()))?;
     crate::sys::webview::share_process_of(&main);
     geometry::settle(&main, placed)?;
     geometry::keep_main(app, saved.main.as_ref(), placed);
@@ -105,7 +107,12 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     crate::sys::frame::attach(&main);
     paint::watch(&main);
     apply_corners(app, &main, None);
-    main.show()?;
+    // V118-10 After a restart of ours the window comes back the way it was.
+    match paint::resume(app) {
+        paint::Show::Normal => main.show()?,
+        paint::Show::Minimized => main.minimize()?,
+        paint::Show::Hidden => set_low_memory(app, MAIN, true),
+    }
     Ok(())
 }
 
@@ -219,6 +226,7 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     // V106-35 Any cyex window in front stops the taskbar flash (Q7).
     if let WindowEvent::Focused(true) = event {
         crate::toasts::focused(app);
+        paint::focused(app, window.label());
     }
     match event {
         // V110-U50 × and Alt+F4 hide the main window to the tray; Tray -> Quit still exits.

@@ -5,7 +5,9 @@
 use std::collections::HashMap;
 use std::sync::Once;
 
+use gtk::gdk::EventType;
 use gtk::glib::{self, prelude::ObjectExt};
+use gtk::prelude::WidgetExt;
 use webkit2gtk::{WebProcessTerminationReason, WebViewExt};
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::Type;
@@ -57,8 +59,13 @@ pub fn on_process_failed(webview: &tauri::Webview, f: impl Fn(Failure, i32, i32)
 
 /// The web engine, for the log.
 pub const ENGINE: &str = "WebKit";
+/// V118-10 Not used on Linux: `watch_process` restarts the web process there.
+pub async fn end_browser(_window: &tauri::WebviewWindow) {}
+
 /// L133 WebKitGTK doesn't always flag a hung web process, so the watchdog restarts it.
 pub const RESTARTS_HUNG: bool = true;
+/// L145 L146 Every window shares the web process: it is asked once a tick, shown or not.
+pub const WATCHES_PROCESS: bool = true;
 
 thread_local! {
     /// L138 The view `restart_hung` last restarted, and when (GTK thread).
@@ -86,18 +93,23 @@ pub fn hang_note() -> String {
 }
 
 /// L163 Whether a web process of this app (WebKit's web or network process, our children)
-/// waits on the disk: a thread in state D now, or major page faults since the last call. Call
+/// waits on the disk: a thread in state D now, major page faults since the last call, or
+/// V118-17 GStreamer's plugin scan running for it. Call
 /// it once a tick while the page doesn't answer, so the fault count compares tick to tick.
 pub fn web_process_on_disk() -> bool {
     static LAST: std::sync::Mutex<Option<HashMap<u32, u64>>> = std::sync::Mutex::new(None);
     let me = std::process::id();
     let mut faults = HashMap::new();
     let mut waiting = false;
+    let mut scans = Vec::new();
     let Ok(dir) = std::fs::read_dir("/proc") else { return false };
     for entry in dir.flatten() {
         let Some(pid) = entry.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
         let Ok(line) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
         let Some(s) = proc_stat(&line) else { continue };
+        if s.comm == SCANNER {
+            scans.push(s.ppid);
+        }
         if s.ppid != me || !s.comm.starts_with("WebKit") {
             continue;
         }
@@ -116,9 +128,14 @@ pub fn web_process_on_disk() -> bool {
     let faulted = last
         .as_ref()
         .is_some_and(|prev| faults.iter().any(|(pid, n)| prev.get(pid).is_some_and(|old| n > old)));
+    // V118-17 The page waits for its plugin scanner: busy, not hung.
+    let scanning = scans.iter().any(|parent| faults.contains_key(parent));
     *last = Some(faults);
-    waiting || faulted
+    waiting || faulted || scanning
 }
+
+/// V118-17 GStreamer's `gst-plugin-scanner` as `/proc/<pid>/stat` names it (15 characters).
+const SCANNER: &str = "gst-plugin-scan";
 
 /// L163 The fields of `/proc/<pid>/stat` the disk check reads.
 #[derive(Debug, PartialEq, Eq)]
@@ -146,6 +163,27 @@ fn proc_stat(line: &str) -> Option<ProcStat<'_>> {
 /// monitor or session change, so there is nothing to push.
 pub fn nudge(_webview: &tauri::Webview, done: impl FnOnce(Result<(), String>) + Send + 'static) {
     done(Ok(()));
+}
+
+/// V118-12 Whether the session is Wayland, for the watchdog's gate.
+pub fn on_wayland() -> bool {
+    crate::sys::workarea::on_wayland()
+}
+
+/// V118-12 Calls `f` (on the GTK thread) for each mouse, wheel, key or touch event of the page.
+/// It only listens: the event goes on to WebKit.
+pub fn on_input(window: &tauri::WebviewWindow, f: impl Fn() + Send + 'static) {
+    let _ = window.with_webview(move |w| {
+        w.inner().connect_event(move |_, ev| {
+            if matches!(
+                ev.event_type(),
+                EventType::MotionNotify | EventType::ButtonPress | EventType::Scroll | EventType::KeyPress | EventType::TouchBegin
+            ) {
+                f();
+            }
+            glib::Propagation::Proceed
+        });
+    });
 }
 
 /// Shown, not minimized: tao's own state.

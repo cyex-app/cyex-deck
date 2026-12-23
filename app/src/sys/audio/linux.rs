@@ -41,7 +41,9 @@ pub fn name_streams() {
 /// L52 `PULSE_PROP` is for the web processes only: what the app starts itself (a browser, a
 /// sound player, a dialog, the updated app) runs without it, unless the user set it.
 /// L167 Same for `PULSE_SERVER`: they get the user's own (or none), not our link.
+/// V118-15 And without the rest of what the app or its AppImage put into the environment.
 pub fn without_stream_name(cmd: &mut Command) -> &mut Command {
+    crate::sys::child_env::restore(cmd);
     if OURS.load(Ordering::Relaxed) {
         cmd.env_remove("PULSE_PROP");
     }

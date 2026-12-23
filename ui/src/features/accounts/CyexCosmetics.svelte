@@ -744,7 +744,7 @@
     background: linear-gradient(90deg, var(--surface-hover) 25%, var(--elevated-2) 50%, var(--surface-hover) 75%);
     background-size: 300% 100%;
     border-radius: var(--r-inner-3);
-    animation: shimmer 1.4s ease-in-out infinite;
+    animation: var(--loop-shimmer);
   }
   .blob.card {
     flex: 1;
@@ -765,14 +765,6 @@
   }
   .up-text > .blob {
     margin-block: 4px;
-  }
-  @keyframes shimmer {
-    from {
-      background-position: 100% 0;
-    }
-    to {
-      background-position: 0 0;
-    }
   }
   @media (prefers-reduced-motion: reduce) {
     .blob {

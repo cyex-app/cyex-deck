@@ -21,10 +21,11 @@ export const PLUS_CODES: readonly { code: string; name: string; moving: boolean 
 export const PLUS_MAX = 3;
 
 /** cyex.tv's timings: spin 2 s, shake 0.5 s in steps, rainbow 3 s. They divide MOD_CYCLE_MS. */
+// V118-P4 60 steps a second, the hue 30 (phase.ts).
 const MOTION: Record<string, string> = {
-  s: 'emote-tv-spin 2s linear infinite',
+  s: 'emote-tv-spin 2s steps(120) infinite',
   sh: 'emote-tv-shake 0.5s steps(1, end) infinite',
-  rb: 'emote-tv-rainbow 3s linear infinite',
+  rb: 'emote-tv-rainbow 3s steps(90) infinite',
 };
 
 export interface PlusLook {

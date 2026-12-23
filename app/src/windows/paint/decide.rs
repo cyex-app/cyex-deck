@@ -36,6 +36,8 @@ pub struct Page {
     /// It was visible when nudged. The nudge hides and shows the webview, so the page may
     /// say "hidden" right after; a stall that began visible still ends in a reload.
     pub nudged_visible: bool,
+    /// V118-12 The first input or focus since its last frame (Linux; `None` elsewhere).
+    pub input: Option<Instant>,
 }
 
 impl Page {
@@ -46,6 +48,14 @@ impl Page {
             answer: None,
             nudged: None,
             nudged_visible: false,
+            input: None,
+        }
+    }
+
+    /// V118-12 The user moved, typed or came back to the window at `now`.
+    pub(super) fn touched(&mut self, now: Instant) {
+        if self.input.is_none_or(|i| i < self.frame) {
+            self.input = Some(now);
         }
     }
 }
@@ -61,6 +71,9 @@ pub struct Gate {
     pub dragging: bool,
     /// The window the user works in.
     pub foreground: bool,
+    /// V118-12 Wayland: a compositor with its outputs off (DPMS, no lock) sends no frames and
+    /// says nothing about it.
+    pub wayland: bool,
 }
 
 /// The page has sent no frame for `STALL` where it should have: shown, the system awake,
@@ -76,7 +89,8 @@ pub fn stalled(p: &Page, g: &Gate, now: Instant) -> bool {
 /// V110-F02 The watchdog's step for one page. Nothing unless it stalled and answered a
 /// script since the stall began (a page that doesn't answer is hung, F01's case). Then a
 /// nudge; a visible page still without frames `RETRY` after it reloads. A hidden page is
-/// only nudged, once per stall.
+/// only nudged, once per stall. V118-12 On Wayland a page that answers reloads only when the
+/// user is there (`used`).
 pub fn decide(p: &Page, g: &Gate, now: Instant) -> Step {
     if !stalled(p, g, now) {
         return Step::None;
@@ -87,11 +101,21 @@ pub fn decide(p: &Page, g: &Gate, now: Instant) -> Step {
     }
     match p.nudged.filter(|&n| n >= p.frame) {
         None => Step::Nudge,
-        Some(n) if (p.visible || p.nudged_visible) && now.saturating_duration_since(n) >= RETRY => {
+        Some(n)
+            if (p.visible || p.nudged_visible)
+                && now.saturating_duration_since(n) >= RETRY
+                && (!g.wayland || used(p, now)) =>
+        {
             Step::Reload
         }
         Some(_) => Step::None,
     }
+}
+
+/// V118-12 The user is at the window: input or focus since the last frame, and still no frame
+/// `STALL` and `RETRY` later. Waking the screen is input too, and its frames need a moment.
+fn used(p: &Page, now: Instant) -> bool {
+    p.input.is_some_and(|i| i >= p.frame && now.saturating_duration_since(i) >= STALL + RETRY)
 }
 
 /// L133 The page stalled, hasn't answered a script since the stall began, and that for `HUNG`:
@@ -180,6 +204,12 @@ pub(super) fn skipped_reload(nudges: &mut RateLimit, at: Instant) -> Step {
     if nudges.take(at) { Step::Nudge } else { Step::None }
 }
 
+/// V118-10 A page that didn't answer, was restarted and never drew a frame since: its process
+/// isn't the problem (WebView2's browser process may hang), so the app starts again.
+pub(super) fn restart_app(tries: u32, p: &Page, g: &Gate, now: Instant) -> bool {
+    tries > 0 && hung(p, g, now, HUNG)
+}
+
 /// At most one go per `gap`.
 #[derive(Clone, Copy, Debug)]
 pub struct RateLimit {
@@ -203,6 +233,11 @@ impl RateLimit {
         self.last = Some(now);
         true
     }
+
+    /// How long until the next go is allowed.
+    pub fn left(&self, now: Instant) -> Duration {
+        self.last.map_or(Duration::ZERO, |l| self.gap.saturating_sub(now.saturating_duration_since(l)))
+    }
 }
 
 #[cfg(test)]
@@ -223,6 +258,30 @@ mod tests {
         assert_eq!(skipped_reload(&mut l, t0 + secs(120)), Step::Nudge);
     }
 
+    #[test]
+    fn v118_10_the_wait_left_until_the_next_go() {
+        let t0 = Instant::now();
+        let mut l = RateLimit::new(secs(5));
+        assert_eq!(l.left(t0), Duration::ZERO);
+        assert!(l.take(t0));
+        assert_eq!(l.left(t0 + secs(2)), secs(3));
+        assert_eq!(l.left(t0 + secs(9)), Duration::ZERO);
+        assert!(l.take(t0 + secs(5)));
+    }
+
+    #[test]
+    fn v118_10_a_restart_that_brought_no_frame_restarts_the_app() {
+        let t0 = Instant::now();
+        let p = page(t0, None, None);
+        assert!(!restart_app(0, &p, &shown(), t0 + secs(60)));
+        assert!(!restart_app(1, &p, &shown(), t0 + secs(9)));
+        assert!(restart_app(1, &p, &shown(), t0 + secs(10)));
+        // The page answers scripts: it is alive, a nudge or reload is its way back.
+        assert!(!restart_app(1, &page(t0, Some(5), None), &shown(), t0 + secs(10)));
+        let minimized = Gate { minimized: true, ..shown() };
+        assert!(!restart_app(1, &p, &minimized, t0 + secs(60)));
+    }
+
     fn shown() -> Gate {
         Gate {
             foreground: true,
@@ -238,7 +297,26 @@ mod tests {
             answer: answer.map(|a| t0 + secs(a)),
             nudged: nudged.map(|n| t0 + secs(n)),
             nudged_visible: nudged.is_some(),
+            input: None,
         }
+    }
+
+    #[test]
+    fn v118_12_wayland_without_frames_reloads_only_for_a_user() {
+        let t0 = Instant::now();
+        let wayland = Gate { wayland: true, ..shown() };
+        let mut p = page(t0, Some(600), Some(3));
+        // Outputs off: hours without a frame, the page answers.
+        assert_eq!(decide(&p, &wayland, t0 + secs(3600)), Step::None);
+        assert_eq!(decide(&p, &shown(), t0 + secs(3600)), Step::Reload);
+        // Input from before the last frame doesn't count.
+        p.input = Some(t0.checked_sub(secs(1)).unwrap());
+        assert_eq!(decide(&p, &wayland, t0 + secs(3600)), Step::None);
+        // The mouse wakes the screen: frames get 6 s, however much it moves on.
+        p.touched(t0 + secs(3600));
+        p.touched(t0 + secs(3604));
+        assert_eq!(decide(&p, &wayland, t0 + secs(3605)), Step::None);
+        assert_eq!(decide(&p, &wayland, t0 + secs(3606)), Step::Reload);
     }
 
     #[test]

@@ -1,20 +1,25 @@
 //! The Windows side of `paint` (L1); the API and docs are in `mod.rs`.
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED,
+    COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+    COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE,
-    COREWEBVIEW2_PROCESS_FAILED_REASON, ICoreWebView2ProcessFailedEventArgs2,
+    COREWEBVIEW2_PROCESS_FAILED_REASON, COREWEBVIEW2_PROCESS_KIND, COREWEBVIEW2_PROCESS_KIND_RENDERER,
+    ICoreWebView2Environment13, ICoreWebView2ProcessExtendedInfoCollection, ICoreWebView2ProcessFailedEventArgs2,
 };
-use webview2_com::ProcessFailedEventHandler;
-use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, RECT, WPARAM};
+use webview2_com::{GetProcessExtendedInfosCompletedHandler, ProcessFailedEventHandler, take_pwstr};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
 use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     DEVICE_NOTIFY_WINDOW_HANDLE, GetForegroundWindow, IsIconic, IsWindowVisible, PBT_APMRESUMEAUTOMATIC,
     PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
     WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
-use windows::core::{GUID, Interface};
+use windows::core::{BOOL, GUID, Interface, PWSTR};
 
 use super::{Failure, Notice, notify};
 
@@ -27,23 +32,113 @@ fn failure(kind: COREWEBVIEW2_PROCESS_FAILED_KIND) -> Failure {
         COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => Failure::RenderExited,
         COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE => Failure::Unresponsive,
         COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED => Failure::GpuExited,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => Failure::BrowserExited,
         other => Failure::Other(other.0),
     }
 }
 
+/// Where the app's own pages come from.
+const APP_PAGES: &str = "http://tauri.localhost";
+
 /// The web engine, for the log.
 pub const ENGINE: &str = "WebView2";
-/// L133 WebView2 reports a hung renderer itself (`ProcessFailed`, UNRESPONSIVE), so the
-/// watchdog leaves hung pages to it.
-pub const RESTARTS_HUNG: bool = false;
+/// V118-10 WebView2 reports a hung renderer (`ProcessFailed`, UNRESPONSIVE) only once the user
+/// clicks or types into it (90 s of an endless loop: nothing), so the watchdog restarts it here
+/// too. Not in debug builds: a page stopped at a breakpoint looks the same.
+pub const RESTARTS_HUNG: bool = !cfg!(debug_assertions);
+/// L145 L146 The once-a-tick script to a page nobody looks at and held players: Linux only.
+pub const WATCHES_PROCESS: bool = false;
 
 /// L163 Not used on Windows (no hang restarts there).
 pub fn web_process_on_disk() -> bool {
     false
 }
 
-/// L133 Not used on Windows (see `RESTARTS_HUNG`).
-pub fn restart_hung(_window: &tauri::WebviewWindow) {}
+/// V118-10 Ends the renderer that draws the app's own pages (a reload would wait for the hung
+/// one; DevTools' `Page.crash` needs its main thread); `RenderExited` then reloads every window
+/// it drew. Twitch's pages keep theirs. Older runtimes without the call: nothing happens, and
+/// the watchdog's next step is the app's restart.
+pub fn restart_hung(window: &tauri::WebviewWindow) {
+    let _ = window.with_webview(|w| {
+        let Ok(env) = w.environment().cast::<ICoreWebView2Environment13>() else { return };
+        let handler = GetProcessExtendedInfosCompletedHandler::create(Box::new(|res, infos| {
+            res?;
+            // SAFETY: plain COM reads of the live collection, on the UI thread.
+            for pid in infos.map(|i| unsafe { app_renderers(&i) }).transpose()?.unwrap_or_default() {
+                end(pid);
+            }
+            Ok(())
+        }));
+        // SAFETY: a plain COM call; WebView2 keeps the handler until it ran.
+        if let Err(e) = unsafe { env.GetProcessExtendedInfos(&handler) } {
+            eprintln!("paint: process list: {e}");
+        }
+    });
+}
+
+/// The renderers with a frame of the app's own pages.
+///
+/// # Safety
+/// On the UI thread, with a live collection.
+unsafe fn app_renderers(infos: &ICoreWebView2ProcessExtendedInfoCollection) -> windows::core::Result<Vec<u32>> {
+    let mut out = Vec::new();
+    // SAFETY: the caller's; every out pointer is a local.
+    unsafe {
+        let mut n = 0;
+        infos.Count(&mut n)?;
+        for i in 0..n {
+            let info = infos.GetValueAtIndex(i)?;
+            let process = info.ProcessInfo()?;
+            let (mut kind, mut pid) = (COREWEBVIEW2_PROCESS_KIND::default(), 0i32);
+            process.Kind(&mut kind)?;
+            process.ProcessId(&mut pid)?;
+            if kind != COREWEBVIEW2_PROCESS_KIND_RENDERER {
+                continue;
+            }
+            let frames = info.AssociatedFrameInfos()?.GetIterator()?;
+            let mut more = BOOL::default();
+            frames.HasCurrent(&mut more)?;
+            while more.as_bool() {
+                let mut url = PWSTR::null();
+                frames.GetCurrent()?.Source(&mut url)?;
+                if take_pwstr(url).starts_with(APP_PAGES) {
+                    out.extend(u32::try_from(pid).ok());
+                    break;
+                }
+                frames.MoveNext(&mut more)?;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Ends a process and waits (up to 2 s) until it is gone.
+fn end(pid: u32) {
+    // SAFETY: the handle is ours and closed once.
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) {
+            let _ = TerminateProcess(h, 1);
+            let _ = WaitForSingleObject(h, 2000);
+            let _ = CloseHandle(h);
+        }
+    }
+}
+
+/// V118-10 Ends the app's own WebView2 browser process and what runs below it, when even the
+/// browser doesn't answer: the next start would join it and hang the same way.
+pub async fn end_browser(window: &tauri::WebviewWindow) {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let _ = window.with_webview(|w| {
+        let mut pid = 0u32;
+        // SAFETY: plain COM calls on the controller Tauri hands us, on the UI thread.
+        let known = unsafe { w.controller().CoreWebView2().and_then(|core| core.BrowserProcessId(&mut pid)) };
+        let _ = tx.send(known.map(|()| pid).unwrap_or(0));
+    });
+    let pid = tokio::time::timeout(std::time::Duration::from_secs(2), rx).await.ok().and_then(Result::ok).unwrap_or(0);
+    if pid != 0 {
+        crate::sys::webview_tree(pid).into_iter().for_each(end);
+    }
+}
 
 /// V110-F01 Calls `f` with each `ProcessFailed` of this webview, with the reason and exit
 /// code when the runtime has them (-1 when not). `f` runs on the UI thread.
@@ -114,6 +209,14 @@ pub fn nudge(webview: &tauri::Webview, done: impl FnOnce(Result<(), String>) + S
         eprintln!("paint: nudge not sent: {e}");
     }
 }
+
+/// V118-12 Linux only (see `Gate::wayland`).
+pub fn on_wayland() -> bool {
+    false
+}
+
+/// V118-12 Linux only: Windows' watchdog doesn't ask for input.
+pub fn on_input(_window: &tauri::WebviewWindow, _f: impl Fn() + Send + 'static) {}
 
 /// Shown, not minimized: Windows' own state, readable from any thread.
 pub fn shown(window: &tauri::Window) -> bool {

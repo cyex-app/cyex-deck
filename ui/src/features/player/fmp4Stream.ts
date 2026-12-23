@@ -12,8 +12,11 @@
 // at 160p. 32 KB pieces measured 0,5-0,7 s closer (2026/11/02, ll7-latency.md).
 
 import type HlsType from 'hls.js';
+import type { HlsConfig } from 'hls.js';
 
+import { platform } from '../../lib/platform.ts';
 import { ProgressiveLoader } from './progressive.ts';
+import { freeParts, readFreed } from './spent.ts';
 import { tune } from './tuning.ts';
 
 /** Dev localStorage key: 'base' goes back to the V108-LL6 path (fMP4 held from 0,9 s, 128 KB
@@ -37,6 +40,11 @@ export const LL7_CHUNK = 32 * 1024;
 export class StreamLoader extends ProgressiveLoader {
   protected override cut = Infinity;
   protected override chunk: number | null = tune().chunk;
+
+  constructor(config: HlsConfig) {
+    super(config);
+    if (platform.os === 'windows') readFreed(this.inner);
+  }
 }
 
 interface PushFrag {
@@ -79,6 +87,7 @@ export function streamFmp4(hls: HlsType): boolean {
     if (t && typeof t.push === 'function' && !(t as { __ll7?: true }).__ll7) {
       t.push = wrapPush(t.push.bind(t));
       (t as { __ll7?: true }).__ll7 = true;
+      if (platform.os === 'windows') freeParts(t);
     }
     return t;
   };

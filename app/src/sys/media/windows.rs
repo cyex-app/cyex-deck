@@ -6,3 +6,14 @@ pub fn tune_decoders() {}
 pub fn low_latency_works() -> bool {
     true
 }
+
+/// V118-17 Linux only: WebView2 has no plugins to scan.
+pub fn scan_ahead() {}
+
+pub fn scanning() -> bool {
+    false
+}
+
+pub fn scanned() -> bool {
+    false
+}

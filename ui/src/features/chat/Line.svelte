@@ -301,6 +301,13 @@
     content-visibility: auto;
     contain-intrinsic-size: auto calc(1.45 * var(--chat-size) + 4px);
   }
+  /* V118-09 Not in WebKitGTK: when the chat jumps by several lines, the ones coming into view stay
+     empty for two frames (the chat flickered: 30 times in 25 s of busy chat). Drawing them all also
+     costs less there, 31 % of a core against 41 %. */
+  :global(:root[data-os='linux']) .line {
+    content-visibility: visible;
+    contain: layout style;
+  }
   /* V113-25 1px above and below each scaled picture (an emote, a stack of zero-width emotes, a
      slide box, an emoji), so pictures on rows next to each other keep a 2px gap at any emote
      scale (user). The line box holds the margins, so the gap holds in wrapped rows too.
@@ -640,7 +647,8 @@
     aspect-ratio: 1;
     translate: -50% -50%;
     background: conic-gradient(#b23ff8, #3cc890, #38a7ca, #b23ff8);
-    animation: spin 4s linear infinite;
+    /* V118-P4 60 steps a second (design/loops.css). */
+    animation: spin 4s steps(240) infinite;
   }
   .fx-cosmic-abyss video {
     position: absolute;

@@ -1,0 +1,44 @@
+/* V118-P4 Loops that never end, drawn at most 60 times a second. A plain CSS loop has the whole
+   page drawn at the rate of the fastest screen connected, also on another monitor: with a 360 Hz
+   screen one spinner cost 2 % of the PC, more than six streams. `steps()` draws only when the
+   picture changes. 0.9 s x 60 = 54 steps. The delay of half a step keeps a 60 Hz screen's frames
+   off the edge between two steps, where they would show one twice and skip the next.
+   Every endless loop is listed in loops.test.ts. */
+:root {
+  --loop-spin: loop-spin 0.9s steps(54) -8ms infinite;
+  /* V110-F91 Six sweeps, then it rests: a skeleton that stays up doesn't repaint forever. */
+  --loop-shimmer: loop-shimmer 1.4s steps(8) -8ms 6;
+  --loop-run: loop-run 0.9s steps(5) -8ms infinite;
+}
+@keyframes loop-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* `steps()` takes the easing's place, so ease-in-out is in the stops here and below. */
+@keyframes loop-shimmer {
+  0% { background-position: 100% 0; }
+  10% { background-position: 98% 0; }
+  20% { background-position: 91.8% 0; }
+  30% { background-position: 81.3% 0; }
+  40% { background-position: 66.8% 0; }
+  50% { background-position: 50% 0; }
+  60% { background-position: 33.2% 0; }
+  70% { background-position: 18.7% 0; }
+  80% { background-position: 8.2% 0; }
+  90% { background-position: 2% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes loop-run {
+  0% { transform: translateX(-100%); }
+  10% { transform: translateX(-91.3%); }
+  20% { transform: translateX(-64.1%); }
+  30% { transform: translateX(-17.5%); }
+  40% { transform: translateX(46%); }
+  50% { transform: translateX(120%); }
+  60% { transform: translateX(194%); }
+  70% { transform: translateX(257.5%); }
+  80% { transform: translateX(304.1%); }
+  90% { transform: translateX(331.3%); }
+  100% { transform: translateX(340%); }
+}

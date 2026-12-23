@@ -248,7 +248,7 @@
     border: 2px solid var(--border-strong);
     border-top-color: var(--muted);
     border-radius: 50%;
-    animation: spin 0.9s linear infinite;
+    animation: var(--loop-spin);
   }
   .text {
     display: flex;
@@ -317,11 +317,6 @@
   /* The odd one out sits at the start of the footer, away from Cancel and the main action. */
   .lead-action {
     margin-right: auto;
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
   }
   @keyframes appear {
     from {

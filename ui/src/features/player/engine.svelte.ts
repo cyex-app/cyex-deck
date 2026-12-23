@@ -46,6 +46,7 @@ import { Steer } from './steer';
 import { tune } from './tuning';
 import { longTasks, StallLog, watchLongTasks } from './stallLog';
 import { exposeLive, ll7Old, streamFmp4 } from './fmp4Stream';
+import { type Bus, freeAppended } from './spent';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
 import { hlsAnchor } from './hlsAnchor';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
@@ -58,6 +59,11 @@ import { playRefusal, shownOf, StallWatch, type WatchCounts } from './stallWatch
 import { isTorn, tornDue, tornStart } from './torn';
 import { rec } from '../../lib/debugRecord.svelte';
 import { hostKind } from './hostKind';
+import { scanGate } from './mediaScan';
+import { systemIpc } from '../../ipc/system';
+
+/** V118-17 One question for all players of this page. */
+const pluginScan = scanGate(() => systemIpc.mediaReady());
 
 let hlsModule: Promise<typeof HlsType> | null = null;
 
@@ -669,6 +675,13 @@ export class Engine {
       await known;
       if (this.session !== session || this.gone) return;
     }
+    // V118-17 Nor while the plugin scan at start still runs: the page would stand still for its own.
+    const scan = platform.os === 'linux' ? pluginScan.wait() : undefined;
+    if (scan) {
+      this.waiting = true;
+      await scan;
+      if (this.session !== session || this.gone) return;
+    }
     // L148 A new source tears the old player down: not while the sound server doesn't answer.
     if (soundGate.holdsLoad(this.video)) return void (this.owed = { ...this.owed, load: true });
     const n = ++this.loads;
@@ -702,6 +715,7 @@ export class Engine {
       if (this.lowLatency && !ll7Old()) streamFmp4(hls);
       exposeLive(hls);
     }
+    if (platform.os === 'windows') freeAppended(hls as unknown as Bus, { appending: Hls.Events.BUFFER_APPENDING, appended: Hls.Events.BUFFER_APPENDED });
     this.H = Hls;
     // K3 A boosted video's picture waits for its Web Audio sound. A new delay reloads the
     // buffer at the play head, so it's in sync at once. Read again when the graph changes,
