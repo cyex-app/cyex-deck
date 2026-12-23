@@ -1,5 +1,5 @@
-//! 1.10 Every tile that shows chat keeps its room joined, on screen or not, plus the
-//! chats the miner sits in (08). The rooms count toward the account's 100. V102-26 Tiles
+//! 1.10 Every tile that shows chat keeps its room joined, on screen or not. The miner's chats
+//! (08) are only sat in (V118-21 `chat::sit_in`). Both count toward the account's 100. V102-26 Tiles
 //! that show only the stream join nothing; their role comes from Twitch's answer instead.
 //! V113-35 A chat folded away with Hide chat stays joined, so Show chat needs no rejoin.
 
@@ -15,9 +15,9 @@ pub fn sync(app: &AppHandle) {
         return;
     }
     let tabs: Tabs = app.state::<Settings>().read(Partition::Tabs);
-    let mut wanted = held(&tabs);
-    wanted.extend(crate::miner::chat_rooms(app));
-    crate::chat::hold(app, &wanted);
+    crate::chat::hold(app, &held(&tabs));
+    // V118-21 After the tabs' rooms: a chat in both is the tab's.
+    crate::chat::sit_in(app, &crate::miner::chat_rooms(app));
 
     let accounts = crate::auth::accounts(app);
     let stream_only = tabs

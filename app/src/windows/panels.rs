@@ -171,6 +171,7 @@ fn open_panel_here(app: &AppHandle, route: &str, title: &str, size: Option<(f64,
     };
     let (builder, placed) = geometry::on_builder(app, builder, saved.geometry.as_ref(), MIN_SIZE, (width, height));
     let window = builder.build().inspect_err(|_| crate::chat::shown::gone(app, &label))?;
+    crate::sys::webview::on_steps(&window, super::paint::steps::page);
     geometry::settle(&window, placed)?;
     // V110-U63 Nothing saved: a cascade off the main window, not centered over its edge. The
     // chat-ish pop-ups below open next to the pointer instead.

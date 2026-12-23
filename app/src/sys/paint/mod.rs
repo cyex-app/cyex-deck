@@ -130,6 +130,22 @@ fn notify(n: Notice) {
 
 #[cfg(any(not(windows), test))]
 mod hang;
+
+/// V118-27 A screen: width, height, x, y, scale and refresh rate in mHz.
+#[cfg(any(target_os = "linux", test))]
+type ScreenAt = (i32, i32, i32, i32, i32, i32);
+
+/// V118-27 The log line when a screen comes or goes: sizes and places, no names.
+#[cfg(any(target_os = "linux", test))]
+fn screens_line(added: bool, size: (i32, i32), now: &[ScreenAt]) -> String {
+    let all: Vec<String> = now.iter().map(|(w, h, x, y, scale, rate)| format!("{w}x{h} at {x},{y} x{scale} {} Hz", (rate + 500) / 1000)).collect();
+    let all = if all.is_empty() { "none".into() } else { all.join("; ") };
+    format!("screens: {}x{} {}, now {}: {all}", size.0, size.1, if added { "added" } else { "removed" }, now.len())
+}
+#[cfg(any(target_os = "linux", test))]
+mod evidence;
+#[cfg(target_os = "linux")]
+pub use evidence::collect as evidence;
 #[cfg(not(windows))]
 pub use imp::hang_note;
 
@@ -137,7 +153,7 @@ pub use imp::hang_note;
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
 
-pub use imp::{ENGINE, RESTARTS_HUNG, WATCHES_PROCESS, end_browser, foreground, nudge, on_input, on_process_failed, on_wayland, painting, restart_hung, shown, shutting_down, watch_display, web_process_on_disk};
+pub use imp::{ENGINE, RESTARTS_HUNG, WATCHES_PROCESS, end_browser, foreground, nudge, on_input, on_process_failed, on_screens, on_wayland, painting, restart_hung, shown, shutting_down, watch_display, web_process_on_disk};
 #[cfg(windows)]
 pub use imp::on_message;
 
@@ -199,5 +215,12 @@ mod tests {
         assert_eq!(failure_for_reason(2, Some(Duration::from_secs(60)), false), Failure::Other(2));
         // A crash is a crash, restarted or not.
         assert_eq!(failure_for_reason(0, just, true), Failure::RenderExited);
+    }
+
+    #[test]
+    fn v118_27_the_screens_line_has_sizes_and_no_names() {
+        let left = [(2560, 1080, 0, 0, 1, 59_940), (1920, 1080, 4480, 0, 1, 144_000)];
+        assert_eq!(screens_line(false, (1920, 1080), &left), "screens: 1920x1080 removed, now 2: 2560x1080 at 0,0 x1 60 Hz; 1920x1080 at 4480,0 x1 144 Hz");
+        assert_eq!(screens_line(false, (1920, 1080), &[]), "screens: 1920x1080 removed, now 0: none");
     }
 }

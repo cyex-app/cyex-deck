@@ -130,6 +130,9 @@ struct Inner {
     next_view: u32,
     /// Rooms the tabs keep joined even when no view shows them.
     held: HashSet<RoomKey>,
+    /// V118-21 The chats the miner sits in, as the mining account. Only joined: without a room of
+    /// their own they aren't open to anything here, and their lines go nowhere (`session::line`).
+    miner: HashSet<RoomKey>,
     /// V108-C01 Rooms left while the app runs, kept to show again.
     parked: park::Lot,
     /// V108-C01 Counts every join of a room, so a load from an earlier one is dropped.
@@ -299,6 +302,33 @@ pub fn init(app: &AppHandle) {
     votes::init(app);
     roles::init(app);
     shared::init(app);
+}
+
+impl Inner {
+    /// V118-21 Joined for the miner alone: no tab, no view, no room.
+    fn sits(&self, key: &RoomKey) -> bool {
+        self.miner.contains(key) && !self.rooms.contains_key(key)
+    }
+
+    /// V118-21 The miner's chats are `next` from now on: (to join, to part). A chat with a room is
+    /// its room's to join and leave.
+    fn sit_in(&mut self, next: HashSet<RoomKey>) -> (Vec<RoomKey>, Vec<RoomKey>) {
+        let old = std::mem::replace(&mut self.miner, next);
+        let lone = |k: &&RoomKey| !self.rooms.contains_key(*k);
+        (
+            self.miner.difference(&old).filter(lone).cloned().collect(),
+            old.difference(&self.miner).filter(lone).cloned().collect(),
+        )
+    }
+
+    /// Something reads through `identity`'s connection. V110-F53 The anonymous one also stays while
+    /// a banned chat is read through it, V118-21 an account's while the miner sits in a chat with it.
+    fn uses(&self, identity: &Identity) -> bool {
+        if matches!(identity, Identity::Anon) {
+            return !session::anon_idle(self);
+        }
+        self.rooms.keys().chain(&self.miner).any(|(i, _)| i == identity)
+    }
 }
 
 impl Chat {
@@ -539,7 +569,13 @@ fn ensure_room(app: &AppHandle, inner: &mut Inner, key: &RoomKey, me: Option<Me>
     let channel_id = known_channel_id(app, inner, login);
     low_trust::seed(app, &mut room, channel_id.as_deref());
     room.set_hook(crate::plugins::line_hook(app));
-    session::ensure(app, inner, identity).client.join(login);
+    let sits = inner.miner.contains(key);
+    let client = &session::ensure(app, inner, identity).client;
+    if sits {
+        // V118-21 The miner is in already: Twitch answers a JOIN only after a PART.
+        client.part(login);
+    }
+    client.join(login);
     inner.rooms.insert(
         key.clone(),
         Entry {
@@ -591,7 +627,10 @@ fn leave(app: &AppHandle, inner: &mut Inner, key: &RoomKey) -> bool {
         unread::emit(app, key, News::default());
     }
     let (identity, login) = key;
-    if let Some(s) = inner.sessions.get(identity) {
+    // V118-21 The miner stays in its chats when the tab goes.
+    if let Some(s) = inner.sessions.get(identity)
+        && !inner.miner.contains(key)
+    {
         // V110-M28 The anonymous connection keeps a channel a banned room still reads through.
         if !(matches!(identity, Identity::Anon) && session::mirrored_here(inner, login)) {
             s.client.part(login);
@@ -600,18 +639,51 @@ fn leave(app: &AppHandle, inner: &mut Inner, key: &RoomKey) -> bool {
     if entry.mirror {
         session::release_anon(inner, login);
     }
-    // V110-F53 The anonymous connection also stays while a banned-chat mirror reads through it.
-    let still_used = if matches!(identity, Identity::Anon) { !session::anon_idle(inner) } else { inner.rooms.keys().any(|(i, _)| i == identity) };
-    if !still_used && let Some(s) = inner.sessions.remove(identity) {
+    end_unused(inner, identity);
+    // V107-R16 The last room of the channel fires `Gone` for every per-channel cache.
+    app.state::<Chat>().channels.room_closed(app, login);
+    park::park(inner, key.clone(), entry.room, entry.history);
+    matches!(identity, Identity::Account(_))
+}
+
+/// Ends a connection nothing reads through any more.
+fn end_unused(inner: &mut Inner, identity: &Identity) {
+    if !inner.uses(identity) && let Some(s) = inner.sessions.remove(identity) {
         s.client.stop();
         if let Some(w) = &s.writer {
             w.client.stop();
         }
     }
-    // V107-R16 The last room of the channel fires `Gone` for every per-channel cache.
-    app.state::<Chat>().channels.room_closed(app, login);
-    park::park(inner, key.clone(), entry.room, entry.history);
-    matches!(identity, Identity::Account(_))
+}
+
+/// V118-21 The chats the miner sits in, as (account, login): joined and nothing more, for bots that
+/// reward people in chat. One a tab or a view has too is that room's; when it closes the miner stays.
+pub fn sit_in(app: &AppHandle, wanted: &[(Option<String>, String)]) {
+    let next: HashSet<RoomKey> = wanted
+        .iter()
+        .filter(|(_, login)| valid_login(login))
+        .map(|(account, login)| (identity_for(app, account.as_deref()).0, login.clone()))
+        // Signed out meanwhile: nobody gets rewarded for an anonymous reader.
+        .filter(|(identity, _)| matches!(identity, Identity::Account(_)))
+        .collect();
+    let Some(chat) = app.try_state::<Chat>() else { return };
+    let changed = {
+        let mut inner = chat.lock();
+        let (join, part) = inner.sit_in(next);
+        for (identity, login) in &join {
+            session::ensure(app, &mut inner, identity).client.join(login);
+        }
+        for (identity, login) in &part {
+            if let Some(s) = inner.sessions.get(identity) {
+                s.client.part(login);
+            }
+            end_unused(&mut inner, identity);
+        }
+        !join.is_empty() || !part.is_empty()
+    };
+    if changed {
+        crate::connections::notify(app);
+    }
 }
 
 /// V108-C01 An account signed out: its parked rooms go with it.
@@ -1162,7 +1234,8 @@ fn queued(all: bool, e: &RoomEvent) -> bool {
 pub(crate) fn account_rooms(app: &AppHandle) -> HashMap<String, (Vec<String>, Vec<String>)> {
     let mut out: HashMap<String, (Vec<String>, Vec<String>)> = HashMap::new();
     let Some(chat) = app.try_state::<Chat>() else { return out };
-    for ((identity, login), e) in &chat.lock().rooms {
+    let inner = chat.lock();
+    for ((identity, login), e) in &inner.rooms {
         let Identity::Account(id) = identity else { continue };
         let n = out.entry(id.clone()).or_default();
         if e.room.status == ConnStatus::Refused {
@@ -1171,6 +1244,13 @@ pub(crate) fn account_rooms(app: &AppHandle) -> HashMap<String, (Vec<String>, Ve
             n.0.push(login.clone());
         }
     }
+    // V118-21 They count toward Twitch's 100 as well.
+    for (identity, login) in inner.miner.iter().filter(|k| inner.sits(k)) {
+        if let Identity::Account(id) = identity {
+            out.entry(id.clone()).or_default().0.push(login.clone());
+        }
+    }
+    drop(inner);
     for n in out.values_mut() {
         n.0.sort();
         n.1.sort();
@@ -1283,6 +1363,43 @@ mod open_tests {
         assert!(e.set_away(1, false), "back on screen: the mark goes");
         assert_eq!(e.unread, News::default());
         assert!(!e.set_away(9, false), "an unknown view changes nothing");
+    }
+
+    fn key(account: &str, login: &str) -> RoomKey {
+        (Identity::Account(account.into()), login.into())
+    }
+
+    fn keys(logins: &[&str]) -> HashSet<RoomKey> {
+        logins.iter().map(|l| key("me", l)).collect()
+    }
+
+    /// V118-21 The owner: "the miner shouldnt affect the mentions at all". Its chats have no room, so
+    /// nothing that asks for open chats (rules, feeds, counts, Global mentions, role reads) sees them.
+    #[test]
+    fn v118_21_the_miners_chats_are_no_open_chats() {
+        let mut inner = Inner::default();
+        let (join, part) = inner.sit_in(keys(&["mined", "both"]));
+        assert_eq!((join.len(), part.len()), (2, 0));
+        assert!(inner.rooms.is_empty());
+        assert!(inner.sits(&key("me", "mined")) && !inner.sits(&key("me", "other")));
+        assert!(!inner.sits(&key("alt", "mined")), "another account's room there is its own");
+        assert!(inner.uses(&Identity::Account("me".into())), "its connection stays");
+        assert!(!inner.uses(&Identity::Account("alt".into())));
+        // The same list again asks Twitch for nothing.
+        assert_eq!(inner.sit_in(keys(&["mined", "both"])), (vec![], vec![]));
+
+        // A tab opens "both": its lines are that room's now, and the miner's going leaves it in.
+        inner.rooms.insert(key("me", "both"), Entry::hidden(Room::new("both", None), 0));
+        assert!(!inner.sits(&key("me", "both")));
+        assert_eq!(inner.sit_in(HashSet::new()), (vec![], vec![key("me", "mined")]));
+        assert!(inner.uses(&Identity::Account("me".into())), "the tab's");
+        // Mined again while the tab is there: nothing to join.
+        assert_eq!(inner.sit_in(keys(&["both"])), (vec![], vec![]));
+        // The tab closes: the miner is in without a room.
+        inner.rooms.clear();
+        assert!(inner.sits(&key("me", "both")) && inner.uses(&Identity::Account("me".into())));
+        assert_eq!(inner.sit_in(HashSet::new()).1.len(), 1);
+        assert!(!inner.uses(&Identity::Account("me".into())), "nothing left: the connection ends");
     }
 
     #[test]

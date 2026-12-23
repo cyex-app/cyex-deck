@@ -111,6 +111,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let (main, placed) = geometry::on_builder(app, main, saved.main.as_ref(), (720.0, 420.0), (1280.0, 800.0));
     let main = main.build().inspect_err(|e| paint::retry_start(app, &e.to_string()))?;
     crate::sys::webview::share_process_of(&main);
+    crate::sys::webview::on_steps(&main, paint::steps::page);
     geometry::settle(&main, placed)?;
     geometry::keep_main(app, saved.main.as_ref(), placed);
     icons::apply(&main.as_ref().window());

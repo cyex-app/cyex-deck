@@ -11,6 +11,7 @@ import type { Said } from './chatLock';
 import { settings } from '../../lib/settings.svelte';
 import { CappedMap } from '../../lib/capped';
 import { errorText } from '../../lib/errors';
+import { step } from '../../lib/steps';
 import { markGone, markOld } from './gone';
 import { nextPiece, prepend } from './historyDrip';
 import { OlderLines } from './olderLines';
@@ -156,6 +157,7 @@ export class ChatRoom {
   }
 
   apply(events: RoomEvent[]): void {
+    step('batch', events.length, this.messages.length);
     const batch = new Batch(this.messages, this.ids);
     let history = false;
     const later = (fn: (m: ChatMessage) => ChatMessage | null) => {
@@ -276,6 +278,7 @@ export class ChatRoom {
       // Full already: older lines would only drop off again.
       if (this.messages.length >= maxLines()) this.later = [];
       const piece = nextPiece(this.later);
+      step('history', piece.length, this.later.length);
       if (piece.length) this.putAbove(piece);
       if (this.later.length) this.drip();
     });

@@ -12,7 +12,7 @@
 //!
 //! Each step goes to stderr and to `logs\paint.log` in the local data folder.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -24,12 +24,16 @@ use crate::sys::paint::{Failure, Notice};
 mod decide;
 mod log;
 mod relaunch;
+pub mod steps;
 
 pub use relaunch::{Show, resume, retry_start};
 
 #[allow(unused_imports)] // the module's public names, as before the split
 pub use decide::{Gate, HUNG, Page, RELOAD_GAP, RETRY, RateLimit, STALL, Step, decide, hung, stalled};
-use decide::{LOAD_GRACE, WINDOWS_HUNG, disk_wait, held_after, hung_wait, may_restart, next_streak, process_hung, restart_app, skipped_reload};
+use decide::{
+    LOAD_GRACE, WINDOWS_HUNG, answers_late, disk_wait, held_after, hung_wait, later, may_restart, next_streak, process_hung, restart_app,
+    skipped_reload,
+};
 use log::log;
 
 /// A hidden page in the foreground window is nudged at most this often (never reloaded).
@@ -162,6 +166,7 @@ pub fn init(app: &AppHandle) {
 /// V110-F03 The main window hears about the monitor and the session.
 pub fn watch(main: &WebviewWindow) {
     crate::sys::paint::watch_display(main);
+    crate::sys::paint::on_screens(main, log);
     let app = main.app_handle().clone();
     crate::sys::paint::on_input(main, move || {
         let Some(state) = app.try_state::<Paint>() else { return };
@@ -480,13 +485,15 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
         *lock(&state.process_answer) = Some(now);
         return;
     }
-    let answered = crate::sys::run_script(&main, "1").await.is_some();
+    let answered = crate::sys::probe(&main).await;
     let at = Instant::now();
     let (last, before) = {
         let mut a = lock(&state.process_answer);
         let before = *a;
         if answered {
             *a = Some(at);
+        } else {
+            *a = later(before, crate::sys::last_probe_reply());
         }
         (*a.get_or_insert(now), before)
     };
@@ -522,12 +529,68 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
         return;
     }
     log(&format!("web process: no answer for {quiet} ms: restart the page ({}; {})", crate::sys::script_note(), memory_note()));
+    let Some(seen) = before_the_end(at).await else { return };
+    let at = Instant::now();
     if let Some(e) = lock(&state.pages).get_mut("main") {
         e.page = Page::fresh(at + LOAD_GRACE, true);
     }
     restarted(state, at);
     log("web process: ending it (restart request)");
     crate::sys::paint::restart_hung(&main);
+    after_the_end(seen);
+}
+
+/// V118-26 A page hangs (Linux): its last steps and what our processes do go to the log before its web
+/// process is ended. Takes a good second. `None`: it answered meanwhile, so it goes on.
+async fn before_the_end(since: Instant) -> Option<BTreeSet<u32>> {
+    if !crate::sys::paint::WATCHES_PROCESS {
+        return Some(BTreeSet::new());
+    }
+    log(&format!("hang: last steps (ms ago): {}", steps::last()));
+    let seen = evidence("before the end", BTreeSet::new()).await;
+    if crate::sys::last_probe_reply().is_some_and(|r| r > since) {
+        log("web process: answers again, no restart");
+        return None;
+    }
+    Some(seen)
+}
+
+/// V118-26 The same look 2 s and 10 s after the end: a process that is still there was stuck outside
+/// its own code (a driver), and a new page that is stuck as well waits for the same thing.
+fn after_the_end(seen: BTreeSet<u32>) {
+    if !crate::sys::paint::WATCHES_PROCESS {
+        return;
+    }
+    // V118-29 The next start may go without WebKit's DMABUF renderer (NVIDIA's own driver).
+    if let Some(line) = crate::sys::render::note_hang() {
+        log(line);
+    }
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        evidence("2 s after the end", seen.clone()).await;
+        tokio::time::sleep(Duration::from_secs(7)).await;
+        evidence("10 s after the end", seen).await;
+    });
+}
+
+/// One line per process of ours to the log; which there are. `also`: ended ones to look for too.
+#[cfg(target_os = "linux")]
+async fn evidence(when: &str, also: BTreeSet<u32>) -> BTreeSet<u32> {
+    // A look at a process in a bad state may block; the restart doesn't wait for it.
+    let look = tauri::async_runtime::spawn_blocking(move || crate::sys::paint::evidence(&also));
+    let Ok(Ok((lines, pids))) = tokio::time::timeout(Duration::from_secs(4), look).await else {
+        log(&format!("hang, {when}: the processes couldn't be read"));
+        return BTreeSet::new();
+    };
+    for l in lines {
+        log(&format!("hang, {when}: {l}"));
+    }
+    pids
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn evidence(_when: &str, also: BTreeSet<u32>) -> BTreeSet<u32> {
+    also
 }
 
 /// L146 Whether a page loading now starts its players held (a hang restart ran just before).
@@ -582,8 +645,10 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
             continue;
         }
         let Some(w) = app.get_webview_window(&label) else { continue };
-        let answered = crate::sys::run_script(&w, "1").await.is_some();
+        let answered = crate::sys::probe(&w).await;
         let at = Instant::now();
+        // V118-25 It answers, only late: busy, not hung.
+        let slow = answers_late(crate::sys::last_probe_reply(), at);
         let mut restart_hung = false;
         let mut restart_app_now = false;
         let step = {
@@ -602,7 +667,7 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
                     }
                     // L133 WebKitGTK may never report the hang: after `HUNG`, end its web process and load the page again.
                     let on_disk = disk_wait(state.on_disk.load(Ordering::Relaxed), at.saturating_duration_since(e.page.frame));
-                    let restarts = !answered && crate::sys::paint::RESTARTS_HUNG;
+                    let restarts = !answered && !slow && crate::sys::paint::RESTARTS_HUNG;
                     if restarts && !crate::sys::paint::WATCHES_PROCESS && restart_app(e.hang_restarts, &e.page, &e.gate, at) {
                         restart_app_now = true;
                     } else if restarts && hung(&e.page, &e.gate, at, hung_wait_now(state, at)) && !on_disk && may_restart_now(state, at) {
@@ -656,9 +721,11 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
             continue;
         }
         if restart_hung {
-            restarted(state, at);
+            let Some(seen) = before_the_end(at).await else { continue };
+            restarted(state, Instant::now());
             log(&format!("{label}: ending its web process (restart request)"));
             crate::sys::paint::restart_hung(&w);
+            after_the_end(seen);
         }
         match step {
             Step::None => {}

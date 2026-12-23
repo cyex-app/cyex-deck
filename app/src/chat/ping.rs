@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager};
 use crate::settings::Settings;
 
 /// V118-07 Whether the chat rules' match in `channel` may ping: only a chat the user has open.
-/// A room joined for the miner alone keeps its lines in the feeds, silently.
+/// V118-21 A chat the miner sits in has no room: its lines never get here.
 pub fn chat(app: &AppHandle, channel: &str) -> bool {
     super::tabbed::open(app, None, channel)
 }

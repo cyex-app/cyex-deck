@@ -25,7 +25,7 @@ pub fn asked() -> bool {
 
 /// `<local data>/logs`, worked out without Tauri (the same folders `paths` picks), so a start
 /// that fails before any window still leaves its line.
-fn logs_dir() -> Option<PathBuf> {
+pub fn logs_dir() -> Option<PathBuf> {
     let var = std::env::var_os;
     let bases = crate::paths::Bases::linux(
         var("XDG_CONFIG_HOME").as_deref(),
@@ -98,6 +98,9 @@ pub fn log_start() {
     let w = webkit_version();
     let kind = install_kind(std::env::var("APPIMAGE").ok().as_deref(), &exe());
     note(&start_line(env!("CARGO_PKG_VERSION"), kind, &session(), (w.0, w.1), std::process::id()));
+    if let Some(line) = crate::sys::render::after_hang_line() {
+        note(line);
+    }
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if !LOADED.load(Ordering::Relaxed) {
@@ -444,6 +447,9 @@ pub fn text() -> String {
     // V117-01 Which of these the app set itself, in words (the report hides long names), and
     // whether GStreamer 1.28's glupload can hand frames on as udmabuf (the green-picture path).
     let _ = writeln!(out, "{}", crate::sys::render::workarounds());
+    if let Some(line) = crate::sys::render::after_hang_line() {
+        let _ = writeln!(out, "{line}");
+    }
     let udmabuf = match std::fs::OpenOptions::new().read(true).write(true).open("/dev/udmabuf") {
         Ok(_) => "usable",
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => "missing",

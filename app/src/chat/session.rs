@@ -67,7 +67,9 @@ pub fn retry_refused(app: &AppHandle) {
         let refused = inner
             .rooms
             .iter()
-            .any(|((id, _), e)| id == identity && e.room.status == ConnStatus::AuthFailed);
+            .any(|((id, _), e)| id == identity && e.room.status == ConnStatus::AuthFailed)
+            // V118-21 The miner's chats alone keep no status: it asks anew.
+            || !inner.rooms.keys().any(|(id, _)| id == identity);
         if refused {
             session.client.reconnect();
         }
@@ -386,6 +388,11 @@ fn line(app: &AppHandle, identity: &Identity, raw: &str) {
         return;
     }
     let Some(channel) = line.channel() else { return };
+    // V118-21 Only the miner sits here: the line goes nowhere, also not to Global mentions (those find
+    // it as in any channel without a tab).
+    if app.state::<Chat>().lock().sits(&(identity.clone(), channel.to_owned())) {
+        return;
+    }
     // V110-M28 The anonymous connection also feeds the banned rooms that read through it.
     if matches!(identity, Identity::Anon) {
         mirror(app, channel, &line, raw);
@@ -586,6 +593,8 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
     // V111-17 ROOMSTATE comes after USERSTATE: a mod room that only now knows its channel id
     // starts its mod feed now (a feed needs the id; nothing else would ask again).
     let id_learned = !id_before && entry.room.state.channel_id.is_some() && role.is_some();
+    // V118-21 The id Twitch says on joining: the chat's emotes needn't wait for the catalog.
+    let found = if line.command == "ROOMSTATE" { entry.room.state.channel_id.clone() } else { None };
     // U9 Only rooms no view shows on screen collect news (V116-01: a sleeping tab's view doesn't).
     let lit = entry.note_news(&events);
     let own: Vec<_> = events
@@ -625,6 +634,11 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
         None => (None, None),
     };
     drop(inner);
+    if let Some(id) = found
+        && let Some(generation) = chat.channels.generation(channel)
+    {
+        chat.channels.known(app, channel, generation, &id);
+    }
     if gap.is_some() || note.is_some() {
         after_answer(app, key.clone(), gap, note);
     }

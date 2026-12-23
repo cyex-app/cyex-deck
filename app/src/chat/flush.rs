@@ -42,7 +42,7 @@ fn flush(app: &AppHandle) -> Option<i64> {
     let now = now_ms();
     let mut next: Option<i64> = None;
     // Sent after the lock is let go: turning a big batch into JSON shouldn't hold up the IRC pump.
-    let mut out: Vec<(View, Vec<RoomEvent>)> = Vec::new();
+    let mut out: Vec<(u32, View, Vec<RoomEvent>)> = Vec::new();
     let mut inner = chat.lock();
     // S8 One room per channel tells plugins what happened.
     let reporters: Vec<RoomKey> = if crate::plugins::events::wanted(app) {
@@ -84,7 +84,7 @@ fn flush(app: &AppHandle) -> Option<i64> {
         for sink in &mut entry.views {
             if sink.filters.is_empty() {
                 if let Some(b) = route(&mut sink.held, batch.clone()) {
-                    out.push((sink.view.clone(), b));
+                    out.push((sink.id, sink.view.clone(), b));
                 }
                 continue;
             }
@@ -105,12 +105,16 @@ fn flush(app: &AppHandle) -> Option<i64> {
             if !mine.is_empty()
                 && let Some(b) = route(&mut sink.held, mine)
             {
-                out.push((sink.view.clone(), b));
+                out.push((sink.id, sink.view.clone(), b));
             }
         }
     }
     drop(inner);
-    for (view, batch) in out {
+    for (id, view, batch) in out {
+        // V118-26 Before it goes: a page it hangs says nothing any more.
+        if crate::sys::paint::WATCHES_PROCESS {
+            crate::windows::paint::steps::sent(id, &batch);
+        }
         let _ = view.send(batch);
     }
     next

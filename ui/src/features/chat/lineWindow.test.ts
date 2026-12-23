@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { around, endOf, hold, nearTop, NEWER_STEP, newer, older, OLDER_VIEWS, startOf, STEP, WINDOW } from './lineWindow.ts';
+import { around, endOf, hold, linuxWindow, nearTop, NEWER_STEP, newer, older, OLDER_VIEWS, startOf, STEP, WINDOW } from './lineWindow.ts';
 
 const lines = (n: number, first = 0) => Array.from({ length: n }, (_, i) => ({ id: `m${first + i}`, ts: (first + i) * 10 }));
 
@@ -9,6 +9,14 @@ test('newest WINDOW lines are drawn while following (V107-M6)', () => {
   assert.equal(startOf(lines(1000), null), 1000 - WINDOW);
   assert.equal(startOf(lines(100), null), 0);
   assert.equal(startOf([], null), 0);
+});
+
+test('V118-24 on Linux only as many lines as the list can show, and a few more', () => {
+  assert.equal(linuxWindow(0), 40);
+  // The smallest line is 16 px or more: the window always fills the list, with lines to spare above.
+  for (const client of [300, 700, 1000, 1400, 2100]) assert.ok(linuxWindow(client) * 16 >= client + 200, String(client));
+  assert.equal(linuxWindow(1000), 78);
+  assert.equal(linuxWindow(9000), WINDOW, 'never more than elsewhere');
 });
 
 test('a held window keeps its first line as lines come in below', () => {

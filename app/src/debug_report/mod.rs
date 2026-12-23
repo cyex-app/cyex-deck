@@ -145,6 +145,16 @@ fn sample_loop(run: u64) {
         // V117-26 The largest process alone (on Linux the web process, which grew before a
         // tester's hangs while the sum hid where).
         let top = now.iter().map(|(_, u)| u.private).max().unwrap_or(0);
+        // V118-26 The same per process, so a report says which one grows or works (Linux):
+        // [role, private MB, shared MB, % of a core].
+        let each: Vec<Value> = crate::sys::usage::roles(&pids)
+            .into_iter()
+            .filter_map(|(pid, role, shared)| {
+                let u = now.iter().find(|(p, _)| *p == pid)?.1;
+                let cpu = last.get(&pid).map_or(0.0, |was| (u.cpu_s - was).max(0.0));
+                Some(json!([role, u.private / 1_048_576, shared / 1_048_576, (cpu / wall * 100.0).round()]))
+            })
+            .collect();
         let first = last.is_empty();
         last = now.iter().map(|(pid, u)| (*pid, u.cpu_s)).collect();
         if first || now.is_empty() {
@@ -160,6 +170,9 @@ fn sample_loop(run: u64) {
         // V118-19 Linux only.
         if let Some(files) = crate::sys::usage::most_open_files(&pids) {
             sample["topFiles"] = json!(files);
+        }
+        if !each.is_empty() {
+            sample["each"] = json!(each);
         }
         record("usage", sample);
     }

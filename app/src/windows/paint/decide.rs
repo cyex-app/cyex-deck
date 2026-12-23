@@ -138,6 +138,18 @@ pub fn process_hung(last: Instant, suspended: bool, now: Instant, wait: Duration
     !suspended && now.saturating_duration_since(last) >= wait
 }
 
+/// V118-25 The later of the last answer in time and a late one. The page's grace after a load
+/// (a time ahead) stays.
+pub fn later(answer: Option<Instant>, late: Option<Instant>) -> Option<Instant> {
+    answer.max(late)
+}
+
+/// V118-25 A page that answered a probe within `HUNG`, however late, is slow and not hung: ending its
+/// web process would start every chat and stream over and make it slower still.
+pub fn answers_late(reply: Option<Instant>, now: Instant) -> bool {
+    reply.is_some_and(|r| now.saturating_duration_since(r) < HUNG)
+}
+
 /// V117-26 How long the web process may not answer before a restart. A hang that came back
 /// within `REPEAT_RESTART` of the last restart gets longer to clear on its own: a Mint tester's
 /// page hung again every ~90 s and was restarted each time (the chat flickered and all six
@@ -512,6 +524,29 @@ mod tests {
         assert!(disk_wait(true, DISK_HUNG - secs(1)));
         assert!(!disk_wait(true, DISK_HUNG));
         assert!(!disk_wait(false, HUNG));
+    }
+
+    /// V118-25 A page 5 s behind: every probe gives up after 2 s, its answer comes 3 s later. That was
+    /// "no answer" for good, so 10 s later the web process was ended and the chat wiped.
+    #[test]
+    fn v118_25_a_page_that_answers_late_is_not_hung() {
+        let t0 = Instant::now();
+        let mut last = Some(t0);
+        for tick in 1..60 {
+            let now = t0 + secs(2 * tick);
+            // Asked 5 s ago, answered now.
+            let late = (tick > 2).then_some(now - secs(1));
+            last = later(last, late);
+            assert!(!process_hung(last.unwrap(), false, now, HUNG), "tick {tick}");
+            assert!(tick <= 2 || answers_late(late, now));
+        }
+        // It stops for real: hung after HUNG, as before.
+        let stop = last.unwrap();
+        assert!(process_hung(later(last, Some(stop)).unwrap(), false, stop + HUNG, HUNG));
+        assert!(!answers_late(Some(stop), stop + HUNG));
+        // The grace after a load is ahead of any answer.
+        assert_eq!(later(Some(t0 + secs(20)), Some(t0)), Some(t0 + secs(20)));
+        assert_eq!(later(None, None), None);
     }
 
     #[test]

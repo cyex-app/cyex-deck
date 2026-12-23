@@ -81,6 +81,16 @@ pub fn script_note() -> String {
     String::new()
 }
 
+/// V118-25 The watchdog's question to a page.
+pub async fn probe(window: &tauri::WebviewWindow) -> bool {
+    run_script(window, "1").await.is_some()
+}
+
+/// V118-25 Only WebKitGTK's watchdog counts late answers.
+pub fn last_probe_reply() -> Option<std::time::Instant> {
+    None
+}
+
 /// V1051-02 Runs a script in a window's page and returns its result as JSON text, or `None`.
 /// The result is never logged (it can hold a token).
 pub async fn run_script(window: &tauri::WebviewWindow, script: &'static str) -> Option<String> {
@@ -186,6 +196,9 @@ pub async fn clear_picture_cache(window: &tauri::WebviewWindow) -> Result<(), St
 /// L80 Windows that open later join the main window's web process. Nothing to do here:
 /// `--process-per-site` (`windows::BROWSER_ARGS`) already gives every app window one renderer.
 pub fn share_process_of(_window: &tauri::WebviewWindow) {}
+
+/// V118-26 Linux only: WebView2 says itself what a hung page did (`paint::Failure`).
+pub fn on_steps(_window: &tauri::WebviewWindow, _f: fn(&str)) {}
 
 /// L80 The builder as it is (see `share_process_of`).
 pub fn in_shared_process(

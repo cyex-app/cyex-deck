@@ -174,6 +174,11 @@ impl<C> Registry<C> {
             .is_some_and(|j| j.rooms > 0 && j.generation == generation)
     }
 
+    /// The join `login` is in now.
+    pub fn generation(&self, login: &str) -> Option<u64> {
+        self.state().by_login.get(login).filter(|j| j.rooms > 0).map(|j| j.generation)
+    }
+
     /// Some room has `login` joined.
     pub fn joined(&self, login: &str) -> bool {
         self.state().by_login.get(login).is_some_and(|j| j.rooms > 0)

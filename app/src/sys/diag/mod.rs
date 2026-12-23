@@ -11,7 +11,7 @@ mod imp;
 pub use imp::{asked, first_load_done, log_start, run, single_instance, start_failed, watch_first_load};
 /// V116-42 The `--diagnose` text for the debug report.
 #[cfg(not(windows))]
-pub use imp::text;
+pub use imp::{logs_dir, text};
 
 /// The elements video needs, in the order the report lists them; `true` when a missing one
 /// breaks playback.

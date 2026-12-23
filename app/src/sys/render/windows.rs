@@ -2,3 +2,8 @@
 //! transitions (`Platform::windows`).
 
 pub fn tune_renderer() {}
+
+/// V118-29 Linux only.
+pub fn note_hang() -> Option<&'static str> {
+    None
+}

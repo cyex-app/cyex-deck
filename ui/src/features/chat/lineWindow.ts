@@ -4,6 +4,18 @@
 // (`from`), so new lines below and history put in above never move what's drawn.
 
 export const WINDOW = 250;
+/** V118-24 Lines drawn while following on Linux, for a list `client` px tall: every line it can show
+ *  and a few more. WebKitGTK lays the whole window out for each frame of each moving emote (Chromium
+ *  skips what's off screen), so 250 lines of emotes kept the page's main thread busy all the time.
+ *  Scrolling up draws older lines as everywhere. */
+export function linuxWindow(client: number): number {
+  return Math.min(WINDOW, Math.max(LINUX_MIN, Math.ceil(client / LINE_PX) + LINUX_MORE));
+}
+/** The shortest line there is: the smallest text size, one row. */
+const LINE_PX = 16;
+const LINUX_MORE = 15;
+const LINUX_MIN = 40;
+
 /** V108-C01 A chat that opens (a tab switch) draws only its newest FIRST lines, the rest of the
  *  window a frame later: one emote-spam window of 250 lines (about 1.200 images) took 52-77 ms. */
 export const FIRST = 100;
