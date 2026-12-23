@@ -1,10 +1,6 @@
 <!-- General (2.1): chat text, where chat sits, and the app itself. The chat font comes from
      a fixed list of 8 (design/fonts.ts). -->
 <script lang="ts">
-  // captions-ui
-  import CaptionsSettings from './CaptionsSettings.svelte';
-  import { globalLook, saveDefaults } from '../../captions/preferences';
-  import { feed } from '../../captions/feed';
   import SectionHead from '../SectionHead.svelte';
 
   import Icon from '../../../components/Icon.svelte';
@@ -12,7 +8,6 @@
   import NumberField from '../../../components/NumberField.svelte';
   import Toggle from '../../../components/Toggle.svelte';
   import { formatTime } from '../../../lib/format';
-  import { has } from '../../../lib/platform';
   import { settings } from '../../../lib/settings.svelte';
   import { MAX_HIDDEN_TAGS, withoutHidden, withTag } from '../../discover/hidden';
   import FontPicker from '../FontPicker.svelte';
@@ -67,11 +62,6 @@
   <span class="time">{formatTime(new Date())}</span>
   <b>seryxx</b>: this is how chat will look
 </div>
-
-<!-- captions-ui -->
-{#if has('captions')}
-  <CaptionsSettings look={globalLook()} onchange={saveDefaults} caps={feed(() => 0).capabilities('')} />
-{/if}
 
 <SectionHead title="App" />
 <Row setting="general.tooltips" label="Tooltips" hint="Short explanations when you hover buttons.">

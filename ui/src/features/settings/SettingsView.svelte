@@ -23,6 +23,7 @@
   import AccountsSection from './sections/AccountsSection.svelte';
   import AppearanceSection from './sections/AppearanceSection.svelte';
   import AutomationsSection from './sections/AutomationsSection.svelte';
+  import CaptionsSection from './sections/CaptionsSection.svelte';
   import ChatSection from './sections/ChatSection.svelte';
   import CommandsSection from './sections/CommandsSection.svelte';
   import DataSection from './sections/DataSection.svelte';
@@ -54,6 +55,7 @@
   import { keyTaken } from '../../lib/escape';
   import { isFindKey, visibleSearchbox } from '../../lib/findKey';
   import { recording } from '../../lib/hotkeys.svelte';
+  import Tag from '../../components/Tag.svelte';
   import { rovingIndex } from '../../lib/rovingIndex';
   import { groupShown, readFolded, saveFolded, toggleFolded, unfoldFor } from './navGroups';
 
@@ -90,6 +92,7 @@
     automations: AutomationsSection,
     recordings: RecordingsSection,
     player: PlayerSection,
+    captions: CaptionsSection,
     miner: MinerSection,
     stats: StatsSection,
     streammanager: StreamManagerSection,
@@ -370,10 +373,11 @@
       {/if}
       <div class="items" class:open={shown} inert={!shown} id="grp-{g.label}">
         <div class="items-in">
-          {#each g.pages as p (p.id)}
-            <button data-page={p.id} tabindex={stop === p.id ? 0 : -1} class:on={!searching && section === p.id} aria-label={p.label} aria-current={!searching && section === p.id ? 'page' : undefined} onclick={() => open(p.id)} use:tooltip={{ label: p.label, hint: p.hint, side: 'right', when: () => (nav?.offsetWidth ?? 999) < 100 || !!settings.v.general?.tooltips }}>
+          {#each PAGES.filter((p) => p.group === g.label && has(p.needs)) as p (p.id)}
+            <button data-page={p.id} tabindex={stop === p.id ? 0 : -1} class:on={!searching && section === p.id} aria-label={p.beta ? `${p.label}, beta` : p.label} aria-current={!searching && section === p.id ? 'page' : undefined} onclick={() => open(p.id)} use:tooltip={{ label: p.label, hint: p.hint, side: 'right', when: () => (nav?.offsetWidth ?? 999) < 100 || !!settings.v.general?.tooltips }}>
               <Icon name={p.icon} size={15} />
               <span class="cap-text">{p.label}</span>
+              {#if p.beta}<span class="beta"><Tag label="Beta" /></span>{/if}
             </button>
           {/each}
         </div>
@@ -514,6 +518,10 @@
     font-weight: 600;
     text-align: left;
     white-space: nowrap;
+  }
+  .beta {
+    display: flex;
+    margin-left: -2px;
   }
   nav button:hover {
     background: var(--surface-hover);

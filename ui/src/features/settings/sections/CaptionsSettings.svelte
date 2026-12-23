@@ -38,8 +38,9 @@
   const choices=(values:(keyof typeof t)[])=>values.map(value=>({value,label:String(t[value])}));
 </script>
 
-<SectionHead title={t.title} tag={{ label: t.beta, hint: t.betaHint }} setting="general.captions">{t.defaultHint}</SectionHead>
+<SectionHead title={t.title} level={2} page="captions" tag={{ label: t.beta, hint: t.betaHint }} setting="general.captions">{t.defaultHint}</SectionHead>
 <CaptionsPreview {look} {onchange}/>
+{#if offered.sources.length>1 || (!offered.disabled && accurateOffered()) || offered.language || offered.translate}<SectionHead title={t.languageHead}/>{/if}
 {#if offered.sources.length>1}
   <Row label={t.source}>
     <Select label={t.source} options={choices(offered.sources)} value={look.source} onchange={v=>onchange({source:v as Look['source']})}/>
@@ -62,6 +63,7 @@
     <Select label={t.show} options={choices(['original','en'])} value={look.show} onchange={v=>onchange({show:v as Look['show']})}/>
   </Row>
 {/if}
+<SectionHead title={t.placeHead}/>
 <Row label={t.position}>
   <div class="anchors">
     {#each t.anchor as label,i}
@@ -84,6 +86,7 @@
 <Row label={t.align}>
   <Select label={t.align} options={choices(['start','center','end'])} value={look.align} onchange={v=>onchange({align:v as Look['align']})}/>
 </Row>
+<SectionHead title={t.textHead}/>
 <Row label={t.font}>
   <FontPicker value={look.font==='app'?'':look.font} onpick={v=>onchange({font:v||'app'})}/>
 </Row>

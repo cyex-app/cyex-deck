@@ -2,6 +2,7 @@
 // it; search (V103-13) shows a result's place as "group › page".
 
 import type { IconName } from '../../../components/icons';
+import type { PlatformFlag } from '../../../lib/platform';
 
 export const GROUPS = [
   {
@@ -48,6 +49,8 @@ export const GROUPS = [
     label: 'Watching',
     pages: [
       { id: 'player', label: 'Player', icon: 'tv', hint: 'Ads, latency, rewind and how much the player uses.' },
+      // V118-40 Its own page; it cluttered General.
+      { id: 'captions', label: 'Captions', icon: 'captions', hint: 'Live captions made on your PC: language, look and downloads.', beta: true, needs: 'captions' },
       { id: 'miner', label: 'Miner', icon: 'pickaxe', hint: 'Collects channel points while you watch and claims bonus chests.' },
       // V115-ST4 Its own page, the switch first.
       { id: 'stats', label: 'Stats', icon: 'chartBar', hint: 'Your own watch time, streams, chat and milestones.' },
@@ -64,7 +67,7 @@ export const GROUPS = [
     label: 'About',
     pages: [{ id: 'about', label: 'About', icon: 'info', hint: 'Version, updates, online services, connection health and debug report.' }],
   },
-] as const satisfies readonly { label: string; pages: readonly { id: string; label: string; icon: IconName; hint: string }[] }[];
+] as const satisfies readonly { label: string; pages: readonly { id: string; label: string; icon: IconName; hint: string; beta?: boolean; needs?: PlatformFlag }[] }[];
 
 export type PageId = (typeof GROUPS)[number]['pages'][number]['id'];
 
@@ -74,6 +77,10 @@ export interface Page {
   icon: IconName;
   /** V110-N9 The line under the page title and the sidebar tooltip: one source for both. */
   hint: string;
+  /** A quiet "Beta" beside its name. */
+  beta?: boolean;
+  /** Not listed where this system can't do it. */
+  needs?: PlatformFlag;
   /** The group's name. */
   group: string;
 }

@@ -1,5 +1,6 @@
-// V103-13 Settings in the Watching group: Player and Miner.
+// V103-13 Settings in the Watching group: Player, Captions, Miner and Stats.
 
+import { t } from '../../captions/captionText.ts';
 import type { Entry } from './entry';
 
 /** A prediction setting, shown once betting is on. */
@@ -23,6 +24,14 @@ const stat = (field: string, label: string, description?: string, keywords?: str
 });
 
 export const WATCHING: Entry[] = [
+  // Captions (V118-40)
+  {
+    id: 'general.captions', page: 'captions', needs: 'captions', label: t.title, description: t.settingsHint,
+    keywords: ['CC', 'subtitles', 'translation', 'opacity', 'font', 'outline', 'size', 'high contrast',
+      'quality', 'accuracy', 'model', 'download', 'remove', 'licences'],
+    keys: ['source','spoken','show','place.x','place.y','width','maxLines','align','font','size',
+      'weight','color','outline','back','backOpacity','contrast','model'].map(k => 'general.captions.' + k),
+  },
   // Player
   {
     id: 'player.blockAds',

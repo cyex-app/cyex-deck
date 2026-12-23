@@ -11,7 +11,7 @@
 
   interface Props {
     title: string;
-    /** A quiet word after a block label (level 3 only), such as "Beta", and what it means on hover. */
+    /** A quiet word after a title (not beside buttons), such as "Beta", and what it means on hover. */
     tag?: { label: string; hint?: string };
     /** 2: the page heading (h2). 3: a block label (h3). */
     level?: 2 | 3;
@@ -40,7 +40,7 @@
     <h2 data-setting={setting}>{title}</h2>
     <div class="acts">{@render actions()}</div>
   </div>
-{:else if level === 2}<h2 data-setting={setting}>{title}</h2>{:else}<h3 class="label" data-setting={setting}>{title}{#if tag}<span class="tag"><Tag {...tag} /></span>{/if}</h3>{/if}
+{:else if level === 2}<h2 data-setting={setting}>{title}{#if tag}<span class="tag"><Tag {...tag} /></span>{/if}</h2>{:else}<h3 class="label" data-setting={setting}>{title}{#if tag}<span class="tag"><Tag {...tag} /></span>{/if}</h3>{/if}
 {#if lead || children || docs}
   <p class="sub">
     {lead}{#if lead && children}{' '}{/if}{@render children?.()}{#if docs}{lead || children ? ' ' : ''}<a

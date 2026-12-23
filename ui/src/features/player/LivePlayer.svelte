@@ -105,7 +105,7 @@
   // captions pass 4: a stream without sound says so on the picture instead of staying blank.
   // captions pass 5: and while the High accuracy model loads.
   const ccNotice = $derived(notice(cc.status, quality() === 'accurate' && accurateInstalled()));
-  const captionSettings = () => void notifyEvents.open({ kind: 'settings', page: 'general' });
+  const captionSettings = () => void notifyEvents.open({ kind: 'settings', page: 'captions' });
   let shell = $state<Shell>();
   let engine = $state<Engine>();
   /** L146 Held because the page came back from a freeze, not because it plays elsewhere. */
