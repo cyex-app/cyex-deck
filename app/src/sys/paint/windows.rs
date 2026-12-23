@@ -225,6 +225,9 @@ pub fn on_wayland() -> bool {
 /// V118-12 Linux only: Windows' watchdog doesn't ask for input.
 pub fn on_input(_window: &tauri::WebviewWindow, _f: impl Fn() + Send + 'static) {}
 
+/// V118-27 Linux only: here `watch_display` hears `WM_DISPLAYCHANGE`.
+pub fn on_screens(_window: &tauri::WebviewWindow, _f: fn(&str)) {}
+
 /// Shown, not minimized: Windows' own state, readable from any thread.
 pub fn shown(window: &tauri::Window) -> bool {
     let Ok(hwnd) = window.hwnd() else { return false };

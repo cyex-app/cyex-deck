@@ -7,7 +7,7 @@ use std::sync::Once;
 
 use gtk::gdk::EventType;
 use gtk::glib::{self, prelude::ObjectExt};
-use gtk::prelude::WidgetExt;
+use gtk::prelude::{MonitorExt, WidgetExt};
 use webkit2gtk::{WebProcessTerminationReason, WebViewExt};
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::Type;
@@ -187,6 +187,30 @@ pub fn on_input(window: &tauri::WebviewWindow, f: impl Fn() + Send + 'static) {
                 f();
             }
             glib::Propagation::Proceed
+        });
+    });
+}
+
+/// V118-27 Tells `f` when a screen comes or goes, with the ones there are then. Monitors on
+/// DisplayPort often leave when they are switched off; a screen that only sleeps isn't told.
+pub fn on_screens(window: &tauri::WebviewWindow, f: fn(&str)) {
+    let _ = window.with_webview(move |w| {
+        let display = w.inner().display();
+        let now = |d: &gtk::gdk::Display, gone: Option<&gtk::gdk::Monitor>| -> Vec<super::ScreenAt> {
+            let all = (0..d.n_monitors()).filter_map(|i| d.monitor(i)).filter(|m| Some(m) != gone);
+            all.map(|m| (m.geometry(), m.scale_factor(), m.refresh_rate())).map(|(g, scale, rate)| (g.width(), g.height(), g.x(), g.y(), scale, rate)).collect()
+        };
+        display.connect_monitor_added(move |d, m| {
+            // Its size comes with the next messages: said once they are in.
+            let (d, m) = (d.clone(), m.clone());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(50), move || {
+                let g = m.geometry();
+                f(&super::screens_line(true, (g.width(), g.height()), &now(&d, None)));
+            });
+        });
+        display.connect_monitor_removed(move |d, m| {
+            let g = m.geometry();
+            f(&super::screens_line(false, (g.width(), g.height()), &now(d, Some(m))));
         });
     });
 }

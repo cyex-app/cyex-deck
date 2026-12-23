@@ -166,6 +166,7 @@ pub fn init(app: &AppHandle) {
 /// V110-F03 The main window hears about the monitor and the session.
 pub fn watch(main: &WebviewWindow) {
     crate::sys::paint::watch_display(main);
+    crate::sys::paint::on_screens(main, log);
     let app = main.app_handle().clone();
     crate::sys::paint::on_input(main, move || {
         let Some(state) = app.try_state::<Paint>() else { return };
