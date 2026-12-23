@@ -1,6 +1,7 @@
 <!-- V106-12 A page or block heading with a quiet subtitle line and an optional Docs link. -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Tag from '../../components/Tag.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import { systemIpc } from '../../ipc/system';
   import { errorText } from '../../lib/errors';
@@ -10,6 +11,8 @@
 
   interface Props {
     title: string;
+    /** A quiet word after a block label (level 3 only), such as "Beta", and what it means on hover. */
+    tag?: { label: string; hint?: string };
     /** 2: the page heading (h2). 3: a block label (h3). */
     level?: 2 | 3;
     docs?: DocsAnchor;
@@ -23,7 +26,7 @@
     actions?: Snippet;
   }
 
-  let { title, level = 3, docs, setting, page, children, actions }: Props = $props();
+  let { title, tag, level = 3, docs, setting, page, children, actions }: Props = $props();
   const lead = $derived(page ? (pageOf(page)?.hint ?? '') : '');
 
   function open(e: MouseEvent) {
@@ -37,7 +40,7 @@
     <h2 data-setting={setting}>{title}</h2>
     <div class="acts">{@render actions()}</div>
   </div>
-{:else if level === 2}<h2 data-setting={setting}>{title}</h2>{:else}<h3 class="label" data-setting={setting}>{title}</h3>{/if}
+{:else if level === 2}<h2 data-setting={setting}>{title}</h2>{:else}<h3 class="label" data-setting={setting}>{title}{#if tag}<span class="tag"><Tag {...tag} /></span>{/if}</h3>{/if}
 {#if lead || children || docs}
   <p class="sub">
     {lead}{#if lead && children}{' '}{/if}{@render children?.()}{#if docs}{lead || children ? ' ' : ''}<a
@@ -48,6 +51,11 @@
 <style>
   h3 {
     margin: 22px 0 2px;
+  }
+  .tag {
+    display: inline-flex;
+    margin-left: 8px;
+    vertical-align: middle;
   }
   .head {
     display: flex;

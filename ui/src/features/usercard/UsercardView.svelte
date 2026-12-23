@@ -373,7 +373,9 @@
   .tabs {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
+    gap: 2px;
     flex: none;
+    padding: 3px;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
   }
@@ -384,7 +386,7 @@
     padding: 5px 2px 4px;
     background: none;
     border: 0;
-    border-bottom: 2px solid transparent;
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.72rem;
     font-weight: 700;
@@ -393,8 +395,8 @@
     color: var(--text);
   }
   .tabs .on {
-    border-bottom-color: var(--accent-line);
-    color: var(--text);
+    background: var(--accent-dim);
+    color: var(--accent-text);
   }
   .count {
     color: var(--dim);

@@ -115,6 +115,8 @@ pub enum TabOp {
     ResetLayout { tab: String },
     /// The tile's player volume; V105-10 with the boost.
     Sound { tile: String, volume: f32, muted: bool, boost: bool },
+    // captions-ui
+    Captions { tile: String, enabled: bool, look: Option<crate::schema::CaptionLook> },
     /// U5 `None` takes the tabs out of their group.
     Group { tabs: Vec<String>, group: Option<String> },
     NewGroup {
@@ -223,6 +225,9 @@ impl Tabs {
                     modview_share: None,
                     layout: None,
                     chat_folded: false,
+                    // captions-ui
+                    captions: false,
+                    caption_look: None,
                 };
                 let i = self.tab_index(&tab_id)?;
                 let size = average_width(&self.tabs[i]);
@@ -277,6 +282,9 @@ impl Tabs {
                         modview_share: None,
                         layout: None,
                         chat_folded: false,
+                        // captions-ui
+                        captions: false,
+                        caption_look: None,
                     };
                     columns[i % width].tiles.push(tile);
                 }
@@ -328,6 +336,9 @@ impl Tabs {
                         modview_share: None,
                         layout: None,
                         chat_folded: false,
+                        // captions-ui
+                        captions: false,
+                        caption_look: None,
                     })
                     .collect();
                 place_into(&mut self.tabs[i], made);
@@ -561,6 +572,14 @@ impl Tabs {
                         t.layout = None;
                     }
                 }
+                Ok(None)
+            }
+            // captions-ui
+            TabOp::Captions { tile, enabled, look } => {
+                let at = self.locate(&tile)?;
+                let target = self.tile_mut(at);
+                target.captions = enabled;
+                target.caption_look = look.map(Box::new);
                 Ok(None)
             }
             TabOp::Sound { tile, volume, muted, boost } => {

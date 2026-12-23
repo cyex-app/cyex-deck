@@ -302,6 +302,11 @@ fn dirs(app: &AppHandle) -> tauri::Result<&'static Dirs> {
     Ok(DIRS.get_or_init(|| picked))
 }
 
+/// The folders of this run where no `AppHandle` is at hand. `None` before `init`.
+pub fn current() -> Option<&'static Dirs> {
+    DIRS.get()
+}
+
 /// The app windows' WebView2 folder in a test run.
 pub fn webview(app: &AppHandle) -> Option<PathBuf> {
     dirs(app).ok()?.webview.clone()

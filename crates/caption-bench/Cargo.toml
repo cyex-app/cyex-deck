@@ -1,0 +1,32 @@
+[package]
+name = "caption-bench"
+description = "CYEX-CAPTION-BENCH runner: fixtures, recognition quality, latency and resource benchmarks"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cyex-captions = { path = "../captions" }
+serde_json.workspace = true
+sha2.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Process CPU time and memory counters. Features of the windows crate already in the
+# build; no new crate.
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Memory",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_SystemInformation",
+    "Win32_System_Diagnostics_ToolHelp",
+] }
+
+# Workspace lints, except that `unsafe` is denied instead of forbidden so the one OS
+# counter module (`src/sys.rs`) can allow it.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

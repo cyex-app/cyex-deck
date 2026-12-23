@@ -200,6 +200,13 @@ pub struct Tile {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub chat_folded: bool,
+    // captions-ui
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub captions: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub caption_look: Option<Box<super::CaptionLook>>,
 }
 
 impl Tile {
@@ -228,6 +235,9 @@ impl Default for Tile {
             modview_share: None,
             layout: None,
             chat_folded: false,
+            // captions-ui
+            captions: false,
+            caption_look: None,
         }
     }
 }
@@ -439,6 +449,10 @@ impl Schema for Tabs {
 }
 
 fn sanitize_tile(tile: &mut Tile) {
+    // captions-ui
+    if let Some(look) = &mut tile.caption_look {
+        look.sanitize();
+    }
     if !tile.show.player && !tile.show.chat {
         tile.show.chat = true;
     }

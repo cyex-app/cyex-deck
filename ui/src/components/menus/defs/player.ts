@@ -1,6 +1,8 @@
 // V101-17 V110-U66 The menu every player shares, from the gear and from a right-click.
 // Streams, videos (VODs) and clips leave out what they can't do.
 
+// captions-ui
+import { t } from '../../../features/captions/captionText.ts';
 import { formatFactor } from '../../../lib/format.ts';
 import type { MenuEntry } from '../../menuItems.ts';
 import { group, item, type MenuDef, SEP } from '../types.ts';
@@ -10,6 +12,8 @@ export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 export interface PlayerMenu {
   kind: 'live' | 'vod' | 'clip';
+  // captions-ui
+  captions?: () => void;
   playing: boolean;
   muted: boolean;
   fullscreen: boolean;
@@ -104,6 +108,8 @@ export const PLAYER_DEF: MenuDef<PlayerMenu> = {
         items: m.quality.map((o) => ({ label: o.label, hint: o.hint, checked: o.on, run: o.pick })),
       };
     }),
+    // captions-ui
+    row('captions', t.title, 'sliders', (m) => m.captions ? { label: t.title, icon: 'sliders', run: m.captions } : null),
     row('speed', 'Speed', 'clock', (m) => {
       const speed = m.speed;
       return speed
@@ -174,6 +180,8 @@ export const PLAYER_DEF: MenuDef<PlayerMenu> = {
     item('play'),
     item('mute'),
     item('quality'),
+    // captions-ui
+    item('captions'),
     item('fullscreen'),
     item('clipHere'),
     item('clipLive'),

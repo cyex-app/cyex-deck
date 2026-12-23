@@ -93,6 +93,12 @@ stdenv.mkDerivation (finalAttrs: {
   installPhase = ''
     runHook preInstall
     install -Dm755 usr/bin/cyex-deck "$out/bin/cyex-deck"
+    # Captions: the worker loads the downloaded recognition runtime, which wants the system's
+    # libstdc++. It goes beside the app's own binary (wrapped: .cyex-deck-wrapped looks in bin/).
+    # Releases before captions don't have it.
+    if [ -e usr/bin/cyex-caption-worker ]; then
+      install -Dm755 usr/bin/cyex-caption-worker "$out/bin/cyex-caption-worker"
+    fi
     install -Dm644 usr/share/applications/app.cyex.deck.desktop "$out/share/applications/app.cyex.deck.desktop"
     cp -r usr/share/icons "$out/share/icons"
     runHook postInstall
@@ -109,6 +115,9 @@ stdenv.mkDerivation (finalAttrs: {
       --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" gstPlugins}"
       --suffix PATH : "${lib.makeBinPath [ xdg-utils ]}"
     )
+    if [ -e "$out/bin/cyex-caption-worker" ]; then
+      wrapProgram "$out/bin/cyex-caption-worker" --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ stdenv.cc.cc.lib ]}"
+    fi
   '';
 
   passthru = { inherit gstPlugins; };

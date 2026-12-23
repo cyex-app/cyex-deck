@@ -803,3 +803,19 @@ fn ordering_sorts_inside_groups_and_skips_closed_tabs() {
     apply(&mut t, TabOp::Order { ids: order(&same).into_iter().map(str::to_owned).collect() });
     assert_eq!(t, same);
 }
+
+// captions-ui
+#[test]
+fn captions_belong_to_one_tile() {
+    let mut t = tabs(&["a", "b"]);
+    t.sanitize();
+    let before = t.clone();
+    let look = crate::schema::CaptionLook { size: Some(4.0), ..Default::default() };
+    apply(&mut t, TabOp::Captions { tile: "a-1".into(), enabled: true, look: Some(look) });
+    let tile = &t.tabs[0].columns[0].tiles[0];
+    assert!(tile.captions);
+    assert_eq!(tile.caption_look.as_ref().unwrap().size, Some(3.0));
+    assert_eq!(t.tabs[1], before.tabs[1]);
+    apply(&mut t, TabOp::Captions { tile: "a-1".into(), enabled: false, look: None });
+    assert_eq!(t, before);
+}

@@ -89,7 +89,13 @@ jobs:
           $cli = (Get-Content node_modules/@tauri-apps/cli/package.json -Raw | ConvertFrom-Json).version
           if ($cli -ne $env:TAURI_CLI) { throw "Tauri CLI is $cli; app/installer/installer.nsi is $env:TAURI_CLI's template." }
 
-      # No bundle yet: the exe is signed first, then the installer is packed around it.
+      # Captions: the recogniser goes into the installer beside the app and is signed with it.
+      - name: Build the caption worker
+        run: |
+          cargo build --release --locked -p cyex-caption-worker
+          if ($LASTEXITCODE) { throw 'Build failed.' }
+
+      # No bundle yet: the exes are signed first, then the installer is packed around them.
       - name: Build the app
         env:
           DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
@@ -110,13 +116,17 @@ jobs:
           if ($env:DISCORD_CLIENT_ID -notmatch '^\d{15,21}$' -or -not $t.Contains($env:DISCORD_CLIENT_ID)) { throw 'No Discord app ID in the exe (secret DISCORD_CLIENT_ID).' }
           New-Item -ItemType Directory -Force ci/unsigned-exe | Out-Null
           Copy-Item $exe ci/unsigned-exe/cyex-deck.exe
+          $worker = 'target/release/cyex-caption-worker.exe'
+          $info = (Get-Item $worker).VersionInfo
+          if ($info.ProductName -ne 'cyex deck' -or $info.ProductVersion -ne $env:SEMVER) { throw "Caption worker metadata: '$($info.ProductName)' $($info.ProductVersion)" }
+          Copy-Item $worker ci/unsigned-exe/cyex-caption-worker.exe
 
       - name: Upload the unsigned exe
         id: up-exe
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-exe
-          path: ci/unsigned-exe/cyex-deck.exe
+          path: ci/unsigned-exe/
           if-no-files-found: error
           retention-days: 3
 
@@ -137,11 +147,13 @@ jobs:
 
       - name: Put the signed exe in place
         run: |
-          $signed = 'ci/signed-exe/cyex-deck.exe'
-          $s = Get-AuthenticodeSignature $signed
-          if ($s.Status -ne 'Valid') { throw "Signed exe: $($s.Status) $($s.StatusMessage)" }
-          "Signer: $($s.SignerCertificate.Subject)"
-          Copy-Item $signed target/release/cyex-deck.exe -Force
+          foreach ($name in 'cyex-deck.exe', 'cyex-caption-worker.exe') {
+            $signed = "ci/signed-exe/$name"
+            $s = Get-AuthenticodeSignature $signed
+            if ($s.Status -ne 'Valid') { throw "${name}: $($s.Status) $($s.StatusMessage)" }
+            "${name}: $($s.SignerCertificate.Subject)"
+            Copy-Item $signed "target/release/$name" -Force
+          }
 
       # --no-binary-patching: the bundler would otherwise write the bundle type into the exe and
       # break its signature. Only tauri-plugin-updater reads that marker; the app's updater doesn't.
@@ -181,7 +193,7 @@ jobs:
       - name: Check the signed files
         run: |
           New-Item -ItemType Directory -Force ci/out | Out-Null
-          Copy-Item ci/signed-exe/cyex-deck.exe ci/out/
+          Copy-Item ci/signed-exe/*.exe ci/out/
           Copy-Item ci/signed-installer/*.exe ci/out/
           foreach ($f in Get-ChildItem ci/out/*.exe) {
             $s = Get-AuthenticodeSignature $f.FullName

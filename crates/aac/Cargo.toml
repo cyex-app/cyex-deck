@@ -1,0 +1,12 @@
+[package]
+name = "cyex-aac"
+description = "AAC-LC decoder (from cyex lens, linux-first 79d8771): the caption worker decodes the streams' sound itself on Linux"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

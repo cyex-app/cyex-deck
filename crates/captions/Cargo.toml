@@ -1,0 +1,28 @@
+[package]
+name = "cyex-captions"
+description = "Caption engine core: sessions, speech gate, scheduler, stabiliser, recognition backends"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# No Tauri, no WebView, no OS audio: the app feeds PCM in and takes caption events out.
+[dependencies]
+thiserror.workspace = true
+# Loads the sherpa-onnx C API at run time, only when a caption session needs it
+# (nothing is linked or loaded while captions are off). Already in Cargo.lock.
+libloading = "0.7"
+# Pinned-asset check before the first load (`assets.rs`). Already in the workspace.
+sha2.workspace = true
+# The translation packs' pins, for the download plan (`plan.rs`).
+cyex-translate = { path = "../translate" }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+# Workspace lints, except that `unsafe` is denied instead of forbidden so the one FFI
+# module (`src/sherpa/ffi.rs`) can allow it, like app/src/sys.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

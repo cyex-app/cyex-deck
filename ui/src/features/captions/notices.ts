@@ -1,0 +1,105 @@
+// Captions pass 7: who made what the captions are built from. From the licence review of
+// 2026/12/22; every model the app offers and the shared runtime has an entry (notices.test.ts).
+// The full licence texts are files in ui/public/licences: the app shows them offline and puts them
+// beside the downloaded models (app/src/captions/texts.rs).
+
+export interface Notice {
+  /** The models' ids in crates/captions/host-manifest.json; `shared`: comes with every model. */
+  id: string;
+  use: string;
+  name: string;
+  author: string;
+  licence: string;
+  licenceUrl: string;
+  /** The licence's full text in ui/public/licences. */
+  text: string;
+  /** What else belongs to it, there too. */
+  more?: { label: string; text: string };
+  source: string;
+  /** A second page to credit. */
+  also?: { label: string; url: string };
+  /** What is different from the original, where the files aren't it. */
+  changed?: string;
+  note?: string;
+}
+
+const APACHE = { licence: 'Apache License 2.0', licenceUrl: 'https://www.apache.org/licenses/LICENSE-2.0', text: 'Apache-2.0.txt' };
+const CC_BY = { licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/', text: 'CC-BY-4.0.txt' };
+const MIT = 'MIT License';
+const LEAN = 'ONNX export by k2-fsa, int8, re-packed by us, position tables shortened.';
+const OPUS = 'Converted to a compact format and re-ordered for this app.';
+const teacher = (family: string, name: string) => ({
+  note: `Learned from the ${family} model ${name} by Helsinki-NLP, CC BY 4.0.`,
+  also: { label: 'Teacher model', url: 'https://github.com/Helsinki-NLP/Opus-MT' },
+  more: { label: 'CC BY 4.0', text: 'CC-BY-4.0.txt' },
+});
+
+export const notices: Notice[] = [
+  {
+    id: 'en-fastconformer-multi-480', use: 'English captions', name: 'STT En FastConformer Hybrid Large Streaming Multi', author: 'NVIDIA', ...CC_BY,
+    source: 'https://huggingface.co/nvidia/stt_en_fastconformer_hybrid_large_streaming_multi',
+    changed: 'Exported to ONNX at 480 ms, int8 and re-packed by us, position table shortened.',
+  },
+  {
+    id: 'es-fastconformer-1424', use: 'Spanish captions', name: 'STT Es FastConformer Hybrid Large P&C', author: 'NVIDIA', ...CC_BY,
+    source: 'https://huggingface.co/nvidia/stt_es_fastconformer_hybrid_large_pc', changed: LEAN,
+  },
+  {
+    id: 'fr-zipformer-2023-04-14', use: 'French captions', name: 'Streaming Zipformer (icefall)', author: 'shaojieli', ...APACHE,
+    source: 'https://huggingface.co/shaojieli/icefall-asr-commonvoice-fr-pruned-transducer-stateless7-streaming-2023-04-02', changed: LEAN,
+    note: 'Trained on LibriSpeech (CC BY 4.0) and Common Voice 12 (CC0).',
+  },
+  {
+    id: 'nemotron-3.5-560', use: 'High accuracy captions', name: 'Nemotron 3.5 ASR Streaming 0.6B', author: 'NVIDIA',
+    licence: 'OpenMDW License 1.1', licenceUrl: 'https://openmdw.ai/license/1-1/', text: 'OpenMDW-1.1.txt',
+    source: 'https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b', changed: 'ONNX export and int8 by k2-fsa.',
+  },
+  {
+    id: 'spa-eng', use: 'Spanish to English', name: 'OPUS-MT tiny spa-eng', author: 'Helsinki-NLP, University of Helsinki', ...APACHE,
+    source: 'https://huggingface.co/Helsinki-NLP/opus-mt_tiny_spa-eng', changed: OPUS, ...teacher('Tatoeba-MT', 'cat+oci+spa-eng'),
+  },
+  {
+    id: 'fra-eng', use: 'French to English', name: 'OPUS-MT tiny fra-eng', author: 'Helsinki-NLP, University of Helsinki', ...APACHE,
+    source: 'https://huggingface.co/Helsinki-NLP/opus-mt_tiny_fra-eng', changed: OPUS, ...teacher('OPUS-MT', 'fr-en'),
+  },
+  {
+    id: 'shared', use: 'Runs the speech models', name: 'sherpa-onnx', author: 'the k2-fsa project', ...APACHE,
+    source: 'https://github.com/k2-fsa/sherpa-onnx',
+    more: { label: 'Libraries inside', text: 'sherpa-onnx.txt' },
+  },
+  {
+    id: 'shared', use: 'Runs the speech models', name: 'ONNX Runtime', author: 'Microsoft Corporation',
+    licence: MIT, licenceUrl: 'https://github.com/microsoft/onnxruntime/blob/v1.28.2/LICENSE', text: 'onnxruntime.txt', source: 'https://github.com/microsoft/onnxruntime',
+    more: { label: 'Third-party notices', text: 'onnxruntime-third-party.txt' },
+    note: 'Copyright (c) Microsoft Corporation.',
+  },
+  {
+    id: 'shared', use: 'Hears when someone speaks', name: 'Silero VAD', author: 'Silero Team',
+    licence: MIT, licenceUrl: 'https://github.com/snakers4/silero-vad/blob/master/LICENSE', text: 'silero-vad.txt', source: 'https://github.com/snakers4/silero-vad',
+    note: 'Copyright (c) 2020-present Silero Team.',
+  },
+];
+
+const LEAD = `Live captions in cyex deck run on your computer with this component.
+The original authors do not endorse the app or the changes. No warranty.
+`;
+
+/** `about-<id>.txt`, which goes out with the files: who made them, the licence and the changes. */
+export function about(id: string): string {
+  const parts = notices.filter((n) => n.id === id).map((n) =>
+    [
+      n.use,
+      `  ${n.name}, by ${n.author}.`,
+      `  ${n.licence}, ${n.licenceUrl} (full text: ${n.text})`,
+      `  ${n.source}`,
+      `  Changed: ${n.changed ?? 'nothing, these are the files as published.'}`,
+      ...(n.note ? [`  ${n.note}`] : []),
+      ...(n.also ? [`  ${n.also.label}: ${n.also.url}`] : []),
+      ...(n.more ? [`  ${n.more.label}: ${n.more.text}`] : []),
+    ].join('\n'),
+  );
+  return [LEAD, ...parts].join('\n').replace(/\n+$/, '') + '\n';
+}
+
+/** The notices for what this build offers. */
+export const noticesFor = (offered: string[]) => notices.filter((n) => n.id === 'shared' || offered.includes(n.id));

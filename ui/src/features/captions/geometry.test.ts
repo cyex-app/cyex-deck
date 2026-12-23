@@ -1,0 +1,111 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { containRect } from '../player/videoRect.ts';
+import { layout, safeRect, resize, vertical, reposition } from './geometry.ts';
+
+const desired = {place:{x:.3,y:.4},width:.5,size:1,maxLines:2};
+const safe = {left:20,top:18,width:800,height:400};
+test('G1 G2 • full border box inside the contained picture', () => {
+  let seed = 0xc07580f;
+  const r = () => (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  for(let i=0;i<100000;i++){
+    const w=240+3600*r(), h=135+2025*r();
+    const aspect=[9/16,16/9,32/9,1,4/3][i%5];
+    const p=containRect(w,h,aspect,1);
+    const a=safeRect(p,64*r(),80*r());
+    const b=layout(a,p.height,{width:r()*2,place:{x:3*r()-1,y:3*r()-1},size:.5+r()*2.5,maxLines:1+i%3});
+    assert.ok(b.minWidth<=a.width);
+    if(a.height>=22 && a.width>=44) assert.ok(b.visible);
+    if(!b.visible) continue;
+    for(const v of [p,a]){
+      assert.ok(b.left>=v.left-1e-6 && b.top>=v.top-1e-6);
+      assert.ok(b.left+b.width<=v.left+v.width+1e-6 && b.top+b.height<=v.top+v.height+1e-6);
+    }
+  }
+});
+test('G3 G5 G6 G7 • size before placement, no hidden writes',()=>{
+  const b=layout(safe,720,{...desired,width:3,place:{x:2,y:4}});
+  assert.equal(b.width,800); assert.equal(b.left,20); assert.equal(b.top+b.height,418);
+  const state=structuredClone(desired);
+  const before=layout(safe,720,state);
+  layout({...safe,width:82},135,state);
+  assert.equal(layout({...safe,width:0},0,state).visible,false);
+  assert.deepEqual(layout(safe,720,state),before);
+  assert.equal(vertical(state.place,1).x,.3);
+  assert.equal(layout({...safe,height:8},135,state).visible,false);
+  assert.deepEqual(reposition(safe,b,1e4,-1e4,state.place),{x:.3,y:0});
+});
+// Review: tiles below 240x135, zero size, portrait in ultrawide, fractional DPR sizes, the
+// overlay's own control insets, and the box after drags and resizes, not only after layout.
+test('G1b • adversarial tiles, insets and gestures stay inside the picture', () => {
+  let seed = 0x5eed;
+  const r = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const inside = (b: { left: number; top: number; width: number; height: number }, v: typeof b) =>
+    b.left >= v.left - 1e-6 && b.top >= v.top - 1e-6 &&
+    b.left + b.width <= v.left + v.width + 1e-6 && b.top + b.height <= v.top + v.height + 1e-6;
+  const sizes = [[0, 0], [1, 1], [44, 22], [60, 34], [120, 68], [239, 134], [3840, 400], [400, 3840], [5120, 1440]];
+  for (let i = 0; i < 20000; i++) {
+    const dpr = [1, 1.25, 1.5, 1.75, 2][i % 5];
+    const [bw, bh] = i < sizes.length * 50 ? sizes[i % sizes.length] : [3 + 400 * r(), 3 + 300 * r()];
+    const w = bw / dpr, h = bh / dpr;
+    const aspect = [9 / 16, 16 / 9, 32 / 9, 21 / 9, 1, 0][i % 6];
+    const p = containRect(w, h, aspect, aspect ? 1 : 0);
+    // The overlay's inset rule (CaptionOverlay measure()).
+    const inset = Math.min(38, h * .1), bottom = Math.min(88, h * .54);
+    const a = safeRect(p, Math.max(4, inset - p.top), Math.max(4, bottom - (h - p.top - p.height)));
+    const d = { width: r() * 1.4, place: { x: r(), y: r() }, size: .5 + r() * 2.5, maxLines: 1 + i % 3 };
+    const b = layout(a, p.height, d);
+    for (const v of Object.values(b)) assert.ok(typeof v === 'boolean' || Number.isFinite(v), 'finite layout ' + JSON.stringify(b));
+    if (a.width < 44 || a.height < 22) { assert.equal(b.visible, false); continue; }
+    assert.ok(b.visible && b.font >= 11 && b.lines >= 1);
+    assert.ok(inside(b, p) && inside(b, a), JSON.stringify({ w, h, aspect, a, b }));
+    // A drag far outside and a resize from each grip still land inside.
+    const moved = layout(a, p.height, { ...d, place: reposition(a, b, (r() - .5) * 1e5, (r() - .5) * 1e5, d.place) });
+    assert.ok(inside(moved, p));
+    const grip = (['nw', 'ne', 'sw', 'se', 'w', 'e'] as const)[i % 6];
+    const resized = layout(a, p.height, resize(a, p.height, d, grip, (r() - .5) * 4000, (r() - .5) * 4000));
+    assert.ok(inside(resized, p));
+  }
+});
+test('G4 • corner and side resize',()=>{
+  const b=layout(safe,720,desired);
+  for(const grip of ['nw','sw','ne','se','w','e'] as const){
+    for(const dx of [-5000,-35,30,5000]){
+      const d=resize(safe,720,desired,grip,dx,dx);
+      const c=layout(safe,720,d);
+      assert.ok(Math.abs((grip.includes('w')?b.left+b.width-c.left-c.width:b.left-c.left))<1e-5);
+      assert.ok(Math.abs((grip.includes('n')?b.top+b.height-c.top-c.height:b.top-c.top))<1e-5);
+      if(grip.length===1) assert.equal(d.size,1);
+    }
+  }
+});
+
+test('U2 • handles stay in picture before and after gestures, including tiny tiles',()=>{
+  let seed=0xcc012345;
+  const next=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  const grips=['nw','ne','w','e','sw','se'] as const;
+  for(let i=0;i<20000;i++){
+    const width=[0,43,44,45,240*next(),3840*next()][i%6];
+    const height=[0,21,22,23,135*next(),2160*next()][i%6];
+    const area={left:17,top:11,width,height};
+    const d={...desired,place:{x:next(),y:next()},size:.5+2.5*next(),width:next(),maxLines:1+i%3};
+    const first=layout(area,height,d);
+    if(i%6===0)assert.equal(first.visible,false);
+    if(i%6===2)assert.deepEqual([first.visible,first.width,first.height],[true,44,22]);
+    if(!first.visible)continue;
+    const shift=()=> (next()-.5)*10000;
+    const moved={...d,place:reposition(area,first,shift(),shift(),d.place)};
+    const resized=resize(area,height,moved,grips[Math.floor(next()*6)],shift(),shift());
+    for(const b of [first,layout(area,height,moved),layout(area,height,resized)]){
+      assert.ok(b.visible && b.font>=11 && b.lines>=1);
+      const right=b.left+b.width,bottom=b.top+b.height;
+      assert.ok(b.left>=area.left-1e-6 && b.top>=area.top-1e-6);
+      assert.ok(right<=area.left+width+1e-6 && bottom<=area.top+height+1e-6);
+      for(const grip of grips){
+        const x=grip.endsWith('w')?b.left:right-16;
+        const y=grip.length===1?b.top+b.height/2-8:grip.startsWith('n')?b.top:bottom-16;
+        assert.ok(x>=b.left && y>=b.top && x+16<=right+1e-6 && y+16<=bottom+1e-6);
+      }
+    }
+  }
+});
