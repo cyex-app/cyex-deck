@@ -2,15 +2,17 @@
 //! tier, with which files (pinned by SHA-256), licence and set-up (owner's decision 2026/12/17,
 //! `tests/captions/decisions.md` pass 3):
 //!
-//! - Standard (light, default): EN = NeMo streaming FastConformer 480 ms int8 (gated);
+//! - Standard (light, default): EN = NeMo streaming FastConformer 480 ms int8 (gated), since
+//!   2026/12/23 our export of the CC BY 4.0 model;
 //!   ES = NeMo FastConformer ES 1424 h int8 on VAD segments with 1 s partials (gated; pass 5:
 //!   10 s segments cut at a pause, 2 s partials past 4 s);
 //!   FR = streaming Zipformer FR 2023-04-14 int8 (raw).
 //! - High accuracy (opt-in): Nemotron 3.5 streaming 560 ms int8, one model for en/es/fr with the
 //!   language set per stream (gated).
-//! - Kroko EN: unlisted (unclear licence); only a developer override reaches it.
+//! - Kroko EN and the first FastConformer EN (NGC terms): unlisted; only a developer override
+//!   reaches them.
 //!
-//! Pass 6: the three standard packs also have lean files (`lean.rs`): the same weights in less
+//! Pass 6: the standard packs also have lean files (`lean.rs`): the same weights in less
 //! memory. They are what is installed; the untrimmed files stay known as the fallback.
 //!
 //! Pure data and look-ups: nothing here loads anything. `present` only looks for files (the CC
@@ -161,11 +163,53 @@ macro_rules! pin {
 
 pub const PACKS: &[Pack] = &[
     Pack {
-        id: "en-fastconformer-480",
+        id: "en-fastconformer-multi-480",
         languages: &["en"],
         kind: Kind::Streaming,
         tier: Tier::Light,
         listed: true,
+        shippable: true,
+        setup: Setup::Transducer,
+        gated: true,
+        dir: "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8",
+        encoder: "encoder.int8.onnx",
+        decoder: "decoder.int8.onnx",
+        joiner: "joiner.int8.onnx",
+        tokens: "tokens.txt",
+        files: &[
+            pin!("cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8", "encoder.int8.onnx", 136_209_136, "653ade83f8d6c4452296040c7afaad798d3a9c9eb3e551c8d366b53e446827b4"),
+            pin!("cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8", "decoder.int8.onnx", 3_955_863, "0a6c0a0b8c75a120ac8b4734e2bfe7498f133b3364a632cd852a42d473ec43a2"),
+            pin!("cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8", "joiner.int8.onnx", 1_408_183, "b05c4bc677799345a1e40b0c8880598d02cc19e683735373c3851d2f54715035"),
+            pin!("cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8", "tokens.txt", 11_896, "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"),
+        ],
+        lean: Some(Lean {
+            dir: "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean",
+            files: &[
+                pin!("cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean", "encoder.int8.onnx", 4_593_201, "28cc2f51cdc6436b83440a6d322f9c3f2ffcfedf0344cf9f1e76f4d2f4191122"),
+                pin!("cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean", "encoder.int8.weights", 113_246_208, "d0b4207d3c58933d4c2b9418e463d377fa304e1059a2cd2133156159b2cfea6c"),
+                pin!("cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean", "decoder.int8.onnx", 2_839, "c8cc87f953d05a81a505c4265c30da7a9acec202cf35e6a867328fbca853bcad"),
+                pin!("cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean", "decoder.int8.weights", 4_063_232, "28044cf9af2a274ad5de38a3e1e176b93296292e8e5e011fb3d09afbde1819e8"),
+                pin!("cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean", "joiner.int8.onnx", 15_092, "4ad931c3be4b94cafe551035c6e653982b770882a28d33efb29d8fbb260465bb"),
+                pin!("cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean", "joiner.int8.weights", 1_442_432, "a98c691ce69625ed58e383cc430c5e8e47182fbeadd544da911c3070b8b5acaa"),
+                pin!("cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean", "tokens.txt", 11_896, "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"),
+            ],
+            cpu_config: None,
+            positions: 512,
+            window: Window::Chunk { feats: 65, subsampling: 8, left: 70 },
+        }),
+        // Our own export (`tools/captions/export_en.py`) of NVIDIA's Hugging Face model, revision
+        // ae98143333690bd7ced4bc8ec16769bcb8918374.
+        licence: "CC-BY-4.0",
+        attribution: "STT En FastConformer Hybrid Large Streaming Multi by NVIDIA, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://huggingface.co/nvidia/stt_en_fastconformer_hybrid_large_streaming_multi. Changed by us: transducer part exported to ONNX at 480 ms, quantized to int8 (front end left as it was), re-packed, position table shortened. No endorsement by NVIDIA. Training data includes LDC corpora (Fisher, Switchboard, WSJ).",
+        approx_mib: 199,
+    },
+    // Unlisted since the CC BY 4.0 model above replaced it: the comparison point for benchmarks.
+    Pack {
+        id: "en-fastconformer-480",
+        languages: &["en"],
+        kind: Kind::Streaming,
+        tier: Tier::Light,
+        listed: false,
         shippable: false,
         setup: Setup::Transducer,
         gated: true,

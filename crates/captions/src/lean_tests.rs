@@ -13,13 +13,13 @@ use crate::engine::Engine;
 use crate::packs::{self, PACKS, by_id};
 use crate::session::{Generation, SessionId};
 
-const STANDARD: [&str; 3] = ["en-fastconformer-480", "es-fastconformer-1424", "fr-zipformer-2023-04-14"];
+const LEAN: [&str; 4] = ["en-fastconformer-multi-480", "en-fastconformer-480", "es-fastconformer-1424", "fr-zipformer-2023-04-14"];
 
-/// The three standard packs have lean files, pinned like the rest, every sidecar included.
+/// The standard packs (and the first English one) have lean files, pinned like the rest, every sidecar included.
 #[test]
 fn lean_packs_are_pinned() {
     for p in PACKS {
-        assert_eq!(p.lean.is_some(), STANDARD.contains(&p.id), "{}", p.id);
+        assert_eq!(p.lean.is_some(), LEAN.contains(&p.id), "{}", p.id);
         let Some(l) = &p.lean else { continue };
         assert_ne!(l.dir, p.dir, "{}: a folder of its own", p.id);
         for f in l.files {
@@ -51,6 +51,7 @@ fn lm8_standard_packs_fit() {
         reach(l.window, &p.setup, &any::config(p))
     };
     // 65 feature frames / 8 + 70 cached; 39 / 2 + 64 cached; 16,26 s of audio.
+    assert_eq!(r("en-fastconformer-multi-480"), 79);
     assert_eq!(r("en-fastconformer-480"), 79);
     assert_eq!(r("fr-zipformer-2023-04-14"), 84);
     assert_eq!(r("es-fastconformer-1424"), 205);
@@ -184,7 +185,7 @@ fn used(root: &Path, id: &str) -> &'static str {
 /// and `verify` fail, also with the untrimmed files beside it.
 #[test]
 fn lm7_a_missing_sidecar_is_not_present() {
-    for id in STANDARD {
+    for id in LEAN {
         let p = by_id(id).unwrap();
         let l = p.lean.as_ref().unwrap();
         let d = tree(id, &[l.files, p.files]);

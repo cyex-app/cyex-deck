@@ -55,8 +55,8 @@ fn p2_kroko_unlisted() {
     assert_eq!(resolve("fr", Tier::Light, Some("kroko-en"), all).map(|p| p.id), Some("fr-zipformer-2023-04-14"));
     // Not installed: no override.
     assert_eq!(
-        resolve("en", Tier::Light, Some("kroko-en"), only(&["en-fastconformer-480"])).map(|p| p.id),
-        Some("en-fastconformer-480")
+        resolve("en", Tier::Light, Some("kroko-en"), only(&["en-fastconformer-multi-480"])).map(|p| p.id),
+        Some("en-fastconformer-multi-480")
     );
     assert!(!languages(only(&["kroko-en"])).contains(&"en"), "an unlisted pack advertises nothing");
 }
@@ -65,7 +65,7 @@ fn p2_kroko_unlisted() {
 #[test]
 fn p3_resolution() {
     let r = |l, t| resolve(l, t, None, all).map(|p| p.id);
-    assert_eq!(r("en", Tier::Light), Some("en-fastconformer-480"));
+    assert_eq!(r("en", Tier::Light), Some("en-fastconformer-multi-480"));
     assert_eq!(r("es", Tier::Light), Some("es-fastconformer-1424"));
     assert_eq!(r("fr", Tier::Light), Some("fr-zipformer-2023-04-14"));
     for l in ["en", "es", "fr"] {
@@ -98,7 +98,7 @@ fn p4_languages_follow_files() {
         assert!(languages(has).is_empty(), "no runtime or VAD yet");
         put(BASE);
         assert_eq!(languages(has), vec!["fr"]);
-        put(by_id("en-fastconformer-480").unwrap().files);
+        put(by_id("en-fastconformer-multi-480").unwrap().files);
         put(by_id("es-fastconformer-1424").unwrap().files);
         assert_eq!(languages(has), vec!["en", "es", "fr"]);
         assert!(!has_tier(Tier::Accurate, has));
@@ -112,7 +112,7 @@ fn p4_languages_follow_files() {
 /// P5 a missing tier falls back to the other one.
 #[test]
 fn p5_tier_fallback() {
-    let light = only(&["en-fastconformer-480", "es-fastconformer-1424", "fr-zipformer-2023-04-14"]);
+    let light = only(&["en-fastconformer-multi-480", "es-fastconformer-1424", "fr-zipformer-2023-04-14"]);
     assert_eq!(resolve("es", Tier::Accurate, None, &light).map(|p| p.id), Some("es-fastconformer-1424"));
     let big = only(&["nemotron-3.5-560"]);
     assert_eq!(resolve("fr", Tier::Light, None, &big).map(|p| p.id), Some("nemotron-3.5-560"));
@@ -150,7 +150,7 @@ fn p7_setup() {
     let fr = by_id("fr-zipformer-2023-04-14").unwrap();
     assert!(!fr.gated, "FR runs raw (pass 3: E3-ZFR-r)");
     assert!(fr.encoder.contains(".int8."));
-    for id in ["en-fastconformer-480", "nemotron-3.5-560"] {
+    for id in ["en-fastconformer-multi-480", "en-fastconformer-480", "nemotron-3.5-560"] {
         let p = by_id(id).unwrap();
         assert!(p.gated && p.kind == Kind::Streaming, "{id}");
     }

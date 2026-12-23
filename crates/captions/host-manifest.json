@@ -7,6 +7,41 @@
       "size": 643854
     },
     {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/decoder.int8.onnx",
+      "sha256": "c8cc87f953d05a81a505c4265c30da7a9acec202cf35e6a867328fbca853bcad",
+      "size": 2839
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/decoder.int8.weights",
+      "sha256": "28044cf9af2a274ad5de38a3e1e176b93296292e8e5e011fb3d09afbde1819e8",
+      "size": 4063232
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/encoder.int8.onnx",
+      "sha256": "28cc2f51cdc6436b83440a6d322f9c3f2ffcfedf0344cf9f1e76f4d2f4191122",
+      "size": 4593201
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/encoder.int8.weights",
+      "sha256": "d0b4207d3c58933d4c2b9418e463d377fa304e1059a2cd2133156159b2cfea6c",
+      "size": 113246208
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/joiner.int8.onnx",
+      "sha256": "4ad931c3be4b94cafe551035c6e653982b770882a28d33efb29d8fbb260465bb",
+      "size": 15092
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/joiner.int8.weights",
+      "sha256": "a98c691ce69625ed58e383cc430c5e8e47182fbeadd544da911c3070b8b5acaa",
+      "size": 1442432
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/tokens.txt",
+      "sha256": "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131",
+      "size": 11896
+    },
+    {
       "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/cpu.config",
       "sha256": "df3e015e389b92d6c5b60d02bef3023485693ee0186c872cf3ce2c5b5dc7470b",
       "size": 20
@@ -45,41 +80,6 @@
       "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/tokens.txt",
       "sha256": "6191b4853e3654f053c42f6fd184ca53b402987aefdd6ff6baa68034d803ee85",
       "size": 10871
-    },
-    {
-      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/decoder.int8.onnx",
-      "sha256": "6c751333937a509a1c9bd52453009444e7212788eac829da6da457332a2463db",
-      "size": 2840
-    },
-    {
-      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/decoder.int8.weights",
-      "sha256": "518acebe7eb865a15a975846a43fb3c41fa09c242392d8fc93b935f774232004",
-      "size": 4063232
-    },
-    {
-      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/encoder.int8.onnx",
-      "sha256": "3a4ac123d1918f2e5ebdc8eabd59022d366eec8285b03f0e6df8fb0cae838589",
-      "size": 4610284
-    },
-    {
-      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/encoder.int8.weights",
-      "sha256": "0b7bdfde1430d3bc3a04b21c082e3638b0257fcfdb038e3f8868bebd220b98e2",
-      "size": 108527616
-    },
-    {
-      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/joiner.int8.onnx",
-      "sha256": "386689c3f2a0ad540eb11b93670ffc2cbedb90b8aacdfcb790b484d0a8a31ec0",
-      "size": 15091
-    },
-    {
-      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/joiner.int8.weights",
-      "sha256": "70e5fdc97d004f2ebc508943a1a747ccff7683a28b08242859772cd3e36479de",
-      "size": 1442432
-    },
-    {
-      "path": "models/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8-lean/tokens.txt",
-      "sha256": "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131",
-      "size": 11896
     },
     {
       "path": "models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/decoder.int8.onnx",
@@ -167,20 +167,20 @@
     {
       "accurate": false,
       "files": [
-        "3a4ac123d1918f2e5ebdc8eabd59022d366eec8285b03f0e6df8fb0cae838589",
-        "0b7bdfde1430d3bc3a04b21c082e3638b0257fcfdb038e3f8868bebd220b98e2",
-        "6c751333937a509a1c9bd52453009444e7212788eac829da6da457332a2463db",
-        "518acebe7eb865a15a975846a43fb3c41fa09c242392d8fc93b935f774232004",
-        "386689c3f2a0ad540eb11b93670ffc2cbedb90b8aacdfcb790b484d0a8a31ec0",
-        "70e5fdc97d004f2ebc508943a1a747ccff7683a28b08242859772cd3e36479de",
+        "28cc2f51cdc6436b83440a6d322f9c3f2ffcfedf0344cf9f1e76f4d2f4191122",
+        "d0b4207d3c58933d4c2b9418e463d377fa304e1059a2cd2133156159b2cfea6c",
+        "c8cc87f953d05a81a505c4265c30da7a9acec202cf35e6a867328fbca853bcad",
+        "28044cf9af2a274ad5de38a3e1e176b93296292e8e5e011fb3d09afbde1819e8",
+        "4ad931c3be4b94cafe551035c6e653982b770882a28d33efb29d8fbb260465bb",
+        "a98c691ce69625ed58e383cc430c5e8e47182fbeadd544da911c3070b8b5acaa",
         "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"
       ],
-      "id": "en-fastconformer-480",
+      "id": "en-fastconformer-multi-480",
       "languages": [
         "en"
       ],
-      "licence": "NVIDIA Technology Access Terms (not cleared)",
-      "shippable": false
+      "licence": "CC-BY-4.0",
+      "shippable": true
     },
     {
       "accurate": false,

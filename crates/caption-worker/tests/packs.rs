@@ -14,7 +14,7 @@ use cyex_captions::packs::{self, Pack};
 use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker};
 use cyex_captions::{Generation, SessionId};
 
-const STANDARD: [&str; 3] = ["en-fastconformer-480", "es-fastconformer-1424", "fr-zipformer-2023-04-14"];
+const STANDARD: [&str; 3] = ["en-fastconformer-multi-480", "es-fastconformer-1424", "fr-zipformer-2023-04-14"];
 
 struct Worker {
     child: Child,

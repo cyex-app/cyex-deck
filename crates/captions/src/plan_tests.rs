@@ -24,7 +24,7 @@ fn put(root: &Path, f: &FileSpec, size: u64) {
 #[cfg(windows)]
 #[test]
 fn d1_files_per_language() {
-    for (lang, id, own) in [("en", "en-fastconformer-480", 7), ("es", "es-fastconformer-1424", 8), ("fr", "fr-zipformer-2023-04-14", 7)] {
+    for (lang, id, own) in [("en", "en-fastconformer-multi-480", 7), ("es", "es-fastconformer-1424", 8), ("fr", "fr-zipformer-2023-04-14", 7)] {
         let p = plan(lang, Tier::Light, false, true).unwrap();
         assert_eq!((p.pack.id, p.key().as_str(), p.files.len()), (id, id, 4 + own));
         assert!(p.translation.is_none());
@@ -106,13 +106,14 @@ fn d5_only_cleared_packs_in_a_release() {
     assert!(!offered(true).any(|p| p.id == "kroko-en"), "unlisted stays unlisted");
 }
 
-/// D6 English in a release build is High accuracy, until a Standard model is cleared.
+/// D6 every language in a release build has its Standard model (English since the CC BY 4.0 one).
 #[cfg(windows)]
 #[test]
-fn d6_english_falls_back_to_high_accuracy() {
-    assert_eq!(plan("en", Tier::Light, false, false).unwrap().pack.tier, Tier::Accurate);
-    assert_eq!(plan("en", Tier::Light, false, true).unwrap().pack.tier, Tier::Light);
-    assert_eq!(plan("es", Tier::Light, false, false).unwrap().pack.tier, Tier::Light);
+fn d6_standard_models_are_cleared() {
+    for lang in packs::LANGUAGES {
+        let p = |test| plan(lang, Tier::Light, false, test).unwrap().pack;
+        assert_eq!((p(false).tier, p(false).id), (Tier::Light, p(true).id), "{lang}");
+    }
 }
 
 fn manifest() -> Value {

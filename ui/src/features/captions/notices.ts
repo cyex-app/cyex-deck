@@ -23,10 +23,10 @@ const TEACHER = 'Teacher models: OPUS-MT and Tatoeba-MT by Helsinki-NLP, CC BY 4
 
 export const notices: Notice[] = [
   {
-    id: 'en-fastconformer-480', use: 'English captions', name: 'STT En FastConformer Hybrid Large Streaming 480 ms', author: 'NVIDIA',
-    licence: 'NVIDIA Technology Access Terms', licenceUrl: 'https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA_Technology_Access_TOU.pdf',
-    source: 'https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/stt_en_fastconformer_hybrid_large_streaming_480ms',
-    changed: LEAN, note: 'Test builds only.',
+    id: 'en-fastconformer-multi-480', use: 'English captions', name: 'STT En FastConformer Hybrid Large Streaming Multi', author: 'NVIDIA',
+    licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    source: 'https://huggingface.co/nvidia/stt_en_fastconformer_hybrid_large_streaming_multi',
+    changed: 'Exported to ONNX at 480 ms, int8 and re-packed by us, position table shortened.',
   },
   {
     id: 'es-fastconformer-1424', use: 'Spanish captions', name: 'STT Es FastConformer Hybrid Large P&C', author: 'NVIDIA',
