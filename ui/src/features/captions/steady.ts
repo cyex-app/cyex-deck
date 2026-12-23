@@ -3,6 +3,11 @@
 
 /** Seconds without news after which a held word shows anyway. */
 export const REST = .7;
+/** V118-50 The same for lines that are rewritten as a whole every 2,25 s: they only get calm if a rest
+ *  is longer than that. And the most such a line stands still while news comes. */
+export const LONG_REST = 2.5, STANDS = 4;
+/** Translations, and Spanish: its model hears the whole line again each time. */
+export const rewritten = (e: { spoken?: string; shown?: string }) => (!!e.shown && !!e.spoken && e.shown !== e.spoken) || e.spoken === 'es';
 
 const words = (s: string) => s.match(/\S+/gu) ?? [];
 function common(a: string[], b: string[]) {
@@ -14,11 +19,11 @@ function common(a: string[], b: string[]) {
 export function steady() {
   let raw: string[] = [], shown: string[] = [];
   return {
-    /** The next revision of an unfinished line. `translated`: every revision is a new sentence, so
+    /** The next revision of an unfinished line. `anew` (`rewritten`): every revision is a new sentence, so
      *  only words that two of them agree on count; else all but the last word, which may be half. */
-    next(text: string, translated: boolean) {
+    next(text: string, anew: boolean) {
       const now = words(text);
-      const sure = translated ? common(raw, now) : Math.max(0, now.length - 1);
+      const sure = anew ? common(raw, now) : Math.max(0, now.length - 1);
       raw = now;
       if (common(shown, now) === shown.length) shown = now.slice(0, Math.max(sure, shown.length));
       else if (sure >= shown.length || !now.length) shown = now.slice(0, sure);
@@ -39,14 +44,21 @@ const STAGGER = .09, SPREAD = .4;
 export function rows(old: Row[], lines: string[]): Row[] {
   const text = (r: Row) => r.words.map((w) => w.text).join(' ');
   const up = rolled(old.map(text), lines);
-  let id = old.reduce((n, r) => Math.max(n, r.id), 0), fresh = 0;
+  let id = old.reduce((n, r) => Math.max(n, r.id), 0);
+  const fresh: Row['words'] = [];
   const next = lines.map((line, i): Row => {
     const was = old[i + up], same = was && line.startsWith(text(was));
-    return { id: same ? was.id : ++id, words: line.split(' ').map((w, k) => (same && was.words[k]) || { text: w, wait: fresh++ }) };
+    return { id: same ? was.id : ++id, words: line.split(' ').map((w, k) => {
+      const had = same ? was.words[k] : undefined;
+      // V118-44 The last one may have grown: half a word, or a full stop.
+      if (had) return had.text === w ? had : { text: w, wait: had.wait };
+      const word = { text: w, wait: fresh.length };
+      fresh.push(word);
+      return word;
+    }) };
   });
-  const gap = Math.min(STAGGER, SPREAD / Math.max(1, fresh - 1));
-  const kept = new Set(old.flatMap((r) => r.words));
-  for (const r of next) for (const w of r.words) if (!kept.has(w)) w.wait *= gap;
+  const gap = Math.min(STAGGER, SPREAD / Math.max(1, fresh.length - 1));
+  for (const w of fresh) w.wait *= gap;
   return next;
 }
 

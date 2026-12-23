@@ -277,7 +277,7 @@ function colourEntry(targets: Tab[]): MenuEntry {
   const same = targets.every((t) => (t.color ?? null) === (targets[0].color ?? null)) ? (targets[0].color ?? null) : undefined;
   const set = (color: Tab['color']) => void tabs.apply({ op: 'colour', tabs: ids, color: color ?? null });
   return {
-    label: 'Colour',
+    label: 'Color',
     icon: 'palette',
     swatch: same ? GROUP_COLORS[same].css : undefined,
     items: [

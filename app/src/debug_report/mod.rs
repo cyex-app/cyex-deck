@@ -189,7 +189,7 @@ fn sample_loop(run: u64) {
     }
 }
 
-/// V118-44 Memory that jumps this much between two samples (MB) is recorded with the page's last steps:
+/// V118-59 Memory that jumps this much between two samples (MB) is recorded with the page's last steps:
 /// a tester's page took 280 and 570 MB within 10 s, and nothing said what had been opened.
 const JUMP_MB: u64 = 100;
 
@@ -373,7 +373,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn v118_44_only_a_big_jump_of_memory_is_recorded() {
+    fn v118_59_only_a_big_jump_of_memory_is_recorded() {
         let mb = |n: u64| n * 1_048_576;
         assert_eq!(jumped(mb(720), mb(1002)), Some(282));
         assert_eq!(jumped(mb(720), mb(819)), None);

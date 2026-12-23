@@ -108,7 +108,7 @@ test('the other menus keep their size', () => {
     'View',
     'Group',
     'Pin tab',
-    'Colour',
+    'Color',
     'Lock tabs',
     'Close',
   ]);

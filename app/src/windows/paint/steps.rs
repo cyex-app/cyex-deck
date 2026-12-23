@@ -35,13 +35,13 @@ enum PageStep {
     Shown,
     /// A chat's emotes are in and its lines are read again.
     Emotes,
-    /// V118-44 A player gets a new source: 1 for sound only, 1 for live.
+    /// V118-59 A player gets a new source: 1 for sound only, 1 for live.
     Load,
-    /// V118-44 A player's first picture: ms since its load.
+    /// V118-59 A player's first picture: ms since its load.
     Playing,
-    /// V118-44 A player goes.
+    /// V118-59 A player goes.
     Gone,
-    /// V118-44 A player's picture stands still: ms still buffered.
+    /// V118-59 A player's picture stands still: ms still buffered.
     Stall,
 }
 
@@ -160,7 +160,7 @@ pub fn sent(view: u32, events: &[cyex_chat::model::RoomEvent]) {
     add(What::Sent { view, lines, updates, history, other, batches: 1 });
 }
 
-/// V118-44 For the hang's log line and the debug recording (memory that jumped): the last steps, each with how many ms ago it was.
+/// V118-59 For the hang's log line and the debug recording (memory that jumped): the last steps, each with how many ms ago it was.
 pub fn last() -> String {
     STEPS.lock().unwrap_or_else(|p| p.into_inner()).text(Instant::now())
 }

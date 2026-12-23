@@ -76,3 +76,84 @@ test('V118-36 while someone talks a line only grows or moves up by one', () => {
     assert.deepEqual(lines, ['Hello again'], 'nothing from before the silence comes back');
   }
 });
+
+/** What the page draws of rows. */
+const drawn = (r: ReturnType<typeof rows>) => r.map((l) => l.words.map((w) => w.text).join(' '));
+
+test('V118-44 a word that grows is drawn as it is now', () => {
+  const after = (...texts: string[]) => drawn(texts.reduce((r, t) => rows(r, t.split('\n')), [] as ReturnType<typeof rows>)).join('\n');
+  assert.equal(after('i got ban', 'i got banned.'), 'i got banned.');
+  assert.equal(after('why did cool ferre', 'why did cool ferret get'), 'why did cool ferret get');
+  assert.equal(after('こん', 'こんにちは'), 'こんにちは');
+  assert.equal(after('a b\nc d', 'c deep e'), 'c deep e', 'also in a line that moved up');
+  const a = rows([], ['i got ban']), b = rows(a, ['i got banned then']);
+  assert.equal(b[0].id, a[0].id, 'the same line');
+  assert.deepEqual(b[0].words.map((w) => w.wait), [0, .09, .18, 0], 'a grown word does not wait again');
+});
+test('V118-44 what is drawn is what the session wants, for any revisions', () => {
+  let seed = 7;
+  const r = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const pick = (n: number) => Math.floor(r() * n);
+  const some = () => ['i', 'ban', 'ferret', 'to', 'stream', 'año', 'こん', 'שלום', 'antidisestablishmentarianism'][pick(9)];
+  for (let i = 0; i < 4000; i++) {
+    let sink!: Parameters<CaptionFeed['open']>[2], now = 1, want: string[] = [], row: ReturnType<typeof rows> = [];
+    const feed: CaptionFeed = { open: (_t, _r, s) => { sink = s; return () => {}; },
+      capabilities: () => ({ languages: [], native: true, onDevice: true, translateToEnglish: true }) };
+    const width = 8 + pick(40), limit = 1 + pick(3), source = pick(8) ? 'onDevice' : 'native', translated = !!pick(2);
+    const s = session(feed, 'a', () => now, (text) => { want = wrap(text, width, limit, (x) => x.length); row = rows(row, want); }, () => {});
+    s.sync({ source: 'auto', spoken: 'auto', show: 'original' });
+    let words: string[] = [], cue = 0, revision = 0, start = now;
+    for (let k = 0; k < 14; k++) {
+      const how = pick(6);
+      if (how < 2 || !words.length) words.push(...Array.from({ length: 1 + pick(4) }, some));
+      else if (how === 2) words[words.length - 1] += ['s', '.', 'ning'][pick(3)];
+      else if (how === 3) words[pick(words.length)] = some();
+      else if (how === 4) words = words.slice(0, pick(words.length + 1));
+      const final = !pick(4);
+      sink.event({ tile: 'a', generation: 1, cue, revision: ++revision, kind: final ? 'final' : 'partial', start, end: now + (source === 'native' ? 3 : 0),
+        text: words.join(' '), source, spoken: 'es', shown: translated ? 'en' : 'es' });
+      assert.deepEqual(drawn(row), want, `case ${i}, step ${k}`);
+      for (let t = pick(6); t > 0; t--) { now += .25; s.tick(); assert.deepEqual(drawn(row), want, `case ${i}, step ${k}, later`); }
+      assert.equal(new Set(row.map((l) => l.id)).size, row.length);
+      if (final) { cue++; revision = 0; words = []; start = now; }
+    }
+  }
+});
+
+/** One line through a session, a tick every quarter second. `news`: [second, text]. What is on screen at each change. */
+function played(news: [number, string][], langs: { spoken?: string; shown?: string }, seconds: number) {
+  let sink!: Parameters<CaptionFeed['open']>[2], now = 0, last = '', i = 0;
+  const seen: [number, string][] = [];
+  const feed: CaptionFeed = { open: (_t, _r, s) => { sink = s; return () => {}; },
+    capabilities: () => ({ languages: ['es'], native: false, onDevice: true, translateToEnglish: true }) };
+  const s = session(feed, 'a', () => now, (text) => { if (text !== last) seen.push([now, last = text]); }, () => {});
+  s.sync({ source: 'auto', spoken: 'es', show: 'en' });
+  for (; now <= seconds; now += .25) {
+    for (; i < news.length && news[i][0] <= now; i++) sink.event({ tile: 'a', generation: 1, cue: 1, revision: i + 1, kind: 'partial', start: 0, end: now, text: news[i][1], source: 'onDevice', ...langs });
+    s.tick();
+  }
+  return seen;
+}
+/** As the Spanish model does it: every 2,25 s the whole line anew, its beginning too. */
+const swinging: [number, string][] = ['he said the dog is', 'she said that the dog is here', 'he says the dog was here today', 'she said the dogs were here today with us',
+  'he says the dog is here today with us and', 'she told the dog to come here today with us and them'].map((t, i) => [i * 2.25, t]);
+const ES_EN = { spoken: 'es', shown: 'en' }, ES = { spoken: 'es', shown: 'es' }, FR = { spoken: 'fr', shown: 'fr' };
+
+test('V118-50 a line that is rewritten rests 2,5 s before all of it shows', () => {
+  for (const langs of [ES_EN, ES]) {
+    assert.deepEqual(played([[0, 'i went to house']], langs, 3), [[2.5, 'i went to house']]);
+    // Between two revisions, 2,25 s apart, nothing unsure comes up.
+    assert.deepEqual(played([[0, 'i went to house'], [2.25, 'i went to the house']], langs, 3), [[2.25, 'i went to']]);
+  }
+  assert.deepEqual(played([[0, 'je suis alle']], FR, 1), [[0, 'je suis'], [.75, 'je suis alle']], 'French and English as before');
+  assert.deepEqual(played([[0, 'i went to']], { spoken: 'en', shown: 'en' }, 1), [[0, 'i went'], [.75, 'i went to']]);
+});
+test('V118-50 it never stands still for more than 4 s while news comes', () => {
+  for (const langs of [ES_EN, ES]) {
+    const seen = played(swinging, langs, 13);
+    assert.ok(seen.length >= 3 && seen[0][0] <= 4, JSON.stringify(seen));
+    for (let i = 1; i < seen.length; i++) assert.ok(seen[i][0] - seen[i - 1][0] <= 4.25, JSON.stringify(seen));
+    // Calmer than showing every revision.
+    assert.ok(seen.length < swinging.length, JSON.stringify(seen));
+  }
+});

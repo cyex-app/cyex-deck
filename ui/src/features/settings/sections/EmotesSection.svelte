@@ -24,7 +24,7 @@
   /** V113-26 */
   const EMOTE_TEXT: { value: EmoteText; label: string }[] = [
     { value: 'bottom', label: 'Bottom' },
-    { value: 'centred', label: 'Centred' },
+    { value: 'centred', label: 'Centered' },
   ];
   const UNLISTED: { value: UnlistedEmotes; label: string }[] = [
     { value: 'hide', label: 'Hide' },

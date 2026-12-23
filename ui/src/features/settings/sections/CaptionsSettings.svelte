@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import Button from '../../../components/Button.svelte';
   import Row from '../../../components/Row.svelte';
   import Select from '../../../components/Select.svelte';
   import NumberField from '../../../components/NumberField.svelte';
@@ -43,24 +44,24 @@
 {#if offered.sources.length>1 || (!offered.disabled && accurateOffered()) || offered.language || offered.translate}<SectionHead title={t.languageHead}/>{/if}
 {#if offered.sources.length>1}
   <Row label={t.source}>
-    <Select label={t.source} options={choices(offered.sources)} value={look.source} onchange={v=>onchange({source:v as Look['source']})}/>
+    <Select width="200px" label={t.source} options={choices(offered.sources)} value={look.source} onchange={v=>onchange({source:v as Look['source']})}/>
   </Row>
 {/if}
 {#if !offered.disabled && accurateOffered()}
   <Row label={t.quality} hint={quality()!=='accurate' ? undefined : accurateMissing() ? t.accurateLater(formatBytes(accurateMissing())) : t.accurateHint} setting="general.captions">
-    <Select label={t.quality} options={qualities.map(value=>({value,label:t[value]}))} value={quality()}
+    <Select width="200px" label={t.quality} options={qualities.map(value=>({value,label:t[value]}))} value={quality()}
       onchange={v=>setQuality(v as Quality)}/>
   </Row>
 {/if}
 {#if offered.language}
   <Row label={t.spoken}>
-    <Select label={t.spoken} options={['auto',...caps.languages].map(value=>({value,label:language(value)}))}
+    <Select width="200px" label={t.spoken} options={['auto',...caps.languages].map(value=>({value,label:language(value)}))}
       value={look.spoken} onchange={spoken=>onchange({spoken})}/>
   </Row>
 {/if}
 {#if offered.translate}
   <Row label={t.show}>
-    <Select label={t.show} options={choices(['original','en'])} value={look.show} onchange={v=>onchange({show:v as Look['show']})}/>
+    <Select width="200px" label={t.show} options={choices(['original','en'])} value={look.show} onchange={v=>onchange({show:v as Look['show']})}/>
   </Row>
 {/if}
 <SectionHead title={t.placeHead}/>
@@ -84,21 +85,21 @@
   </Row>
 {/each}
 <Row label={t.align}>
-  <Select label={t.align} options={choices(['start','center','end'])} value={look.align} onchange={v=>onchange({align:v as Look['align']})}/>
+  <Select width="200px" label={t.align} options={choices(['start','center','end'])} value={look.align} onchange={v=>onchange({align:v as Look['align']})}/>
 </Row>
 <SectionHead title={t.textHead}/>
 <Row label={t.font}>
-  <FontPicker value={look.font==='app'?'':look.font} onpick={v=>onchange({font:v||'app'})}/>
+  <FontPicker label={t.captionFont} value={look.font==='app'?'':look.font} onpick={v=>onchange({font:v||'app'})}/>
 </Row>
 <Row label={t.weight}>
-  <Select label={t.weight} value={String(look.weight)} options={['400','600','700'].map((value,i)=>({value,label:t.weightNames[i]}))}
+  <Select width="200px" label={t.weight} value={String(look.weight)} options={['400','600','700'].map((value,i)=>({value,label:t.weightNames[i]}))}
     onchange={v=>onchange({weight:Number(v)})}/>
 </Row>
 <Row label={t.outline}>
-  <Select label={t.outline} options={choices(['none','thin','thick'])} value={look.outline} onchange={v=>onchange({outline:v as Look['outline']})}/>
+  <Select width="200px" label={t.outline} options={choices(['none','thin','thick'])} value={look.outline} onchange={v=>onchange({outline:v as Look['outline']})}/>
 </Row>
 <Row label={t.box}>
-  <Select label={t.box} options={choices([...boxes])} value={boxOf(look)} onchange={v=>onchange(boxChange(look,v as Box))}/>
+  <Select width="200px" label={t.box} options={choices([...boxes])} value={boxOf(look)} onchange={v=>onchange(boxChange(look,v as Box))}/>
 </Row>
 {#if look.contrast!=='solid'}
   {#each (['color','back'] as const) as key}
@@ -110,7 +111,7 @@
       onchange={v=>onchange({backOpacity:v/100},true)}/>
   </Row>
 {/if}
-<button class="reset" onclick={()=>onchange(defaults)}>{t.resetAll}</button>
+<div class="reset"><Button small onclick={()=>onchange(defaults)}>{t.resetAll}</Button></div>
 <CaptionModels/>
 
 <style>
@@ -119,5 +120,8 @@
   button:hover {background:var(--surface-hover);}
   button[aria-pressed=true] {background:var(--accent-dim);color:var(--text);}
   button[aria-pressed=true]::after {content:'';display:block;background:currentColor;width:6px;height:6px;border-radius:50%;margin:auto;}
-  .reset {padding:4px 8px;height:auto;margin:8px 0;}
+  .reset {margin:10px 0;}
+  @media (forced-colors:active) {
+    button[aria-pressed=true] {background:Highlight;color:HighlightText;forced-color-adjust:none;}
+  }
 </style>
