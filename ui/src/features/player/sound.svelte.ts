@@ -112,7 +112,7 @@ export function useSound(tile: () => Tile | undefined, hushed: () => boolean = (
       video.volume = s.element;
       video.muted = muted || hushed() || tabMuted();
       applySink(video);
-      if (canBoost) setGain(video, s.gain, boost);
+      if (canBoost) setGain(video, s.gain, boost, video.muted ? 0 : s.element);
     },
     /** The player's video is gone: drop its boost graph (V1051-01). */
     release: (video) => releaseGain(video),
