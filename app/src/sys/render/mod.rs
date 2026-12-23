@@ -130,12 +130,16 @@ fn nvidia_video_switches(gstreamer: Option<(u32, u32, u32)>, set: impl Fn(&str) 
 /// `eglWaitSync` on a context before the next fence is made, and WebKitGTK before 2.54.4 waits once
 /// per frame and once more for every part of the page the GPU painted: about 150 a second with a chat
 /// of moving emotes, so the 65.536 we allow (L143) were gone after 7 to 8 minutes, and the page's main
-/// thread then waits in the driver without end. WebKit bug 332147 (skips the wait, 2.54.4); 590 and
-/// newer drivers don't leak. With the renderer off no fence is made. `None`: unknown, so nothing.
+/// thread then waits in the driver without end. WebKit bug 332147 (skips the wait, 2.54.4). The
+/// drivers: 580.82 to 580.196.07 leak, 590.48.01, 595.58.03, 595.91.07 and 615.71.09 don't (measured
+/// with both kernel modules, github.com/unslothai/unsloth/pull/19186); older branches weren't measured
+/// and count as leaking. Not simply every driver: 595.91.07 is reported to keep a core busy without
+/// GPU drawing. With the renderer off no fence is made. `None`: unknown, so nothing.
 #[cfg(any(not(windows), test))]
 fn leaks_fences(driver: Option<&str>, webkit: (u32, u32, u32)) -> bool {
-    let branch = driver.and_then(|d| d.trim().split('.').next()?.parse::<u32>().ok());
-    branch.is_some_and(|b| b < 590) && webkit < (2, 54, 4)
+    let mut parts = driver.unwrap_or_default().trim().split('.').map(|p| p.parse::<u32>().ok());
+    let version = (parts.next().flatten(), parts.next().flatten().unwrap_or(0));
+    matches!(version, (Some(branch), minor) if (branch, minor) < (590, 48)) && webkit < (2, 54, 4)
 }
 
 /// V117-01 The `--diagnose` line for the switches the app set itself (`set` = their names), in
@@ -198,13 +202,15 @@ mod tests {
     }
 
     #[test]
-    fn v118_43_drivers_before_590_leak_fences_until_webkit_2_54_4() {
+    fn v118_43_drivers_before_590_48_leak_fences_until_webkit_2_54_4() {
         // The Mint tester, and Ubuntu 22.04's WebKit.
         assert!(leaks_fences(Some("580.196.07\n"), (2, 52, 6)));
         assert!(leaks_fences(Some("580.173.02"), (2, 50, 4)));
         assert!(leaks_fences(Some("535.309.01"), (2, 54, 3)));
         assert!(!leaks_fences(Some("580.196.07"), (2, 54, 4)));
+        assert!(leaks_fences(Some("590.44.01"), (2, 52, 6)));
         assert!(!leaks_fences(Some("590.48.01"), (2, 52, 6)));
+        assert!(!leaks_fences(Some("595.91.07"), (2, 52, 6)));
         assert!(!leaks_fences(Some("615.71.09"), (2, 52, 6)));
         for unknown in [None, Some(""), Some("nvidia")] {
             assert!(!leaks_fences(unknown, (2, 52, 6)));
