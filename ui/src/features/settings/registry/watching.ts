@@ -28,7 +28,7 @@ export const WATCHING: Entry[] = [
   {
     id: 'general.captions', page: 'captions', needs: 'captions', label: t.title, description: t.settingsHint,
     keywords: ['CC', 'subtitles', 'translation', 'opacity', 'font', 'outline', 'size', 'high contrast',
-      'quality', 'accuracy', 'model', 'download', 'remove', 'licences'],
+      'quality', 'accuracy', 'model', 'download', 'remove', 'licenses', 'licences', 'color', 'colour'],
     keys: ['source','spoken','show','place.x','place.y','width','maxLines','align','font','size',
       'weight','color','outline','back','backOpacity','contrast','model'].map(k => 'general.captions.' + k),
   },
