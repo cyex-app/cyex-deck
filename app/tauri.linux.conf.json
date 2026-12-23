@@ -40,7 +40,7 @@
           "/usr/share/applications/app.cyex.deck.desktop": "installer/linux/app.cyex.deck.desktop"
         },
         "depends": [
-          "webkit2gtk4.1 >= 2.42",
+          "webkit2gtk4.1",
           "gtk3",
           "libayatana-appindicator-gtk3",
           "libsecret",
