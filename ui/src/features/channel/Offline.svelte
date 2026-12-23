@@ -1,5 +1,5 @@
 <!-- The stream side while the channel is offline: its videos and clips are a click away,
-     over the channel's offline picture, dimmed (V101-22). -->
+     over the channel's offline picture, dimmed (V101-22), or its cyex.tv screen (V118-34). -->
 <script lang="ts">
   import Icon from '../../components/Icon.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
@@ -7,19 +7,26 @@
   import type { Tile } from '../../ipc/bindings/Tile';
   import type { Page } from '../player/players.svelte';
   import StoryRing from '../player/StoryRing.svelte';
+  import OfflineScreen from './OfflineScreen.svelte';
   import { whoText } from '../../lib/who.svelte';
 
   interface Props {
     tile: Tile;
     info: ChannelInfo | undefined;
+    /** A clip or story plays over it. */
+    covered?: boolean;
     onpage: (p: Page) => void;
     onstories: () => void;
   }
 
-  let { tile, info, onpage, onstories }: Props = $props();
+  let { tile, info, covered = false, onpage, onstories }: Props = $props();
 </script>
 
 <div class="offline" style:--picture={info?.offlineImage ? `url("${info.offlineImage}")` : null}>
+  <!-- Only once Twitch said it's offline: before the first live check nobody knows. -->
+  {#if info && !info.stream}
+    {#key tile.channel.id}<OfflineScreen channelId={tile.channel.id} {covered} />{/key}
+  {/if}
   <div class="card">
     <StoryRing
       channelId={tile.channel.id}
@@ -41,6 +48,7 @@
 
 <style>
   .offline {
+    position: relative;
     flex: 1;
     container-type: size;
     display: flex;
@@ -53,6 +61,7 @@
     text-align: center;
   }
   .card {
+    position: relative;
     flex: 1;
     display: flex;
     flex-direction: column;

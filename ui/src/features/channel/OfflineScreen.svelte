@@ -1,0 +1,226 @@
+<!-- V118-34 An offline channel's own clip or picture from cyex.tv, behind the offline card.
+     Decoration, not a player: silent, no controls, never a stream for anything else in the app.
+     The card's own view stays until the first frame (or the poster) is ready, and on any failure.
+     Out of sight, under a clip or story and in a hidden window there is no video at all. -->
+<script lang="ts">
+  import { untrack } from 'svelte';
+
+  import Icon from '../../components/Icon.svelte';
+  import { tooltip } from '../../components/tooltip.svelte';
+  import { cyextvIpc, type OfflineFile, type OfflineScreen } from '../../ipc/cyextv';
+  import { onShown, pageHidden } from '../../lib/awake';
+  import { CYEXTV_READY } from '../../lib/cyextv';
+  import { releaseMedia } from '../../lib/releaseMedia';
+  import { settings } from '../../lib/settings.svelte';
+  import { streamer } from '../../lib/streamer.svelte';
+  import { pickFile, playsSmoothly, showing } from './offlineScreen';
+
+  interface Props {
+    channelId: string;
+    /** A clip or story plays over it. */
+    covered: boolean;
+  }
+
+  let { channelId, covered }: Props = $props();
+
+  /** No first frame by then: the still. */
+  const LOAD_MS = 20_000;
+  /** A resize settles this long before a larger file is looked for. */
+  const SETTLE_MS = 500;
+
+  let probe = $state<HTMLElement>();
+  let screen = $state.raw<OfflineScreen | null>(null);
+  let inView = $state(false);
+  let hidden = $state(pageHidden());
+  let failed = $state(false);
+  let pressed = $state(false);
+  let posterUp = $state(false);
+  /** The file that plays, and for a moment the larger one that takes over from it. */
+  let clips = $state.raw<OfflineFile[]>([]);
+  /** The file whose picture is up. */
+  let drawn = $state<string | null>(null);
+  let size = $state.raw({ width: 0, height: 0 });
+
+  const query = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduced = $state(query.matches);
+  $effect(() => {
+    const f = () => (reduced = query.matches);
+    query.addEventListener('change', f);
+    return () => query.removeEventListener('change', f);
+  });
+  $effect(() => onShown((h) => (hidden = h)));
+
+  // Someone's own upload, like a profile picture: streamer mode keeps both off a stream.
+  const setting = $derived(CYEXTV_READY && !streamer.hides('hideAvatars') ? settings.v.player.offlineScreens : 'off');
+  const off = $derived(setting === 'off');
+  const seen = $derived(inView && !hidden && !covered);
+  const show = $derived(showing(screen, setting, reduced, failed));
+  const run = $derived(seen && (show === 'clip' || (show === 'ask' && pressed)));
+  const poster = $derived(show === 'still' || show === 'ask' ? (screen?.poster ?? null) : null);
+
+  $effect(() => {
+    if (!probe) return;
+    const io = new IntersectionObserver((e) => (inView = e[e.length - 1].isIntersecting));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ro = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect;
+      clearTimeout(timer);
+      timer = setTimeout(() => (size = { width, height }), size.width ? SETTLE_MS : 0);
+    });
+    io.observe(probe);
+    ro.observe(probe);
+    return () => {
+      io.disconnect();
+      ro.disconnect();
+      clearTimeout(timer);
+    };
+  });
+
+  // Asked once, the first time the offline channel is really on screen.
+  let asked = false;
+  let gone = false;
+  $effect(() => () => void (gone = true));
+  $effect(() => {
+    if (off) {
+      asked = false;
+      screen = null;
+      failed = pressed = false;
+      return;
+    }
+    if (!seen || asked) return;
+    asked = true;
+    cyextvIpc
+      .offlineScreen(channelId)
+      .then((s) => !gone && asked && (screen = s))
+      .catch(() => {});
+  });
+
+  $effect(() => {
+    if (!run) {
+      untrack(() => {
+        clips = [];
+        drawn = null;
+      });
+      return;
+    }
+    const s = screen;
+    const box = { width: size.width * devicePixelRatio, height: size.height * devicePixelRatio };
+    if (!s || !box.width || !box.height) return;
+    let stale = false;
+    void pickFile(s, box, (f) => playsSmoothly(s, f)).then((f) => {
+      if (stale) return;
+      const now = clips[clips.length - 1];
+      if (!f) failed = true;
+      else if (!now) clips = [f];
+      // Only ever a larger one: a smaller player keeps what it has.
+      else if (f.height > now.height) clips = [...clips.filter((c) => c.url === drawn), f];
+    });
+    return () => (stale = true);
+  });
+
+  function gaveUp(url: string) {
+    // The larger file didn't work: the one that plays stays.
+    if (drawn && drawn !== url) clips = clips.filter((c) => c.url !== url);
+    else failed = true;
+  }
+
+  /** A silent loop of `url`; its picture shows from the first frame on. */
+  function clip(v: HTMLVideoElement, url: string) {
+    let alive = true;
+    const first = () => {
+      if (!alive || drawn === url) return;
+      clearTimeout(late);
+      drawn = url;
+      clips = clips.filter((c) => c.url === url);
+    };
+    const bad = () => alive && gaveUp(url);
+    const late = setTimeout(bad, LOAD_MS);
+    v.muted = v.defaultMuted = v.loop = v.playsInline = true;
+    v.disablePictureInPicture = true;
+    v.disableRemotePlayback = true;
+    v.addEventListener('error', bad);
+    if (typeof v.requestVideoFrameCallback === 'function') v.requestVideoFrameCallback(first);
+    else v.addEventListener('timeupdate', () => v.currentTime > 0 && first());
+    v.src = url;
+    v.play().catch((e: unknown) => (e as Error)?.name === 'NotAllowedError' && bad());
+    return {
+      destroy() {
+        alive = false;
+        clearTimeout(late);
+      },
+    };
+  }
+
+  const up = $derived((poster !== null && posterUp) || drawn !== null);
+  const label = $derived(pressed ? 'Stop the offline screen' : screen?.flashing ? 'Play the offline screen. It flashes.' : 'Play the offline screen');
+</script>
+
+<div class="screen" class:up bind:this={probe} aria-hidden="true">
+  {#if poster}
+    <img src={poster} alt="" decoding="async" draggable="false" onload={() => (posterUp = true)} onerror={() => (posterUp = false)} />
+  {/if}
+  {#each clips as c (c.url)}
+    <video data-offline-screen class:drawn={drawn === c.url} tabindex="-1" use:clip={c.url} use:releaseMedia></video>
+  {/each}
+  <!-- The card stays readable on any picture. -->
+  <span class="shade"></span>
+</div>
+{#if show === 'ask' && posterUp}
+  <button aria-label={label} use:tooltip={label} onclick={() => (pressed = !pressed)}>
+    <Icon name={pressed ? 'pause' : 'play'} size={14} />
+  </button>
+{/if}
+
+<style>
+  .screen {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .screen.up {
+    opacity: 1;
+    transition: opacity var(--base) var(--ease);
+  }
+  img,
+  video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  video:not(.drawn) {
+    opacity: 0;
+  }
+  .shade {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 640px;
+    height: 380px;
+    translate: -50% -50%;
+    background: radial-gradient(closest-side, var(--scrim-strong) 58%, transparent);
+  }
+  button {
+    position: absolute;
+    z-index: 1;
+    bottom: 12px;
+    left: 12px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    background: var(--scrim-strong);
+    /* Forced colours draws this edge; otherwise it's invisible. */
+    border: 1px solid transparent;
+    border-radius: var(--r-control);
+    color: var(--on-video);
+  }
+  button:hover {
+    background: #000;
+  }
+</style>

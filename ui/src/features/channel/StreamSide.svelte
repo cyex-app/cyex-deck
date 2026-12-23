@@ -231,7 +231,7 @@
         {clipFix}
       />
     {:else if page.kind === 'stream'}
-      <Offline {tile} {info} onpage={go} onstories={() => (shared.stories = true)} />
+      <Offline {tile} {info} covered={hushed} onpage={go} onstories={() => (shared.stories = true)} />
     {/if}
     {#if shared.overlay}
       <!-- V110-F83 A second clip link loads its own player. -->

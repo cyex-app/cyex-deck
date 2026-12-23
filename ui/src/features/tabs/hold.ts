@@ -24,6 +24,9 @@ export function playingNow(videos: Iterable<{ paused: boolean; ended: boolean }>
   return false;
 }
 
+/** V118-34 The videos that count as playing: an offline channel's clip is decoration. */
+export const PLAYERS = 'video:not([data-offline-screen])';
+
 /** V111-27 Which tabs have a video playing, as media events told it. A tab can leave the page
  * before the switch is looked at (a new tab picked from outside the tab bar: the view is gone
  * when `nextHeld` asks), so what it was doing is remembered, not only read from the page. */

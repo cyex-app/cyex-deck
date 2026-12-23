@@ -24,7 +24,7 @@
   type Hide = 'hideLinkPreviews' | 'hideAvatars' | 'hideModActions' | 'hideWhispers' | 'noNotifications' | 'muteSounds' | 'hideStats';
   const HIDES: { key: Hide; label: string; hint: string }[] = [
     { key: 'hideLinkPreviews', label: 'Link previews', hint: 'Pictures and cards for links in chat.' },
-    { key: 'hideAvatars', label: 'Profile pictures', hint: 'Blurred on usercards until you click them.' },
+    { key: 'hideAvatars', label: 'Profile pictures', hint: 'Blurred on usercards until you click them. Offline screens stay away.' },
     { key: 'hideModActions', label: 'Mod actions', hint: 'Timeouts, bans and deleted messages.' },
     { key: 'hideWhispers', label: 'Whispers', hint: 'In chat, and their pop-ups and sounds.' },
     { key: 'noNotifications', label: 'Notifications', hint: `${sysWord('Windows', 'Desktop')} pop-ups and cards in the app: live, drops, badges, whispers, the bell.` },
