@@ -58,7 +58,9 @@ type Open = CaptionFeed['open'];
 
 export function onDeviceFeed(media: () => HTMLVideoElement | undefined): CaptionFeed {
   return {
-    capabilities(): CaptionCapabilities {
+    capabilities(tile: string): CaptionCapabilities {
+      // V118-35 The mod view's own player is in no tab, so there is nowhere to keep its captions: no CC.
+      if (tile.startsWith('modview-stream/')) return { languages: [], native: false, onDevice: false, translateToEnglish: false };
       ask();
       return { native: false, onDevice: !!found?.onDevice, languages: found?.languages ?? [], translateToEnglish: !!found?.translate.length };
     },

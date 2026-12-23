@@ -120,7 +120,8 @@ pub(super) fn incoming(app: &AppHandle, thread_id: &str, m: api::Message, to: Op
             dropped,
             unread: unread(&inner, &rules),
         });
-        if !own {
+        // V118-35 `/r` never answers a whisper that came in silently.
+        if !own && !quiet {
             inner.last_from = Some(m.from.login.clone());
         }
         let alert = (!own && !muted)

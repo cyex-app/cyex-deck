@@ -118,6 +118,8 @@ impl Redactor {
         let k = key.to_ascii_lowercase();
         const HIDE: &[&str] = &["token", "secret", "password", "cookie", "auth", "email", "code", "webhook", "key", "proxy", "phrase", "message", "text", "note"];
         match v {
+            // V118-35 A list of people kept as a map (login to user id): counted like a list.
+            Value::Object(m) if k == "neverids" => Value::String(format!("[{} items]", m.len())),
             Value::Object(m) => Value::Object(
                 m.iter()
                     .filter(|(k, _)| !k.eq_ignore_ascii_case("accounts"))
@@ -341,6 +343,10 @@ mod tests {
         // An unknown key is coded too; its value is still hidden by the key's meaning.
         assert!(out["discord"].as_object().unwrap().values().any(|v| v == "[hidden]"), "{s}");
         assert_eq!(out["updates"]["skip"], "0.1.14");
+        // V118-35 Whose highlights are ignored: neither the names nor their Twitch ids.
+        let h = r.settings("highlights", &json!({"never": ["ann"], "neverIds": {"ann": "123456789"}}));
+        assert_eq!(h["neverIds"], "[1 items]", "{h}");
+        assert!(!h.to_string().contains("123456789"));
     }
 
     #[test]
