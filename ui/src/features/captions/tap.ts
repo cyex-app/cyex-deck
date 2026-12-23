@@ -11,6 +11,7 @@
 import workletUrl from './tap.worklet.ts?worker&url';
 import type { TapFrame, TapOptions } from './tap.worklet';
 import { frameStart, isCatchUp, type Place } from './seek.ts';
+import { pickTrack } from './tracks.ts';
 
 /** 150 ms frames at 16 kHz. */
 const FRAME = 2_400;
@@ -71,14 +72,18 @@ export function tap(
   video.addEventListener('seeking', seeking);
   video.addEventListener('emptied', bump);
 
-  /** Video tracks of the capture cost a copy of every picture: never keep one. */
+  /** Video tracks of the capture cost a copy of every picture: never keep one. Nor an old sound track. */
   const tracks = () => {
     if (!stream || !node || stopped) return;
     for (const t of stream.getVideoTracks()) {
       t.stop();
       stream.removeTrack(t);
     }
-    const audio = stream.getAudioTracks().find((t) => t.readyState === 'live');
+    const { use: audio, old } = pickTrack(stream.getAudioTracks());
+    for (const t of old) {
+      t.stop();
+      stream.removeTrack(t);
+    }
     if (source && audio && source.mediaStream.getAudioTracks()[0] === audio) return;
     source?.disconnect();
     source = undefined;
