@@ -67,6 +67,7 @@
     gap: 0 8px;
   }
   .size {
+    margin-left: auto;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }

@@ -265,9 +265,12 @@
   .actions.compact {left:4px;transform:none;}
   .actions.lower {top:auto;bottom:4px;}
   .actions button {color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-control);padding:3px 8px;}
-  button:focus-visible,.editing {outline:2px solid var(--focus-ring);outline-offset:-2px;}
+  .actions button:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-2px;}
+  /* White with a dark edge, like the handles and guides: seen on any picture in every theme. */
+  .cue:focus-visible,.editing {outline:2px solid #fff;outline-offset:-2px;box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 0 0 3px rgba(0,0,0,.6);}
   @media (forced-colors:active) {
     .cue {background:Canvas!important;color:CanvasText!important;box-shadow:none;}
+    .cue:focus-visible,.editing {outline-color:Highlight;}
     .cue > span:not(.handles) {-webkit-text-stroke:0;}
   }
 </style>
