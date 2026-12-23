@@ -79,7 +79,7 @@
     border: 2px solid var(--ring);
     border-top-color: var(--head);
     border-radius: 50%;
-    animation: spin 0.9s linear infinite;
+    animation: var(--loop-spin);
   }
   .large .spinner {
     width: 36px;
@@ -184,8 +184,7 @@
     background: linear-gradient(90deg, var(--surface-hover) 25%, var(--elevated-2) 50%, var(--surface-hover) 75%);
     background-size: 300% 100%;
     border-radius: var(--r-inner);
-    /* V110-F91 Six sweeps, then it rests: a skeleton that stays up doesn't repaint forever. */
-    animation: shimmer 1.4s ease-in-out 6;
+    animation: var(--loop-shimmer);
   }
   .round {
     flex: none;
@@ -199,19 +198,6 @@
   .short {
     width: 30%;
     height: 7px;
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  @keyframes shimmer {
-    from {
-      background-position: 100% 0;
-    }
-    to {
-      background-position: 0 0;
-    }
   }
   /* The global rule zeroes the duration, which would leave the spinner at a random angle. */
   @media (prefers-reduced-motion: reduce) {

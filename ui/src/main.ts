@@ -3,6 +3,7 @@ import { mount } from 'svelte';
 
 import './design/tokens.css';
 import './design/emotes.css';
+import './design/loops.css';
 import './design/fonts.css';
 import { applyCachedTheme } from './design/theme';
 import { freezeHold } from './features/player/freezeHold.svelte';

@@ -33,8 +33,8 @@ test('V114-43 flips, ghost and the moving ones with cyex.tv timings', () => {
   assert.equal(plusLook(['f', 'fv', 'g'], 1).classes, 'tvm-f tvm-fv tvm-g');
   const fr = plusLook(['f', 'rb'], 1);
   assert.equal(fr.classes, 'tvm-f');
-  assert.equal(fr.animation, 'emote-tv-rainbow 3s linear infinite');
-  assert.equal(plusLook(['s', 'sh'], 1).animation, 'emote-tv-spin 2s linear infinite, emote-tv-shake 0.5s steps(1, end) infinite');
+  assert.equal(fr.animation, 'emote-tv-rainbow 3s steps(90) infinite');
+  assert.equal(plusLook(['s', 'sh'], 1).animation, 'emote-tv-spin 2s steps(120) infinite, emote-tv-shake 0.5s steps(1, end) infinite');
 });
 
 test('V114-43 the moving ones divide the C7 clock and their keyframes exist', async () => {

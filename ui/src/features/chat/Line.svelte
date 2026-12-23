@@ -647,7 +647,8 @@
     aspect-ratio: 1;
     translate: -50% -50%;
     background: conic-gradient(#b23ff8, #3cc890, #38a7ca, #b23ff8);
-    animation: spin 4s linear infinite;
+    /* V118-P4 60 steps a second (design/loops.css). */
+    animation: spin 4s steps(240) infinite;
   }
   .fx-cosmic-abyss video {
     position: absolute;

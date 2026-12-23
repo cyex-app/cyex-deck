@@ -248,15 +248,7 @@
     width: 30%;
     background: var(--muted);
     opacity: 0.6;
-    animation: run 900ms ease-in-out infinite;
-  }
-  @keyframes run {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(340%);
-    }
+    animation: var(--loop-run);
   }
   .foot {
     display: flex;
