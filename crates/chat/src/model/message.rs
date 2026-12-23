@@ -336,6 +336,10 @@ pub struct Reply {
     pub parent_user: String,
     pub parent_display: String,
     pub parent_body: String,
+    /// V118-S2 What `parent_body` said before it was hidden, for when the person shows again.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub parent_was: Option<String>,
     /// The first message of the thread.
     pub thread_id: String,
 }

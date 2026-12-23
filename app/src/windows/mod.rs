@@ -12,6 +12,7 @@ mod panels;
 pub mod session;
 pub mod seventv;
 pub mod sign_in;
+mod start;
 pub mod twitch;
 pub mod twitch_check;
 mod usercard;
@@ -103,13 +104,17 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     paint::init(app);
     zoom::init(app);
     let saved: Windows = app.state::<Settings>().read(Partition::Windows);
-    let main = builder(app, MAIN, WebviewUrl::default())
-        .title(cyex_core::app::NAME)
-        .inner_size(1280.0, 800.0)
-        .min_inner_size(720.0, 420.0)
-        .always_on_top(saved.main_pinned);
-    let (main, placed) = geometry::on_builder(app, main, saved.main.as_ref(), (720.0, 420.0), (1280.0, 800.0));
-    let main = main.build().inspect_err(|e| paint::retry_start(app, &e.to_string()))?;
+    let mut placed = None;
+    let main = start::window(app, || {
+        let main = builder(app, MAIN, WebviewUrl::default())
+            .title(cyex_core::app::NAME)
+            .inner_size(1280.0, 800.0)
+            .min_inner_size(720.0, 420.0)
+            .always_on_top(saved.main_pinned);
+        let (main, at) = geometry::on_builder(app, main, saved.main.as_ref(), (720.0, 420.0), (1280.0, 800.0));
+        placed = at;
+        main.build()
+    })?;
     crate::sys::webview::share_process_of(&main);
     crate::sys::webview::on_steps(&main, paint::steps::page);
     geometry::settle(&main, placed)?;

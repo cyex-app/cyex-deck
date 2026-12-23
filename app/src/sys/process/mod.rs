@@ -56,6 +56,22 @@ fn tree(root: u32, procs: &[(u32, u32, bool)]) -> HashSet<u32> {
     }
 }
 
+/// V118-S1 The web engine's browser processes that no running copy of this app owns any more: from
+/// (pid, parent, exe name) rows, the engine's processes whose parent is neither one of them nor
+/// runs `own` (this app's exe name). An app ended by force leaves its one behind for a while.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn left_behind(own: &str, procs: &[(u32, u32, String)]) -> Vec<u32> {
+    let parent_exe = |pid: u32| procs.iter().find(|p| p.0 == pid).map(|p| p.2.as_str());
+    procs
+        .iter()
+        .filter(|(_, _, exe)| imp::is_webview_exe(exe))
+        .filter(|(_, parent, _)| {
+            parent_exe(*parent).is_none_or(|exe| !imp::is_webview_exe(exe) && !exe.eq_ignore_ascii_case(own))
+        })
+        .map(|(pid, _, _)| *pid)
+        .collect()
+}
+
 /// Whether one of `apps` (exe names, any case) is running.
 pub fn any_running(apps: &[String]) -> bool {
     if apps.is_empty() {
@@ -96,6 +112,26 @@ mod tests {
     #[test]
     fn the_tree_has_this_process() {
         assert!(webview_tree(std::process::id()).contains(&std::process::id()));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn v118_s1_only_a_browser_without_its_app_is_left_behind() {
+        let web = "msedgewebview2.exe";
+        let row = |pid, parent, exe: &str| (pid, parent, exe.to_owned());
+        let procs = [
+            // A running copy with its browser and helper.
+            row(1, 0, "Cyex-Deck.exe"),
+            row(2, 1, web),
+            row(3, 2, web),
+            // Its app is gone; the helper goes with it.
+            row(5, 4, web),
+            row(6, 5, web),
+            // The app's pid is another program's now.
+            row(7, 0, "notepad.exe"),
+            row(8, 7, web),
+        ];
+        assert_eq!(left_behind("cyex-deck.exe", &procs), [5, 8]);
     }
 
     #[test]

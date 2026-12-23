@@ -10,6 +10,11 @@ pub fn show(title: &str, text: &str) {
     imp::show(title, text);
 }
 
+/// V118-S1 `text` with Retry and Cancel; true when the user picked Retry.
+pub fn ask(title: &str, text: &str) -> bool {
+    imp::ask(title, text)
+}
+
 /// L9 Helper programs to try in order, each with its argument list (no shell involved).
 #[cfg(any(target_os = "linux", test))]
 pub(crate) fn dialog_commands(title: &str, text: &str) -> Vec<(&'static str, Vec<String>)> {

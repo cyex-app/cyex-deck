@@ -3,7 +3,7 @@
 const LOG_CAP: u64 = 256 * 1024;
 
 /// One line to stderr and `logs\paint.log` (the old half moves to `paint.old.log`).
-pub(super) fn log(msg: &str) {
+pub(in crate::windows) fn log(msg: &str) {
     eprintln!("paint: {msg}");
     let Some(dir) = crate::crash::logs_dir() else {
         return;

@@ -16,3 +16,9 @@ pub fn show(title: &str, text: &str) {
         }
     }
 }
+
+/// V118-S1 Not used on Linux (WebView2's troubles only): shown without a choice.
+pub fn ask(title: &str, text: &str) -> bool {
+    show(title, text);
+    false
+}

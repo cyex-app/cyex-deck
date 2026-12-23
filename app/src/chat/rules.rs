@@ -3,7 +3,8 @@
 //! Twitch blocks (F2) come from each signed-in account when chat starts and after
 //! account changes; `/block` and `/unblock` update them right away.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cyex_chat::rules::Rules;
@@ -25,8 +26,44 @@ pub struct RuleState {
     blocked: Mutex<Vec<(String, HashSet<String>)>>,
 }
 
+/// V118-S2 The lists as last read, by account: the first chats load before Twitch has answered,
+/// and showed people blocked long ago. User ids only; an account that signs out leaves the file.
+const KEPT: &str = "blocked-people.json";
+
+fn kept_file(app: &AppHandle) -> Option<PathBuf> {
+    crate::paths::local(app).ok().map(|l| l.join(KEPT))
+}
+
+/// The kept lists of the accounts in `signed_in`; none when there is no file or it doesn't read.
+fn kept(file: &Path, signed_in: &[String]) -> Vec<(String, HashSet<String>)> {
+    let lists: BTreeMap<String, HashSet<String>> =
+        std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    lists.into_iter().filter(|(a, _)| signed_in.contains(a)).collect()
+}
+
+fn keep(file: &Path, lists: &[(String, HashSet<String>)]) -> std::io::Result<()> {
+    let sorted: BTreeMap<&str, BTreeSet<&str>> =
+        lists.iter().map(|(a, ids)| (a.as_str(), ids.iter().map(String::as_str).collect())).collect();
+    let json = serde_json::to_vec(&sorted)?;
+    if std::fs::read(file).is_ok_and(|old| old == json) {
+        return Ok(());
+    }
+    cyex_settings::write_atomic(file, &json)
+}
+
+/// After the lists changed: kept for the next start, and new rules for every room.
+fn changed(app: &AppHandle) {
+    let lists = app.state::<RuleState>().blocked.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    if let Some(Err(e)) = kept_file(app).map(|f| keep(&f, &lists)) {
+        eprintln!("chat: block lists not kept: {e}");
+    }
+    rebuild(app);
+}
+
 pub fn init(app: &AppHandle) {
-    app.manage(RuleState::default());
+    let signed_in: Vec<String> = crate::auth::accounts(app).list.into_iter().map(|a| a.user_id).collect();
+    let blocked = kept_file(app).map(|f| kept(&f, &signed_in)).unwrap_or_default();
+    app.manage(RuleState { blocked: Mutex::new(blocked), ..RuleState::default() });
     rebuild(app);
     load_blocked(app.clone());
 }
@@ -69,7 +106,10 @@ pub fn rebuild(app: &AppHandle) {
     }
     if let Some(chat) = app.try_state::<Chat>() {
         for entry in chat.lock().rooms.values_mut() {
-            entry.room.set_rules(rules.clone());
+            let back = entry.room.set_rules(rules.clone());
+            if !back.is_empty() {
+                super::queue(entry, back, &chat.wake);
+            }
         }
     }
 }
@@ -112,7 +152,7 @@ pub fn load_blocked(app: AppHandle) {
             .blocked
             .lock()
             .unwrap_or_else(|p| p.into_inner()) = lists;
-        rebuild(&app);
+        changed(&app);
     });
 }
 
@@ -128,7 +168,7 @@ pub fn note_list(app: &AppHandle, account: &str, list: &[BlockedUser]) {
             None => lists.push((account.to_owned(), ids)),
         }
     }
-    rebuild(app);
+    changed(app);
 }
 
 /// `/block` or `/unblock` went through.
@@ -146,7 +186,7 @@ pub fn note_block(app: &AppHandle, account: &str, target: &str, blocked: bool) {
             lists[pos].1.remove(target);
         }
     }
-    rebuild(app);
+    changed(app);
 }
 
 /// Some signed-in account blocks this user.
@@ -154,4 +194,28 @@ pub fn is_blocked(app: &AppHandle, user_id: &str) -> bool {
     let state = app.state::<RuleState>();
     let lists = state.blocked.lock().unwrap_or_else(|p| p.into_inner());
     lists.iter().any(|(_, ids)| ids.contains(user_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v118_s2_the_last_block_lists_are_there_at_the_next_start() {
+        let dir = std::env::temp_dir().join(format!("cyex-blocked-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(KEPT);
+        let both = ["1".to_owned(), "2".to_owned()];
+        assert!(kept(&file, &both).is_empty(), "a first start");
+        let lists = vec![("1".to_owned(), HashSet::from(["7".to_owned(), "8".to_owned()])), ("2".to_owned(), HashSet::new())];
+        keep(&file, &lists).unwrap();
+        assert_eq!(kept(&file, &both), lists);
+        // Signed out meanwhile: that list isn't used, and goes with the next save.
+        assert!(kept(&file, &both[1..]).iter().all(|(a, _)| a == "2"));
+        keep(&file, &lists[1..]).unwrap();
+        assert!(!std::fs::read_to_string(&file).unwrap().contains('7'));
+        std::fs::write(&file, "{ \"1\": [\"7\"").unwrap();
+        assert!(kept(&file, &both).is_empty(), "cut short: as without one");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

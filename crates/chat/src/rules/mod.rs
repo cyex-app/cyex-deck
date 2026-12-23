@@ -14,7 +14,7 @@ use cyex_settings::schema::{Alert, BlockedShow, Highlights};
 
 use crate::lookalike;
 use crate::mentions::{self, MentionSet};
-use crate::model::{ChatMessage, Client, Flag, Fragment, Highlight, HighlightKind, ModRole, NoticeKind, Sender, plain};
+use crate::model::{ChatMessage, Client, Flag, Fragment, Highlight, HighlightKind, ModRole, NoticeKind, Reply, Sender, plain};
 use crate::similar::{RepeatCheck, SimilarCheck};
 use compile::Rule;
 use when::{Cond, Ctx};
@@ -281,11 +281,27 @@ impl Rules {
     /// V118-31 A reply that quotes someone hidden or blocked: the quote goes, the reply stays.
     pub fn hush_quote(&self, m: &mut ChatMessage, ctx: &Ctx) {
         if let Some(r) = m.reply.as_mut()
-            && !r.parent_user.is_empty()
-            && self.hides_person(&r.parent_user, ctx.channel, || ctx.role)
+            && r.parent_was.is_none()
+            && self.hides_quoted(r, ctx)
         {
-            r.parent_body = QUOTE_HIDDEN.to_owned();
+            r.parent_was = Some(std::mem::replace(&mut r.parent_body, QUOTE_HIDDEN.to_owned()));
         }
+    }
+
+    fn hides_quoted(&self, r: &Reply, ctx: &Ctx) -> bool {
+        !r.parent_user.is_empty() && self.hides_person(&r.parent_user, ctx.channel, || ctx.role)
+    }
+
+    /// V118-S2 The quote of `m` was hidden and its person shows again: `m` with the quote back.
+    pub fn unhush_quote(&self, m: &ChatMessage, ctx: &Ctx) -> Option<ChatMessage> {
+        let r = m.reply.as_ref()?;
+        if r.parent_was.is_none() || self.hides_quoted(r, ctx) {
+            return None;
+        }
+        let mut m = m.clone();
+        let r = m.reply.as_mut()?;
+        r.parent_body = r.parent_was.take()?;
+        Some(m)
     }
 
     /// F2 Hidden from `ctx`'s room, given our role in it. Copies still go to `routes`.

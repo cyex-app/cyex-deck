@@ -8,11 +8,11 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2Environment13, ICoreWebView2ProcessExtendedInfoCollection, ICoreWebView2ProcessFailedEventArgs2,
 };
 use webview2_com::{GetProcessExtendedInfosCompletedHandler, ProcessFailedEventHandler, take_pwstr};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
 use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
 use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+    INFINITE, OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DEVICE_NOTIFY_WINDOW_HANDLE, GetForegroundWindow, IsIconic, IsWindowVisible, PBT_APMRESUMEAUTOMATIC,
@@ -137,6 +137,82 @@ pub async fn end_browser(window: &tauri::WebviewWindow) {
     let pid = tokio::time::timeout(std::time::Duration::from_secs(2), rx).await.ok().and_then(Result::ok).unwrap_or(0);
     if pid != 0 {
         crate::sys::webview_tree(pid).into_iter().for_each(end);
+    }
+}
+
+/// V118-S3 Calls `f` once when the window's WebView2 browser process has ended. `ProcessFailed` says
+/// that too, but not always for a minimized window: it stayed grey for a minute after its return.
+pub fn on_browser_end(window: &tauri::WebviewWindow, f: impl FnOnce() + Send + 'static) {
+    let _ = window.with_webview(|w| {
+        let mut pid = 0u32;
+        // SAFETY: plain COM calls on the controller Tauri hands us, on the UI thread.
+        let known = unsafe { w.controller().CoreWebView2().and_then(|core| core.BrowserProcessId(&mut pid)) };
+        if known.is_ok() {
+            on_end(pid, f);
+        }
+    });
+}
+
+/// Calls `f` on a thread of its own once process `pid` has ended; never when it can't be opened.
+fn on_end(pid: u32, f: impl FnOnce() + Send + 'static) {
+    // SAFETY: plain call; the handle is closed below.
+    let Ok(h) = (unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) }) else { return };
+    let h = h.0 as usize;
+    let started = std::thread::Builder::new().name("browser-end".into()).stack_size(64 * 1024).spawn(move || {
+        let h = HANDLE(h as *mut _);
+        // SAFETY: our own open handle, closed once after the wait.
+        let ended = unsafe {
+            let r = WaitForSingleObject(h, INFINITE);
+            let _ = CloseHandle(h);
+            r == WAIT_OBJECT_0
+        };
+        if ended {
+            f();
+        }
+    });
+    if let Err(e) = started {
+        eprintln!("paint: browser watch: {e}");
+    }
+}
+
+/// V118-S1 Browser processes on `folder` (a WebView2 data folder) whose app is gone: a start on
+/// the same folder waits for them, or fails with "in use" (0x800700AA).
+fn left_on(folder: &std::path::Path) -> Vec<u32> {
+    let own = std::env::current_exe().ok().and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned())).unwrap_or_default();
+    let mut left = crate::sys::process::left_behind(&own, &crate::sys::processes());
+    left.retain(|pid| crate::sys::browsers::command_line(*pid).is_some_and(|line| on_folder(&line, folder)));
+    left
+}
+
+/// Whether a command line is that of a WebView2 browser process on `folder` itself (not on one below
+/// or beside it). Its helpers (`--type=`) don't hold the folder; the crash handler outlives every quit.
+fn on_folder(line: &str, folder: &std::path::Path) -> bool {
+    if line.contains("--type=") {
+        return false;
+    }
+    let want = format!("--user-data-dir=\"{}\\ebwebview\"", folder.to_string_lossy().trim_end_matches('\\').to_lowercase());
+    // Without a space in the path there may be no quotes.
+    let bare = want.replace('"', "");
+    let line = line.to_lowercase();
+    line.contains(&want) || line.split_whitespace().any(|a| a == bare)
+}
+
+/// V118-S1 Gives browser processes left on `folder` up to `wait` to end by themselves, then ends
+/// them. Returns how many it ended. Nothing left (a normal start): one look at the process list.
+pub fn clear_left_on(folder: &std::path::Path, wait: std::time::Duration) -> usize {
+    let until = std::time::Instant::now() + wait;
+    loop {
+        let left = left_on(folder);
+        if left.is_empty() {
+            return 0;
+        }
+        if std::time::Instant::now() >= until {
+            for pid in &left {
+                crate::sys::webview_tree(*pid).into_iter().for_each(end);
+            }
+            return left.len();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }
 
@@ -299,5 +375,38 @@ pub fn on_message(msg: u32, wparam: WPARAM, lparam: LPARAM) {
     };
     if let Some(n) = notice {
         notify(n);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{on_end, on_folder};
+    use std::path::Path;
+    use std::time::Duration;
+
+    #[test]
+    fn v118_s3_the_end_of_a_process_is_noticed() {
+        let mut child = std::process::Command::new("ping").args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        on_end(child.id(), move || tx.send(()).unwrap());
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "it still runs");
+        child.kill().unwrap();
+        rx.recv_timeout(Duration::from_secs(10)).expect("told");
+        let _ = child.wait();
+    }
+
+    #[test]
+    fn v118_s1_a_browser_is_matched_by_its_whole_folder() {
+        let dir = Path::new(r"C:\Users\Me\AppData\Local\cyex.deck");
+        let line = |d: &str| format!(r#""C:\x\msedgewebview2.exe" --embedded-browser-webview=1 --user-data-dir="{d}" --lang=en"#);
+        assert!(on_folder(&line(r"C:\Users\Me\AppData\Local\cyex.deck\EBWebView"), dir));
+        assert!(on_folder(&line(r"c:\users\me\appdata\local\CYEX.deck\EBWebView"), dir));
+        assert!(on_folder(r"x.exe --user-data-dir=C:\Users\Me\AppData\Local\cyex.deck\EBWebView --lang=en", dir));
+        let dir_line = line(r"C:\Users\Me\AppData\Local\cyex.deck\EBWebView");
+        assert!(!on_folder(&format!("{dir_line} --type=crashpad-handler"), dir));
+        // A sign-in window's profile below it, another app, a longer name.
+        assert!(!on_folder(&line(r"C:\Users\Me\AppData\Local\cyex.deck\twitch\EBWebView"), dir));
+        assert!(!on_folder(&line(r"C:\Users\Me\AppData\Local\other\EBWebView"), dir));
+        assert!(!on_folder(&line(r"C:\Users\Me\AppData\Local\cyex.deck2\EBWebView"), dir));
     }
 }

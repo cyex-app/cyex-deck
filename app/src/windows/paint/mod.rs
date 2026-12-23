@@ -26,7 +26,7 @@ mod log;
 mod relaunch;
 pub mod steps;
 
-pub use relaunch::{Show, resume, retry_start};
+pub use relaunch::{Show, resume};
 
 #[allow(unused_imports)] // the module's public names, as before the split
 pub use decide::{Gate, HUNG, Page, RELOAD_GAP, RETRY, RateLimit, STALL, Step, decide, hung, stalled};
@@ -34,7 +34,7 @@ use decide::{
     LOAD_GRACE, WINDOWS_HUNG, answers_late, disk_wait, held_after, hung_wait, later, may_restart, next_streak, process_hung, restart_app,
     skipped_reload,
 };
-use log::log;
+pub(super) use log::log;
 
 /// A hidden page in the foreground window is nudged at most this often (never reloaded).
 const HIDDEN_GAP: Duration = Duration::from_secs(60);
@@ -167,6 +167,13 @@ pub fn init(app: &AppHandle) {
 pub fn watch(main: &WebviewWindow) {
     crate::sys::paint::watch_display(main);
     crate::sys::paint::on_screens(main, log);
+    // V118-S3 A window that is gone closed with the app: nothing to bring back.
+    let ended = main.app_handle().clone();
+    crate::sys::paint::on_browser_end(main, move || {
+        if ended.get_webview_window(super::MAIN).is_some() {
+            relaunch::restart(&ended, "WebView2's browser process is gone");
+        }
+    });
     let app = main.app_handle().clone();
     crate::sys::paint::on_input(main, move || {
         let Some(state) = app.try_state::<Paint>() else { return };
@@ -622,6 +629,9 @@ fn gate(app: &AppHandle, state: &Paint, label: &str) -> Option<Gate> {
 
 /// One watchdog round: fresh gates, a script to each stalled page, then the steps.
 async fn check(app: &AppHandle, state: &Paint, now: Instant) {
+    if relaunch::going() {
+        return;
+    }
     let labels: Vec<String> = lock(&state.pages).keys().cloned().collect();
     for label in labels {
         let Some(g) = gate(app, state, &label) else {

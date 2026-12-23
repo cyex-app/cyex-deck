@@ -302,6 +302,7 @@ impl Room {
             parent_user: s.id.clone(),
             parent_display: s.display.clone(),
             parent_body: plain(&m.body),
+            parent_was: None,
             thread_id: m.reply.as_ref().map_or_else(|| m.id.clone(), |r| r.thread_id.clone()),
         })
     }
