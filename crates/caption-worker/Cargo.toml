@@ -14,5 +14,9 @@ cyex-captions = { path = "../captions" }
 cyex-translate = { path = "../translate" }
 sha2.workspace = true
 
+# Already in the build through tauri-build.
+[target.'cfg(windows)'.build-dependencies]
+tauri-winres = "0.3"
+
 [lints]
 workspace = true
