@@ -417,6 +417,19 @@ pub fn visible(window: &str, session: u32, shown: bool) {
     }
 }
 
+/// A window's page is gone without a word: closed, or about to load again. Cheap without captions.
+pub fn window_gone(window: &str) {
+    if !USED.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut s = lock();
+    if s.reg.remove_window(window)
+        && let Some(tx) = &s.manager
+    {
+        let _ = tx.try_send(Msg::Wake);
+    }
+}
+
 /// CC off (or the player went away).
 pub fn close(window: &str, session: u32) {
     let mut s = lock();

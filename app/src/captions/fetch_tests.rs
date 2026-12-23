@@ -256,7 +256,8 @@ async fn l7_a_full_drive_ends_it() {
 #[tokio::test]
 async fn l8_offline_gives_up_after_five_tries() {
     let dir = root("l8");
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // Nobody listens on port 1. A free one from the system could go to another test meanwhile.
+    let port = 1;
     let (r, steps) = get(&quick(&format!("http://127.0.0.1:{port}")), &spec(&data(10)), &dir).await;
     assert!(matches!(r, Err(FetchError::Offline)));
     assert_eq!(steps, [None; 4], "four waits between five tries");
