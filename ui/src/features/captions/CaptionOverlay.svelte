@@ -132,7 +132,10 @@
     e.preventDefault(); e.stopPropagation();
     if (!delta) {finish(e.key==='Enter');return;}
     const {dx,dy,size}=delta;
-    draft={...current,place:reposition(safe,box,dx,dy,current.place),size:clamp(current.size+size,.5,3)};
+    // V118-49 Up or down starts from where it is seen, else the first steps only use up the lift.
+    const from = dy ? raised() : current;
+    if (dy) free = true;
+    draft={...from,place:reposition(safe,layout(safe,picture.height,from),dx,dy,from.place),size:clamp(from.size+size,.5,3)};
   }
   $effect(() => {
     if (!adjusting && !draft) return;
