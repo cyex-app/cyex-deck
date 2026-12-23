@@ -129,6 +129,8 @@ struct Inner {
     next_view: u32,
     /// Rooms the tabs keep joined even when no view shows them.
     held: HashSet<RoomKey>,
+    /// V118-21 Those of `held` the tabs want; the rest are the miner's.
+    tab_held: HashSet<RoomKey>,
     /// V108-C01 Rooms left while the app runs, kept to show again.
     parked: park::Lot,
     /// V108-C01 Counts every join of a room, so a load from an earlier one is dropped.
@@ -193,6 +195,9 @@ struct Entry {
     reload: bool,
     /// V111-08 When the app last forced a rejoin here (ms), so it doesn't keep doing it.
     forced_at: i64,
+    /// V118-21 Only the miner sits here: no tab holds it, no view shows it. It loads no history,
+    /// catalog or emotes, keeps few lines and lights no tab. Its lines still reach the feeds.
+    quiet: bool,
 }
 
 #[derive(Serialize, TS)]
@@ -230,6 +235,7 @@ impl Entry {
             ban_hold: false,
             reload: false,
             forced_at: 0,
+            quiet: false,
         }
     }
 }
@@ -254,6 +260,20 @@ impl Entry {
             self.unread = self.unread.add(news);
             self.unread
         })
+    }
+
+    /// V118-21 A tab or a view wants a room only the miner sat in. True: what a reader needs is
+    /// still to load. The few lines it kept get their emotes once those are in
+    /// (`retokenize_channel`); older ones come with the history, or a refill if it had one.
+    fn wake(&mut self) -> bool {
+        if !std::mem::take(&mut self.quiet) {
+            return false;
+        }
+        self.room.set_background(false);
+        if !self.history {
+            self.room.set_trimmed(false);
+        }
+        true
     }
 
     /// V116-01 A view went out of sight or came back. True when the room had news that the view
@@ -413,7 +433,7 @@ pub fn open(
     let chat = app.state::<Chat>();
     let mut inner = chat.lock();
     let key = (identity.clone(), login.clone());
-    let joined = ensure_room(app, &mut inner, &key, me);
+    let joined = ensure_room(app, &mut inner, &key, me, false).or_else(|| wake_room(app, &mut inner, &key));
     let fresh = joined.is_some_and(|j| !j.restored);
     inner.next_view += 1;
     let id = inner.next_view;
@@ -509,10 +529,26 @@ struct Joined {
     wants_history: bool,
     /// V108-C01 Which join this is: loads for an earlier one are dropped.
     epoch: u64,
+    /// V118-21 Only the miner sits here: nothing loads.
+    quiet: bool,
 }
 
-/// Joins a room unless it's joined already, bringing back a parked one (V108-C01).
-fn ensure_room(app: &AppHandle, inner: &mut Inner, key: &RoomKey, me: Option<Me>) -> Option<Joined> {
+/// V118-21 A room only the miner sat in gets a reader: loads what it skipped. `None`: it wasn't one.
+fn wake_room(app: &AppHandle, inner: &mut Inner, key: &RoomKey) -> Option<Joined> {
+    let entry = inner.rooms.get_mut(key)?;
+    let generation = app.state::<Chat>().channels.generation(&key.1)?;
+    entry.wake().then_some(Joined {
+        generation,
+        restored: true,
+        wants_history: !entry.history,
+        epoch: entry.epoch,
+        quiet: false,
+    })
+}
+
+/// Joins a room unless it's joined already, bringing back a parked one (V108-C01). `quiet`: for
+/// the miner alone (V118-21).
+fn ensure_room(app: &AppHandle, inner: &mut Inner, key: &RoomKey, me: Option<Me>, quiet: bool) -> Option<Joined> {
     if inner.rooms.contains_key(key) {
         return None;
     }
@@ -528,7 +564,11 @@ fn ensure_room(app: &AppHandle, inner: &mut Inner, key: &RoomKey, me: Option<Me>
             p.room.set_me(me);
             p.room
         }
-        None => Room::new(login, me),
+        None => {
+            let mut room = Room::new(login, me);
+            room.set_background(quiet);
+            room
+        }
     };
     inner.next_epoch += 1;
     let epoch = inner.next_epoch;
@@ -559,6 +599,7 @@ fn ensure_room(app: &AppHandle, inner: &mut Inner, key: &RoomKey, me: Option<Me>
             ban_hold: false,
             reload: false,
             forced_at: 0,
+            quiet,
         },
     );
     Some(Joined {
@@ -566,6 +607,7 @@ fn ensure_room(app: &AppHandle, inner: &mut Inner, key: &RoomKey, me: Option<Me>
         restored,
         wants_history: !history,
         epoch,
+        quiet,
     })
 }
 
@@ -576,6 +618,9 @@ fn after_join(app: &AppHandle, key: RoomKey, joined: Joined) {
     crate::connections::notify(app);
     roles::emit(app);
     roles::check_soon(app);
+    if joined.quiet {
+        return;
+    }
     let c = app.state::<Settings>().read::<ChatSettings>(Partition::Chat);
     let history = (c.history && joined.wants_history).then_some(c.history_lines);
     catalog::load_for_room(app.clone(), key, joined.generation, history, joined.epoch);
@@ -665,7 +710,7 @@ pub fn close(app: &AppHandle, view: u32) {
         shown::changed(app);
     }
     chat.channels.view_closed(app, &key.1);
-    let held = inner.held.contains(&key);
+    let (held, tab) = (inner.held.contains(&key), inner.tab_held.contains(&key));
     let Some(entry) = inner.rooms.get_mut(&key) else { return };
     entry.views.retain(|s| s.id != view);
     if !entry.views.is_empty() {
@@ -674,6 +719,8 @@ pub fn close(app: &AppHandle, view: u32) {
     if held {
         // V108-C01 Hidden, it keeps everything until the line budget says otherwise.
         entry.last_shown = now_ms();
+        // V118-21 Only the miner is left.
+        entry.quiet = !tab;
         return;
     }
     let counted = leave(app, &mut inner, &key);
@@ -686,20 +733,24 @@ pub fn close(app: &AppHandle, view: u32) {
     roles::emit(app);
 }
 
-/// 1.10 The rooms the tabs want joined, as (account, login). Joins new ones and leaves
-/// the ones no tab holds and no view shows anymore.
-pub fn hold(app: &AppHandle, wanted: &[(Option<String>, String)]) {
-    let mut keys: HashMap<RoomKey, Option<Me>> = HashMap::new();
-    for (account, login) in wanted {
+/// 1.10 The rooms the tabs want joined, as (account, login), and V118-21 the miner's. Joins new
+/// ones and leaves the ones nobody holds and no view shows anymore.
+pub fn hold(app: &AppHandle, tabs: &[(Option<String>, String)], miner: &[(Option<String>, String)]) {
+    // Whether only the miner wants it; the tabs' come first.
+    let mut keys: HashMap<RoomKey, (Option<Me>, bool)> = HashMap::new();
+    for ((account, login), quiet) in tabs.iter().map(|t| (t, false)).chain(miner.iter().map(|m| (m, true))) {
         if !valid_login(login) {
             continue;
         }
         let (identity, me) = identity_for(app, account.as_deref());
-        keys.entry((identity, login.clone())).or_insert(me);
+        keys.entry((identity, login.clone())).or_insert((me, quiet));
     }
     let Some(chat) = app.try_state::<Chat>() else { return };
+    // V118-21 Before the lock: a chat with a reader now loads its emotes, one without drops them.
+    chat.channels.set_tabs(app, tabs.iter().map(|(_, l)| l.to_ascii_lowercase()).collect());
     let mut inner = chat.lock();
     let old = std::mem::replace(&mut inner.held, keys.keys().cloned().collect());
+    inner.tab_held = keys.iter().filter(|(_, (_, quiet))| !quiet).map(|(k, _)| k.clone()).collect();
     let mut counted = false;
     for key in old.iter().filter(|k| !keys.contains_key(*k)) {
         if inner.rooms.get(key).is_some_and(|e| e.views.is_empty()) {
@@ -707,8 +758,17 @@ pub fn hold(app: &AppHandle, wanted: &[(Option<String>, String)]) {
         }
     }
     let mut joined = Vec::new();
-    for (key, me) in keys {
-        if let Some(j) = ensure_room(app, &mut inner, &key, me) {
+    for (key, (me, quiet)) in keys {
+        let mut j = ensure_room(app, &mut inner, &key, me, quiet);
+        if j.is_none() {
+            if !quiet {
+                j = wake_room(app, &mut inner, &key);
+            } else if let Some(e) = inner.rooms.get_mut(&key).filter(|e| e.views.is_empty()) {
+                // The tab closed; the miner stays.
+                e.quiet = true;
+            }
+        }
+        if let Some(j) = j {
             joined.push((key, j));
         }
     }
@@ -1090,7 +1150,8 @@ pub enum GoneTarget<'a> {
 pub fn retokenize_users(app: &AppHandle, users: &[String]) {
     let Some(chat) = app.try_state::<Chat>() else { return };
     let since = now_ms() - 15_000;
-    let keys: Vec<RoomKey> = chat.lock().rooms.keys().cloned().collect();
+    // V118-21 Not the miner's own rooms: their lines are read again when someone opens them.
+    let keys: Vec<RoomKey> = chat.lock().rooms.iter().filter(|(_, e)| !e.quiet).map(|(k, _)| k.clone()).collect();
     for key in keys {
         let emotes = crate::emotes::room(app, account_of(&key.0), &key.1);
         let mut inner = chat.lock();
@@ -1282,6 +1343,30 @@ mod open_tests {
         assert!(e.set_away(1, false), "back on screen: the mark goes");
         assert_eq!(e.unread, News::default());
         assert!(!e.set_away(9, false), "an unknown view changes nothing");
+    }
+
+    /// V118-21 A room only the miner sat in keeps a few plain lines; a tab or a view gives it back
+    /// the whole scrollback and loads its history once.
+    #[test]
+    fn v118_21_a_miner_room_wakes_once_when_someone_opens_it() {
+        let mut e = Entry::hidden(Room::new("chan", None), 0);
+        (e.quiet, e.loaded, e.history) = (true, false, false);
+        e.room.set_background(true);
+        for i in 0..300 {
+            said(&mut e, i);
+        }
+        assert_eq!(e.room.kept(), cyex_chat::BACKGROUND);
+        assert!(e.wake(), "its loads are due");
+        assert!(!e.quiet && !e.room.background());
+        assert!(!e.room.trimmed(), "the first history brings the rest: no refill on top");
+        assert!(!e.wake(), "a second tab or view loads nothing again");
+
+        // It had its history (a closed tab the miner stayed in): only what was dropped comes back.
+        for i in 300..2000 {
+            said(&mut e, i);
+        }
+        (e.quiet, e.loaded, e.history) = (true, true, true);
+        assert!(e.wake() && e.room.trimmed());
     }
 
     #[test]

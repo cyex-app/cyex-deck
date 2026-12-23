@@ -99,6 +99,14 @@ impl Room {
         out
     }
 
+    /// V118-21 Drops every line without a word: a room nobody reads missed some, and a hole can't
+    /// be told apart later. Shown again, it refills.
+    pub fn forget_lines(&mut self) {
+        self.trimmed |= !self.buffer.is_empty();
+        self.buffer.clear();
+        self.background = true;
+    }
+
     /// Lines in the buffer now.
     pub fn kept(&self) -> usize {
         self.buffer.len()
@@ -218,6 +226,19 @@ mod tests {
         assert_eq!(added.len(), 499);
         assert_eq!(added[0].id, "h301", "the oldest are left out");
         assert!(added[0].has(Flag::History), "before the room went live: dimmed");
+    }
+
+    #[test]
+    fn v118_21_forgotten_lines_come_back_with_a_refill() {
+        let mut r = room_with(300);
+        r.forget_lines();
+        assert!(r.kept() == 0 && r.trimmed() && r.background());
+        r.set_background(false);
+        let lines: Vec<String> = (0..300).map(|i| line(&format!("m{i}"), 1_000 + i)).collect();
+        assert_eq!(r.backfill(&lines, 9_000, &NoEmotes).len(), 300);
+        let mut empty = room_with(0);
+        empty.forget_lines();
+        assert!(!empty.trimmed(), "nothing dropped: nothing to refill");
     }
 
     #[test]

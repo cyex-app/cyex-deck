@@ -537,10 +537,19 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
         entry.ban_hold = false;
         let events = entry.room.set_status(ConnStatus::Joined, now_ms());
         queue(entry, events, &chat.wake);
-        let gap = entry.room.take_gap(now_ms());
+        let mut gap = entry.room.take_gap(now_ms());
         let note = take_reload(entry);
+        let quiet = entry.quiet;
         sync_mirror(app, &mut inner, &key);
         drop(inner);
+        if quiet && gap.is_some() && history_on(app) {
+            // V118-21 Nobody reads it: no fetch per miner chat after every drop. Its lines go
+            // instead of keeping a hole; opened, the history brings them back.
+            gap = None;
+            if let Some(e) = chat.lock().rooms.get_mut(&key).filter(|e| e.quiet) {
+                e.room.forget_lines();
+            }
+        }
         if was_refused {
             crate::connections::notify(app);
         }
@@ -586,8 +595,12 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
     // V111-17 ROOMSTATE comes after USERSTATE: a mod room that only now knows its channel id
     // starts its mod feed now (a feed needs the id; nothing else would ask again).
     let id_learned = !id_before && entry.room.state.channel_id.is_some() && role.is_some();
-    // U9 Only rooms no view shows on screen collect news (V116-01: a sleeping tab's view doesn't).
-    let lit = entry.note_news(&events);
+    // V118-21 The id Twitch says on joining: the only one for a room only the miner sits in (it asks
+    // for no catalog), and the emotes of any other chat needn't wait for the catalog.
+    let found = if line.command == "ROOMSTATE" { entry.room.state.channel_id.clone() } else { None };
+    // U9 Only rooms no view shows on screen collect news (V116-01: a sleeping tab's view doesn't),
+    // and only for a tab that can light (V118-21).
+    let lit = if entry.quiet { None } else { entry.note_news(&events) };
     let own: Vec<_> = events
         .iter()
         .filter_map(|e| match e {
@@ -625,6 +638,11 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
         None => (None, None),
     };
     drop(inner);
+    if let Some(id) = found
+        && let Some(generation) = chat.channels.generation(channel)
+    {
+        chat.channels.known(app, channel, generation, &id);
+    }
     if gap.is_some() || note.is_some() {
         after_answer(app, key.clone(), gap, note);
     }
@@ -697,11 +715,15 @@ fn after_answer(app: &AppHandle, key: RoomKey, gap: Option<(i64, i64, u32)>, not
     }
 }
 
+/// Whether chats load history (Settings → Chat).
+fn history_on(app: &AppHandle) -> bool {
+    app.state::<crate::settings::Settings>().read::<cyex_settings::schema::Chat>(cyex_settings::Partition::Chat).history
+}
+
 /// C24 Fetches what was said while the connection was gone and puts it in by time.
 /// V108-C01 Also what was said while the room was parked. V111-08 `then`: said once it's in.
 fn fill_gap(app: AppHandle, key: RoomKey, span: (i64, i64, u32), then: Option<&'static str>) {
-    let history = app.state::<crate::settings::Settings>().read::<cyex_settings::schema::Chat>(cyex_settings::Partition::Chat).history;
-    if !history {
+    if !history_on(&app) {
         say(&app, &key, cyex_chat::GAP_NOTE);
         if let Some(n) = then {
             say(&app, &key, n);

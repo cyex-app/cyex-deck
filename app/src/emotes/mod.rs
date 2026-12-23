@@ -1,5 +1,5 @@
-//! Third-party emotes, badges and paints (1.37-1.39) wired to chat. Sets load when a
-//! channel's chat joins and go when its last room leaves; live changes come over the
+//! Third-party emotes, badges and paints (1.37-1.39) wired to chat. Sets load when someone
+//! reads a channel's chat (a tab or a view, V118-21) and go when nobody does any more; live changes come over the
 //! providers' sockets (`live`). Chat tokenizes with [`room`]; the UI looks up who wears
 //! what through `looks`.
 
@@ -499,15 +499,31 @@ fn modifiers(channel: Option<cyex_chat::tokenize::plus::Mode>, wanted: bool) -> 
 
 /// V107-R16 Joins and leaves of channels, from the chat's channel registry.
 pub fn on_channel(app: &AppHandle, e: &crate::chat::channels::Event) {
-    use crate::chat::channels::Event;
-    match e {
-        Event::Known { login, id, generation } => join(app, login, id, *generation),
-        Event::Gone { login, generation, .. } => leave(app, login, *generation),
-        _ => {}
+    match step(e) {
+        Some(Step::Join { login, id, generation }) => join(app, login, id, generation),
+        Some(Step::Leave { login, generation }) => leave(app, login, generation),
+        None => {}
     }
 }
 
-/// A channel's chat joined (join `generation`): loads its emotes unless they're loaded or loading.
+#[derive(Debug, PartialEq, Eq)]
+enum Step<'a> {
+    Join { login: &'a str, id: &'a str, generation: u64 },
+    Leave { login: &'a str, generation: u64 },
+}
+
+/// V118-21 Only a chat someone reads loads its emotes and follows its live topics. The miner may
+/// sit in a hundred others: that asked every provider for each, and BTTV called it abuse (429).
+fn step<'a>(e: &crate::chat::channels::Event<'a>) -> Option<Step<'a>> {
+    use crate::chat::channels::Event;
+    match *e {
+        Event::Read { login, id, generation } => Some(Step::Join { login, id, generation }),
+        Event::Unread { login, generation, .. } => Some(Step::Leave { login, generation }),
+        _ => None,
+    }
+}
+
+/// A channel's chat is read (join `generation`): loads its emotes unless they're loaded or loading.
 fn join(app: &AppHandle, login: &str, channel_id: &str, generation: u64) {
     let state = app.state::<Emotes>();
     let stale = state.lock().channels.get(login).map(|c| c.generation).filter(|g| *g != generation);
@@ -559,7 +575,7 @@ pub fn join_account(app: &AppHandle, account: &str, channel_id: &str) {
     load::mine(app.clone(), account.to_owned(), channel_id.to_owned(), false);
 }
 
-/// The last room of a channel left (join `generation` or older).
+/// Nobody reads the channel any more (join `generation` or older).
 fn leave(app: &AppHandle, login: &str, generation: u64) {
     let Some(state) = app.try_state::<Emotes>() else {
         return;
@@ -870,6 +886,31 @@ mod tests {
         assert!(inner.personal.is_empty() && inner.user_sets.is_empty());
         inner.prune_personal_sets(&["s".to_owned()]);
         assert!(inner.personal_sets.is_empty());
+    }
+
+    /// V118-21 The miner's own chats ask no provider for anything; opened, they do.
+    #[test]
+    fn v118_21_a_chat_only_the_miner_sits_in_loads_no_emotes() {
+        use crate::chat::channels::Registry;
+        type Seen = Mutex<Vec<String>>;
+        let seen = |s: &Seen, e: &crate::chat::channels::Event| match step(e) {
+            Some(Step::Join { login, .. }) => s.lock().unwrap().push(format!("+{login}")),
+            Some(Step::Leave { login, .. }) => s.lock().unwrap().push(format!("-{login}")),
+            None => {}
+        };
+        let (r, s): (Registry<Seen>, Seen) = Default::default();
+        r.hook(seen);
+        r.set_tabs(&s, HashSet::from(["tab".to_owned()]));
+        for (i, l) in ["tab", "mined", "mined2"].iter().enumerate() {
+            let g = r.room_opened(l);
+            r.known(&s, l, g, &i.to_string());
+        }
+        assert_eq!(*s.lock().unwrap(), ["+tab"]);
+        r.view_opened(&s, "mined", None);
+        r.view_closed(&s, "mined");
+        r.room_closed(&s, "mined2");
+        r.room_closed(&s, "tab");
+        assert_eq!(*s.lock().unwrap(), ["+tab", "+mined", "-mined", "-tab"]);
     }
 
     fn channel(id: &str) -> Channel {

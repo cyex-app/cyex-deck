@@ -1,4 +1,5 @@
-//! 1.9 Live pins and redemptions without a message, over Hermes, for every joined room.
+//! 1.9 Live pins and redemptions without a message, over Hermes, for every room someone
+//! reads (V118-21 a tab or a view, not the ones only the miner sits in).
 //! Rewards that take a message show up in IRC already, so only the others get a line.
 
 use cyex_chat::model::NoticeKind;
@@ -13,17 +14,16 @@ pub fn init(app: &AppHandle) {
     app.state::<super::Chat>().channels.hook(on_channel);
 }
 
-/// V107-R16 A joined channel's id is known: follow its pins and redemptions, until its last
-/// room is left.
+/// V107-R16 Follows a channel's pins and redemptions while someone reads it (V118-21).
 fn on_channel(app: &AppHandle, e: &super::channels::Event) {
     use super::channels::Event;
     match e {
-        Event::Known { id, .. } => {
+        Event::Read { id, .. } => {
             for kind in KINDS {
                 crate::hermes::add(app, kind, id);
             }
         }
-        Event::Gone { id: Some(id), .. } => {
+        Event::Unread { id, .. } => {
             for kind in KINDS {
                 crate::hermes::remove(app, kind, id);
             }

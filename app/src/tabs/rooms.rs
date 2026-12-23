@@ -15,9 +15,8 @@ pub fn sync(app: &AppHandle) {
         return;
     }
     let tabs: Tabs = app.state::<Settings>().read(Partition::Tabs);
-    let mut wanted = held(&tabs);
-    wanted.extend(crate::miner::chat_rooms(app));
-    crate::chat::hold(app, &wanted);
+    // V118-21 The miner's chats apart: nobody reads them, so they load nothing for a reader.
+    crate::chat::hold(app, &held(&tabs), &crate::miner::chat_rooms(app));
 
     let accounts = crate::auth::accounts(app);
     let stream_only = tabs
