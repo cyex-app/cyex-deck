@@ -17,6 +17,23 @@ export function split(volume: number): { element: number; gain: number } {
   return volume <= 1 ? { element: volume, gain: 1 } : { element: 1, gain: volume };
 }
 
+/** V118-23 What the graph's gain does. In WebKitGTK an element's own volume and mute don't reach
+ *  its Web Audio sound, so there the gain does them too (`heard`: 0 while muted, else the
+ *  element's volume). Chromium applies them before the graph. */
+export function graphGain(linux: boolean, gain: number, heard: number): number {
+  return linux ? gain * heard : gain;
+}
+
+/** V118-23 Whether a boosted video may enter the graph now. Linux: it is heard only through the
+ *  context from then on, and starting that waits on the sound server (L146), so only while the
+ *  video plays and the context runs. Until then the player keeps its own sound, up to 100 %. */
+export function mayBuild(linux: boolean, paused: boolean, context: { state: string; currentTime: number } | null): boolean {
+  return !linux || (!paused && context?.state === 'running' && context.currentTime >= CONTEXT_PLAYS_S);
+}
+
+/** WebKitGTK says "running" up to 2 s before the output takes sound; its clock tells, s. */
+export const CONTEXT_PLAYS_S = 0.2;
+
 /** V105-10 The limiter after the boost's gain: keeps 500 % from clipping. */
 export const LIMITER = { threshold: -3, knee: 0, ratio: 20, attack: 0.003, release: 0.25 } as const;
 
