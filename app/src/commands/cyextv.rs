@@ -3,6 +3,7 @@
 
 use cyex_core::CYEXTV_READY;
 use cyex_emotes::cyextv::gql::Owned;
+use cyex_emotes::cyextv::offline::OfflineScreen;
 use tauri::AppHandle;
 
 use crate::chat::run::CyextvMenuOptions;
@@ -42,6 +43,12 @@ pub async fn cyextv_select(app: AppHandle, account: String, kind: TvKind, id: Op
         return Err(SOON_TV.into());
     }
     cyextv::select(&app, &account, kind, id).await
+}
+
+/// V118-34 The screen an offline channel shows; null for none, any failure and with it off.
+#[tauri::command]
+pub async fn cyextv_offline_screen(app: AppHandle, channel_id: String) -> Option<OfflineScreen> {
+    cyextv::offline_screen(&app, &channel_id).await
 }
 
 /// V112-17 What the emote menu offers for a cyex.tv emote in this chat's channel.

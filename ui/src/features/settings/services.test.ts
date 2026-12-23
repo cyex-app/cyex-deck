@@ -23,6 +23,7 @@ const values = () => ({
   },
   general: { updates: { check: true } },
   miner: { watchingEarns: true },
+  player: { offlineScreens: 'animated' },
 });
 
 const group = (id: string) => SERVICE_GROUPS.find((g) => g.id === id)!;
@@ -67,6 +68,16 @@ test('V116-24 a group switch patches only its own settings, per partition', () =
   assert.deepEqual(servicePatches(group('usercard'), false), {
     chat: { usercard: { sub: false, lastLive: false, verifiedBot: false, roles: false, names: false } },
   });
+});
+
+test('V118-34 offline screens go with the cyex.tv switch', () => {
+  assert.deepEqual(servicePatches(group('cyex'), false).player, { offlineScreens: 'off' });
+  assert.deepEqual(servicePatches(group('cyex'), true).player, { offlineScreens: 'animated' });
+  const v = values();
+  v.player.offlineScreens = 'still';
+  assert.equal(serviceState(v, group('cyex')), 'on', 'a still picture is on too');
+  v.player.offlineScreens = 'off';
+  assert.equal(serviceState(v, group('cyex')), 'mixed');
 });
 
 test('V116-24/25 settings search finds Online services on About', () => {

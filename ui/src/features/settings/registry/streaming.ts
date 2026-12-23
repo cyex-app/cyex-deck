@@ -59,7 +59,7 @@ export const STREAMING: Entry[] = [
     anchor: 'general.streamer.when',
   },
   hide('hideLinkPreviews', 'Hide link previews', 'Pictures and cards for links in chat.'),
-  hide('hideAvatars', 'Hide profile pictures', 'Blurred on usercards until you click them.'),
+  hide('hideAvatars', 'Hide profile pictures', 'Blurred on usercards until you click them. Offline screens stay away.'),
   hide('hideModActions', 'Hide mod actions', 'Timeouts, bans and deleted messages.'),
   hide('hideWhispers', 'Hide whispers', 'In chat, and their pop-ups and sounds.'),
   hide('noNotifications', 'No notifications', 'Windows pop-ups and cards in the app: live, drops, badges, whispers, the bell.'),

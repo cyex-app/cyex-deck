@@ -3,6 +3,7 @@
 //! picker's cyex.tv side. A different service from the deck's own cyex.app (`crate::cyex`).
 
 mod cosmetics;
+mod offline;
 mod sign_in;
 
 use std::future::Future;
@@ -15,6 +16,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::watch;
 
 pub use cosmetics::{TvCosmetics, TvKind, select, view};
+pub use offline::offline_screen;
 pub use sign_in::{cancel, forget_account, sign_in, sign_out};
 
 /// V112-23 The one line anything cyex.tv answers while `cyex_core::CYEXTV_READY` is false.
@@ -49,6 +51,7 @@ pub fn init(app: &AppHandle) {
     if cyex_core::CYEXTV_READY {
         modifier_table(gql.clone());
     }
+    app.manage(offline::Lookups::default());
     app.manage(Cyextv {
         gql,
         base,

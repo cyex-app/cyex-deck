@@ -54,7 +54,7 @@
   import SideGrip from '../features/tabs/SideGrip.svelte';
   import { sideWidth } from '../features/tabs/sideWidth';
   import { moveSlot, stepTab } from '../features/tabs/cycle';
-  import { heldAfterStart, HoldKeeper, PlayingTabs, playingNow } from '../features/tabs/hold';
+  import { heldAfterStart, HoldKeeper, PlayingTabs, playingNow, PLAYERS } from '../features/tabs/hold';
   import { afterSwitch, canSleep, keptTabs } from '../features/tabs/keptTabs';
   import { audioFocus } from '../features/tabs/audioFocus.svelte';
   import { heardTile } from '../features/tabs/audioFocus';
@@ -189,7 +189,7 @@
   $effect(() => {
     const started = (e: Event) => {
       const v = e.target;
-      if (!(v instanceof HTMLVideoElement)) return;
+      if (!(v instanceof HTMLVideoElement) || !v.matches(PLAYERS)) return;
       const tab = v.closest('[data-tab-view]')?.getAttribute('data-tab-view') ?? null;
       const live = v.hasAttribute('data-live-stream');
       if (tab) seen.mark(tab, true);
@@ -198,10 +198,10 @@
     // V111-27 A video stopping on its own updates what is remembered about its tab.
     const stopped = (e: Event) => {
       const v = e.target;
-      if (!(v instanceof HTMLVideoElement)) return;
+      if (!(v instanceof HTMLVideoElement) || !v.matches(PLAYERS)) return;
       const view = v.closest('[data-tab-view]');
       const tab = view?.getAttribute('data-tab-view');
-      if (view && tab) seen.mark(tab, playingNow(view.querySelectorAll('video')));
+      if (view && tab) seen.mark(tab, playingNow(view.querySelectorAll<HTMLVideoElement>(PLAYERS)));
     };
     const STOPS = ['pause', 'ended', 'emptied', 'abort'] as const;
     document.addEventListener('playing', started, true);
@@ -272,7 +272,7 @@
   function playing(id: string): boolean {
     const view = document.querySelector(`[data-tab-view="${CSS.escape(id)}"]`);
     // V111-27 A view already off the page (a tab opened from outside the bar) falls back to what was seen.
-    return seen.resolve(id, view ? playingNow(view.querySelectorAll('video')) : null);
+    return seen.resolve(id, view ? playingNow(view.querySelectorAll<HTMLVideoElement>(PLAYERS)) : null);
   }
 
   /** The tab is in its own window, shows a stream there and that channel is live. */

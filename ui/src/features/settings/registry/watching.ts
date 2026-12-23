@@ -68,6 +68,13 @@ export const WATCHING: Entry[] = [
     keywords: ['resolution', 'source', '1080p', '720p'],
   },
   {
+    id: 'player.offlineScreens',
+    page: 'player',
+    label: 'Offline screens',
+    description: 'A channel’s own clip or picture from cyex.tv while it’s offline.',
+    keywords: ['offline', 'offline picture', 'banner', 'cyex.tv', 'animated', 'still picture', 'loop', 'clip', 'video'],
+  },
+  {
     id: 'player.awayMode',
     page: 'player',
     label: 'Tabs out of sight',

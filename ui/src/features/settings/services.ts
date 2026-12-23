@@ -14,10 +14,13 @@ export interface ServiceGroup {
   off: string;
   /** Where its switches are one by one. */
   page: PageId;
-  /** `partition.path` of each boolean it drives. */
+  /** `partition.path` of each setting it drives: a boolean, or one of `CHOICES`. */
   keys: readonly string[];
   keywords: readonly string[];
 }
+
+/** V118-34 Settings that are a choice with an `off`, and what turns them on (their default). */
+const CHOICES: Record<string, string> = { 'player.offlineScreens': 'animated' };
 
 export const SERVICE_GROUPS: readonly ServiceGroup[] = [
   {
@@ -47,10 +50,10 @@ export const SERVICE_GROUPS: readonly ServiceGroup[] = [
   {
     id: 'cyex',
     label: 'cyex.tv and cyex badges',
-    off: 'Off: no cyex.tv emotes, paints or badges, and no cyex badges.',
+    off: 'Off: no cyex.tv emotes, paints, badges or offline screens, and no cyex badges.',
     page: 'emotes',
-    keys: ['chat.cyextvEmotes', 'chat.cyextvCosmetics', 'chat.badges.cyex'],
-    keywords: ['cyex.tv', 'cyex badges', 'founder', 'prism', 'plus'],
+    keys: ['chat.cyextvEmotes', 'chat.cyextvCosmetics', 'player.offlineScreens', 'chat.badges.cyex'],
+    keywords: ['cyex.tv', 'cyex badges', 'offline screens', 'founder', 'prism', 'plus'],
   },
   {
     id: 'history',
@@ -96,12 +99,14 @@ export const SERVICE_GROUPS: readonly ServiceGroup[] = [
 
 export type ServiceState = 'on' | 'off' | 'mixed';
 
+const isOn = (v: unknown): boolean => v === true || (typeof v === 'string' && v !== 'off');
+
 function read(values: Record<string, unknown>, key: string): unknown {
   return key.split('.').reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined), values);
 }
 
 export function serviceState(values: Record<string, unknown>, g: ServiceGroup): ServiceState {
-  const on = g.keys.filter((k) => read(values, k) === true).length;
+  const on = g.keys.filter((k) => isOn(read(values, k))).length;
   return on === 0 ? 'off' : on === g.keys.length ? 'on' : 'mixed';
 }
 
@@ -112,7 +117,7 @@ export function servicePatches(g: ServiceGroup, on: boolean): Partial<Record<Par
     const [partition, ...path] = key.split('.');
     let slot = (out[partition as Partition] ??= {});
     path.slice(0, -1).forEach((k) => (slot = (slot[k] ??= {}) as Record<string, unknown>));
-    slot[path[path.length - 1]] = on;
+    slot[path[path.length - 1]] = key in CHOICES ? (on ? CHOICES[key] : 'off') : on;
   }
   return out;
 }

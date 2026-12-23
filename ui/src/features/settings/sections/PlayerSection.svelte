@@ -16,6 +16,8 @@
   import { REPLAY_MINUTES, replayChoice } from '../../player/liveEdge';
   import { AWAY_SECS, awayChoice } from '../../player/away';
   import type { AwayMode } from '../../../ipc/bindings/AwayMode';
+  import type { OfflineScreens } from '../../../ipc/bindings/OfflineScreens';
+  import { CYEXTV_READY } from '../../../lib/cyextv';
 
   const p = $derived(settings.v.player);
 
@@ -39,6 +41,13 @@
     { value: '480', label: '480p' },
     { value: '360', label: '360p' },
     { value: '160', label: '160p' },
+  ];
+
+  // V118-34
+  const SCREENS: { value: OfflineScreens; label: string }[] = [
+    { value: 'animated', label: 'Animated' },
+    { value: 'still', label: 'Still picture' },
+    { value: 'off', label: 'Off' },
   ];
 
   let proxy = $state<string | null>(null);
@@ -83,6 +92,12 @@
 <Row setting="player.quality" label="Quality" hint="What players start in. Each player’s gear menu changes its own.">
   <Select label="Quality" width="160px" value={p.quality} options={QUALITIES} onchange={(v) => settings.patch('player', { quality: v as Quality })} />
 </Row>
+
+{#if CYEXTV_READY}
+  <Row setting="player.offlineScreens" label="Offline screens" hint="A channel’s own clip or picture from cyex.tv while it’s offline.">
+    <Select label="Offline screens" width="160px" value={p.offlineScreens} options={SCREENS} onchange={(v) => settings.patch('player', { offlineScreens: v as OfflineScreens })} />
+  </Row>
+{/if}
 
 <SectionHead title="Save resources" level={3} />
 

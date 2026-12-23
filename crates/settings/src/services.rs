@@ -14,15 +14,16 @@ use serde_json::{Map, Value};
 
 use crate::{Partition, Result, Store};
 
-/// One group: an id (also the installer's key) and the boolean settings it drives, as
-/// `(partition, dotted path)` in the files' camelCase names.
+/// One group: an id (also the installer's key) and the settings it drives, as
+/// `(partition, dotted path)` in the files' camelCase names: booleans, or (V118-34) a choice
+/// with an `off`.
 #[derive(Debug)]
 pub struct Group {
     pub id: &'static str,
     pub keys: &'static [(Partition, &'static str)],
 }
 
-use Partition::{Chat, General, Miner};
+use Partition::{Chat, General, Miner, Player};
 
 /// In the order the installer and Settings show them. Twitch itself is no choice.
 pub const GROUPS: [Group; 8] = [
@@ -41,7 +42,12 @@ pub const GROUPS: [Group; 8] = [
     Group { id: "presence", keys: &[(Chat, "sharePresence")] },
     Group {
         id: "cyex",
-        keys: &[(Chat, "cyextvEmotes"), (Chat, "cyextvCosmetics"), (Chat, "badges.cyex")],
+        keys: &[
+            (Chat, "cyextvEmotes"),
+            (Chat, "cyextvCosmetics"),
+            (Player, "offlineScreens"),
+            (Chat, "badges.cyex"),
+        ],
     },
     Group { id: "history", keys: &[(Chat, "history"), (Chat, "historyFromLogs")] },
     Group { id: "links", keys: &[(Chat, "linkPreviews")] },
@@ -77,17 +83,36 @@ pub fn group(id: &str) -> Option<&'static Group> {
     GROUPS.iter().find(|g| g.id == id)
 }
 
-fn read(v: &Value, path: &str) -> Option<bool> {
-    path.split('.').try_fold(v, |v, k| v.get(k))?.as_bool()
+fn at<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('.').try_fold(v, |v, k| v.get(k))
 }
 
-/// A merge patch that sets `path` to `on`.
-fn patch_at(patch: &mut Map<String, Value>, path: &str, on: bool) {
+/// Whether the setting is on; a choice is on unless it's `off`.
+fn read(v: &Value, path: &str) -> Option<bool> {
+    match at(v, path)? {
+        Value::Bool(on) => Some(*on),
+        Value::String(choice) => Some(choice != OFF),
+        _ => None,
+    }
+}
+
+const OFF: &str = "off";
+
+/// What turns the setting on (its default) or off.
+fn value_for(p: Partition, path: &str, on: bool) -> Value {
+    match at(&p.default_value(), path) {
+        Some(Value::String(choice)) => Value::from(if on { choice.as_str() } else { OFF }),
+        _ => Value::Bool(on),
+    }
+}
+
+/// A merge patch that sets `path` to `value`.
+fn patch_at(patch: &mut Map<String, Value>, path: &str, value: &Value) {
     let mut parts = path.split('.').peekable();
     let mut slot = patch;
     while let Some(k) = parts.next() {
         if parts.peek().is_none() {
-            slot.insert(k.to_owned(), Value::Bool(on));
+            slot.insert(k.to_owned(), value.clone());
             return;
         }
         let next = slot.entry(k.to_owned()).or_insert_with(|| Value::Object(Map::new()));
@@ -118,12 +143,32 @@ pub fn set(store: &mut Store, g: &Group, on: bool) -> Result<()> {
                 patches.len() - 1
             }
         };
-        patch_at(&mut patches[at].1, path, on);
+        patch_at(&mut patches[at].1, path, &value_for(*p, path, on));
     }
     for (p, patch) in patches {
         store.patch(p, &Value::Object(patch))?;
     }
     Ok(())
+}
+
+/// V118-34 Offline screens came after the switches they belong to. Someone who had turned cyex.tv
+/// off before (its emotes and its paints and badges) gets them off too, until they choose:
+/// `chosen` is whether the player file held a choice when it was opened. True when it was set.
+pub fn offline_screens_follow_cyextv(store: &mut Store, chosen: bool) -> Result<bool> {
+    let on = |path| read(store.get(Chat), path) != Some(false);
+    if chosen || on("cyextvEmotes") || on("cyextvCosmetics") {
+        return Ok(false);
+    }
+    store.patch(Player, &serde_json::json!({ "offlineScreens": OFF }))?;
+    Ok(true)
+}
+
+/// Whether the player file in `dir` holds a choice for offline screens.
+pub fn offline_screens_chosen(dir: &Path) -> bool {
+    std::fs::read(dir.join(Player.file_name()))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .is_some_and(|v| v.get("offlineScreens").is_some())
 }
 
 /// The groups a first-run file turns off. Lenient: a group goes off only on a clear `id=0`
@@ -214,7 +259,7 @@ mod tests {
     }
 
     #[test]
-    fn eight_groups_in_order_each_key_a_boolean_that_defaults_on() {
+    fn eight_groups_in_order_each_key_defaults_on() {
         let ids: Vec<_> = GROUPS.iter().map(|g| g.id).collect();
         assert_eq!(ids, ["emotes", "presence", "cyex", "history", "links", "usercard", "updates", "points"]);
         for g in &GROUPS {
@@ -251,6 +296,32 @@ mod tests {
             set(&mut s, g, true).unwrap();
             assert_eq!(state(&s, g), State::On, "{}", g.id);
         }
+    }
+
+    #[test]
+    fn v118_34_offline_screens_follow_an_older_cyextv_off() {
+        let tmp = TempDir::new("services-offline");
+        let mut s = store(tmp.path());
+        let screens = |s: &Store| s.get(Player)["offlineScreens"].clone();
+        assert!(!offline_screens_follow_cyextv(&mut s, false).unwrap(), "cyex.tv is on");
+        s.patch(Chat, &serde_json::json!({"cyextvEmotes": false})).unwrap();
+        assert!(!offline_screens_follow_cyextv(&mut s, false).unwrap(), "still partly on");
+        s.patch(Chat, &serde_json::json!({"cyextvCosmetics": false})).unwrap();
+        assert!(!offline_screens_follow_cyextv(&mut s, true).unwrap(), "already chosen");
+        assert_eq!(screens(&s), "animated");
+        assert!(!offline_screens_chosen(tmp.path()));
+        assert!(offline_screens_follow_cyextv(&mut s, false).unwrap());
+        assert_eq!(screens(&s), "off");
+        s.flush().unwrap();
+        assert!(offline_screens_chosen(tmp.path()));
+        // The group's switch: off, then on is the default again.
+        let g = group("cyex").unwrap();
+        set(&mut s, g, true).unwrap();
+        assert_eq!(screens(&s), "animated");
+        s.patch(Player, &serde_json::json!({"offlineScreens": "still"})).unwrap();
+        assert_eq!(state(&s, g), State::On);
+        set(&mut s, g, false).unwrap();
+        assert_eq!((screens(&s), state(&s, g)), ("off".into(), State::Off));
     }
 
     #[test]
@@ -348,7 +419,7 @@ mod tests {
                 assert!(block.contains(&key), "services.ts {}: {key}", g.id);
                 keys += 1;
             }
-            assert_eq!(block.matches("'chat.").count() + block.matches("'general.").count() + block.matches("'miner.").count(), keys, "services.ts {}: extra keys", g.id);
+            assert_eq!(block.matches("'chat.").count() + block.matches("'general.").count() + block.matches("'miner.").count() + block.matches("'player.").count(), keys, "services.ts {}: extra keys", g.id);
         }
     }
 

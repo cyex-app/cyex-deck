@@ -105,6 +105,24 @@ impl Http {
         small(self.0.get(url), max).await
     }
 
+    /// V118-34 [`Http::get_small`] that never leaves the address: a redirect is an error, no
+    /// sign-in or cookie goes along, given up after `timeout`. Not noted as a failed request.
+    pub async fn get_small_here(url: &str, max: usize, timeout: Duration) -> Result<Option<Vec<u8>>> {
+        static HERE: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+        let client = match HERE.get() {
+            Some(c) => c,
+            None => {
+                let made = reqwest::Client::builder()
+                    .user_agent(cyex_core::app::user_agent())
+                    .redirect(reqwest::redirect::Policy::none())
+                    .build()
+                    .map_err(Error::Network)?;
+                HERE.get_or_init(|| made)
+            }
+        };
+        small(client.get(url).timeout(timeout), max).await
+    }
+
     /// V108-C10 A small picture as a browser asks for it (some badge hosts refuse other user
     /// agents), given up after `timeout`. None when it's bigger than `max`.
     pub async fn get_small_as(

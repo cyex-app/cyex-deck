@@ -72,7 +72,7 @@ pub use notifications::{DiscordLive, DiscordScope, InAppCards, LiveAlerts, LiveS
 // V114-39 V114-40
 pub use send_tools::{ColorCycle, MAX_CYCLE_COLORS, SHORTEN_DEFAULT, SHORTEN_LENGTHS, ShortenLinks, ShortenService, valid_template};
 pub use panels::{PanelNode, SplitDir, sanitize as sanitize_panels};
-pub use player::{Corner, Player, Quality};
+pub use player::{Corner, OfflineScreens, Player, Quality};
 pub use plugins::{PluginEntry, Plugins};
 pub use sound::{OutputDevice, Sound};
 // V115-ST4
