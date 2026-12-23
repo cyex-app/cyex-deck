@@ -128,9 +128,9 @@ fn nvidia_video_switches(gstreamer: Option<(u32, u32, u32)>, set: impl Fn(&str) 
 /// V118-43 Whether WebKit's DMABUF renderer runs this driver out of open files, which stops the page
 /// for good. NVIDIA's driver up to its 580 branch keeps one file open for each further
 /// `eglWaitSync` on a context before the next fence is made, and WebKitGTK before 2.54.4 waits once
-/// per frame and once more for every part of the page the GPU painted: about 150 a second with a chat
-/// of moving emotes, so the 65.536 we allow (L143) were gone after 7 to 8 minutes, and the page's main
-/// thread then waits in the driver without end. WebKit bug 332147 (skips the wait, 2.54.4). The
+/// for every tile the GPU painted, so two or more in a frame leak. A chat of moving emotes paints tiles
+/// with every frame; once the open files we allow (L143) are gone, the page's main thread waits in the
+/// driver without end. WebKit bug 332147 (skips the wait, 2.54.4). The
 /// drivers: 580.82 to 580.196.07 leak, 590.48.01, 595.58.03, 595.91.07 and 615.71.09 don't (measured
 /// with both kernel modules, github.com/unslothai/unsloth/pull/19186); older branches weren't measured
 /// and count as leaking. Not simply every driver: 595.91.07 is reported to keep a core busy without

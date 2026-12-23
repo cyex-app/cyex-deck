@@ -47,10 +47,17 @@ fn call(line: &str) -> String {
     }
 }
 
+/// The soft limit of open files in `/proc/<pid>/limits`.
+fn open_limit(limits: &str) -> Option<usize> {
+    limits.lines().find_map(|l| l.strip_prefix("Max open files")?.split_whitespace().next()?.parse().ok())
+}
+
 /// Files a process has open that say whether it uses the graphics driver.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Files {
     all: usize,
+    /// V118-43 How many it may open.
+    limit: usize,
     nvidia: usize,
     dri: usize,
     buffers: usize,
@@ -102,13 +109,14 @@ fn describe(pid: u32, me: bool, before: Option<&Proc>, now: &Proc, secs: f64, wa
         .collect();
     let f = now.files;
     format!(
-        "{}{} {}: user {user} % kernel {kernel} % of a core, {} MB, {} threads, files {} (nvidia {}, dri {}, dma-buf {}, fences {}); {}",
+        "{}{} {}: user {user} % kernel {kernel} % of a core, {} MB, {} threads, files {} of {} (nvidia {}, dri {}, dma-buf {}, fences {}); {}",
         now.stat.name,
         if me { " (the app)" } else { "" },
         now.stat.state,
         now.mb,
         now.threads.len(),
         f.all,
+        f.limit,
         f.nvidia,
         f.dri,
         f.buffers,
@@ -138,6 +146,7 @@ fn look(pid: u32, files: bool) -> Option<Proc> {
         / 1024;
     let mut open = Files::default();
     if files {
+        open.limit = text(&format!("/proc/{pid}/limits")).and_then(|l| open_limit(&l)).unwrap_or(0);
         for e in std::fs::read_dir(format!("/proc/{pid}/fd")).into_iter().flatten().flatten() {
             open.all += 1;
             let Ok(to) = std::fs::read_link(e.path()) else { continue };
@@ -198,6 +207,13 @@ mod tests {
     }
 
     #[test]
+    fn v118_43_the_limit_of_open_files_reads() {
+        let text = "Limit                     Soft Limit           Hard Limit           Units     \nMax processes             115887               115887               processes \nMax open files            65536                524288               files     \n";
+        assert_eq!(open_limit(text), Some(65_536));
+        assert_eq!(open_limit(""), None);
+    }
+
+    #[test]
     fn v118_26_a_system_call_line_keeps_no_arguments() {
         assert_eq!(call("running"), "running");
         assert_eq!(call("16 0x11 0xc0104652 0x7ffd1a2b 0x0 0x0 0x0 0x7ffd1a00 0x7f00aa"), "16");
@@ -221,13 +237,13 @@ mod tests {
         let now = Proc {
             stat: thread("WebKitWebProces", 'S', 102, 199),
             mb: 290,
-            files: Files { all: 60, nvidia: 14, dri: 2, buffers: 3, fences: 7 },
+            files: Files { all: 60, limit: 65_536, nvidia: 14, dri: 2, buffers: 3, fences: 7 },
             threads: [(9, thread("WebKitWebProces", 'S', 51, 50)), (10, thread("Compositor", 'R', 21, 149)), (11, thread("idle", 'S', 5, 0)), (12, thread("new", 'S', 0, 0))].into(),
         };
         let line = describe(9, false, Some(&before), &now, 1.0, |tid| if tid == 10 { ("0".into(), "running".into()) } else { ("futex_wait_queue".into(), "202".into()) });
         assert_eq!(
             line,
-            "WebKitWebProces S: user 2 % kernel 99 % of a core, 290 MB, 4 threads, files 60 (nvidia 14, dri 2, dma-buf 3, fences 7); \
+            "WebKitWebProces S: user 2 % kernel 99 % of a core, 290 MB, 4 threads, files 60 of 65536 (nvidia 14, dri 2, dma-buf 3, fences 7); \
              Compositor R user 1 % kernel 99 % wait 0 call running | WebKitWebProces (main) S user 1 % kernel 0 % wait futex_wait_queue call 202 | \
              idle S user 0 % kernel 0 % wait futex_wait_queue call 202"
         );

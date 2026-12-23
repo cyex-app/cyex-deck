@@ -392,6 +392,8 @@ pub fn text() -> String {
         env("GDK_BACKEND")
     );
     let _ = writeln!(out, "WebKitGTK {}.{}.{} (the web engine's own sandbox is off in cyex deck)", w.0, w.1, w.2);
+    // V118-43 With NVIDIA's fence leak this is how long a page lives.
+    let _ = writeln!(out, "open files allowed (soft, hard): {}", crate::sys::limits::open_files());
     gstreamer(&mut out);
     gpu(&mut out);
     let sound = match crate::sys::audio::probe_sound_server() {
