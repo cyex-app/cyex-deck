@@ -35,7 +35,7 @@
   /** V118-37 Where the dragged box has snapped: 0, .5 or 1 of the area. */
   let guide = $state.raw<{ x?: number; y?: number }>({});
   const drag = gesture();
-  let start: Look | undefined, captured: number | undefined;
+  let start: Look | undefined, captured = $state<number>();
   /** The draft is drawn at its own place, not lifted over the controls. */
   let free = $state(false);
   const current = $derived(draft ?? look);
@@ -44,7 +44,10 @@
   const up = $derived(video && !mini ? lift(box,hostHeight) : 0);
   const palette = $derived(colors(current,light === undefined ? alpha : adapt(0,light)));
   const family = $derived(current.font === 'app' ? 'IBM Plex Sans' : current.font);
-  const cue = $derived(text || (adjusting ? t.preview : ''));
+  /** V118-48 The last text stays while the box is moved: it must not go away under the pointer. */
+  let kept = '';
+  $effect.pre(() => { if (text) kept = text; });
+  const cue = $derived(text || (adjusting ? t.preview : draft || captured !== undefined ? kept : ''));
   let context: CanvasRenderingContext2D | null;
   const lines = $derived.by(() => {
     if (!box.visible || !cue) return [];
@@ -117,7 +120,8 @@
     if (!button) return;
     const cancel = () => { if (start) finish(false); };
     window.addEventListener('blur',cancel);
-    return () => window.removeEventListener('blur',cancel);
+    // Without its button no pointer event ends the press.
+    return () => { window.removeEventListener('blur',cancel); cancel(); };
   });
   function end(e: PointerEvent) {
     if (drag.end(e.pointerId)) finish(e.type==='pointerup');

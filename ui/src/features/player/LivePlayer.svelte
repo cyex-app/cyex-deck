@@ -608,7 +608,8 @@
       ></video>
     {/key}
     <!-- captions-ui -->
-    {#if video && !pip && !failure && ((cc.enabled && (cc.text || ccNotice)) || cc.adjusting)}
+    <!-- V118-48 Also between two lines: the caption may be on its way to another place. -->
+    {#if video && !pip && !failure && (cc.enabled || cc.adjusting)}
       <CaptionOverlay {video} {mini} look={cc.look} text={ccNotice || cc.text} adjusting={cc.adjusting}
         onchange={(v) => cc.change(v)} close={() => cc.adjusting = false} />
     {/if}
