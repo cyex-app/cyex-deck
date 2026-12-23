@@ -46,6 +46,11 @@ fn key(slug: &str) -> bool {
     !slug.is_empty() && slug.len() <= 80 && slug.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
 }
 
+/// V118-22 The roster, entry by entry: one that doesn't read is left out, not the whole list.
+pub fn read(raw: Vec<serde_json::Value>) -> Loaded {
+    raw.into_iter().filter_map(|g| serde_json::from_value::<Group>(g).ok()).collect::<Vec<_>>().into()
+}
+
 impl From<Vec<Group>> for Loaded {
     fn from(raw: Vec<Group>) -> Self {
         let mut out = Loaded::default();
@@ -88,6 +93,15 @@ mod tests {
         // A moving badge stands still as its twin.
         assert_eq!(l.users["1003"], ["moddex:supporter-animated"]);
         assert_eq!(d("moddex:supporter-animated").still.as_deref(), Some("https://moddex.tv/badges/supporter/2x.webp"));
+    }
+
+    #[test]
+    fn v118_22_a_broken_entry_leaves_the_others() {
+        let image = |n: u8| format!("https://moddex.tv/badges/a/{n}x.webp");
+        let good = serde_json::json!({ "slug": "a", "name": "A", "users": ["1"], "images": { "1": image(1), "2": image(2), "4": image(4) } });
+        let l = read(vec![serde_json::json!({ "slug": 7 }), good, serde_json::json!(null)]);
+        assert_eq!(l.users["1"], ["moddex:a"]);
+        assert_eq!(l.defs.len(), 1);
     }
 
     #[test]

@@ -49,6 +49,12 @@ fn next_row(last: Option<&Note>, now: u64) -> u32 {
     }
 }
 
+/// V118-22 Restarts in a row before the app leaves it: with a driver that is broken for good it
+/// would start again every minute for ever.
+const MOST: u32 = 5;
+/// V118-22 An open sign-in or checkout window holds the restart back at most this long.
+const HOLD: Duration = Duration::from_secs(5 * 60);
+
 /// How long the restart waits: the first gives the old
 /// WebView2 processes a moment to let go of their folder, repeats a little later each time.
 fn wait(row: u32) -> Duration {
@@ -87,16 +93,28 @@ fn write(path: &Path, n: &Note) {
 /// Starts the app again. Only the first call counts; the rest of this run is over.
 pub(super) fn restart(app: &AppHandle, why: &str) {
     static GOING: AtomicBool = AtomicBool::new(false);
-    if GOING.swap(true, Ordering::Relaxed) {
+    // V118-22 Windows is shutting down: its processes end in any order.
+    if crate::sys::paint::shutting_down() || GOING.swap(true, Ordering::Relaxed) {
         return;
     }
     let path = path(app);
     let row = next_row(path.as_deref().and_then(read).as_ref(), unix_now());
+    if row > MOST {
+        log(&format!("{why}: {MOST} restarts in a row didn't help, no more by itself"));
+        return;
+    }
     let wait = wait(row);
     log(&format!("{why}: the app starts again in {} s (restart {row} in a row)", wait.as_secs()));
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(wait).await;
+        let since = std::time::Instant::now();
+        while windows::remote_page_open(&app) && since.elapsed() < HOLD {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        if crate::sys::paint::shutting_down() {
+            return;
+        }
         let main = app.get_webview_window(MAIN);
         // Read last: the user may close a pop-out or bring the window up while this waits.
         let note = Note {

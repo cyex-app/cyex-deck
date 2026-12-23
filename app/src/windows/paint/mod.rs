@@ -29,7 +29,7 @@ pub use relaunch::{Show, resume, retry_start};
 
 #[allow(unused_imports)] // the module's public names, as before the split
 pub use decide::{Gate, HUNG, Page, RELOAD_GAP, RETRY, RateLimit, STALL, Step, decide, hung, stalled};
-use decide::{LOAD_GRACE, disk_wait, held_after, hung_wait, may_restart, next_streak, process_hung, restart_app, skipped_reload};
+use decide::{LOAD_GRACE, WINDOWS_HUNG, disk_wait, held_after, hung_wait, may_restart, next_streak, process_hung, restart_app, skipped_reload};
 use log::log;
 
 /// A hidden page in the foreground window is nudged at most this often (never reloaded).
@@ -437,7 +437,8 @@ fn may_restart_now(state: &Paint, at: Instant) -> bool {
 
 /// V117-26 How long a page may not answer before its web process restarts (`hung_wait`).
 fn hung_wait_now(state: &Paint, now: Instant) -> Duration {
-    hung_wait(state.restart_streak.load(Ordering::Relaxed), *lock(&state.last_restart), now)
+    let wait = hung_wait(state.restart_streak.load(Ordering::Relaxed), *lock(&state.last_restart), now);
+    if crate::sys::paint::WATCHES_PROCESS { wait } else { wait.max(WINDOWS_HUNG) }
 }
 
 /// V117-26 The app's memory for the hang lines: all its processes and the largest one (on
@@ -639,6 +640,15 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
                 }
             }
         };
+        // V118-22 Asked once more right before the end: the pings and the answers come over the UI
+        // thread, so a page looks hung while only that one was blocked. Linux: `watch_process`.
+        if (restart_app_now || restart_hung) && !crate::sys::paint::WATCHES_PROCESS && crate::sys::run_script(&w, "1").await.is_some() {
+            log(&format!("{label}: answers again, no restart"));
+            if restart_hung && let Some(e) = lock(&state.pages).get_mut(&label) {
+                e.hang_restarts = e.hang_restarts.saturating_sub(1);
+            }
+            continue;
+        }
         if restart_app_now {
             log(&format!("{label}: still no answer after its restart: ending WebView2"));
             crate::sys::paint::end_browser(&w).await;
