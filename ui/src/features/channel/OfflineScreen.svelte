@@ -2,6 +2,14 @@
      Decoration, not a player: silent, no controls, never a stream for anything else in the app.
      The card's own view stays until the first frame (or the poster) is ready, and on any failure.
      Out of sight, under a clip or story and in a hidden window there is no video at all. -->
+<script module lang="ts">
+  import { systemIpc } from '../../ipc/system';
+  import { scanGate } from '../player/mediaScan';
+
+  // V118-17 Linux: the page's first video waits for the plugin scan, this one too.
+  const pluginScan = scanGate(() => systemIpc.mediaReady());
+</script>
+
 <script lang="ts">
   import { untrack } from 'svelte';
 
@@ -13,6 +21,7 @@
   import { releaseMedia } from '../../lib/releaseMedia';
   import { settings } from '../../lib/settings.svelte';
   import { streamer } from '../../lib/streamer.svelte';
+  import { soundGate } from '../player/soundGate.svelte';
   import { pickFile, playsSmoothly, showing } from './offlineScreen';
 
   interface Props {
@@ -107,7 +116,11 @@
     const box = { width: size.width * devicePixelRatio, height: size.height * devicePixelRatio };
     if (!s || !box.width || !box.height) return;
     let stale = false;
-    void pickFile(s, box, (f) => playsSmoothly(s, f)).then((f) => {
+    const pick = async () => {
+      await pluginScan.wait();
+      return stale ? null : pickFile(s, box, (f) => playsSmoothly(s, f));
+    };
+    void pick().then((f) => {
       if (stale) return;
       const now = clips[clips.length - 1];
       if (!f) failed = true;
@@ -138,6 +151,8 @@
     v.muted = v.defaultMuted = v.loop = v.playsInline = true;
     v.disablePictureInPicture = true;
     v.disableRemotePlayback = true;
+    // Linux: it has no sound, so nothing of it waits for a stuck sound server.
+    soundGate.empty(v);
     v.addEventListener('error', bad);
     if (typeof v.requestVideoFrameCallback === 'function') v.requestVideoFrameCallback(first);
     else v.addEventListener('timeupdate', () => v.currentTime > 0 && first());
@@ -199,10 +214,18 @@
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 640px;
-    height: 380px;
+    width: 760px;
+    height: 460px;
     translate: -50% -50%;
-    background: radial-gradient(closest-side, var(--scrim-strong) 58%, transparent);
+    /* Even under the card, then fading in steps, so no oval edge shows. */
+    background: radial-gradient(
+      closest-side,
+      var(--scrim-strong) 44%,
+      rgba(0, 0, 0, 0.52) 58%,
+      rgba(0, 0, 0, 0.27) 73%,
+      rgba(0, 0, 0, 0.09) 87%,
+      transparent
+    );
   }
   button {
     position: absolute;
@@ -214,13 +237,13 @@
     width: 28px;
     height: 28px;
     padding: 0;
-    background: var(--scrim-strong);
-    /* Forced colours draws this edge; otherwise it's invisible. */
-    border: 1px solid transparent;
+    /* As the Hide chat button over a player: seen on any picture and on the black bars. */
+    background: color-mix(in srgb, var(--elevated) 80%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
     border-radius: var(--r-control);
-    color: var(--on-video);
+    color: var(--text);
   }
   button:hover {
-    background: #000;
+    background: var(--elevated);
   }
 </style>
