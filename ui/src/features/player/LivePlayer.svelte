@@ -46,6 +46,7 @@
   import Shell from './Shell.svelte';
   import Stats from './Stats.svelte';
   import { rememberStats, statsWanted } from './statsPref';
+  import { graphLost } from './graphLost.svelte';
   import { useSound } from './sound.svelte';
   import { watchPip, copyText, openLink, pipFor, playerKeys } from './tools';
   import Volume from './Volume.svelte';
@@ -577,11 +578,14 @@
 >
   <!-- V108-F42 A press on a tile that is hushed only moves the sound here (TileView pick): the tile that has it pauses. -->
   <Shell bind:this={shell} {controls} {menu} press={!mini && !hushed && !(tile && tabs.soundElsewhere(tile.id))} pinned={!engine?.playing} onvolume={(s) => sound.step(s)}>
-    <video
-      bind:this={video}
-      playsinline
-      data-live-stream
-    ></video>
+    <!-- V118-23 -->
+    {#key graphLost.times}
+      <video
+        bind:this={video}
+        playsinline
+        data-live-stream
+      ></video>
+    {/key}
     {#if pip}<PipNotice name={whoName(tile.channel.login, tile.channel.name)} avatar={info?.avatar} />{/if}
     {#if engine?.choice === 'audio'}
       <div class="center">
