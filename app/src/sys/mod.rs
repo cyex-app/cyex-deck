@@ -6,7 +6,8 @@
 //! Wayland global hotkeys (`shortcuts`, L43), the GStreamer decoders on Linux (`media`, L81),
 //! WebKit's renderer on Linux (`render`, L123), whether the tray library loads (`indicator`,
 //! L136), the open-files limit (`limits`, L143), `--diagnose` and the start log (`diag`, L158),
-//! what programs we start inherit (`child_env`, V118-15).
+//! what programs we start inherit (`child_env`, V118-15), whether a downloaded one starts
+//! (`trial`, V119-02).
 //! The only module in the app allowed to use `unsafe`; every call is small and checked here. Callers never write `cfg`.
 #![allow(unsafe_code)]
 
@@ -34,6 +35,8 @@ pub mod process;
 pub mod render;
 pub mod shortcuts;
 pub mod thumb;
+#[cfg(target_os = "linux")]
+pub mod trial;
 pub mod usage;
 pub mod webview;
 pub mod workarea;

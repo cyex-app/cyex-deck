@@ -141,6 +141,8 @@ pub struct Probes {
 
 #[cfg(not(windows))]
 mod linux;
+#[cfg(any(not(windows), test))]
+mod tray_host;
 
 /// L52 The tray and toast-button answers come first and the portal's after, each in its own
 /// slot: a slow portal (D-Bus activation at login) can't hold up the tray or the toasts.
@@ -171,36 +173,37 @@ fn probes(wait: Duration) -> Option<Probes> {
 #[cfg(not(windows))]
 static TRAY_LATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// L72 Linux with no tray at start: waits for a tray watcher, then runs `up` on the main
-/// thread (it builds the icon; true = up, no more waiting). The flags then read tray = yes
-/// and every page hears `platform:changed`.
+/// L72 V119-03 Linux: follows the tray for the whole run. `there` is what the start found;
+/// `changed` runs on the main thread each time the tray comes or goes and returns whether the
+/// icon is up. The flags then follow and every page hears `platform:changed`.
 #[cfg(not(windows))]
-pub fn when_tray_comes(app: &tauri::AppHandle, up: fn(&tauri::AppHandle) -> bool) {
+pub fn watch_tray(app: &tauri::AppHandle, there: bool, changed: fn(&tauri::AppHandle, bool) -> bool) {
     use tauri::Emitter;
-    let app = app.clone();
-    linux::on_watcher(move || {
-        TRAY_LATE.store(true, std::sync::atomic::Ordering::Relaxed);
+    use tray_host::Act;
+    let (app, asked) = (app.clone(), app.clone());
+    let window = move || crate::windows::away_and_hidden(&asked);
+    linux::follow_tray(there, window, move |act| {
+        if act == Act::ShowWindow {
+            eprintln!("tray: gone, so the window comes back");
+            let main = app.clone();
+            let _ = app.run_on_main_thread(move || crate::windows::back_from_tray(&main));
+            return;
+        }
+        let came = act == Act::Came;
+        eprintln!("tray: {}", if came { "there" } else { "gone" });
+        if came {
+            TRAY_LATE.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         let (tx, rx) = std::sync::mpsc::channel();
         let main = app.clone();
         let queued = app.run_on_main_thread(move || {
-            let _ = tx.send(up(&main));
+            let _ = tx.send(changed(&main, came));
         });
-        if queued.is_err() {
-            return true;
-        }
         // No answer: the app is closing.
-        let built = rx.recv().unwrap_or(true);
-        if built {
+        if queued.is_ok() && rx.recv().is_ok() {
             let _ = app.emit("platform:changed", shown_tray(Platform::current(Duration::ZERO)));
         }
-        built
     });
-}
-
-/// L72 A NameOwnerChanged that hands the tray watcher name to someone.
-#[cfg(any(not(windows), test))]
-fn watcher_appeared(name: &str, new_owner: &str) -> bool {
-    name == "org.kde.StatusNotifierWatcher" && !new_owner.is_empty()
 }
 
 /// L52 One answer a probe thread fills in once; an ask waits for it up to its limit. L9 One
@@ -388,14 +391,6 @@ mod tests {
         std::thread::sleep(Duration::from_millis(20));
         s.put((true, false));
         assert_eq!(t.join().unwrap(), Some((true, false)));
-    }
-
-    #[test]
-    fn l72_only_a_new_watcher_owner_counts() {
-        assert!(watcher_appeared("org.kde.StatusNotifierWatcher", ":1.80"));
-        // The watcher went away (screen locked).
-        assert!(!watcher_appeared("org.kde.StatusNotifierWatcher", ""));
-        assert!(!watcher_appeared("org.kde.StatusNotifierItem-1-1", ":1.80"));
     }
 
     #[test]

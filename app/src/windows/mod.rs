@@ -163,6 +163,25 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
+/// V119-03 The tray that held the hidden window is gone: the window shows again, without asking
+/// for the focus.
+#[cfg(not(windows))]
+pub fn back_from_tray(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        set_low_memory(app, MAIN, false);
+        crate::miner::idle::on_visibility(app);
+    }
+}
+
+/// V119-03 Whether the session is locked or asleep, and whether the main window is hidden.
+#[cfg(not(windows))]
+pub fn away_and_hidden(app: &AppHandle) -> (bool, bool) {
+    let hidden = app.get_webview_window(MAIN).is_some_and(|w| !w.is_visible().unwrap_or(true));
+    (paint::session_away(app), hidden)
+}
+
 /// S2 global hotkey: brings the app up, or puts it away when it's already in front.
 pub fn toggle_main(app: &AppHandle) {
     let Some(w) = app.get_webview_window(MAIN) else { return };

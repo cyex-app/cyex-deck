@@ -35,28 +35,40 @@ pub fn is_up() -> bool {
 }
 
 /// L34 Without a tray watcher (GNOME) no icon is made. On Linux a failed icon isn't fatal
-/// either; the app just has no tray that run. Windows as before. L72 Linux: a watcher that
-/// comes later (GNOME's tray host after login or an unlock) still gets the icon.
+/// either; the app just has no tray that run. Windows as before. L72 V119-03 Linux: a tray that
+/// comes later (GNOME's tray host after login or an unlock) still gets the icon, and one that
+/// goes away counts as gone.
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
     // L136 Without the tray library building the icon aborts the app (libappindicator-sys).
     if !crate::sys::indicator::loads() {
         eprintln!("tray: no appindicator library, so no tray icon");
         return Ok(());
     }
-    if !crate::platform::tray_possible() {
-        #[cfg(not(windows))]
-        crate::platform::when_tray_comes(app, |app| {
-            let up = is_up() || build(app).is_ok();
-            UP.store(up, Ordering::Relaxed);
-            up
-        });
-        return Ok(());
-    }
-    let built = build(app);
-    if built.is_ok() {
-        UP.store(true, Ordering::Relaxed);
+    let there = crate::platform::tray_possible();
+    let built = if there { build(app) } else { Ok(()) };
+    UP.store(there && built.is_ok(), Ordering::Relaxed);
+    #[cfg(not(windows))]
+    {
+        BUILT.store(is_up(), Ordering::Relaxed);
+        crate::platform::watch_tray(app, there, changed);
     }
     if cfg!(windows) { built } else { Ok(()) }
+}
+
+/// V119-03 The icon exists. Once made it stays: the tray library registers it with the next host.
+#[cfg(not(windows))]
+static BUILT: AtomicBool = AtomicBool::new(false);
+
+/// V119-03 The tray came (the icon is made if there is none yet) or went. Main thread. Returns
+/// whether the icon is up.
+#[cfg(not(windows))]
+fn changed(app: &AppHandle, there: bool) -> bool {
+    let up = there && (BUILT.load(Ordering::Relaxed) || build(app).is_ok());
+    if up {
+        BUILT.store(true, Ordering::Relaxed);
+    }
+    UP.store(up, Ordering::Relaxed);
+    up
 }
 
 fn build(app: &AppHandle) -> tauri::Result<()> {

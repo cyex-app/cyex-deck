@@ -11,7 +11,30 @@ mod imp;
 pub use imp::{asked, first_load_done, log_start, run, single_instance, start_failed, watch_first_load};
 /// V116-42 The `--diagnose` text for the debug report.
 #[cfg(not(windows))]
-pub use imp::{logs_dir, text};
+pub use imp::{logs_dir, note, text};
+
+/// V119-02 Prints the version and ends, before anything is opened: the updater starts a
+/// downloaded AppImage with it before that replaces the working one.
+#[cfg(any(not(windows), test))]
+pub const VERSION_FLAG: &str = "--version";
+
+/// V119-02 Whether `args` (without the program's name) ask for the version and nothing else.
+#[cfg(any(not(windows), test))]
+fn wants_version(args: &[String]) -> bool {
+    matches!(args, [a] if a == VERSION_FLAG)
+}
+
+/// V119-02 Linux: asked for with `--version`. Windows, which has no console here: never.
+pub fn version_asked() -> bool {
+    #[cfg(windows)]
+    {
+        false
+    }
+    #[cfg(not(windows))]
+    {
+        wants_version(&std::env::args().skip(1).collect::<Vec<_>>())
+    }
+}
 
 /// The elements video needs, in the order the report lists them; `true` when a missing one
 /// breaks playback.
@@ -129,6 +152,15 @@ pub fn failure_line(what: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v119_02_only_the_flag_alone_asks_for_the_version() {
+        let args = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert!(wants_version(&args(&["--version"])));
+        for other in [&[][..], &["--diagnose"], &["--version", "x"], &["x", "--version"], &["--versions"]] {
+            assert!(!wants_version(&args(other)), "{other:?}");
+        }
+    }
 
     #[test]
     fn kinds() {
