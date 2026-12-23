@@ -39,6 +39,33 @@ export interface StallFacts {
   level: string;
   dropped: { dropped: number; total: number } | null;
   lowLatency: boolean;
+  /** V118-52 What hls.js was doing (`loaderFacts`). */
+  loader?: string;
+}
+
+/** V118-52 hls.js at a stall: its state, the segment it's on (number, KB that came, ms to the first
+ *  byte, age of the request) and the source buffers still busy with an append. A Linux tester's
+ *  picture stood 14 s five times while the playlist went on: whether a request hung or an append
+ *  never ended wasn't in the log. Reads hls.js's insides: '?' when they changed. No addresses. */
+export function loaderFacts(hls: unknown, now: number): string {
+  type Frag = { sn?: number | string; cc?: number; stats?: { loaded?: number; loading?: { start?: number; first?: number } } };
+  type Insides = { streamController?: { state?: string; fragCurrent?: Frag | null }; bufferController?: { tracks?: Record<string, { buffer?: { updating?: boolean } } | undefined> } };
+  try {
+    const { streamController: sc, bufferController: bc } = (hls ?? {}) as Insides;
+    if (typeof sc?.state !== 'string') return '?';
+    const out = [sc.state];
+    const f = sc.fragCurrent;
+    if (f) {
+      const { start = 0, first = 0 } = f.stats?.loading ?? {};
+      out.push(`sn=${f.sn} cc=${f.cc} kb=${Math.round((f.stats?.loaded ?? 0) / 1024)}`);
+      if (start) out.push(`fb=${first ? Math.round(first - start) : '-'} age=${((now - start) / 1000).toFixed(1)}s`);
+    }
+    const busy = Object.entries(bc?.tracks ?? {}).filter(([, t]) => t?.buffer?.updating).map(([k]) => k);
+    if (busy.length) out.push(`busy=${busy.join('+')}`);
+    return out.join(' ');
+  } catch {
+    return '?';
+  }
 }
 
 const MEDIA_ERRORS = ['', 'aborted', 'network', 'decode', 'not supported'];
@@ -50,7 +77,7 @@ export function stallLine(f: StallFacts): string {
   const dropped = f.dropped ? ` dropped=${f.dropped.dropped}/${f.dropped.total}` : '';
   return (
     `stall ${f.step} try=${f.tries} ready=${f.readyState} net=${f.networkState} pos=${f.pos.toFixed(1)} buffered=${f.ahead.toFixed(1)}s ` +
-    `playlist+${grew} level=${f.level || '?'} ll=${f.lowLatency ? 'on' : 'off'}${dropped}${err}${f.hls ? ` hls=${f.hls}` : ''}`
+    `playlist+${grew} level=${f.level || '?'} ll=${f.lowLatency ? 'on' : 'off'}${dropped}${f.loader ? ` loader=${f.loader}` : ''}${err}${f.hls ? ` hls=${f.hls}` : ''}`
   ).slice(0, 600);
 }
 

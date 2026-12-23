@@ -51,7 +51,7 @@ import { type Bus, freeAppended } from './spent';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
 import { hlsAnchor } from './hlsAnchor';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
-import { rung, stallLine, stallReason, type Rung } from './stallLadder';
+import { loaderFacts, rung, stallLine, stallReason, type Rung } from './stallLadder';
 import { playerIpc } from '../../ipc/player';
 import { type Owed, owePlay, oweToggle } from './soundGate';
 import { type GateChange, soundGate } from './soundGate.svelte';
@@ -270,8 +270,9 @@ export class Engine {
         this.st = landed(this.st);
       },
       pause: () => {
-        this.stallLog.cancel();
         this.onPause();
+        // V118-52 The stall watchdog's own pause (its jump to live) goes on counting.
+        if (!this.stalled || isPaused(this.st)) this.stallLog.cancel();
       },
       waiting: () => {
         // V108-LL6 Ran dry while steering (not a seek): keep more spare on this stream.
@@ -288,7 +289,7 @@ export class Engine {
       },
       // V116-17 Seeks (ours, hls.js's nudges and hole skips) are no play.
       seeking: () => {
-        this.stallLog.cancel();
+        this.stallLog.seek(performance.now(), this.stalled);
         this.watch.seeking();
       },
       seeked: () => {
@@ -698,7 +699,7 @@ export class Engine {
     this.played = false;
     this.loadAt = performance.now();
     this.endSn = null;
-    this.stallLog.cancel();
+    if (!this.stalled) this.stallLog.cancel();
     const Hls = await loadHls();
     // rd-2 A newer load (or start) came meanwhile: it makes the instance, or two would load.
     if (this.session !== session || n !== this.loads || this.gone) return;
@@ -979,8 +980,10 @@ export class Engine {
   /** V116-17 hls.js moved the play head itself (nudge, hole skip) or reported a stall. */
   private watchError(Hls: typeof HlsType, d: ErrorData): void {
     const E = Hls.ErrorDetails;
-    if (d.details === E.BUFFER_NUDGE_ON_STALL || d.details === E.BUFFER_SEEK_OVER_HOLE) this.watch.nudged(this.video.currentTime, performance.now());
-    else if (d.details === E.BUFFER_STALLED_ERROR) this.watch.counts.stalls++;
+    if (d.details === E.BUFFER_NUDGE_ON_STALL || d.details === E.BUFFER_SEEK_OVER_HOLE) {
+      this.watch.nudged(this.video.currentTime, performance.now());
+      this.stallLog.skipped(performance.now());
+    } else if (d.details === E.BUFFER_STALLED_ERROR) this.watch.counts.stalls++;
   }
 
   /** V116-17 Frames shown so far (decoded minus dropped), read once per check while this player
@@ -1326,6 +1329,7 @@ export class Engine {
       level: lv ? `${lv.height}p ${lv.videoCodec ?? ''}`.trim() : '',
       dropped: q ? { dropped: q.droppedVideoFrames, total: q.totalVideoFrames } : null,
       lowLatency: this.lowLatency,
+      loader: loaderFacts(hls, performance.now()),
     });
     void playerIpc.log(line).catch(() => {});
   }
