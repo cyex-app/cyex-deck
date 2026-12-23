@@ -155,7 +155,6 @@
     color: var(--accent-text);
   }
   .neutral button.on {
-    box-shadow: 0 0 0 1px var(--border-strong);
     background: var(--surface-hover);
     color: var(--text);
   }

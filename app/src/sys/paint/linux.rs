@@ -59,6 +59,11 @@ pub fn on_process_failed(webview: &tauri::Webview, f: impl Fn(Failure, i32, i32)
 
 /// The web engine, for the log.
 pub const ENGINE: &str = "WebKit";
+/// V118-22 Not used on Linux: only WebView2's end restarts the app.
+pub fn shutting_down() -> bool {
+    false
+}
+
 /// V118-10 Not used on Linux: `watch_process` restarts the web process there.
 pub async fn end_browser(_window: &tauri::WebviewWindow) {}
 

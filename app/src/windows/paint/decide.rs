@@ -12,6 +12,9 @@ pub const RELOAD_GAP: Duration = Duration::from_secs(120);
 pub(super) const LOAD_GRACE: Duration = Duration::from_secs(10);
 /// L133 No frame and no answer to a script for this long while it should paint: the page hangs.
 pub const HUNG: Duration = Duration::from_secs(10);
+/// V118-22 The same on Windows, where a page read back from the disk (after hibernation, on a
+/// full machine) isn't told apart from a hung one: ending a healthy page costs more than waiting.
+pub const WINDOWS_HUNG: Duration = Duration::from_secs(25);
 
 /// What the watchdog does now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -219,7 +222,7 @@ pub(super) fn skipped_reload(nudges: &mut RateLimit, at: Instant) -> Step {
 /// V118-10 A page that didn't answer, was restarted and never drew a frame since: its process
 /// isn't the problem (WebView2's browser process may hang), so the app starts again.
 pub(super) fn restart_app(tries: u32, p: &Page, g: &Gate, now: Instant) -> bool {
-    tries > 0 && hung(p, g, now, HUNG)
+    tries > 0 && hung(p, g, now, WINDOWS_HUNG)
 }
 
 /// At most one go per `gap`.
@@ -286,8 +289,8 @@ mod tests {
         let t0 = Instant::now();
         let p = page(t0, None, None);
         assert!(!restart_app(0, &p, &shown(), t0 + secs(60)));
-        assert!(!restart_app(1, &p, &shown(), t0 + secs(9)));
-        assert!(restart_app(1, &p, &shown(), t0 + secs(10)));
+        assert!(!restart_app(1, &p, &shown(), t0 + secs(24)));
+        assert!(restart_app(1, &p, &shown(), t0 + secs(25)));
         // The page answers scripts: it is alive, a nudge or reload is its way back.
         assert!(!restart_app(1, &page(t0, Some(5), None), &shown(), t0 + secs(10)));
         let minimized = Gate { minimized: true, ..shown() };
