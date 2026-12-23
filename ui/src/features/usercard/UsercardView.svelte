@@ -247,11 +247,6 @@
       {/if}
       {#if !isChannel && !isSelf}
         <Actions {profile} {channel} />
-      {/if}
-      {#if !isSelf}
-        <IgnoreHighlights {profile} />
-      {/if}
-      {#if !isChannel && !isSelf}
         {#if modAccount}
           <ModBar
             {profile}
@@ -262,6 +257,9 @@
             is={standingOf(last?.sender?.badges)}
           />
         {/if}
+      {:else if !isSelf}
+        <!-- The streamer in their own chat: no buttons, but their mentions can be ignored too. -->
+        <div class="tick"><IgnoreHighlights {profile} /></div>
       {/if}
     </div>
 
@@ -351,6 +349,10 @@
      is sized so this part always fits; only the logs and an open role list scroll. */
   .top {
     flex: none;
+  }
+  .tick {
+    display: flex;
+    padding: 0 14px 8px;
   }
   .data {
     display: flex;

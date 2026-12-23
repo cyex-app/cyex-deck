@@ -15,12 +15,11 @@
   import PeopleList from './PeopleList.svelte';
 
   const h = $derived(settings.v.highlights);
-  // The newest first, like the block list. A blank row an older version left isn't a person.
+  // A blank row an older version left isn't a person.
   const people = $derived<Person[]>(
     h.never
       .filter(Boolean)
-      .map((login) => ({ key: login, id: h.neverIds[login] ?? null, login, name: login }))
-      .reverse(),
+      .map((login) => ({ key: login, id: h.neverIds[login] ?? null, login, name: login })),
   );
 
   let text = $state('');

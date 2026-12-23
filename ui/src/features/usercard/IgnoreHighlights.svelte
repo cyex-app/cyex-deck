@@ -22,9 +22,12 @@
 </div>
 
 <style>
+  /* As tall as the small buttons beside it, and never broken in two. */
   .ignore {
-    display: flex;
-    padding: 2px 14px 10px;
-    font-size: 0.82rem;
+    display: inline-flex;
+    align-items: center;
+    height: 27px;
+    font-size: 0.8rem;
+    white-space: nowrap;
   }
 </style>

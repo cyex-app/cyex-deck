@@ -12,16 +12,18 @@
     disabled?: boolean;
     /** A taller invisible hit area (28 px) for a small link; the look and layout stay. */
     hit?: boolean;
+    /** It shows or folds something: whether that is open now (aria-expanded). */
+    expanded?: boolean;
     type?: 'button' | 'submit';
     onclick?: (e: MouseEvent) => void;
     children: Snippet;
   }
 
-  let { variant = 'secondary', small = false, icon, disabled = false, hit = false, type = 'button', onclick, children }: Props =
+  let { variant = 'secondary', small = false, icon, disabled = false, hit = false, expanded, type = 'button', onclick, children }: Props =
     $props();
 </script>
 
-<button class="btn {variant}" class:small class:hit {type} {disabled} {onclick}>
+<button class="btn {variant}" class:small class:hit {type} {disabled} aria-expanded={expanded} {onclick}>
   {#if icon}<Icon name={icon} size={small ? 14 : 15} />{/if}
   <span class="cap">{@render children()}</span>
 </button>

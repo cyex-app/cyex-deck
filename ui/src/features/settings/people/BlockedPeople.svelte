@@ -126,7 +126,9 @@
     <EmptyState align="start" icon="user" text="Nobody. Block someone from their usercard, their name’s menu or with /block." />
   {/if}
   {#if list?.length && !needs}
-    <PeopleList {people} label="blocked people" action="Unblock" {busy} onaction={(p) => void unblock(p)} />
+    {#key id}
+      <PeopleList {people} label="blocked people" action="Unblock" {busy} onaction={(p) => void unblock(p)} />
+    {/key}
   {/if}
 {/if}
 

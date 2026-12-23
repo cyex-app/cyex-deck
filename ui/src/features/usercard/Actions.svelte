@@ -1,5 +1,6 @@
 <!-- 1.36 The usercard's buttons: whisper (1.26), your own (S1), then block (F2) and hide
-     (C28). They run in the card's chat, so that chat has to be open. -->
+     (C28), and the Ignore highlights tick (V118-30, V118-33), which goes to a second line only when the
+     card is too narrow. The buttons run in the card's chat, so that chat has to be open. -->
 <script lang="ts">
   import Button from '../../components/Button.svelte';
   import type { MenuContext } from '../../ipc/bindings/MenuContext';
@@ -8,6 +9,7 @@
   import { accounts } from '../../lib/accounts.svelte';
   import { settings } from '../../lib/settings.svelte';
   import { toast } from '../../lib/toast.svelte';
+  import IgnoreHighlights from './IgnoreHighlights.svelte';
   import { FAIL } from './notices';
   import { openMenu } from '../../components/menu.svelte';
   import { userMenus } from '../chat/menus.svelte';
@@ -126,6 +128,7 @@
       </Button>
     </span>
   {/if}
+  <IgnoreHighlights {profile} />
 </div>
 
 <style>
