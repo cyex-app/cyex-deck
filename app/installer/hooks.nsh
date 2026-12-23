@@ -5,15 +5,52 @@
 ; place, so __FILEDIR__ is app\installer. Keep PRIVACY.md plain ASCII: the page shows it as text.
 !define CYEX_PRIVACY "${__FILEDIR__}\..\..\PRIVACY.md"
 
+; Captions: the recogniser is a program of its own beside the app. The app works only with the one
+; of its own version, so the two are always written together.
+!define CAPTIONWORKER "cyex-caption-worker.exe"
+
+; Takes the old one away. It ends by itself within a moment of the app; until then the file is locked.
+!macro CyexFreeWorker
+  StrCpy $0 0
+  ${While} ${FileExists} "$INSTDIR\${CAPTIONWORKER}"
+    Delete "$INSTDIR\${CAPTIONWORKER}"
+    IntOp $0 $0 + 1
+    ${If} $0 > 50
+      ${Break}
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\${CAPTIONWORKER}"
+      Sleep 100
+    ${EndIf}
+  ${EndWhile}
+!macroend
+
+; The downloaded caption models go with the app: they are hundreds of MB and can be had again.
+; Settings stay. The folder is paths.rs' (CYEX_DATA_DIR for tests).
+!macro CyexModelsDelete
+  ReadEnvStr $1 CYEX_DATA_DIR
+  ${If} $1 != ""
+    RMDir /r "$1\local\captions"
+  ${Else}
+    ReadEnvStr $1 LOCALAPPDATA
+    ${If} $1 != ""
+      RMDir /r "$1\cyex-deck\captions"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   ; Runs before any file is written. Copying a running exe works.
   ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
     CopyFiles /SILENT "$INSTDIR\${MAINBINARYNAME}.exe" "$INSTDIR\${MAINBINARYNAME}.exe.old"
   ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\${CAPTIONWORKER}"
+    CopyFiles /SILENT "$INSTDIR\${CAPTIONWORKER}" "$INSTDIR\${CAPTIONWORKER}.old"
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
   Delete "$INSTDIR\${MAINBINARYNAME}.exe.old"
+  Delete "$INSTDIR\${CAPTIONWORKER}.old"
   !insertmacro CyexServicesWrite
 !macroend
 
@@ -23,6 +60,11 @@ Function .onInstFailed
   ${If} ${FileExists} "$INSTDIR\cyex-deck.exe.old"
     Delete "$INSTDIR\cyex-deck.exe"
     Rename "$INSTDIR\cyex-deck.exe.old" "$INSTDIR\cyex-deck.exe"
+    ; From a version without captions there is none to put back, and the new one doesn't fit.
+    Delete "$INSTDIR\${CAPTIONWORKER}"
+    ${If} ${FileExists} "$INSTDIR\${CAPTIONWORKER}.old"
+      Rename "$INSTDIR\${CAPTIONWORKER}.old" "$INSTDIR\${CAPTIONWORKER}"
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 
@@ -45,6 +87,7 @@ FunctionEnd
           MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "cyex deck is open. Close it, then click Retry." IDRETRY cyex_check_${CyexID}
           ; Nothing was written yet: the safety copy isn't needed.
           Delete "$INSTDIR\${MAINBINARYNAME}.exe.old"
+          Delete "$INSTDIR\${CAPTIONWORKER}.old"
           Abort "cyex deck is still open. Nothing was changed."
         ${EndIf}
       ${EndIf}

@@ -20,6 +20,11 @@ pub const MAX_TEXT: usize = 4 * 1024;
 pub const MAX_PACK: usize = 64;
 pub const MAX_LANG: usize = 8;
 
+/// This build's version. The worker names it first, and the app works only with its own: the two
+/// are one release, and the frames may change with any.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAX_VERSION: usize = 32;
+
 const K_OPEN: u8 = 1;
 const K_AUDIO: u8 = 2;
 const K_CLOSE: u8 = 3;
@@ -54,8 +59,8 @@ pub enum ToWorker {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum FromWorker {
-    /// Started; nothing is loaded yet.
-    Ready,
+    /// Started; nothing is loaded yet. Always the first frame.
+    Ready { version: String },
     Opened { session: SessionId, result: Result<(), OpenError> },
     Event(CaptionEvent),
     /// A line in English. Same cue and revision as the original it stands for, which isn't sent.
@@ -207,11 +212,24 @@ impl ToWorker {
 }
 
 impl FromWorker {
+    /// What this build's worker says first.
+    pub fn ready() -> Self {
+        Self::Ready { version: VERSION.to_owned() }
+    }
+
+    /// Whether a worker that starts with this frame belongs to this build.
+    pub fn is_ours(&self) -> bool {
+        matches!(self, Self::Ready { version } if version == VERSION)
+    }
+
     pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
         let start = out.len();
         put_u32(out, 0);
         match self {
-            Self::Ready => out.push(K_READY),
+            Self::Ready { version } => {
+                out.push(K_READY);
+                put_str(out, clip(version, MAX_VERSION));
+            }
             Self::Opened { session, result } => {
                 out.push(K_OPENED);
                 put_u64(out, session.0);
@@ -250,7 +268,7 @@ impl FromWorker {
     pub fn decode(b: &[u8]) -> Result<Self, WireError> {
         let mut r = Cursor(b);
         let m = match r.u8()? {
-            K_READY => Self::Ready,
+            K_READY => Self::Ready { version: r.str(MAX_VERSION)? },
             K_OPENED => {
                 let session = SessionId(r.u64()?);
                 let result = match r.u8()? {
@@ -407,7 +425,7 @@ mod tests {
     #[test]
     fn round_trip_from_worker() {
         let msgs = [
-            FromWorker::Ready,
+            FromWorker::ready(),
             FromWorker::Opened { session: SessionId(1), result: Ok(()) },
             FromWorker::Opened { session: SessionId(1), result: Err(OpenError::NoModel) },
             FromWorker::Opened { session: SessionId(1), result: Err(OpenError::Failed) },
@@ -475,12 +493,12 @@ mod tests {
     #[test]
     fn several_frames_in_one_stream() {
         let mut v = Vec::new();
-        FromWorker::Ready.encode(&mut v).unwrap();
+        FromWorker::ready().encode(&mut v).unwrap();
         FromWorker::Opened { session: SessionId(9), result: Ok(()) }.encode(&mut v).unwrap();
         let mut r = &v[..];
         let mut buf = Vec::new();
         assert!(read_frame(&mut r, &mut buf).unwrap());
-        assert_eq!(FromWorker::decode(&buf).unwrap(), FromWorker::Ready);
+        assert_eq!(FromWorker::decode(&buf).unwrap(), FromWorker::ready());
         assert!(read_frame(&mut r, &mut buf).unwrap());
         assert!(matches!(FromWorker::decode(&buf).unwrap(), FromWorker::Opened { .. }));
         assert!(!read_frame(&mut r, &mut buf).unwrap(), "clean end");

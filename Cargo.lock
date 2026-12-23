@@ -790,6 +790,7 @@ dependencies = [
  "cyex-captions",
  "cyex-translate",
  "sha2 0.10.9",
+ "tauri-winres",
 ]
 
 [[package]]

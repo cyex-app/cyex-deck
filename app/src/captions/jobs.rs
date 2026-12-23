@@ -228,6 +228,7 @@ async fn run(app: AppHandle, root: Root) {
         .await;
         match end {
             Ok(()) => {
+                super::texts::put(&app, &root);
                 jobs().list.retain(|j| j.shown.key != key);
                 super::installed(&app);
                 changed(&app);

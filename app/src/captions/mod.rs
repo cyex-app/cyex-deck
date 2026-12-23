@@ -14,6 +14,7 @@ mod jobs;
 mod offer;
 mod registry;
 mod store;
+mod texts;
 mod worker;
 
 use std::path::Path;
@@ -40,6 +41,32 @@ use store::Model;
 static USED: AtomicBool = AtomicBool::new(false);
 /// For the worker's threads, which have none: set with it.
 static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// The recogniser beside the app is another version's (an update that stopped half-way). Captions
+/// are gone until the app starts again.
+static FOREIGN: AtomicBool = AtomicBool::new(false);
+
+/// Ends every session and takes CC away in all windows.
+fn foreign() {
+    eprintln!("captions: the recogniser isn't this version's, captions stay off");
+    FOREIGN.store(true, Ordering::Relaxed);
+    let ids = {
+        let mut s = lock();
+        let ids = s.reg.ids();
+        for id in &ids {
+            if let Some(e) = s.reg.get_mut(*id) {
+                e.failed = true;
+            }
+        }
+        ids
+    };
+    for id in ids {
+        send_status(id, &Status::Unavailable { reason: "failed" });
+    }
+    if let Some(app) = APP.get() {
+        jobs::changed(app);
+    }
+}
 
 pub enum Msg {
     Wake,
@@ -198,7 +225,8 @@ pub struct Available {
 /// What this build can caption: the worker exe has to be there and, per language, every pinned
 /// file of a pack or a host to get it from. Looks for files only (no hashing, no request).
 pub fn available() -> Available {
-    let Some(root) = worker::exe().is_some_and(|p| p.is_file()).then(store::root).flatten() else {
+    let here = !FOREIGN.load(Ordering::Relaxed) && worker::exe().is_some_and(|p| p.is_file());
+    let Some(root) = here.then(store::root).flatten() else {
         return Available::default();
     };
     let test = store::test_build();
@@ -217,6 +245,11 @@ pub fn available() -> Available {
         languages,
         translate,
     }
+}
+
+/// Whether this build can caption at all (`Platform::captions`): no CC, menu entry or setting else.
+pub fn possible() -> bool {
+    available().on_device
 }
 
 fn tier(app: &AppHandle) -> Tier {
@@ -382,6 +415,19 @@ pub fn visible(window: &str, session: u32, shown: bool) {
     };
     if let Some(e) = held {
         deliver_event(session, &e);
+    }
+}
+
+/// A window's page is gone without a word: closed, or about to load again. Cheap without captions.
+pub fn window_gone(window: &str) {
+    if !USED.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut s = lock();
+    if s.reg.remove_window(window)
+        && let Some(tx) = &s.manager
+    {
+        let _ = tx.try_send(Msg::Wake);
     }
 }
 

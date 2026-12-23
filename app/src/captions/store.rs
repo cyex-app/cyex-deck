@@ -124,6 +124,9 @@ pub fn sweep(root: &Root, files: &[FileSpec], busy: &BTreeSet<String>, age: Dura
         return true;
     }
     let keep = needed(&root.path);
+    if keep.is_empty() {
+        super::texts::clear(root);
+    }
     let old = |p: &Path| {
         let changed = p.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
         changed.elapsed().unwrap_or_default() >= age

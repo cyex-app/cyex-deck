@@ -48,6 +48,8 @@ pub struct Platform {
     /// stacks older than GStreamer 1.24 / WebKitGTK 2.52 (the AppImage's): the setting hides and
     /// streams play as with it off (`sys::media::low_latency_works`).
     pub low_latency: bool,
+    /// Captions: the recogniser is beside the app, and there is a model or a host to get one from.
+    pub captions: bool,
 }
 
 impl Platform {
@@ -66,6 +68,7 @@ impl Platform {
             low_memory: true,
             view_transitions: true,
             low_latency: true,
+            captions: true,
         }
     }
 
@@ -89,6 +92,7 @@ impl Platform {
             // renderer off (L124), and none ran with a GPU on 2.50.
             view_transitions: false,
             low_latency: true,
+            captions: true,
         }
     }
 
@@ -110,7 +114,7 @@ impl Platform {
         #[cfg(windows)]
         {
             let _ = wait;
-            Platform::windows()
+            Platform { captions: crate::captions::possible(), ..Platform::windows() }
         }
         #[cfg(not(windows))]
         {
@@ -120,7 +124,7 @@ impl Platform {
                 var("WAYLAND_DISPLAY").as_deref(),
                 var("GDK_BACKEND").as_deref(),
             );
-            Platform { low_latency: crate::sys::media::low_latency_works(), ..p.with_probes(probes(wait)) }
+            Platform { low_latency: crate::sys::media::low_latency_works(), captions: crate::captions::possible(), ..p.with_probes(probes(wait)) }
         }
     }
 }
@@ -291,6 +295,7 @@ mod tests {
                 && p.low_memory
                 && p.view_transitions
                 && p.low_latency
+                && p.captions
         );
     }
 

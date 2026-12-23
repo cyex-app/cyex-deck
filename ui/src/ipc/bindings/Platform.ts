@@ -50,4 +50,8 @@ viewTransitions: boolean,
  * stacks older than GStreamer 1.24 / WebKitGTK 2.52 (the AppImage's): the setting hides and
  * streams play as with it off (`sys::media::low_latency_works`).
  */
-lowLatency: boolean, };
+lowLatency: boolean, 
+/**
+ * Captions: the recogniser is beside the app, and there is a model or a host to get one from.
+ */
+captions: boolean, };

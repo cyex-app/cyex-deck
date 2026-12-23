@@ -1,5 +1,5 @@
 {
-  "about": "Files the app downloads from <base>/<sha256>. Upload only what a pack with \"shippable\": true needs.",
+  "about": "Files the app downloads from <base>/<sha256>. Upload only what a pack with \"shippable\": true needs, and its \"texts\" from ui/public/licences.",
   "files": [
     {
       "path": "dl/silero_vad.onnx",
@@ -190,7 +190,11 @@
         "en"
       ],
       "licence": "CC-BY-4.0",
-      "shippable": true
+      "shippable": true,
+      "texts": [
+        "CC-BY-4.0.txt",
+        "about-en-fastconformer-multi-480.txt"
+      ]
     },
     {
       "accurate": false,
@@ -209,7 +213,11 @@
         "es"
       ],
       "licence": "CC-BY-4.0",
-      "shippable": true
+      "shippable": true,
+      "texts": [
+        "CC-BY-4.0.txt",
+        "about-es-fastconformer-1424.txt"
+      ]
     },
     {
       "accurate": false,
@@ -227,7 +235,11 @@
         "fr"
       ],
       "licence": "Apache-2.0",
-      "shippable": true
+      "shippable": true,
+      "texts": [
+        "Apache-2.0.txt",
+        "about-fr-zipformer-2023-04-14.txt"
+      ]
     },
     {
       "accurate": true,
@@ -244,7 +256,11 @@
         "fr"
       ],
       "licence": "OpenMDW-1.1",
-      "shippable": true
+      "shippable": false,
+      "texts": [
+        "OpenMDW-1.1.txt",
+        "about-nemotron-3.5-560.txt"
+      ]
     }
   ],
   "shared": [
@@ -258,6 +274,14 @@
     "a01f09f095921f3c920d4ab9034d91a8517970741eac6e818fbb8385ce921a3f",
     "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
   ],
+  "sharedTexts": [
+    "Apache-2.0.txt",
+    "about-shared.txt",
+    "onnxruntime-third-party.txt",
+    "onnxruntime.txt",
+    "sherpa-onnx.txt",
+    "silero-vad.txt"
+  ],
   "translations": [
     {
       "files": [
@@ -265,7 +289,12 @@
       ],
       "from": "es",
       "id": "spa-eng",
-      "shippable": false
+      "shippable": false,
+      "texts": [
+        "Apache-2.0.txt",
+        "CC-BY-4.0.txt",
+        "about-spa-eng.txt"
+      ]
     },
     {
       "files": [
@@ -273,7 +302,12 @@
       ],
       "from": "fr",
       "id": "fra-eng",
-      "shippable": false
+      "shippable": false,
+      "texts": [
+        "Apache-2.0.txt",
+        "CC-BY-4.0.txt",
+        "about-fra-eng.txt"
+      ]
     }
   ]
 }

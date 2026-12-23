@@ -48,6 +48,13 @@ pub enum Error {
     Cancelled,
 }
 
+/// The one switch for the translation. `true`: release builds offer English and hand the packs out.
+/// `false`: a release build has no "Show: English" at all (test builds keep it).
+///
+/// The owner decides: the models say Apache-2.0, their training data CC BY-NC-SA 4.0 (2026/12/22).
+/// After a change run the manifest test once (docs/captions/release.md).
+pub const SHIPPED: bool = false;
+
 /// A model file the engine is tested with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PackInfo {
@@ -60,7 +67,6 @@ pub struct PackInfo {
     /// SHA-256 of the whole file, lower-case hex.
     pub sha256: &'static str,
     /// Whether the licence allows us to hand it out. Release builds leave the others alone.
-    /// OPUS-MT: the model says Apache-2.0, its training data CC BY-NC-SA 4.0. Open (2026/12/22).
     pub shippable: bool,
 }
 
@@ -82,7 +88,7 @@ pub const PACKS: [PackInfo; 2] = [
         file: "spa-eng.pack",
         size: 18_669_284,
         sha256: "80ad4cdc203a5bbcfbf262744b243bb1b88e2793061c8c1cb89352ab8f08bee1",
-        shippable: false,
+        shippable: SHIPPED,
     },
     PackInfo {
         pair: "fra-eng",
@@ -91,6 +97,6 @@ pub const PACKS: [PackInfo; 2] = [
         file: "fra-eng.pack",
         size: 18_667_712,
         sha256: "4238c7bb9e76de91d7a4ea0df6c4a5f7fdf3312863c35e89faf0fd6af8f337cd",
-        shippable: false,
+        shippable: SHIPPED,
     },
 ];

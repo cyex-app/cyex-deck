@@ -5,6 +5,7 @@
 //! good, and a new model gets new ones. The host's manifest (`host-manifest.json`) lists what to
 //! upload; the app never reads it.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use cyex_translate::PackInfo;
@@ -110,6 +111,37 @@ pub fn plan(lang: &str, tier: Tier, english: bool, test: bool) -> Option<Plan> {
 /// Every pack this build may offer.
 pub fn offered(test: bool) -> impl Iterator<Item = &'static Pack> {
     PACKS.iter().filter(move |p| p.listed && allowed(p.shippable, test) && !BASE.is_empty())
+}
+
+/// The folder of the licence texts, in the captions folder. The app has the texts built in
+/// (`ui/public/licences`) and puts them there with the first model.
+pub const TEXTS_DIR: &str = "licences";
+
+/// The texts that belong to the runtime and the VAD.
+pub const SHARED_TEXTS: &[&str] =
+    &["Apache-2.0.txt", "about-shared.txt", "onnxruntime-third-party.txt", "onnxruntime.txt", "sherpa-onnx.txt", "silero-vad.txt"];
+
+/// The licence texts that have to go out with a pack: the licence, who made it and what we changed.
+pub fn pack_texts(p: &Pack) -> Vec<String> {
+    let licence = match p.licence {
+        "Apache-2.0" => Some("Apache-2.0.txt"),
+        "CC-BY-4.0" => Some("CC-BY-4.0.txt"),
+        "OpenMDW-1.1" => Some("OpenMDW-1.1.txt"),
+        _ => None,
+    };
+    licence.map(str::to_owned).into_iter().chain([format!("about-{}.txt", p.id)]).collect()
+}
+
+/// As `pack_texts`. The teacher models are under CC BY 4.0.
+pub fn translation_texts(t: &PackInfo) -> Vec<String> {
+    vec!["Apache-2.0.txt".into(), "CC-BY-4.0.txt".into(), format!("about-{}.txt", t.pair)]
+}
+
+/// Every text for what this build offers, once.
+pub fn texts(test: bool) -> BTreeSet<String> {
+    let translations = cyex_translate::PACKS.iter().filter(|t| allowed(t.shippable, test));
+    let packs = offered(test).flat_map(pack_texts).chain(translations.flat_map(translation_texts));
+    SHARED_TEXTS.iter().map(|t| (*t).to_owned()).chain(packs).collect()
 }
 
 /// Every file this build knows a place for, untrimmed models included (for the clean-up).

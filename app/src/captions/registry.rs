@@ -155,6 +155,13 @@ impl<S> Registry<S> {
         }
     }
 
+    /// The window's page is gone (closed, or loaded again): its sessions with it. True if it had any.
+    pub fn remove_window(&mut self, window: &str) -> bool {
+        let had = self.sessions.len();
+        self.sessions.retain(|_, e| e.window != window);
+        self.sessions.len() != had
+    }
+
     pub fn remove(&mut self, id: u32) -> Option<Entry<S>> {
         self.sessions.remove(&id)
     }
@@ -264,6 +271,18 @@ mod tests {
         assert_eq!(r.get(b).unwrap().generation, 0, "no cross-talk");
         assert!(r.close(a, "main").is_ok() && r.close(b, "main").is_ok());
         assert_eq!(r.ids(), vec![c]);
+    }
+
+    // V7 a closed pop-out takes its sessions along and nobody else's.
+    #[test]
+    fn a_closed_window_ends_its_sessions() {
+        let mut r = Registry::<()>::default();
+        let a = r.open("t1", "main", ()).0;
+        r.open("t1", "panel-tab_a", ());
+        r.open("t2", "panel-tab_a", ());
+        assert!(!r.remove_window("panel-tab_b"));
+        assert!(r.remove_window("panel-tab_a"));
+        assert_eq!(r.ids(), vec![a]);
     }
 
     // I4 I5 I6 ownership, unknown sessions and stale generations.

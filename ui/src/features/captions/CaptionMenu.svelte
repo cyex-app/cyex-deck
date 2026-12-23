@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import Icon from '../../components/Icon.svelte';
   import Segmented from '../../components/Segmented.svelte';
+  import Tag from '../../components/Tag.svelte';
   import Toggle from '../../components/Toggle.svelte';
   import { t, status, language } from './captionText';
   import type { CaptionsUI } from './captions.svelte';
@@ -32,7 +33,7 @@
 <div class="quick" data-caption bind:this={body}>
   {#if view==='root'}
     <div class="line">
-      <strong>{t.title}</strong>
+      <strong class="title">{t.title}<Tag label={t.beta} hint={t.betaHint}/></strong>
       {#if !cc.needs}<Toggle label={t.title} checked={cc.enabled} disabled={offered.disabled} onchange={cc.toggle}/>{/if}
     </div>
     {#if !cc.needs}
@@ -67,6 +68,7 @@
   .quick {width:min(284px,100vw - 30px);max-height:calc(100vh - 30px);overflow:auto;overscroll-behavior:contain;
     padding:6px;display:grid;gap:5px;color:var(--text);font:var(--text-base)/1.4 var(--font-ui);background:var(--elevated);}
   .quick :global(.line),.quick :global(.buttons),.back,.line span {display:flex;align-items:center;gap:4px;}
+  .title {display:flex;align-items:center;gap:7px;}
   .quick :global(.line) {justify-content:space-between;min-height:28px;padding:0 5px;flex-wrap:wrap;}
   .quick :global(.label) {color:var(--muted);padding:0 5px;font-size:var(--text-sub);text-transform:none;letter-spacing:normal;font-weight:400;}
   /* Full-width pickers end where the rows' text does. */
