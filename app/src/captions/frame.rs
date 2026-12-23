@@ -21,8 +21,8 @@ use cyex_captions::wire::{MAX_AAC, MAX_SAMPLES};
 pub const MAGIC: [u8; 4] = *b"CCA1";
 pub const MAGIC_AAC: [u8; 4] = *b"CCA2";
 pub const HEADER: usize = 32;
-/// Largest body accepted: one second of audio, or the most compressed sound, plus the header.
-pub const MAX_BODY: usize = HEADER + if MAX_SAMPLES * 2 > MAX_AAC { MAX_SAMPLES * 2 } else { MAX_AAC };
+/// Largest body accepted: one second of audio (`MAX_AAC` is as large) plus the header.
+pub const MAX_BODY: usize = HEADER + MAX_SAMPLES * 2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Header {

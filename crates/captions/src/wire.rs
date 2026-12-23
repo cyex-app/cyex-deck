@@ -12,8 +12,9 @@ use crate::session::{CaptionEvent, CueKind, Generation, SessionId};
 pub const MAX_FRAME: usize = 64 * 1024;
 /// Most PCM16 samples in one audio frame (1 s at 16 kHz).
 pub const MAX_SAMPLES: usize = 16_000;
-/// Most bytes of compressed sound in one frame. A second of Twitch's sound is about 20 KB.
-pub const MAX_AAC: usize = 32 * 1024;
+/// Most bytes of compressed sound in one frame, the size of the largest PCM one. A second of
+/// Twitch's sound is about 20 KB.
+pub const MAX_AAC: usize = MAX_SAMPLES * 2;
 /// Longest caption text sent back, in bytes (cut at a char boundary).
 pub const MAX_TEXT: usize = 4 * 1024;
 /// Longest pack id and language tag in an `Open`, in bytes.

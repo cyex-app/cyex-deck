@@ -717,7 +717,7 @@ export class Engine {
       exposeLive(hls);
     }
     // Captions there read the stream's sound from here.
-    if (platform.os === 'linux' && !this.gone) keepAudio(this.video, hls, Hls.Events.BUFFER_APPENDING);
+    if (platform.os === 'linux' && platform.captions) keepAudio(this.video, hls, Hls.Events.BUFFER_APPENDING);
     if (platform.os === 'windows') freeAppended(hls as unknown as Bus, { appending: Hls.Events.BUFFER_APPENDING, appended: Hls.Events.BUFFER_APPENDED });
     this.H = Hls;
     // K3 A boosted video's picture waits for its Web Audio sound. A new delay reloads the
