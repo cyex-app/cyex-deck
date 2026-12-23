@@ -185,6 +185,8 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     }
     // V106-08 Chat saved before presence was turned on for everyone; sanitize turns it on.
     let presence_was = presence_pending(&dir.join(Partition::Chat.file_name()));
+    // V118-34 Read before the store fills in defaults.
+    let screens_chosen = services::offline_screens_chosen(&dir);
     // A settings folder it can't open ends the start with a message box, not a bare panic.
     let (mut store, report) = Store::open(&dir, Arc::new(SystemClock)).unwrap_or_else(|e| {
         let reason = match &e {
@@ -230,6 +232,11 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(p) = problem {
         eprintln!("settings: V116-24 {p}");
+    }
+    match services::offline_screens_follow_cyextv(&mut store, screens_chosen) {
+        Ok(true) => eprintln!("settings: V118-34 offline screens off, as cyex.tv is"),
+        Ok(false) => {}
+        Err(e) => eprintln!("settings: V118-34 {e}"),
     }
     let secrets: Arc<dyn SecretStore> = if crate::paths::webview(app).is_some() {
         Arc::new(MemoryStore::default())

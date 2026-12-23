@@ -415,6 +415,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         cyextv::cyextv_sign_in_cancel,
         cyextv::cyextv_sign_out,
         cyextv::cyextv_cosmetics,
+        cyextv::cyextv_offline_screen,
         cyextv::cyextv_select,
         cyextv::cyextv_emote_options,
         cyextv::cyextv_emote_add,

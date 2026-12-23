@@ -6,4 +6,5 @@ pub mod avatars;
 pub mod cosmetics;
 pub mod events;
 pub mod gql;
+pub mod offline;
 pub mod socket;

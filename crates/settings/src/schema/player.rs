@@ -30,6 +30,8 @@ pub struct Player {
     pub away_secs: u16,
     /// V108-N22 Animated emotes and line effects rest while the app is hidden or minimized.
     pub pause_hidden: bool,
+    /// V118-34 A channel's own clip or picture from cyex.tv while it's offline.
+    pub offline_screens: OfflineScreens,
 }
 
 impl Default for Player {
@@ -45,6 +47,7 @@ impl Default for Player {
             away_mode: AwayMode::Lowest,
             away_secs: 60,
             pause_hidden: true,
+            offline_screens: OfflineScreens::Animated,
         }
     }
 }
@@ -65,6 +68,17 @@ pub enum AwayMode {
     #[default]
     Lowest,
     Audio,
+}
+
+/// V118-34 What an offline channel's screen from cyex.tv does. Off: not looked up.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum OfflineScreens {
+    #[default]
+    Animated,
+    Still,
+    Off,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -131,6 +145,15 @@ mod tests {
         let mut p: Player = serde_json::from_str(r#"{"replayMinutes":0}"#).unwrap();
         p.sanitize();
         assert_eq!(p.replay_minutes, 0);
+    }
+
+    #[test]
+    fn v118_34_offline_screens_move_by_default() {
+        let p: Player = serde_json::from_str(r#"{"quality":"720"}"#).unwrap();
+        assert_eq!(p.offline_screens, OfflineScreens::Animated);
+        let p: Player = serde_json::from_str(r#"{"offlineScreens":"still"}"#).unwrap();
+        assert_eq!(p.offline_screens, OfflineScreens::Still);
+        assert_eq!(serde_json::to_value(OfflineScreens::Off).unwrap(), "off");
     }
 
     #[test]
