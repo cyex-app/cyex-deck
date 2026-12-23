@@ -51,7 +51,7 @@ pub mod whispers;
 
 pub use about::{About, LastStream, Panel, Social, about};
 pub use cards::{Category, ChannelCard, ContentLabel, GameRef, LiveStream, Page, cards};
-pub use channels::{ChannelInfo, StreamInfo, channels_by_ids, lookup};
+pub use channels::{ChannelInfo, StreamInfo, channels_by_ids, channels_with_languages, lookup};
 pub use clips::{Clip, ClipPeriod, ClipPlayback, ClipQuality, ClipSort, ClipState, channel_clips, clip, clip_info, clip_state};
 pub use comments::{Comment, comments};
 pub use game_clips::{category_clips, trending_clips};

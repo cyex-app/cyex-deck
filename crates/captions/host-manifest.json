@@ -1,0 +1,313 @@
+{
+  "about": "Files the app downloads from <base>/<sha256>. Upload only what a pack with \"shippable\": true needs, and its \"texts\" from ui/public/licences.",
+  "files": [
+    {
+      "path": "dl/silero_vad.onnx",
+      "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+      "size": 643854
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/decoder.int8.onnx",
+      "sha256": "c8cc87f953d05a81a505c4265c30da7a9acec202cf35e6a867328fbca853bcad",
+      "size": 2839
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/decoder.int8.weights",
+      "sha256": "28044cf9af2a274ad5de38a3e1e176b93296292e8e5e011fb3d09afbde1819e8",
+      "size": 4063232
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/encoder.int8.onnx",
+      "sha256": "28cc2f51cdc6436b83440a6d322f9c3f2ffcfedf0344cf9f1e76f4d2f4191122",
+      "size": 4593201
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/encoder.int8.weights",
+      "sha256": "d0b4207d3c58933d4c2b9418e463d377fa304e1059a2cd2133156159b2cfea6c",
+      "size": 113246208
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/joiner.int8.onnx",
+      "sha256": "4ad931c3be4b94cafe551035c6e653982b770882a28d33efb29d8fbb260465bb",
+      "size": 15092
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/joiner.int8.weights",
+      "sha256": "a98c691ce69625ed58e383cc430c5e8e47182fbeadd544da911c3070b8b5acaa",
+      "size": 1442432
+    },
+    {
+      "path": "models/cyex-nemo-streaming-fast-conformer-transducer-en-multi-480ms-int8-lean/tokens.txt",
+      "sha256": "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131",
+      "size": 11896
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/cpu.config",
+      "sha256": "df3e015e389b92d6c5b60d02bef3023485693ee0186c872cf3ce2c5b5dc7470b",
+      "size": 20
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/decoder.int8.onnx",
+      "sha256": "98824ca1601a7a7041ef6f23cd987484a27c9141deabdafadcf48f76c93f98e8",
+      "size": 2839
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/decoder.int8.weights",
+      "sha256": "c99cdf1c8e592358bd7cb1951a77881f3aab087889f01b98cdfa290dc172a8fb",
+      "size": 4063232
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/encoder.int8.onnx",
+      "sha256": "b15fc74879d66d2cdcbd9c06ef1f2847d999dbc40c1bc4ce2b7ef6eb10ae3df6",
+      "size": 4314342
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/encoder.int8.weights",
+      "sha256": "9ed03fb88a2d46d89746d000494541661d30244648bb01fee1201a1d521a6e7c",
+      "size": 108396544
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/joiner.int8.onnx",
+      "sha256": "22fac670d3b2c3a90a81c19506567010c98d0afbf9a58fd4a0a7be7c87ad21c1",
+      "size": 15091
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/joiner.int8.weights",
+      "sha256": "8bed9ef137c2a87bcf6798817e0f96728677b858af7a24ae455bc34c3cc95a83",
+      "size": 1442432
+    },
+    {
+      "path": "models/sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8-lean/tokens.txt",
+      "sha256": "6191b4853e3654f053c42f6fd184ca53b402987aefdd6ff6baa68034d803ee85",
+      "size": 10871
+    },
+    {
+      "path": "models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/decoder.int8.onnx",
+      "sha256": "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0",
+      "size": 14978075
+    },
+    {
+      "path": "models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/encoder.int8.onnx",
+      "sha256": "012e9321373af99021415e0b0eb3ec827b4be3153be6f30d9b448fe65e896e68",
+      "size": 657601403
+    },
+    {
+      "path": "models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/joiner.int8.onnx",
+      "sha256": "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
+      "size": 9504438
+    },
+    {
+      "path": "models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/tokens.txt",
+      "sha256": "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a",
+      "size": 131440
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/decoder-epoch-29-avg-9-with-averaged-model.int8.onnx",
+      "sha256": "e78aca9b31dfb9975fd5b42c7c59c4211705a78e846fef2e053d908dc3870fa0",
+      "size": 4931
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/decoder-epoch-29-avg-9-with-averaged-model.int8.weights",
+      "sha256": "3479f2030adc172de7357bbce4a81a8bb17bf2b5879111dcb6bff337eddcf902",
+      "size": 1376256
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/encoder-epoch-29-avg-9-with-averaged-model.int8.onnx",
+      "sha256": "f4665e185b6f6d33eb4d4e5e1d043572fa1d0c21cc8803d1415549d7367b113a",
+      "size": 1528590
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/encoder-epoch-29-avg-9-with-averaged-model.int8.weights",
+      "sha256": "7954fd2deb9bd2b56caf28b4d15281376da2de06bcccaed32d7265542a04c6b0",
+      "size": 114032640
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/joiner-epoch-29-avg-9-with-averaged-model.int8.onnx",
+      "sha256": "24d813029335ec435d89a93c4299155ffdbf6210f28ade4279ccaf6385de0de1",
+      "size": 3667
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/joiner-epoch-29-avg-9-with-averaged-model.int8.weights",
+      "sha256": "a0f6fe2edb170a06ce5cfe163af76c57be18c197ec278638764f1dbaaad7b08f",
+      "size": 256000
+    },
+    {
+      "path": "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14-lean/tokens.txt",
+      "sha256": "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31",
+      "size": 4819
+    },
+    {
+      "path": "runtime/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib/lib/libonnxruntime.so",
+      "sha256": "4b3607aebd1784b26b6f9b20e4bd974c7ab8287043e4d095cb7d2cb40b5e566e",
+      "size": 27026609
+    },
+    {
+      "path": "runtime/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib/lib/libsherpa-onnx-c-api.so",
+      "sha256": "a01f09f095921f3c920d4ab9034d91a8517970741eac6e818fbb8385ce921a3f",
+      "size": 7299880
+    },
+    {
+      "path": "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/onnxruntime.dll",
+      "sha256": "422d776ab0e3218260f7f628fcb84606aaa5c21116f720c8619a6da5e0b2e0f9",
+      "size": 17136128
+    },
+    {
+      "path": "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/onnxruntime_providers_shared.dll",
+      "sha256": "0190137dee4933261c065c5d030c3568a68c7aa43cad942b4726a07011738bc2",
+      "size": 10752
+    },
+    {
+      "path": "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/sherpa-onnx-c-api.dll",
+      "sha256": "ea2b0a61d57160b737360d27431921c5b306beb42215684ffe4494c9aee07e72",
+      "size": 4885504
+    },
+    {
+      "path": "translate/fra-eng.pack",
+      "sha256": "4238c7bb9e76de91d7a4ea0df6c4a5f7fdf3312863c35e89faf0fd6af8f337cd",
+      "size": 18667712
+    },
+    {
+      "path": "translate/spa-eng.pack",
+      "sha256": "80ad4cdc203a5bbcfbf262744b243bb1b88e2793061c8c1cb89352ab8f08bee1",
+      "size": 18669284
+    }
+  ],
+  "format": 1,
+  "packs": [
+    {
+      "accurate": false,
+      "files": [
+        "28cc2f51cdc6436b83440a6d322f9c3f2ffcfedf0344cf9f1e76f4d2f4191122",
+        "d0b4207d3c58933d4c2b9418e463d377fa304e1059a2cd2133156159b2cfea6c",
+        "c8cc87f953d05a81a505c4265c30da7a9acec202cf35e6a867328fbca853bcad",
+        "28044cf9af2a274ad5de38a3e1e176b93296292e8e5e011fb3d09afbde1819e8",
+        "4ad931c3be4b94cafe551035c6e653982b770882a28d33efb29d8fbb260465bb",
+        "a98c691ce69625ed58e383cc430c5e8e47182fbeadd544da911c3070b8b5acaa",
+        "618dc110fc2213886b52e063ff42329bbdf37a266ca7705184090fa5f39f3131"
+      ],
+      "id": "en-fastconformer-multi-480",
+      "languages": [
+        "en"
+      ],
+      "licence": "CC-BY-4.0",
+      "shippable": true,
+      "texts": [
+        "CC-BY-4.0.txt",
+        "about-en-fastconformer-multi-480.txt"
+      ]
+    },
+    {
+      "accurate": false,
+      "files": [
+        "b15fc74879d66d2cdcbd9c06ef1f2847d999dbc40c1bc4ce2b7ef6eb10ae3df6",
+        "9ed03fb88a2d46d89746d000494541661d30244648bb01fee1201a1d521a6e7c",
+        "98824ca1601a7a7041ef6f23cd987484a27c9141deabdafadcf48f76c93f98e8",
+        "c99cdf1c8e592358bd7cb1951a77881f3aab087889f01b98cdfa290dc172a8fb",
+        "22fac670d3b2c3a90a81c19506567010c98d0afbf9a58fd4a0a7be7c87ad21c1",
+        "8bed9ef137c2a87bcf6798817e0f96728677b858af7a24ae455bc34c3cc95a83",
+        "6191b4853e3654f053c42f6fd184ca53b402987aefdd6ff6baa68034d803ee85",
+        "df3e015e389b92d6c5b60d02bef3023485693ee0186c872cf3ce2c5b5dc7470b"
+      ],
+      "id": "es-fastconformer-1424",
+      "languages": [
+        "es"
+      ],
+      "licence": "CC-BY-4.0",
+      "shippable": true,
+      "texts": [
+        "CC-BY-4.0.txt",
+        "about-es-fastconformer-1424.txt"
+      ]
+    },
+    {
+      "accurate": false,
+      "files": [
+        "f4665e185b6f6d33eb4d4e5e1d043572fa1d0c21cc8803d1415549d7367b113a",
+        "7954fd2deb9bd2b56caf28b4d15281376da2de06bcccaed32d7265542a04c6b0",
+        "e78aca9b31dfb9975fd5b42c7c59c4211705a78e846fef2e053d908dc3870fa0",
+        "3479f2030adc172de7357bbce4a81a8bb17bf2b5879111dcb6bff337eddcf902",
+        "24d813029335ec435d89a93c4299155ffdbf6210f28ade4279ccaf6385de0de1",
+        "a0f6fe2edb170a06ce5cfe163af76c57be18c197ec278638764f1dbaaad7b08f",
+        "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31"
+      ],
+      "id": "fr-zipformer-2023-04-14",
+      "languages": [
+        "fr"
+      ],
+      "licence": "Apache-2.0",
+      "shippable": true,
+      "texts": [
+        "Apache-2.0.txt",
+        "about-fr-zipformer-2023-04-14.txt"
+      ]
+    },
+    {
+      "accurate": true,
+      "files": [
+        "012e9321373af99021415e0b0eb3ec827b4be3153be6f30d9b448fe65e896e68",
+        "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0",
+        "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
+        "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"
+      ],
+      "id": "nemotron-3.5-560",
+      "languages": [
+        "en",
+        "es",
+        "fr"
+      ],
+      "licence": "OpenMDW-1.1",
+      "shippable": false,
+      "texts": [
+        "OpenMDW-1.1.txt",
+        "about-nemotron-3.5-560.txt"
+      ]
+    }
+  ],
+  "shared": [
+    "422d776ab0e3218260f7f628fcb84606aaa5c21116f720c8619a6da5e0b2e0f9",
+    "0190137dee4933261c065c5d030c3568a68c7aa43cad942b4726a07011738bc2",
+    "ea2b0a61d57160b737360d27431921c5b306beb42215684ffe4494c9aee07e72",
+    "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+  ],
+  "sharedLinux": [
+    "4b3607aebd1784b26b6f9b20e4bd974c7ab8287043e4d095cb7d2cb40b5e566e",
+    "a01f09f095921f3c920d4ab9034d91a8517970741eac6e818fbb8385ce921a3f",
+    "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+  ],
+  "sharedTexts": [
+    "Apache-2.0.txt",
+    "about-shared.txt",
+    "onnxruntime-third-party.txt",
+    "onnxruntime.txt",
+    "sherpa-onnx.txt",
+    "silero-vad.txt"
+  ],
+  "translations": [
+    {
+      "files": [
+        "80ad4cdc203a5bbcfbf262744b243bb1b88e2793061c8c1cb89352ab8f08bee1"
+      ],
+      "from": "es",
+      "id": "spa-eng",
+      "shippable": true,
+      "texts": [
+        "Apache-2.0.txt",
+        "CC-BY-4.0.txt",
+        "about-spa-eng.txt"
+      ]
+    },
+    {
+      "files": [
+        "4238c7bb9e76de91d7a4ea0df6c4a5f7fdf3312863c35e89faf0fd6af8f337cd"
+      ],
+      "from": "fr",
+      "id": "fra-eng",
+      "shippable": true,
+      "texts": [
+        "Apache-2.0.txt",
+        "CC-BY-4.0.txt",
+        "about-fra-eng.txt"
+      ]
+    }
+  ]
+}

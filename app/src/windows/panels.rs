@@ -126,6 +126,15 @@ pub fn open_panel(app: &AppHandle, route: &str, title: &str, size: Option<(f64, 
     crate::sys::webview::for_shared_process(app, move |app| open_panel_here(app, &route, &title, size))
 }
 
+/// Test copies running beside the user's app (mocks builds with `CYEX_MULTI`) never take the focus:
+/// the test shows the window itself.
+fn quiet() -> bool {
+    #[cfg(feature = "mocks")]
+    return std::env::var_os("CYEX_MULTI").is_some();
+    #[cfg(not(feature = "mocks"))]
+    false
+}
+
 fn open_panel_here(app: &AppHandle, route: &str, title: &str, size: Option<(f64, f64)>) -> tauri::Result<()> {
     if !pops_out(route) {
         return Ok(());
@@ -190,8 +199,10 @@ fn open_panel_here(app: &AppHandle, route: &str, title: &str, size: Option<(f64,
     }
     icons::apply(&window.as_ref().window());
     crate::sys::frame::attach(&window);
-    window.show()?;
-    window.set_focus()?;
+    if !quiet() {
+        window.show()?;
+        window.set_focus()?;
+    }
 
     // Titles are kept so saved layouts can reopen panels.
     let patch = json!({ "panels": { key: { "title": title } } });

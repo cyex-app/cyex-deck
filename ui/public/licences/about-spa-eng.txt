@@ -1,0 +1,11 @@
+Live captions in cyex deck run on your computer with this component.
+The original authors do not endorse the app or the changes. No warranty.
+
+Spanish to English
+  OPUS-MT tiny spa-eng, by Helsinki-NLP, University of Helsinki.
+  Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0 (full text: Apache-2.0.txt)
+  https://huggingface.co/Helsinki-NLP/opus-mt_tiny_spa-eng
+  Changed: Converted to a compact format and re-ordered for this app.
+  Learned from the Tatoeba-MT model cat+oci+spa-eng by Helsinki-NLP, CC BY 4.0.
+  Teacher model: https://github.com/Helsinki-NLP/Opus-MT
+  CC BY 4.0: CC-BY-4.0.txt

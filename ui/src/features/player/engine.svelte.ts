@@ -7,6 +7,7 @@ import type { ErrorData, HlsConfig } from 'hls.js';
 
 import type { PlayerSession } from '../../ipc/bindings/PlayerSession';
 import type { Quality } from '../../ipc/bindings/Quality';
+import { keepAudio } from './audioBytes';
 import { delayVideo, justStarted } from './avsync';
 import { onShown, pageHidden } from '../../lib/awake';
 import { platform, steersSpeed } from '../../lib/platform';
@@ -715,6 +716,8 @@ export class Engine {
       if (this.lowLatency && !ll7Old()) streamFmp4(hls);
       exposeLive(hls);
     }
+    // Captions there read the stream's sound from here.
+    if (platform.os === 'linux' && platform.captions) keepAudio(this.video, hls, Hls.Events.BUFFER_APPENDING);
     if (platform.os === 'windows') freeAppended(hls as unknown as Bus, { appending: Hls.Events.BUFFER_APPENDING, appended: Hls.Events.BUFFER_APPENDED });
     this.H = Hls;
     // K3 A boosted video's picture waits for its Web Audio sound. A new delay reloads the

@@ -273,6 +273,7 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             // V108-N04/N23 Topics the page followed; its own cleanup never ran.
             crate::hermes::release(app, window.label());
             crate::chat::shown::gone(app, window.label());
+            crate::captions::window_gone(window.label());
             panels::forget(app, window.label());
             overlay::forget(app, window.label());
             low_memory_windows(app).remove(window.label());
@@ -310,6 +311,8 @@ pub fn on_page_load(webview: &Webview, payload: &PageLoadPayload<'_>) {
             close_views(app, label);
             // V108-N04/N23 The old page's topics; the new one follows them again.
             crate::hermes::release(app, label);
+            // Its captions would go on with nobody left to stop them.
+            crate::captions::window_gone(label);
             crate::streammanager::votes::forget(app, label);
             if shows_chats() {
                 crate::chat::shown::loading(app, label);

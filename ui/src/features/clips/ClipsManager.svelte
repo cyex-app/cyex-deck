@@ -334,7 +334,6 @@
   }
   li:hover {
     background: var(--row-hover);
-    box-shadow: inset 2px 0 0 var(--border-strong);
   }
   li.on {
     background: var(--surface-hover);

@@ -1,0 +1,22 @@
+Live captions in cyex deck run on your computer with this component.
+The original authors do not endorse the app or the changes. No warranty.
+
+Runs the speech models
+  sherpa-onnx, by the k2-fsa project.
+  Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0 (full text: Apache-2.0.txt)
+  https://github.com/k2-fsa/sherpa-onnx
+  Changed: nothing, these are the files as published.
+  Libraries inside: sherpa-onnx.txt
+Runs the speech models
+  ONNX Runtime, by Microsoft Corporation.
+  MIT License, https://github.com/microsoft/onnxruntime/blob/v1.28.2/LICENSE (full text: onnxruntime.txt)
+  https://github.com/microsoft/onnxruntime
+  Changed: nothing, these are the files as published.
+  Copyright (c) Microsoft Corporation.
+  Third-party notices: onnxruntime-third-party.txt
+Hears when someone speaks
+  Silero VAD, by Silero Team.
+  MIT License, https://github.com/snakers4/silero-vad/blob/master/LICENSE (full text: silero-vad.txt)
+  https://github.com/snakers4/silero-vad
+  Changed: nothing, these are the files as published.
+  Copyright (c) 2020-present Silero Team.

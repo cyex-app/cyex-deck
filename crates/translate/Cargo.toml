@@ -1,0 +1,27 @@
+[package]
+name = "cyex-translate"
+description = "Caption translation on the CPU: model packs, the engine, the rules around a line"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# Checked views of the mapped pack as numbers. Already in Cargo.lock (image uses it).
+bytemuck = "1.25"
+thiserror.workspace = true
+
+# The read-only file mapping. Both are already in the build.
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_System_Memory"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# The workspace lints, except that `unsafe` is denied instead of forbidden, so the two modules
+# that need it (`kernel` and `map`) can allow it.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

@@ -1,0 +1,23 @@
+[package]
+name = "cyex-caption-worker"
+description = "Recognition worker process: hosts the caption engine and sherpa-onnx out of the app's process"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "cyex-caption-worker"
+path = "src/main.rs"
+
+[dependencies]
+cyex-aac = { path = "../aac" }
+cyex-captions = { path = "../captions" }
+cyex-translate = { path = "../translate" }
+sha2.workspace = true
+
+# Already in the build through tauri-build.
+[target.'cfg(windows)'.build-dependencies]
+tauri-winres = "0.3"
+
+[lints]
+workspace = true

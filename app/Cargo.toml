@@ -26,6 +26,9 @@ cyex-eventsub.workspace = true
 cyex-moderation.workspace = true
 cyex-plugins.workspace = true
 cyex-stats.workspace = true
+# captions: the worker pipe and pinned-asset list only; recognition runs in cyex-caption-worker.
+cyex-captions = { path = "../crates/captions" }
+cyex-translate = { path = "../crates/translate" }
 serde.workspace = true
 serde_json.workspace = true
 time.workspace = true
@@ -82,6 +85,8 @@ windows = { workspace = true, features = [
     "Win32_Graphics_Imaging",
     # V1051-01 Audio sessions and playback (Core Audio). No new crate.
     "Win32_Media_Audio",
+    # Captions pass 7: free space before a download (GetDiskFreeSpaceExW). No new crate.
+    "Win32_Storage_FileSystem",
     # V1051-01 COM (already built for tao and wry).
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",

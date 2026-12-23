@@ -1,0 +1,8 @@
+Live captions in cyex deck run on your computer with this component.
+The original authors do not endorse the app or the changes. No warranty.
+
+High accuracy captions
+  Nemotron 3.5 ASR Streaming 0.6B, by NVIDIA.
+  OpenMDW License 1.1, https://openmdw.ai/license/1-1/ (full text: OpenMDW-1.1.txt)
+  https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b
+  Changed: ONNX export and int8 by k2-fsa.

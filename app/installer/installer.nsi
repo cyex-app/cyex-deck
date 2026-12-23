@@ -53,6 +53,11 @@ ${StrLoc}
 !define UNINSTALLERHEADERIMAGE "{{uninstaller_header_image}}"
 !define MAINBINARYNAME "{{main_binary_name}}"
 !define MAINBINARYSRCPATH "{{main_binary_path}}"
+; Captions: the recogniser, built beside the app (tools/release.ps1). Its name is in hooks.nsh.
+!define CAPTIONWORKERSRC "${MAINBINARYSRCPATH}\..\${CAPTIONWORKER}"
+!if ! /FileExists "${CAPTIONWORKERSRC}"
+  !error "${CAPTIONWORKER} is missing beside the app. Build it first: cargo build --release --locked -p cyex-caption-worker"
+!endif
 !define BUNDLEID "{{bundle_id}}"
 !define COPYRIGHT "{{copyright}}"
 !define OUTFILE "{{out_file}}"
@@ -679,6 +684,10 @@ Section Install
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
 
+  ; Captions: the recogniser beside it.
+  !insertmacro CyexFreeWorker
+  File "/oname=${CAPTIONWORKER}" "${CAPTIONWORKERSRC}"
+
   ; Copy resources
   {{#each resources_dirs}}
     CreateDirectory "$INSTDIR\\{{this}}"
@@ -816,6 +825,11 @@ Section Uninstall
   ; Delete the app directory and its content from disk
   ; Copy main executable
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+
+  !insertmacro CyexFreeWorker
+  ${If} $UpdateMode <> 1
+    !insertmacro CyexModelsDelete
+  ${EndIf}
 
   ; Delete resources
   {{#each resources}}

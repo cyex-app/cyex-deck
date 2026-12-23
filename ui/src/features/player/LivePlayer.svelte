@@ -42,6 +42,16 @@
   import { playerReloads } from '../tabs/reload';
   import { playerFullscreen } from './players.svelte';
   import { type Choice, qualityOptions } from './quality';
+  // captions-ui
+  import { notifyEvents } from '../../ipc/notify';
+  import { captions } from '../captions/captions.svelte';
+  import { feed } from '../captions/feed';
+  import { globalLook, saveDefaults, saveTile } from '../captions/preferences';
+  import CcButton from '../captions/CcButton.svelte';
+  import CaptionOverlay from '../captions/CaptionOverlay.svelte';
+  import { notice } from '../captions/captionText';
+  import { accurateInstalled } from '../captions/onDevice.svelte';
+  import { quality } from '../captions/preferences';
   import GearButton from './GearButton.svelte';
   import Shell from './Shell.svelte';
   import Stats from './Stats.svelte';
@@ -89,6 +99,13 @@
   let { tile, info, hushed = false, mini = false, onexpand, onclose, onpopchat, onclip, clipOff = null, clipFix = null, held = false, listing = false }: Props = $props();
 
   let video = $state<HTMLVideoElement>();
+  // captions-ui
+  // captions pass 2: the real feed taps this player's video.
+  const cc = captions(() => tile, globalLook, () => video, feed(() => video?.currentTime ?? 0, () => video), saveTile, saveDefaults);
+  // captions pass 4: a stream without sound says so on the picture instead of staying blank.
+  // captions pass 5: and while the High accuracy model loads.
+  const ccNotice = $derived(notice(cc.status, quality() === 'accurate' && accurateInstalled()));
+  const captionSettings = () => void notifyEvents.open({ kind: 'settings', page: 'general' });
   let shell = $state<Shell>();
   let engine = $state<Engine>();
   /** L146 Held because the page came back from a freeze, not because it plays elsewhere. */
@@ -466,6 +483,8 @@
     const e = engine;
     return playerEntries({
       kind: 'live',
+      // captions-ui
+      captions: cc.caps.native || cc.caps.onDevice ? () => cc.open = true : undefined,
       playing: Boolean(e?.playing),
       muted: sound.muted,
       fullscreen: Boolean(document.fullscreenElement),
@@ -505,7 +524,8 @@
 
   function ondown(e: PointerEvent) {
     dropped = false;
-    if (!mini || !box || e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    // captions-ui
+    if (!mini || !box || e.button !== 0 || (e.target as HTMLElement).closest('button, [data-caption]')) return;
     drag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, moved: false };
   }
 
@@ -577,7 +597,8 @@
   {onclickcapture}
 >
   <!-- V108-F42 A press on a tile that is hushed only moves the sound here (TileView pick): the tile that has it pauses. -->
-  <Shell bind:this={shell} {controls} {menu} press={!mini && !hushed && !(tile && tabs.soundElsewhere(tile.id))} pinned={!engine?.playing} onvolume={(s) => sound.step(s)}>
+  <!-- captions-ui -->
+  <Shell bind:this={shell} {controls} {menu} press={!mini && !hushed && !(tile && tabs.soundElsewhere(tile.id))} pinned={!engine?.playing || cc.open || cc.adjusting} onvolume={(s) => sound.step(s)}>
     <!-- V118-23 -->
     {#key graphLost.times}
       <video
@@ -586,6 +607,11 @@
         data-live-stream
       ></video>
     {/key}
+    <!-- captions-ui -->
+    {#if video && !pip && !failure && ((cc.enabled && (cc.text || ccNotice)) || cc.adjusting)}
+      <CaptionOverlay {video} {mini} look={cc.look} text={ccNotice || cc.text} adjusting={cc.adjusting}
+        onchange={(v) => cc.change(v)} close={() => cc.adjusting = false} />
+    {/if}
     {#if pip}<PipNotice name={whoName(tile.channel.login, tile.channel.name)} avatar={info?.avatar} />{/if}
     {#if engine?.choice === 'audio'}
       <div class="center">
@@ -656,6 +682,8 @@
         </div>
       {/if}
       <div class="mini-bar">
+        <!-- captions-ui -->
+        {#if cc.caps.native || cc.caps.onDevice}<CcButton {cc} settings={captionSettings} />{/if}
         <button class="ctl" aria-label="Back to the stream" use:tooltip={'Back to the stream'} onclick={onexpand}>
           <Icon name="expand" size={14} />
         </button>
@@ -720,7 +748,9 @@
       <Icon name="popout" size={16} />
     </button>
   {/if}
-  {#if engine}<GearButton {menu} />{/if}
+  <!-- captions-ui CC shows once this build has a caption source. -->
+  {#if cc.caps.native || cc.caps.onDevice}<span class="sec-cc"><CcButton {cc} settings={captionSettings} /></span>{/if}
+  {#if engine}<span class="sec-gear"><GearButton {menu} /></span>{/if}
   <button class="ctl" aria-label={playerFullscreen.on ? 'Exit fullscreen' : 'Fullscreen'} use:tooltip={key('player.fullscreen', playerFullscreen.on ? 'Exit fullscreen' : 'Fullscreen')} onclick={controls.toggleFullscreen}>
     <Icon name="expand" size={16} />
   </button>
@@ -866,6 +896,18 @@
     .ctl.sec-pop {
       display: none;
     }
+  }
+  /* captions-ui With CC in the row (46 px) the same order starts earlier, then the gear goes
+     (right-click keeps its rows). A build without captions keeps the widths above. */
+  .sec-gear, .sec-cc { display: contents; }
+  @container bar (max-width: 347px) {
+    .ctl.sec-clip:has(~ .sec-cc) { display: none; }
+  }
+  @container bar (max-width: 317px) {
+    .ctl.sec-pop:has(~ .sec-cc) { display: none; }
+  }
+  @container bar (max-width: 255px) {
+    .sec-cc ~ .sec-gear { display: none; }
   }
   .mini-play {
     position: absolute;

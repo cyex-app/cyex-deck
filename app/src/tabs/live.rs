@@ -29,7 +29,17 @@ struct Live {
     asked: Mutex<HashSet<String>>,
     /// V108-C02 Logins live with `CROWDED` viewers or more at the last poll.
     crowded: Mutex<HashSet<String>>,
+    // captions: broadcast language per channel id at the last check (the caption hint).
+    languages: Mutex<Vec<(String, String)>>,
     wake: Arc<Notify>,
+}
+
+/// Captions pass 4 (spec 13): the broadcast language Twitch had for a tab channel at the last
+/// live check (`EN`, `ES`...). Read from that check: no request of its own.
+pub fn language(app: &AppHandle, channel_id: &str) -> Option<String> {
+    let live = app.try_state::<Live>()?;
+    let l = live.languages.lock().unwrap_or_else(|p| p.into_inner());
+    l.iter().find(|(id, _)| id == channel_id).map(|(_, lang)| lang.clone())
 }
 
 pub fn spawn(app: &AppHandle) {
@@ -121,11 +131,11 @@ async fn poll(app: &AppHandle) {
     let (ids, tab_ids) = wanted(app);
     let live = app.state::<Live>();
     *live.asked.lock().unwrap_or_else(|p| p.into_inner()) = ids.iter().cloned().collect();
-    let channels = if ids.is_empty() {
-        Vec::new()
+    let (channels, languages) = if ids.is_empty() {
+        (Vec::new(), Vec::new())
     } else {
         let http = app.state::<Auth>().http.clone();
-        match gql::channels_by_ids(&http, &ids).await {
+        match gql::channels_with_languages(&http, &ids).await {
             Ok(list) => list,
             Err(e) => {
                 eprintln!("tabs: live check failed: {e}");
@@ -133,6 +143,7 @@ async fn poll(app: &AppHandle) {
             }
         }
     };
+    *live.languages.lock().unwrap_or_else(|p| p.into_inner()) = languages;
 
     *live.crowded.lock().unwrap_or_else(|p| p.into_inner()) = crowded_logins(&channels);
     crate::chat::rules::note_live(app, &channels);

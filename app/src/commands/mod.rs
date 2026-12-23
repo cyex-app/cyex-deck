@@ -3,6 +3,8 @@
 mod accounts;
 mod blocks;
 mod browse;
+// captions
+mod captions;
 mod chat;
 mod chat_extra;
 mod chatterino_all;
@@ -566,6 +568,20 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         sound::sound_play,
         sound::sound_server_watch,
         sound::sound_decoded,
+        // captions
+        captions::caption_available,
+        captions::caption_open,
+        captions::caption_close,
+        captions::caption_visible,
+        captions::caption_audio,
+        captions::caption_offer,
+        captions::caption_download,
+        captions::caption_download_cancel,
+        captions::caption_downloads,
+        captions::caption_models,
+        captions::caption_remove,
+        #[cfg(feature = "mocks")]
+        captions::caption_debug,
         modes::streamer_state,
         modes::streamer_toggle,
         modes::streamer_bar_close,

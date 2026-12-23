@@ -523,6 +523,8 @@ impl Settings {
             crate::sound::on_settings(app);
             // V116-10
             crate::discord_activity::refresh(app);
+            // captions pass 4: the quality tier moves sessions to another model.
+            crate::captions::on_settings(app);
             // V116-42
             crate::debug_report::on_settings(app);
         }

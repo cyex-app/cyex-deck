@@ -440,6 +440,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "caption-bench"
+version = "0.1.16"
+dependencies = [
+ "cyex-captions",
+ "serde_json",
+ "sha2 0.10.9",
+ "windows",
+]
+
+[[package]]
 name = "cargo-platform"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -751,6 +761,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "cyex-aac"
+version = "0.1.16"
+
+[[package]]
 name = "cyex-auth"
 version = "0.1.16"
 dependencies = [
@@ -766,6 +780,28 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "ts-rs",
+]
+
+[[package]]
+name = "cyex-caption-worker"
+version = "0.1.16"
+dependencies = [
+ "cyex-aac",
+ "cyex-captions",
+ "cyex-translate",
+ "sha2 0.10.9",
+ "tauri-winres",
+]
+
+[[package]]
+name = "cyex-captions"
+version = "0.1.16"
+dependencies = [
+ "cyex-translate",
+ "libloading",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -798,6 +834,7 @@ name = "cyex-deck"
 version = "0.1.16"
 dependencies = [
  "cyex-auth",
+ "cyex-captions",
  "cyex-chat",
  "cyex-core",
  "cyex-emotes",
@@ -808,6 +845,7 @@ dependencies = [
  "cyex-plugins",
  "cyex-settings",
  "cyex-stats",
+ "cyex-translate",
  "cyex-twitch",
  "gtk",
  "image",
@@ -943,6 +981,16 @@ dependencies = [
  "serde_json",
  "time",
  "ts-rs",
+]
+
+[[package]]
+name = "cyex-translate"
+version = "0.1.16"
+dependencies = [
+ "bytemuck",
+ "libc",
+ "thiserror 2.0.21",
+ "windows",
 ]
 
 [[package]]

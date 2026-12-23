@@ -1,0 +1,8 @@
+Live captions in cyex deck run on your computer with this component.
+The original authors do not endorse the app or the changes. No warranty.
+
+Spanish captions
+  STT Es FastConformer Hybrid Large P&C, by NVIDIA.
+  CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ (full text: CC-BY-4.0.txt)
+  https://huggingface.co/nvidia/stt_es_fastconformer_hybrid_large_pc
+  Changed: ONNX export by k2-fsa, int8, re-packed by us, position tables shortened.

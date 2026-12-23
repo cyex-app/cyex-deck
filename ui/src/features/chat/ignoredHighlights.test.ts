@@ -39,13 +39,13 @@ test('V118-30 the name menu: under Hide, for anyone, and it says which way', () 
   assert.equal(NAME_DEF.items.find((i) => i.id === 'ignoreHighlights')?.renamable, false);
 });
 
-// The usercard's tick box: under the buttons, not on your own card, and with no open chat asked for.
+// The usercard's tick box: V118-33 last in the row of buttons, alone on the streamer's card, not on
+// your own, and with no open chat asked for.
 test('V118-30 the usercard row', () => {
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const card = read('../usercard/UsercardView.svelte');
-  const at = (s: string) => card.indexOf(s);
-  assert.match(card, /\{#if !isSelf\}\n\s*<IgnoreHighlights \{profile\} \/>/);
-  assert.ok(at('<Actions ') < at('<IgnoreHighlights ') && at('<IgnoreHighlights ') < at('<ModBar'));
+  assert.match(card, /\{:else if !isSelf\}[\s\S]{0,140}<IgnoreHighlights \{profile\} \/>/);
+  assert.match(read('../usercard/Actions.svelte'), /<IgnoreHighlights \{profile\} \/>\n<\/div>/);
   const row = read('../usercard/IgnoreHighlights.svelte');
   assert.match(row, /<Checkbox\s/);
   assert.match(row, /label="Ignore highlights"/);
