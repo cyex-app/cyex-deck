@@ -28,11 +28,13 @@
 <div class="label">{t.position}</div>
 <Segmented fill label={t.position} options={t.positions.map((label,i)=>({value:i/2,label}))}
   value={look.place.y} onchange={y=>cc.change({place:vertical(look.place,y)})}/>
-<div class="line">
+<div class="line ends">
   <button onclick={()=>{cc.open=false;cc.adjusting=true;}}>{t.adjust}</button>
   <button onclick={()=>cc.inherit('place','size','width')}>{t.reset}</button>
 </div>
 
 <style>
+  /* Their words line up with the rows', not their hover. */
+  div.ends.line {margin:0 -5px;padding:0 3px;}
   .number {min-width:55px;font-variant-numeric:tabular-nums;}
 </style>

@@ -87,11 +87,18 @@
     };
     addEventListener('mousedown', onDown, true);
     addEventListener('blur', onBlur);
+    // Drawn on top of everything: once the keyboard opened something else (Ctrl+, for Settings), it makes way.
+    const onAway = (e: FocusEvent) => {
+      const t = e.target;
+      if (t instanceof Element && !node.contains(t) && !wrapper?.contains(t) && !t.closest('[data-shared-menu]')) open = false;
+    };
+    if (portalAnchor) document.addEventListener('focusin', onAway);
     return () => {
       off();
       release();
       removeEventListener('mousedown', onDown, true);
       removeEventListener('blur', onBlur);
+      document.removeEventListener('focusin', onAway);
     };
   });
 

@@ -27,7 +27,7 @@
   import EditBar from './edit/EditBar.svelte';
   import { emoteEditMenu } from './edit/menu';
   import { type EditForm, removeHere } from './edit/run';
-  import { errorText } from '../../lib/errors';
+  import { errorText, sentence } from '../../lib/errors';
   import { enterKey, uniqueKeys } from '../../lib/keys';
   import Loading from '../../components/Loading.svelte';
   import type { GifInfo } from '../../ipc/bindings/GifInfo';
@@ -428,7 +428,7 @@
         <Loading />
       {/if}
     {:else}
-      {#if current === 'twitch' && menu.twitchNote}<p class="note">{menu.twitchNote}</p>{/if}
+      {#if current === 'twitch' && menu.twitchNote}<p class="note">{sentence(menu.twitchNote)}</p>{/if}
       {#each menu[current] as s (s.id)}
         <section>
           <h4>

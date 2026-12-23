@@ -140,12 +140,6 @@
     flex: none;
     padding: 6px 4px 6px 24px;
   }
-  .head.single {
-    justify-content: flex-start;
-  }
-  .head.single :global(.toggle) {
-    margin-left: auto;
-  }
   .dim {
     margin-left: auto;
     overflow: hidden;
@@ -154,8 +148,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .head.single .dim {
-    margin-left: 0;
+  /* Ends where the summaries of groups that open do. */
+  .single .dim {
+    padding-right: 4px;
   }
   .kids {
     padding-left: 24px;

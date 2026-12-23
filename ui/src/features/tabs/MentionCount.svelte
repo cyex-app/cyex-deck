@@ -44,7 +44,7 @@
     height: 12px;
     padding: 0 3px;
     border-radius: var(--r-pill);
-    background: var(--hl-mention);
+    background: var(--accent);
     color: var(--accent-ink);
     font-size: 9px;
     line-height: 12px;

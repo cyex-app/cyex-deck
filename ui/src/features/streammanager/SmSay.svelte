@@ -70,7 +70,7 @@
         bind:value={text}
         onkeydown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && (e.preventDefault(), announce())}
       ></textarea>
-      <Segmented label="Colour" options={COLORS} value={color} onchange={(v) => (color = v)} wrap />
+      <Segmented label="Color" options={COLORS} value={color} onchange={(v) => (color = v)} wrap />
       <div class="line">
         <Button small variant="primary" disabled={busy || !text.trim()} onclick={announce}>Announce</Button>
         <span class="count">{text.length}/{MAX}</span>
