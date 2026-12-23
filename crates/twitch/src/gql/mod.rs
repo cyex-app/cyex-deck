@@ -80,7 +80,7 @@ pub use follows::{
 pub use playback::{AccessToken, Player, stream_token, video_token};
 pub use search::{SearchResults, search, search_channels};
 pub use stories::{Story, StoryRing, mark_seen, recaps, stories, story_ring};
-pub use users::{GqlUser, Profile, Suspension, ids_by_login, profile, user_by_id};
+pub use users::{GqlUser, Profile, Suspension, Picture, ids_by_login, pictures, profile, user_by_id};
 
 use std::sync::OnceLock;
 

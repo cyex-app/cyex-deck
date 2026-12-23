@@ -8,8 +8,9 @@ use cyex_chat::commands::taint;
 use cyex_chat::model::{ModRole, NoticeKind, Provider};
 use cyex_moderation::command::Need;
 use cyex_settings::Partition;
-use cyex_settings::schema::{Commands, HiddenUser, Highlights};
-use cyex_twitch::{gql, helix};
+use cyex_settings::schema::{Commands, HiddenUser, Highlights, MAX_NEVER};
+use cyex_twitch::blocks::BlockedUser;
+use cyex_twitch::gql;
 use tauri::{AppHandle, Manager};
 
 use super::emote_route::Service;
@@ -223,6 +224,17 @@ pub async fn run(
             local(app, &place.key, NoticeKind::Info, &format!("{login} {what}"));
             done
         }
+        // V118-30
+        "ignorehighlights" => {
+            let login = login_arg(args)?;
+            let what = if ignore_highlights(app, &login).await? {
+                "are ignored now. Run it again to allow them."
+            } else {
+                "are allowed again."
+            };
+            local(app, &place.key, NoticeKind::Info, &format!("{login}’s highlights {what}"));
+            done
+        }
         "mutepings" => {
             let muted = toggle_muted(app, place.channel())?;
             let what = if muted {
@@ -389,7 +401,7 @@ async fn whisper(app: &AppHandle, place: &Place, to: &str, text: &str) -> Result
 /// The app's own commands, which plugins can't take over (S5).
 pub(super) const OWN: &[&str] = &[
     "me", "echo", "help", "commands", "set", "chain", "foreach", "runin", "timer", "user", "usercard", "logs",
-    "block", "unblock", "hideuser", "unhideuser", "mutepings", "tl", "translate", "vote", "search", "popout",
+    "block", "unblock", "hideuser", "unhideuser", "ignorehighlights", "mutepings", "tl", "translate", "vote", "search", "popout",
     "color", "cosmetics", "w", "whisper", "r", "nuke",
     // V108-C27
     "mods", "vips", "roles",
@@ -416,7 +428,7 @@ pub(super) const OWN: &[&str] = &[
 /// `/timer` is not here: its line runs later, outside this check.
 const LOCAL: &[&str] = &[
     "echo", "help", "commands", "set", "chain", "foreach", "runin", "user", "usercard", "logs", "hideuser",
-    "unhideuser", "mutepings", "translate", "search", "popout", "cosmetics", "mods", "vips", "roles",
+    "unhideuser", "ignorehighlights", "mutepings", "translate", "search", "popout", "cosmetics", "mods", "vips", "roles",
     // V110-N13
     "poll", "prediction",
     // V111-03 Reads the set only.
@@ -589,15 +601,17 @@ fn names_line(login: &str, names: &[cyex_twitch::logs::NameChange]) -> String {
 }
 
 async fn user_id(app: &AppHandle, login: &str) -> Result<String, String> {
-    let http = app.state::<crate::auth::Auth>().http.clone();
-    gql::profile(&http, Some(login), None)
+    profile(app, login).await.map(|p| p.id)
+}
+
+async fn profile(app: &AppHandle, login: &str) -> Result<gql::Profile, String> {
+    gql::profile(&super::super::usercard::http(app), Some(login), None)
         .await
         .map_err(|e| e.to_string())?
-        .map(|p| p.id)
         .ok_or_else(|| format!("No user called {login}."))
 }
 
-/// F2 Blocks or unblocks on Twitch, Helix first, else GQL.
+/// F2 Blocks or unblocks on Twitch as the chat's account.
 async fn block(app: &AppHandle, place: &Place, login: &str, on: bool) -> Result<(), String> {
     let account = place.account().ok_or("Sign in to block people.")?.to_owned();
     block_user(app, &account, login, on).await
@@ -605,46 +619,37 @@ async fn block(app: &AppHandle, place: &Place, login: &str, on: bool) -> Result<
 
 /// F2 Blocks or unblocks `login` for `account`; also used by whispers (1.26).
 pub async fn block_user(app: &AppHandle, account: &str, login: &str, on: bool) -> Result<(), String> {
-    let account = account.to_owned();
-    let target = user_id(app, login).await?;
-    let http = app.state::<crate::auth::Auth>().http.clone();
-    // V111-47 Helix first; GQL tries the same when there is no Helix sign-in or Helix refused
-    // the token (needs::use_gql), not on any other Helix error.
-    let helix_res = if let Some((token, client_id)) =
-        crate::auth::helix_scoped(app, &account, "user:manage:blocked_users")
-    {
-        let auth = crate::auth::helix_auth(&token, &client_id);
-        Some(if on {
-            helix::blocks::block(&http, auth, &target).await
-        } else {
-            helix::blocks::unblock(&http, auth, &target).await
-        })
-    } else {
-        None
-    };
-    let result = match helix_res {
-        Some(Ok(())) => Ok(()),
-        failed => {
-            let err = failed.and_then(Result::err);
-            let gql = crate::auth::gql_token(app, &account)
-                .filter(|_| crate::needs::use_gql(err.as_ref().map(|e| e.status())));
-            match (gql, err) {
-                (Some((token, client_id)), _) => {
-                    let auth = crate::auth::gql_auth(&token, &client_id);
-                    if on {
-                        gql::blocks::block(&http, auth, &target).await
-                    } else {
-                        gql::blocks::unblock(&http, auth, &target).await
-                    }
-                }
-                (None, Some(e)) => Err(e),
-                (None, None) => return Err("This account can’t block people. Sign in again in Settings → Accounts.".into()),
-            }
+    let p = profile(app, login).await?;
+    let user = BlockedUser { id: p.id, login: p.login, name: p.display_name };
+    super::super::blocks::set(app, account, &user, on).await
+}
+
+/// V118-30 `/ignorehighlights`: on or off the "Ignored highlights" list. Returns whether they're
+/// ignored now. Coming off needs no lookup.
+async fn ignore_highlights(app: &AppHandle, login: &str) -> Result<bool, String> {
+    let settings = app.state::<Settings>();
+    let listed = |h: &Highlights| h.never.iter().any(|l| l == login);
+    let h: Highlights = settings.read(Partition::Highlights);
+    if listed(&h) {
+        settings.update::<Highlights>(app, Partition::Highlights, |h| {
+            h.never.retain(|l| l != login);
+            true
+        })?;
+        return Ok(false);
+    }
+    if h.never.len() >= MAX_NEVER {
+        return Err(format!("{MAX_NEVER} people at most. Allow someone again first."));
+    }
+    let id = user_id(app, login).await?;
+    settings.update::<Highlights>(app, Partition::Highlights, |h| {
+        if listed(h) {
+            return false;
         }
-    };
-    result.map_err(|e| e.to_string())?;
-    super::super::rules::note_block(app, &account, &target, on);
-    Ok(())
+        h.never.push(login.to_owned());
+        h.never_ids.insert(login.to_owned(), id);
+        true
+    })?;
+    Ok(true)
 }
 
 /// C28 Hidden only in this app, not on Twitch. V108-N07 `scope` is the one chat they're
@@ -772,7 +777,7 @@ mod tests {
     #[test]
     fn plugin_output_writes_only_through_the_gate() {
         // V107-Mb Local ones run for any plugin; whatever reaches Twitch or 7TV needs SendMessages.
-        for name in ["echo", "help", "user", "search", "popout", "chain", "foreach", "runin", "hideuser"] {
+        for name in ["echo", "help", "user", "search", "popout", "chain", "foreach", "runin", "hideuser", "ignorehighlights"] {
             assert!(!writes(name), "{name}");
         }
         for name in ["me", "ban", "timeout", "unban", "w", "whisper", "r", "timer", "nuke", "tl", "vote", "color", "block", "add", "paint", "raid", "nosuch"] {

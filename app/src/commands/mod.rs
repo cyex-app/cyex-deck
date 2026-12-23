@@ -1,6 +1,7 @@
 //! IPC commands, one file per area. Names are `<area>_<verb>`.
 
 mod accounts;
+mod blocks;
 mod browse;
 // captions
 mod captions;
@@ -274,6 +275,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         usercard::user_other_mod_counts,
         usercard::usercard_run,
         usercard::user_blocked,
+        blocks::blocks_list,
+        blocks::blocks_set,
+        blocks::people_pictures,
         moderation::mod_roles,
         moderation::mod_run,
         moderation::mod_pin_send,

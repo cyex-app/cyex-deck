@@ -27,6 +27,7 @@
   import Comments from './Comments.svelte';
   import Facts from './Facts.svelte';
   import Header from './Header.svelte';
+  import IgnoreHighlights from './IgnoreHighlights.svelte';
   import OtherChannels from './OtherChannels.svelte';
   import OtherRoles from './OtherRoles.svelte';
   import type { IvrUser } from '../../ipc/bindings/IvrUser';
@@ -246,6 +247,11 @@
       {/if}
       {#if !isChannel && !isSelf}
         <Actions {profile} {channel} />
+      {/if}
+      {#if !isSelf}
+        <IgnoreHighlights {profile} />
+      {/if}
+      {#if !isChannel && !isSelf}
         {#if modAccount}
           <ModBar
             {profile}

@@ -299,6 +299,7 @@ impl Room {
         Some(Reply {
             parent_id: m.id.clone(),
             parent_login: s.login.clone(),
+            parent_user: s.id.clone(),
             parent_display: s.display.clone(),
             parent_body: plain(&m.body),
             thread_id: m.reply.as_ref().map_or_else(|| m.id.clone(), |r| r.thread_id.clone()),

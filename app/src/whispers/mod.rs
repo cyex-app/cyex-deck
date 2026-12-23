@@ -18,6 +18,7 @@ use cyex_chat::build::sender::default_color;
 use cyex_chat::build::whisper::{self as line, From, Whisper};
 use cyex_chat::build::{Colors, Me as ChatMe};
 use cyex_chat::model::{ChatMessage, plain};
+use cyex_chat::rules::Rules;
 use cyex_emotes::RoomEmotes;
 use cyex_eventsub::session::Session;
 use cyex_twitch::gql::{self, whispers as api};
@@ -148,6 +149,7 @@ pub fn accounts_changed(app: &AppHandle) {
 }
 
 pub fn state(app: &AppHandle) -> WhisperState {
+    let rules = crate::chat::rules::current(app);
     let inner = lock(app);
     let account = inner.me.as_ref().map(|m| WhisperUser {
         id: m.id.clone(),
@@ -166,16 +168,16 @@ pub fn state(app: &AppHandle) -> WhisperState {
         more: inner.cursor.is_some(),
         loading: inner.loading,
         block_strangers: inner.block_strangers,
-        unread: unread(&inner),
+        unread: unread(&inner, &rules),
     }
 }
 
-/// Unread in threads that aren't muted or archived.
-fn unread(inner: &Inner) -> u32 {
+/// Unread in threads that aren't muted or archived, nor (V118-31) with someone hidden in every chat.
+fn unread(inner: &Inner, rules: &Rules) -> u32 {
     inner
         .threads
         .iter()
-        .filter(|t| !t.view.muted && !t.view.archived)
+        .filter(|t| !t.view.muted && !t.view.archived && !rules.hides_everywhere(&t.view.other.id))
         .map(|t| t.view.unread)
         .sum()
 }
@@ -210,6 +212,13 @@ fn cap_strangers(inner: &mut Inner, cap: usize) -> Vec<String> {
         inner.recent.remove(id);
     }
     dropped
+}
+
+/// V118-31 Someone was hidden in every chat or shows again: the count follows.
+pub fn hidden_changed(app: &AppHandle) {
+    if app.try_state::<Whispers>().is_some() {
+        emit_changed(app);
+    }
 }
 
 fn emit_changed(app: &AppHandle) {
@@ -784,6 +793,23 @@ mod tests {
         };
         upsert(&mut inner, &me, &t);
         assert!(!inner.threads[0].stranger);
+    }
+
+    /// V118-31 A person hidden in every chat keeps their thread but not their place in the count.
+    #[test]
+    fn v118_31_whispers_of_hidden_people_are_not_counted() {
+        use cyex_settings::schema::{HiddenUser, Highlights};
+        let mut inner = Inner::default();
+        for (id, n) in [("2", 3), ("3", 1), ("4", 5)] {
+            let mut t = stranger(id, 10, false);
+            t.view.unread = n;
+            inner.threads.push(t);
+        }
+        let hide = |id: &str, channel: &str| HiddenUser { id: id.into(), login: id.into(), channel: channel.into() };
+        let h = Highlights { hidden_users: vec![hide("2", ""), hide("3", "chan")], ..Highlights::default() };
+        assert_eq!(unread(&inner, &Rules::new(&h)), 6, "only 2 is hidden everywhere");
+        assert_eq!(unread(&inner, &Rules::default()), 9);
+        assert_eq!(inner.threads.len(), 3);
     }
 
     #[test]

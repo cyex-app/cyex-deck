@@ -113,6 +113,11 @@ pub fn role(app: &AppHandle, account: &str, login: &str) -> Option<ModRole> {
     from_room.or_else(|| owns(&own_channels(app), account, login).then_some(ModRole::Broadcaster))
 }
 
+/// V118-31 The highest role any signed-in account has in `login`'s channel, as far as it's known.
+pub fn best(app: &AppHandle, login: &str) -> Option<ModRole> {
+    snapshot(app).iter().filter(|e| e.channel.eq_ignore_ascii_case(login)).map(|e| e.role).max()
+}
+
 /// Every signed-in account as (user id, login).
 fn own_channels(app: &AppHandle) -> Vec<(String, String)> {
     let Some(settings) = app.try_state::<crate::settings::Settings>() else {

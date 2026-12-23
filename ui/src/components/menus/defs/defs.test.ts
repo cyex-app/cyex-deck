@@ -42,10 +42,10 @@ for (const { def, sample } of MENUS) {
 }
 
 test('chat.name: top level as in the plan', () => {
-  const base = ['Open usercard', 'Mention', 'Whisper', 'Copy name', 'Search their messages', 'Open their logs', 'Hide user for me', 'Block on Twitch'];
+  const base = ['Open usercard', 'Mention', 'Whisper', 'Copy name', 'Search their messages', 'Open their logs', 'Hide user for me', 'Ignore highlights', 'Block on Twitch'];
   assert.deepEqual(names('chat.name', 'viewer'), base);
   assert.deepEqual(names('chat.name', 'mod'), [...base, 'Time out user', 'Moderator']);
-  assert.deepEqual(names('chat.name', 'out'), ['Open usercard', 'Mention', 'Copy name', 'Search their messages', 'Open their logs', 'Hide user for me']);
+  assert.deepEqual(names('chat.name', 'out'), ['Open usercard', 'Mention', 'Copy name', 'Search their messages', 'Open their logs', 'Hide user for me', 'Ignore highlights']);
 });
 
 test('chat.message: top level as in the plan', () => {
@@ -288,6 +288,9 @@ test('V111-10 a layout saved before the new defaults still resolves, with every 
   for (const l of ['Open usercard', 'Copy name', 'Look up', 'Search their messages', 'Open their logs', 'Hide or block', 'Hide user for me', 'Block on Twitch', 'Time out user', 'Warn user', 'Ban user'])
     assert.ok(all.includes(l), l);
   assert.deepEqual(menuProblems(got), []);
+  // V118-30 A layout from before Ignore highlights gets the row.
+  const older = { ...oldName, known: oldName.known.filter((i) => i !== 'ignoreHighlights') };
+  assert.ok(flat(resolveMenu(name.def, older, name.sample('viewer'))).includes('Ignore highlights'));
   // Messages: a saved Pin message (broadcaster's line) row is gone, the one Pin row keeps working.
   const msg = pick('chat.message');
   const oldMsg = {

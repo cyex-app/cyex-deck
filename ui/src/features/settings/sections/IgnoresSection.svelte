@@ -1,16 +1,23 @@
 <!-- Ignores (F2): words that hide a message or get swapped, people your account blocked
-     on Twitch, and people hidden only for you (C28). -->
+     on Twitch (V118-32 the list itself too), people hidden only for you (C28), and people whose
+     highlights you ignore (V118-30). -->
 <script lang="ts">
   import SectionHead from '../SectionHead.svelte';
-  import Button from '../../../components/Button.svelte';
   import EmptyState from '../../../components/EmptyState.svelte';
   import Row from '../../../components/Row.svelte';
   import Segmented from '../../../components/Segmented.svelte';
   import Toggle from '../../../components/Toggle.svelte';
   import type { BlockedShow } from '../../../ipc/bindings/BlockedShow';
+  import type { HiddenUser } from '../../../ipc/bindings/HiddenUser';
   import type { Highlights } from '../../../ipc/bindings/Highlights';
   import type { IgnoreRule } from '../../../ipc/bindings/IgnoreRule';
   import { settings } from '../../../lib/settings.svelte';
+  import { whoName } from '../../../lib/who.svelte';
+  import { withUndo } from '../../chat/undo';
+  import BlockedPeople from '../people/BlockedPeople.svelte';
+  import IgnoredPeople from '../people/IgnoredPeople.svelte';
+  import type { Person } from '../people/people';
+  import PeopleList from '../people/PeopleList.svelte';
   import type { Field } from '../rules/fields';
   import { OPT } from '../rules/options';
   import RuleList from '../rules/RuleList.svelte';
@@ -18,6 +25,26 @@
 
   const h = $derived(settings.v.highlights);
   const save = (patch: Partial<Highlights>) => void settings.patch('highlights', patch);
+
+  const hiddenKey = (u: HiddenUser) => `${u.id}/${u.channel}`;
+  const hidden = $derived<Person[]>(
+    h.hiddenUsers.map((u) => ({
+      key: hiddenKey(u),
+      id: u.id,
+      login: u.login,
+      name: u.login,
+      hint: u.channel ? `Only in ${u.channel}’s chat` : 'In every chat',
+    })),
+  );
+  /** Undo puts the list back as it was. */
+  const showAgain = (p: Person) => {
+    const before = $state.snapshot(h.hiddenUsers);
+    return withUndo(
+      `${whoName(p.login, p.name)} shows again.`,
+      () => save({ hiddenUsers: before.filter((u) => hiddenKey(u) !== p.key) }),
+      () => save({ hiddenUsers: before }),
+    );
+  };
 
   const fields: Field<IgnoreRule>[] = [
     { key: 'enabled', label: 'On', kind: 'check' },
@@ -91,13 +118,14 @@
   />
 </Row>
 
+<BlockedPeople />
+
 <SectionHead title="Hidden for you" setting="highlights.hiddenUsers">People hidden only in cyex, not on Twitch.</SectionHead>
-{#each h.hiddenUsers as u (`${u.id}/${u.channel}`)}
-  <Row label={u.login} hint={u.channel ? `Only in ${u.channel}’s chat` : 'In every chat'}>
-    <Button small variant="ghost" onclick={() => save({ hiddenUsers: h.hiddenUsers.filter((x) => x !== u) })}>
-      Show again
-    </Button>
-  </Row>
+{#if hidden.length}
+  <PeopleList people={hidden} label="hidden people" action="Show again" onaction={(p) => void showAgain(p)} />
 {:else}
-  <EmptyState align="start" icon="user" text="Nobody. Hide someone from their name’s menu or with /hideuser." />
-{/each}
+  <EmptyState align="start" icon="eyeOff" text="Nobody. Hide someone from their name’s menu or with /hideuser." />
+{/if}
+
+<SectionHead title="Ignored highlights" setting="highlights.never">You see their messages, but they never light up, ping or land in your mentions.</SectionHead>
+<IgnoredPeople />
