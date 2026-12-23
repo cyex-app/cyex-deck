@@ -1,0 +1,11 @@
+Where these texts are from. Read on 2026/12/23 unless noted.
+
+Apache-2.0.txt               apache.org's text (same SHA-256), from the LICENSE of sherpa-onnx v2.0.4
+CC-BY-4.0.txt                Creative Commons' text as kept by choosealicense.com; sections 1 to 8 compared with a second copy
+OpenMDW-1.1.txt              https://github.com/OpenMDW/OpenMDW, 1.1/LICENSE.OpenMDW-1.1, commit b26b32b34ad2edcc29a7707abb68dcfb25a538c1
+onnxruntime.txt              https://github.com/microsoft/onnxruntime, tag v1.28.2, LICENSE
+onnxruntime-third-party.txt  the same tag, ThirdPartyNotices.txt
+silero-vad.txt               https://github.com/snakers4/silero-vad, branch master, LICENSE
+sherpa-onnx.txt              put together here from the projects' own files at the versions sherpa-onnx v2.0.4 builds with;
+                             Darts-clone from Chromium's notices
+about-*.txt                  written here

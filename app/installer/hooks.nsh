@@ -25,17 +25,21 @@
 !macroend
 
 ; The downloaded caption models go with the app: they are hundreds of MB and can be had again.
-; Settings stay. The folder is paths.rs' (CYEX_DATA_DIR for tests).
+; Settings stay. The folder is paths.rs' (CYEX_DATA_DIR for tests). A test installer (another
+; identifier) never knows the real folder.
 !macro CyexModelsDelete
   ReadEnvStr $1 CYEX_DATA_DIR
   ${If} $1 != ""
     RMDir /r "$1\local\captions"
-  ${Else}
-    ReadEnvStr $1 LOCALAPPDATA
-    ${If} $1 != ""
-      RMDir /r "$1\cyex-deck\captions"
-    ${EndIf}
   ${EndIf}
+  !if "${BUNDLEID}" == "app.cyex.deck"
+    ${If} $1 == ""
+      ReadEnvStr $1 LOCALAPPDATA
+      ${If} $1 != ""
+        RMDir /r "$1\cyex-deck\captions"
+      ${EndIf}
+    ${EndIf}
+  !endif
 !macroend
 
 !macro NSIS_HOOK_PREINSTALL

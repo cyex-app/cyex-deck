@@ -16,6 +16,8 @@ export interface Notice {
   /** What else belongs to it, there too. */
   more?: { label: string; text: string };
   source: string;
+  /** A second page to credit. */
+  also?: { label: string; url: string };
   /** What is different from the original, where the files aren't it. */
   changed?: string;
   note?: string;
@@ -26,7 +28,11 @@ const CC_BY = { licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/l
 const MIT = 'MIT License';
 const LEAN = 'ONNX export by k2-fsa, int8, re-packed by us, position tables shortened.';
 const OPUS = 'Converted to a compact format and re-ordered for this app.';
-const TEACHER = 'Teacher models: OPUS-MT and Tatoeba-MT by Helsinki-NLP, CC BY 4.0.';
+const teacher = (family: string, name: string) => ({
+  note: `Learned from the ${family} model ${name} by Helsinki-NLP, CC BY 4.0.`,
+  also: { label: 'Teacher model', url: 'https://github.com/Helsinki-NLP/Opus-MT' },
+  more: { label: 'CC BY 4.0', text: 'CC-BY-4.0.txt' },
+});
 
 export const notices: Notice[] = [
   {
@@ -50,11 +56,11 @@ export const notices: Notice[] = [
   },
   {
     id: 'spa-eng', use: 'Spanish to English', name: 'OPUS-MT tiny spa-eng', author: 'Helsinki-NLP, University of Helsinki', ...APACHE,
-    source: 'https://huggingface.co/Helsinki-NLP/opus-mt_tiny_spa-eng', changed: OPUS, note: TEACHER, more: { label: 'Teacher models’ licence', text: 'CC-BY-4.0.txt' },
+    source: 'https://huggingface.co/Helsinki-NLP/opus-mt_tiny_spa-eng', changed: OPUS, ...teacher('Tatoeba-MT', 'cat+oci+spa-eng'),
   },
   {
     id: 'fra-eng', use: 'French to English', name: 'OPUS-MT tiny fra-eng', author: 'Helsinki-NLP, University of Helsinki', ...APACHE,
-    source: 'https://huggingface.co/Helsinki-NLP/opus-mt_tiny_fra-eng', changed: OPUS, note: TEACHER, more: { label: 'Teacher models’ licence', text: 'CC-BY-4.0.txt' },
+    source: 'https://huggingface.co/Helsinki-NLP/opus-mt_tiny_fra-eng', changed: OPUS, ...teacher('OPUS-MT', 'fr-en'),
   },
   {
     id: 'shared', use: 'Runs the speech models', name: 'sherpa-onnx', author: 'the k2-fsa project', ...APACHE,
@@ -88,6 +94,7 @@ export function about(id: string): string {
       `  ${n.source}`,
       `  Changed: ${n.changed ?? 'nothing, these are the files as published.'}`,
       ...(n.note ? [`  ${n.note}`] : []),
+      ...(n.also ? [`  ${n.also.label}: ${n.also.url}`] : []),
       ...(n.more ? [`  ${n.more.label}: ${n.more.text}`] : []),
     ].join('\n'),
   );

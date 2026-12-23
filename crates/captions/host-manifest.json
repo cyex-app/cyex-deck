@@ -289,7 +289,7 @@
       ],
       "from": "es",
       "id": "spa-eng",
-      "shippable": false,
+      "shippable": true,
       "texts": [
         "Apache-2.0.txt",
         "CC-BY-4.0.txt",
@@ -302,7 +302,7 @@
       ],
       "from": "fr",
       "id": "fra-eng",
-      "shippable": false,
+      "shippable": true,
       "texts": [
         "Apache-2.0.txt",
         "CC-BY-4.0.txt",

@@ -138,8 +138,9 @@ fn d5_a_release_does_not_even_use_a_model_that_is_not_cleared() {
     let d = dir("d5");
     install(&d, &plan::shared(), 0);
     install(&d, &plan::pack_files(pack("en-fastconformer-480")), 0);
-    install(&d, &[plan::translation_file(cyex_translate::into_english("es").unwrap())], 0);
+    let es = cyex_translate::into_english("es").unwrap();
+    install(&d, &[plan::translation_file(es)], 0);
     assert!(!has_pack(&d, pack("en-fastconformer-480")));
-    assert!(translation(&d, "es").is_none());
+    assert_eq!(translation(&d, "es").is_some(), es.shippable, "the translation follows its switch");
     let _ = std::fs::remove_dir_all(&d);
 }
