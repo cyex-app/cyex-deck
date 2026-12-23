@@ -37,6 +37,15 @@ fn dmabuf_off(render_nodes: usize, current: Option<&str>) -> bool {
     render_nodes == 0 && current.is_none()
 }
 
+/// V118-18 Whether a virtual machine's card (virtio-gpu) has no 3D: bit 0 of its features,
+/// `VIRTIO_GPU_F_VIRGL`, is off. It still has a render node, so Mesa draws with llvmpipe and
+/// L123's leak returned: 100 MB of video buffers a second, the page out of memory every 24 s
+/// (Ubuntu 26.04, GStreamer 1.28.2, WebKitGTK 2.52.6).
+#[cfg(any(not(windows), test))]
+fn virtio_without_3d(features: &str) -> bool {
+    features.starts_with('0')
+}
+
 /// L137 Whether a DRM card is driven by NVIDIA's own driver: PCI vendor `0x10de` and the
 /// device's driver link named `nvidia` (nouveau keeps WebKit's defaults). `cards` holds each
 /// `/sys/class/drm/card*/device` as (vendor file, driver link name).
@@ -134,7 +143,7 @@ fn workaround_line(set: &[&str]) -> String {
 mod tests {
     use super::{
         DMABUF_OFF, DMABUF_SINK_OFF, GL_SINK_OFF, NV_EXPLICIT_SYNC_OFF, UDMABUF_OFF, dmabuf_off, nvidia, nvidia_stands_by, nvidia_switch,
-        nvidia_video_switches,
+        nvidia_video_switches, virtio_without_3d,
         workaround_line,
     };
 
@@ -180,6 +189,13 @@ mod tests {
         assert!(dmabuf_off(0, None));
         assert!(!dmabuf_off(1, None));
         assert!(!dmabuf_off(2, None));
+    }
+
+    #[test]
+    fn v118_18_a_virtual_card_without_3d_is_no_gpu() {
+        assert!(virtio_without_3d("0100000000000000000000000000110010000000\n"));
+        assert!(!virtio_without_3d("1100000000000000000000000000110010000000\n"));
+        assert!(!virtio_without_3d(""));
     }
 
     #[test]

@@ -50,6 +50,18 @@ pub fn own_pids() -> HashSet<u32> {
     HashSet::from([std::process::id()])
 }
 
+/// V118-19 The open files of the process that has the most (Linux): video buffers that are never
+/// let go show up there, not in its memory (V118-18).
+#[cfg(target_os = "linux")]
+pub fn most_open_files(pids: &HashSet<u32>) -> Option<usize> {
+    pids.iter().filter_map(|pid| Some(std::fs::read_dir(format!("/proc/{pid}/fd")).ok()?.count())).max()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn most_open_files(_pids: &HashSet<u32>) -> Option<usize> {
+    None
+}
+
 /// Each pid's usage; pids Windows won't open are left out.
 #[cfg(windows)]
 pub fn read(pids: &HashSet<u32>) -> Vec<(u32, Usage)> {

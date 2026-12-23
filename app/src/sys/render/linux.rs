@@ -16,12 +16,14 @@ pub fn tune_renderer() {
                 .filter(|e| e.file_name().to_string_lossy().starts_with("renderD"))
                 // V118-16 One the user can't open (remote desktops) is no use to WebKit either.
                 .filter(|e| std::fs::OpenOptions::new().read(true).write(true).open(e.path()).is_ok())
+                // V118-18 Nor is a virtual machine's card without 3D.
+                .filter(|e| !virtio_features(&e.file_name()).is_some_and(|f| super::virtio_without_3d(&f)))
                 .count()
         })
         .unwrap_or(0);
     let current = std::env::var(super::DMABUF_OFF).ok();
     if super::dmabuf_off(nodes, current.as_deref()) {
-        eprintln!("render: no GPU render node, so WebKit draws without its DMABUF renderer");
+        eprintln!("render: no GPU that draws, so WebKit draws without its DMABUF renderer");
         // SAFETY: called at the top of main, before any other thread exists.
         unsafe { std::env::set_var(super::DMABUF_OFF, "1") };
         set_here.push(super::DMABUF_OFF);
@@ -40,6 +42,13 @@ pub fn tune_renderer() {
         }
     }
     let _ = SET.set(set_here);
+}
+
+/// V118-18 The virtio feature bits of a render node's card (`None` for any other card).
+fn virtio_features(node: &std::ffi::OsStr) -> Option<String> {
+    let device = std::path::Path::new("/sys/class/drm").join(node).join("device");
+    let virtio = std::fs::read_dir(device).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("virtio"))?;
+    std::fs::read_to_string(virtio.path().join("features")).ok()
 }
 
 /// V118-14 Reads what `nvidia_stands_by` needs.
