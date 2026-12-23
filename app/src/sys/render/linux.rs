@@ -30,11 +30,16 @@ pub fn tune_renderer() {
     }
     let cards = drm_cards();
     if super::nvidia(&cards) && !stands_by() {
-        let set = |k: &str| std::env::var_os(k).is_some();
+        // Before any of ours: only what the user set counts.
+        let theirs: Vec<String> = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).filter(|k| !set_here.contains(&k.as_str())).collect();
+        let set = |k: &str| theirs.iter().any(|t| t == k);
         let wayland = crate::sys::workarea::on_wayland();
         let session = super::nvidia_switch(wayland, set(super::DMABUF_OFF), set(super::NV_EXPLICIT_SYNC_OFF));
         let video = super::nvidia_video_switches(crate::sys::media::gstreamer_version(), set);
         for var in session.into_iter().chain(video) {
+            if set_here.contains(&var) {
+                continue;
+            }
             eprintln!("render: NVIDIA driver, so {var}=1");
             // SAFETY: as above, before any other thread exists.
             unsafe { std::env::set_var(var, "1") };

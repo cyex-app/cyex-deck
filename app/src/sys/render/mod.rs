@@ -105,14 +105,20 @@ fn nvidia_switch(wayland: bool, dmabuf_set: bool, sync_set: bool) -> Option<&'st
 /// off, and the 1.28 (and 1.29) before it go without the GL sink, at more CPU. Older ones have
 /// no udmabuf. A video switch the user set wins over all of them
 /// (`WEBKIT_GST_DISABLE_GL_SINK=0 cyex-deck` starts without ours).
+///
+/// V118-28 Those versions now go without the DMABUF renderer instead: with it off (and the sink
+/// switch on, as here) the picture was right on that tester's card, while the GL sink's switch
+/// was never tried on NVIDIA. The page is then drawn by the CPU. Whoever sets the renderer's
+/// switch themselves (`WEBKIT_DISABLE_DMABUF_RENDERER=0`) gets V118-08's choice.
 #[cfg(any(not(windows), test))]
 fn nvidia_video_switches(gstreamer: Option<(u32, u32, u32)>, set: impl Fn(&str) -> bool) -> Vec<&'static str> {
-    if [DMABUF_SINK_OFF, GL_SINK_OFF, UDMABUF_OFF].into_iter().any(set) {
+    if [DMABUF_SINK_OFF, GL_SINK_OFF, UDMABUF_OFF].into_iter().any(&set) {
         return Vec::new();
     }
     match gstreamer {
         Some(v) if v >= (1, 29, 3) || ((1, 28, 9)..(1, 29, 0)).contains(&v) => vec![DMABUF_SINK_OFF, UDMABUF_OFF],
-        Some(v) if v >= (1, 28, 0) => vec![DMABUF_SINK_OFF, GL_SINK_OFF],
+        Some(v) if v >= (1, 28, 0) && set(DMABUF_OFF) => vec![DMABUF_SINK_OFF, GL_SINK_OFF],
+        Some(v) if v >= (1, 28, 0) => vec![DMABUF_SINK_OFF, DMABUF_OFF],
         _ => vec![DMABUF_SINK_OFF],
     }
 }
@@ -124,7 +130,7 @@ fn workaround_line(set: &[&str]) -> String {
     let words: Vec<&str> = set
         .iter()
         .map(|v| match *v {
-            DMABUF_OFF => "web view without DMA-BUF renderer",
+            DMABUF_OFF => "web view without DMA-BUF renderer (page drawn by the CPU)",
             NV_EXPLICIT_SYNC_OFF => "NVIDIA explicit sync off",
             DMABUF_SINK_OFF => "NVIDIA video without DMA-BUF (green picture fix)",
             GL_SINK_OFF => "NVIDIA video without the GL sink (green picture fix for GStreamer 1.28)",
@@ -161,7 +167,9 @@ mod tests {
         let on = |v| nvidia_video_switches(v, |_| false);
         assert_eq!((GL_SINK_OFF, UDMABUF_OFF), ("WEBKIT_GST_DISABLE_GL_SINK", "GST_DISABLE_UDMABUF"));
         for v in [(1, 28, 0), (1, 28, 2), (1, 28, 8), (1, 29, 1), (1, 29, 2)] {
-            assert_eq!(on(Some(v)), [DMABUF_SINK_OFF, GL_SINK_OFF], "{v:?}");
+            // V118-28 What the tester's card proved, unless the user chose the renderer.
+            assert_eq!(on(Some(v)), [DMABUF_SINK_OFF, DMABUF_OFF], "{v:?}");
+            assert_eq!(nvidia_video_switches(Some(v), |s| s == DMABUF_OFF), [DMABUF_SINK_OFF, GL_SINK_OFF], "{v:?}");
         }
         for v in [(1, 28, 9), (1, 28, 12), (1, 29, 3), (1, 30, 0), (2, 0, 0)] {
             assert_eq!(on(Some(v)), [DMABUF_SINK_OFF, UDMABUF_OFF], "{v:?}");
