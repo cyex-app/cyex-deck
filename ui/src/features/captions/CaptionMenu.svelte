@@ -69,6 +69,8 @@
   .quick :global(.line),.quick :global(.buttons),.back,.line span {display:flex;align-items:center;gap:4px;}
   .quick :global(.line) {justify-content:space-between;min-height:28px;padding:0 5px;flex-wrap:wrap;}
   .quick :global(.label) {color:var(--muted);padding:0 5px;font-size:var(--text-sub);text-transform:none;letter-spacing:normal;font-weight:400;}
+  /* Full-width pickers end where the rows' text does. */
+  .quick > :global(.seg) {margin:0 5px;}
   /* The menu's own rows; Segmented, Toggle and Button bring their style with them. */
   .quick :global(button:where(:not(.seg *,.toggle,.btn))) {border:0;background:transparent;color:var(--text);font:inherit;text-align:start;
     border-radius:var(--r-control);padding:5px 7px;min-height:28px;transition:background var(--fast);}
