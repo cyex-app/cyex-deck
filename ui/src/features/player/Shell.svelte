@@ -32,6 +32,7 @@
   let { controls, pinned = false, onvolume, menu, alone = false, press = true, top, bar, children }: Props = $props();
 
   let root = $state<HTMLElement>();
+  let barEl = $state<HTMLElement>();
   let readout = $state<SeekReadout>();
   let active = $state(false);
   let idle: ReturnType<typeof setTimeout> | undefined;
@@ -83,17 +84,21 @@
 
   // captions-ui
   const PICTURE_SKIP = '.bar, .top, button, input, a, [data-caption]';
+  /** V118-39 The bar's own empty parts let the pointer through to captions behind them, but a
+   *  press there is still no press on the picture. */
+  const offPicture = (e: MouseEvent) =>
+    on(e, PICTURE_SKIP) || ((active || pinned) && !!barEl && e.clientY >= barEl.getBoundingClientRect().top);
 
   /** d-7 A press on the picture (not the controls) plays or pauses at once. The second press
    *  of a double click doesn't: the double click puts the play state back and goes fullscreen. */
   function onmousedown(e: MouseEvent) {
     if (e.button !== 0 || e.detail >= 2) return;
-    toggled = press && !on(e, PICTURE_SKIP);
+    toggled = press && !offPicture(e);
     if (toggled) controls.togglePlay();
   }
 
   function ondblclick(e: MouseEvent) {
-    if (on(e, PICTURE_SKIP)) return;
+    if (offPicture(e)) return;
     if (toggled) controls.togglePlay();
     toggled = false;
     self.toggleFullscreen();
@@ -136,7 +141,7 @@
   {@render children()}
   <SeekReadout bind:this={readout} />
   {#if top}<div class="top" data-bar>{@render top()}</div>{/if}
-  {#if bar}<div class="bar" data-bar>{@render bar()}</div>{/if}
+  {#if bar}<div class="bar" data-bar bind:this={barEl}>{@render bar()}</div>{/if}
 </div>
 
 <style>
@@ -187,6 +192,10 @@
     /* Narrow tiles fold the volume control (Volume.svelte). */
     container: bar / inline-size;
     background: linear-gradient(transparent, var(--scrim-strong) 45%);
+    pointer-events: none;
+  }
+  .bar > :global(*) {
+    pointer-events: auto;
   }
   .shell:not(.show):not(:has(:global([data-bar] :focus-visible))) .top :global(*),
   .shell:not(.show):not(:has(:global([data-bar] :focus-visible))) .bar :global(*) {
