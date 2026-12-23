@@ -17,6 +17,12 @@ use tokio::sync::watch;
 
 /// Waits before each new try on a bad line. Five tries without a new byte and it gives up.
 const WAITS: [Duration; 4] = [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8)];
+/// Where the host may send us on to, besides itself: GitHub keeps release files on these, and answers
+/// the release's own address with a redirect to a short-lived one there. Every try starts at the
+/// release's address again, so a download can go on after that one ran out.
+const FILE_HOSTS: [&str; 2] = ["release-assets.githubusercontent.com", "objects.githubusercontent.com"];
+/// Most redirects for one request (a renamed repository adds one).
+const MAX_HOPS: usize = 5;
 /// No byte for this long: the line is dead.
 const IDLE: Duration = Duration::from_secs(30);
 
@@ -63,16 +69,41 @@ fn address(base: &str, mock: bool) -> Option<String> {
     (fine && u.query().is_none() && u.fragment().is_none()).then(|| base.to_owned())
 }
 
+/// Whether a redirect to `to` is followed: https on the usual port, to the host itself or one of
+/// `FILE_HOSTS`, without a name or password in it. The mock may only send to this computer.
+fn follow(base: &url::Url, to: &url::Url, mock: bool) -> bool {
+    if mock {
+        return local(to);
+    }
+    let known = to.host_str().is_some_and(|h| base.host_str() == Some(h) || FILE_HOSTS.contains(&h));
+    to.scheme() == "https" && to.port_or_known_default() == base.port_or_known_default() && to.username().is_empty() && to.password().is_none() && known
+}
+
+/// A redirect that isn't followed ends there: its answer has no file, so the download fails.
+fn hops(base: url::Url, mock: bool) -> redirect::Policy {
+    redirect::Policy::custom(move |a| if a.previous().len() <= MAX_HOPS && follow(&base, a.url(), mock) { a.follow() } else { a.stop() })
+}
+
 /// `http://127.0.0.1:<port>` and nothing else (`mock_url` has the same rule for mocks builds).
 #[cfg(any(test, feature = "mocks"))]
 fn loopback(u: &url::Url) -> bool {
+    local(u) && u.path() == "/"
+}
+
+#[cfg(any(test, feature = "mocks"))]
+fn local(u: &url::Url) -> bool {
     let plain = u.scheme() == "http" && u.username().is_empty() && u.password().is_none();
-    plain && u.host_str() == Some("127.0.0.1") && u.port().is_some() && u.path() == "/"
+    plain && u.host_str() == Some("127.0.0.1") && u.port().is_some()
 }
 
 /// A release build has no mock.
 #[cfg(not(any(test, feature = "mocks")))]
 fn loopback(_: &url::Url) -> bool {
+    false
+}
+
+#[cfg(not(any(test, feature = "mocks")))]
+fn local(_: &url::Url) -> bool {
     false
 }
 
@@ -104,7 +135,7 @@ impl Fetcher {
     /// `None`: `base` is empty or not allowed.
     pub fn new(base: &str, mock: bool) -> Option<Self> {
         let base = address(base, mock)?;
-        let hops = if mock { redirect::Policy::none() } else { redirect::Policy::limited(5) };
+        let hops = hops(url::Url::parse(&base).ok()?, mock);
         let client = Client::builder()
             .user_agent(cyex_core::app::user_agent())
             .connect_timeout(Duration::from_secs(10))
@@ -112,6 +143,8 @@ impl Fetcher {
             // Redirects included.
             .https_only(!mock)
             .redirect(hops)
+            // The next host needn't know the address that sent us.
+            .referer(false)
             .build()
             .ok()?;
         Some(Self {

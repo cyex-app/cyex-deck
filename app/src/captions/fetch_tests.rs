@@ -30,6 +30,11 @@ fn status(status: &'static str) -> Reply {
     Reply { status, headers: vec!["Content-Length: 0".into()], body: Vec::new() }
 }
 
+/// A redirect, as GitHub answers for a release file.
+fn to(url: &str) -> Reply {
+    Reply { status: "302 Found", headers: vec![format!("Location: {url}"), "Content-Length: 0".into()], body: Vec::new() }
+}
+
 fn cut(mut r: Reply, at: usize) -> Reply {
     r.body.truncate(at);
     r
@@ -303,12 +308,71 @@ async fn l13_only_https_or_the_mock_on_this_computer() {
     for bad in ["https://models.example", "http://localhost:1", "http://127.0.0.1:80@evil.example", "http://10.0.0.1:80"] {
         assert!(Fetcher::new(bad, true).is_none(), "{bad}");
     }
-    // A redirect away from the mock isn't followed; the real client refuses plain http.
+    // A redirect off this computer isn't followed; the real client refuses plain http.
     let (target, seen) = serve(|_, _| status("200 OK"));
-    let (base, _) = serve(move |_, _| Reply { status: "302 Found", headers: vec![format!("Location: {target}/x"), "Content-Length: 0".into()], body: vec![] });
+    let target = target.replace("127.0.0.1", "localhost");
+    let (base, _) = serve(move |_, _| to(&format!("{target}/x")));
     let r = get(&quick(&base), &spec(&data(10)), &root("l13")).await.0;
     assert!(matches!(r, Err(FetchError::Gone(302))));
     assert!(seen.lock().unwrap().is_empty());
     let real = Fetcher::new("https://models.example", false).unwrap();
     assert!(real.client.get("http://127.0.0.1:9/x").send().await.unwrap_err().is_builder());
+}
+
+/// R1 the release's address sends on to a file server; a cut download asks the release again and
+/// goes on there where it stopped.
+#[tokio::test]
+async fn r1_a_redirect_is_followed_and_resumed() {
+    let (d, dir) = (data(300_000), root("r1"));
+    let s = spec(&d);
+    let body = d.clone();
+    let (files, at_files) = serve(move |n, from| if n == 0 { cut(whole(&body), 100_000) } else { rest(&body, from.unwrap()) });
+    // Another address every time, as with GitHub's short-lived ones.
+    let (base, at_host) = serve(move |n, _| to(&format!("{files}/short-lived?sig={n}")));
+    get(&quick(&base), &s, &dir).await.0.unwrap();
+    assert_eq!(fs::read(dir.join(&s.rel)).unwrap(), d);
+    assert_eq!(*at_files.lock().unwrap(), [None, Some(100_000)]);
+    assert_eq!(at_host.lock().unwrap().len(), 2);
+}
+
+/// R2 the fixed list: only https, only the host itself and GitHub's file servers.
+#[test]
+fn r2_where_a_redirect_may_go() {
+    let url = |s: &str| url::Url::parse(s).unwrap();
+    let base = url("https://github.com/cyex-app/x/releases/download/v1");
+    for ok in [
+        "https://release-assets.githubusercontent.com/a?sig=b",
+        "https://objects.githubusercontent.com/a?X-Amz-Signature=b",
+        "https://github.com/cyex-app/y/releases/download/v1/a",
+    ] {
+        assert!(follow(&base, &url(ok), false), "{ok}");
+    }
+    for bad in [
+        "http://release-assets.githubusercontent.com/a",
+        "http://github.com/a",
+        "https://github.com.evil.example/a",
+        "https://evil.example/release-assets.githubusercontent.com",
+        "https://raw.githubusercontent.com/a",
+        "https://x.release-assets.githubusercontent.com/a",
+        "https://release-assets.githubusercontent.com:8443/a",
+        "https://a:b@github.com/a",
+        "https://127.0.0.1/a",
+        "http://127.0.0.1:80/a",
+    ] {
+        assert!(!follow(&base, &url(bad), false), "{bad}");
+    }
+    assert!(follow(&base, &url("http://127.0.0.1:81/a"), true));
+    assert!(!follow(&base, &url("https://github.com/a"), true));
+}
+
+/// R3 a circle ends.
+#[tokio::test]
+async fn r3_redirects_end() {
+    let (base, log) = serve(|n, from| {
+        assert!(from.is_none() && n < 20);
+        to(&format!("/{n}"))
+    });
+    let r = get(&quick(&base), &spec(&data(10)), &root("r3")).await.0;
+    assert!(matches!(r, Err(FetchError::Gone(302))), "{r:?}");
+    assert_eq!(log.lock().unwrap().len(), 1 + MAX_HOPS);
 }
