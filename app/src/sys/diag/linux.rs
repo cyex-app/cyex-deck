@@ -63,7 +63,7 @@ fn note(line: &str) {
     }
 }
 
-fn webkit_version() -> (u32, u32, u32) {
+pub fn webkit_version() -> (u32, u32, u32) {
     unsafe extern "C" {
         fn webkit_get_major_version() -> std::ffi::c_uint;
         fn webkit_get_minor_version() -> std::ffi::c_uint;

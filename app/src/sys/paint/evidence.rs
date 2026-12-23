@@ -54,6 +54,8 @@ struct Files {
     nvidia: usize,
     dri: usize,
     buffers: usize,
+    /// V118-43 GPU fences (`anon_inode:sync_file`): thousands mean the driver leaks them.
+    fences: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -100,7 +102,7 @@ fn describe(pid: u32, me: bool, before: Option<&Proc>, now: &Proc, secs: f64, wa
         .collect();
     let f = now.files;
     format!(
-        "{}{} {}: user {user} % kernel {kernel} % of a core, {} MB, {} threads, files {} (nvidia {}, dri {}, dma-buf {}); {}",
+        "{}{} {}: user {user} % kernel {kernel} % of a core, {} MB, {} threads, files {} (nvidia {}, dri {}, dma-buf {}, fences {}); {}",
         now.stat.name,
         if me { " (the app)" } else { "" },
         now.stat.state,
@@ -110,6 +112,7 @@ fn describe(pid: u32, me: bool, before: Option<&Proc>, now: &Proc, secs: f64, wa
         f.nvidia,
         f.dri,
         f.buffers,
+        f.fences,
         threads.join(" | ")
     )
 }
@@ -142,6 +145,7 @@ fn look(pid: u32, files: bool) -> Option<Proc> {
             open.nvidia += usize::from(to.starts_with("/dev/nvidia"));
             open.dri += usize::from(to.starts_with("/dev/dri/"));
             open.buffers += usize::from(to.contains("dmabuf"));
+            open.fences += usize::from(crate::sys::usage::is_fence(&to));
         }
     }
     Some(Proc { stat: stat_line, mb, files: open, threads })
@@ -217,13 +221,13 @@ mod tests {
         let now = Proc {
             stat: thread("WebKitWebProces", 'S', 102, 199),
             mb: 290,
-            files: Files { all: 60, nvidia: 14, dri: 2, buffers: 3 },
+            files: Files { all: 60, nvidia: 14, dri: 2, buffers: 3, fences: 7 },
             threads: [(9, thread("WebKitWebProces", 'S', 51, 50)), (10, thread("Compositor", 'R', 21, 149)), (11, thread("idle", 'S', 5, 0)), (12, thread("new", 'S', 0, 0))].into(),
         };
         let line = describe(9, false, Some(&before), &now, 1.0, |tid| if tid == 10 { ("0".into(), "running".into()) } else { ("futex_wait_queue".into(), "202".into()) });
         assert_eq!(
             line,
-            "WebKitWebProces S: user 2 % kernel 99 % of a core, 290 MB, 4 threads, files 60 (nvidia 14, dri 2, dma-buf 3); \
+            "WebKitWebProces S: user 2 % kernel 99 % of a core, 290 MB, 4 threads, files 60 (nvidia 14, dri 2, dma-buf 3, fences 7); \
              Compositor R user 1 % kernel 99 % wait 0 call running | WebKitWebProces (main) S user 1 % kernel 0 % wait futex_wait_queue call 202 | \
              idle S user 0 % kernel 0 % wait futex_wait_queue call 202"
         );

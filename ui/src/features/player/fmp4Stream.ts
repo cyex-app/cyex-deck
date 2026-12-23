@@ -14,7 +14,6 @@
 import type HlsType from 'hls.js';
 import type { HlsConfig } from 'hls.js';
 
-import { platform } from '../../lib/platform.ts';
 import { ProgressiveLoader } from './progressive.ts';
 import { freeParts, readFreed } from './spent.ts';
 import { tune } from './tuning.ts';
@@ -43,7 +42,7 @@ export class StreamLoader extends ProgressiveLoader {
 
   constructor(config: HlsConfig) {
     super(config);
-    if (platform.os === 'windows') readFreed(this.inner);
+    readFreed(this.inner);
   }
 }
 
@@ -87,7 +86,7 @@ export function streamFmp4(hls: HlsType): boolean {
     if (t && typeof t.push === 'function' && !(t as { __ll7?: true }).__ll7) {
       t.push = wrapPush(t.push.bind(t));
       (t as { __ll7?: true }).__ll7 = true;
-      if (platform.os === 'windows') freeParts(t);
+      freeParts(t);
     }
     return t;
   };
