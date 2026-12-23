@@ -7,25 +7,19 @@
 //!   reports the channel id with [`Registry::known`], which says no once the channel was left
 //!   (or left and joined again), so a late result is dropped instead of undone.
 //! - Hooks get every [`Event`] once: `Known` (first id of a generation), `Gone` (last room
-//!   left), `Shown` (first view), `Hidden` (last view), and V118-21 `Read` / `Unread`: the id is
-//!   known and a tab keeps the chat or a view shows it. A room only the miner sits in is never
-//!   `Read`, so whatever serves a reader (emotes, live topics) follows these, not `Known`. Events are fired one at a time, in
+//!   left), `Shown` (first view), `Hidden` (last view). Events are fired one at a time, in
 //!   order, after the state changed: a hook that checks [`Registry::joined`] sees the new
 //!   state. Hooks must not call the mutating methods here, nor take the chat lock (leaves fire
 //!   under it).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, RwLock};
 
 pub enum Event<'a> {
     Known { login: &'a str, id: &'a str, generation: u64 },
-    Gone { login: &'a str },
+    Gone { login: &'a str, id: Option<&'a str>, generation: u64 },
     Shown { login: &'a str, account: Option<&'a str> },
     Hidden { login: &'a str },
-    /// V118-21 Someone reads it from now on: a tab or a view. After `Known`.
-    Read { login: &'a str, id: &'a str, generation: u64 },
-    /// V118-21 Nobody reads it any more, whether a room stays (the miner's) or not. Before `Gone`.
-    Unread { login: &'a str, id: &'a str, generation: u64 },
 }
 
 pub type Hook<C> = fn(&C, &Event);
@@ -40,8 +34,6 @@ pub struct Registry<C> {
 #[derive(Default)]
 struct State {
     next_gen: u64,
-    /// V118-21 Logins (lower case) whose chat a tab keeps joined.
-    tabs: HashSet<String>,
     by_login: HashMap<String, Joined>,
 }
 
@@ -51,8 +43,6 @@ struct Joined {
     id: Option<String>,
     rooms: usize,
     views: usize,
-    /// V118-21 `Read` was fired and `Unread` not yet.
-    read: bool,
 }
 
 impl<C> Default for Registry<C> {
@@ -84,42 +74,6 @@ impl<C> Registry<C> {
         self.hooks.write().unwrap_or_else(|p| p.into_inner()).push(f);
     }
 
-    /// V118-21 Fires `Read` or `Unread` when whether `login` is read changed. Call it with
-    /// `dispatch` held and the state let go.
-    fn settle(&self, ctx: &C, login: &str) {
-        let (read, id, generation) = {
-            let mut s = self.state();
-            let tab = s.tabs.contains(&login.to_ascii_lowercase());
-            let Some(j) = s.by_login.get_mut(login) else { return };
-            let Some(id) = &j.id else { return };
-            let read = j.rooms > 0 && (tab || j.views > 0);
-            if read == j.read {
-                return;
-            }
-            j.read = read;
-            (read, id.clone(), j.generation)
-        };
-        let id = id.as_str();
-        self.fire(ctx, &if read { Event::Read { login, id, generation } } else { Event::Unread { login, id, generation } });
-    }
-
-    /// V118-21 The logins (lower case) whose chat a tab keeps joined. Say so before joining or
-    /// leaving their rooms.
-    pub fn set_tabs(&self, ctx: &C, tabs: HashSet<String>) {
-        let _d = self.dispatch();
-        let logins: Vec<String> = {
-            let mut s = self.state();
-            if s.tabs == tabs {
-                return;
-            }
-            s.tabs = tabs;
-            s.by_login.keys().cloned().collect()
-        };
-        for l in &logins {
-            self.settle(ctx, l);
-        }
-    }
-
     /// A room of `login` opened. The channel's join generation (a new one for its first room).
     pub fn room_opened(&self, login: &str) -> u64 {
         let _d = self.dispatch();
@@ -133,7 +87,6 @@ impl<C> Registry<C> {
         if fresh {
             j.generation = next;
             j.id = None;
-            j.read = false;
         }
         j.rooms += 1;
         j.generation
@@ -152,16 +105,13 @@ impl<C> Registry<C> {
             if j.rooms > 0 {
                 return;
             }
-            let gone = (j.generation, j.id.take(), std::mem::take(&mut j.read));
+            let gone = (j.generation, j.id.take());
             if j.views == 0 {
                 s.by_login.remove(login);
             }
             gone
         };
-        if gone.2 && let Some(id) = gone.1.as_deref() {
-            self.fire(ctx, &Event::Unread { login, id, generation: gone.0 });
-        }
-        self.fire(ctx, &Event::Gone { login });
+        self.fire(ctx, &Event::Gone { login, id: gone.1.as_deref(), generation: gone.0 });
     }
 
     /// A load for join `generation` found the channel id. `false`: that join is over, drop
@@ -179,7 +129,6 @@ impl<C> Registry<C> {
             j.id = Some(id.to_owned());
         }
         self.fire(ctx, &Event::Known { login, id, generation });
-        self.settle(ctx, login);
         true
     }
 
@@ -194,7 +143,6 @@ impl<C> Registry<C> {
         };
         if first {
             self.fire(ctx, &Event::Shown { login, account });
-            self.settle(ctx, login);
         }
     }
 
@@ -216,7 +164,6 @@ impl<C> Registry<C> {
             }
         }
         self.fire(ctx, &Event::Hidden { login });
-        self.settle(ctx, login);
     }
 
     /// Join `generation` of `login` is still on.
@@ -225,11 +172,6 @@ impl<C> Registry<C> {
             .by_login
             .get(login)
             .is_some_and(|j| j.rooms > 0 && j.generation == generation)
-    }
-
-    /// V118-21 Join `generation` of `login` is on and someone reads it.
-    pub fn reading(&self, login: &str, generation: u64) -> bool {
-        self.state().by_login.get(login).is_some_and(|j| j.read && j.generation == generation)
     }
 
     /// The join `login` is in now.
@@ -272,11 +214,9 @@ mod tests {
     fn log(ctx: &Log, e: &Event) {
         let line = match e {
             Event::Known { login, id, generation } => format!("known {login} {id} {generation}"),
-            Event::Gone { login } => format!("gone {login}"),
+            Event::Gone { login, id, generation } => format!("gone {login} {id:?} {generation}"),
             Event::Shown { login, account } => format!("shown {login} {account:?}"),
             Event::Hidden { login } => format!("hidden {login}"),
-            Event::Read { login, id, generation } => format!("read {login} {id} {generation}"),
-            Event::Unread { login, id, generation } => format!("unread {login} {id} {generation}"),
         };
         ctx.lock().unwrap().push(line);
     }
@@ -294,7 +234,7 @@ mod tests {
         r.room_closed(&ctx, "a");
         assert!(!r.known(&ctx, "a", g, "1"));
         assert_eq!(r.id("a"), None);
-        assert_eq!(*ctx.lock().unwrap(), ["gone a"]);
+        assert_eq!(*ctx.lock().unwrap(), ["gone a None 1"]);
         assert_eq!(r.count(), 0);
     }
 
@@ -329,7 +269,7 @@ mod tests {
         r.room_closed(&ctx, "a");
         assert_eq!(
             *ctx.lock().unwrap(),
-            ["known a 1 1", "shown a Some(\"me\")", "read a 1 1", "hidden a", "unread a 1 1", "gone a"]
+            ["known a 1 1", "shown a Some(\"me\")", "hidden a", "gone a Some(\"1\") 1"]
         );
         assert_eq!(r.count(), 0);
     }
@@ -360,53 +300,6 @@ mod tests {
             r.room_closed(&ctx, &login);
         }
         assert_eq!(r.count(), 1);
-        // Known, shown, read, hidden, unread, gone.
-        assert_eq!(ctx.lock().unwrap().len(), 6000);
-    }
-
-    fn tabs(logins: &[&str]) -> HashSet<String> {
-        logins.iter().map(|l| (*l).to_owned()).collect()
-    }
-
-    #[test]
-    fn v118_21_a_room_only_the_miner_sits_in_is_never_read() {
-        let (r, ctx) = reg();
-        let g = r.room_opened("a");
-        r.known(&ctx, "a", g, "1");
-        assert!(!r.reading("a", g));
-        r.room_closed(&ctx, "a");
-        assert_eq!(*ctx.lock().unwrap(), ["known a 1 1", "gone a"]);
-    }
-
-    #[test]
-    fn v118_21_a_tab_or_a_view_reads_it_at_that_moment() {
-        let (r, ctx) = reg();
-        // The miner's room first, then a tab, then a view too; the tab goes, then the view.
-        let g = r.room_opened("a");
-        r.known(&ctx, "a", g, "1");
-        r.set_tabs(&ctx, tabs(&["a", "other"]));
-        assert!(r.reading("a", g));
-        r.view_opened(&ctx, "a", None);
-        r.set_tabs(&ctx, tabs(&["other"]));
-        assert!(r.reading("a", g), "the pop-out still shows it");
-        r.view_closed(&ctx, "a");
-        assert!(!r.reading("a", g) && r.current("a", g), "the miner's room stays");
-        r.view_opened(&ctx, "a", None);
-        assert_eq!(
-            *ctx.lock().unwrap(),
-            ["known a 1 1", "read a 1 1", "shown a None", "hidden a", "unread a 1 1", "shown a None", "read a 1 1"]
-        );
-    }
-
-    #[test]
-    fn v118_21_a_tabs_room_is_read_once_its_id_is_known() {
-        let (r, ctx) = reg();
-        r.set_tabs(&ctx, tabs(&["a"]));
-        let g = r.room_opened("a");
-        assert!(ctx.lock().unwrap().is_empty());
-        r.known(&ctx, "a", g, "1");
-        r.set_tabs(&ctx, tabs(&[]));
-        r.room_closed(&ctx, "a");
-        assert_eq!(*ctx.lock().unwrap(), ["known a 1 1", "read a 1 1", "unread a 1 1", "gone a"]);
+        assert_eq!(ctx.lock().unwrap().len(), 4000);
     }
 }

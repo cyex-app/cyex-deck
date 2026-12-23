@@ -191,7 +191,8 @@ async fn check_chests(app: &AppHandle) {
 }
 
 /// The chats the miner sits in: its live channels, or all of them (as the mining
-/// account). Part of what the tabs keep joined.
+/// account), only when asked for (`miner.chat`, off by default, or a channel's own switch).
+/// V118-21 Presence for chat bots, nothing else: their lines go nowhere (`chat::sit_in`).
 pub fn chat_rooms(app: &AppHandle) -> Vec<(Option<String>, String)> {
     let Some(miner) = app.try_state::<super::Miner>() else {
         return Vec::new();
@@ -209,13 +210,18 @@ pub fn chat_rooms(app: &AppHandle) -> Vec<(Option<String>, String)> {
         .iter()
         // V110-U68 Helper channels are watched for a badge only: no chat.
         .filter(|c| c.helper_for.is_none())
-        .filter(|c| match s.switches(&c.id).chat {
-            ChatPresence::Never => false,
-            ChatPresence::Live => c.stream.is_some(),
-            ChatPresence::Always => true,
-        })
+        .filter(|c| sits_in(&s, &c.id, c.stream.is_some()))
         .map(|c| (Some(account.clone()), c.login.clone()))
         .collect()
+}
+
+/// Whether the miner sits in this channel's chat: its own switch, else the global one.
+fn sits_in(s: &super::MinerSettings, id: &str, live: bool) -> bool {
+    match s.switches(id).chat {
+        ChatPresence::Never => false,
+        ChatPresence::Live => live,
+        ChatPresence::Always => true,
+    }
 }
 
 /// Joins or leaves the miner's chats when they changed.
@@ -232,5 +238,27 @@ pub fn sync_presence(app: &AppHandle) {
     };
     if changed {
         crate::tabs::sync_rooms(app);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cyex_settings::schema::ChannelSwitches;
+
+    use super::*;
+
+    /// V118-21 Off by default, and then no chat is joined for a mined channel; a channel's own
+    /// switch goes over the global one, both ways.
+    #[test]
+    fn v118_21_the_miner_joins_chats_only_when_asked() {
+        let mut s = super::super::MinerSettings::default();
+        assert!(!sits_in(&s, "1", true) && !sits_in(&s, "1", false), "Never is the default");
+        s.overrides.insert("1".into(), ChannelSwitches { raids: Some(true), ..ChannelSwitches::default() });
+        assert!(!sits_in(&s, "1", true), "another switch of the channel changes nothing");
+        s.overrides.insert("2".into(), ChannelSwitches { chat: Some(ChatPresence::Live), ..ChannelSwitches::default() });
+        assert!(sits_in(&s, "2", true) && !sits_in(&s, "2", false) && !sits_in(&s, "1", true));
+        s.chat = ChatPresence::Always;
+        s.overrides.insert("3".into(), ChannelSwitches { chat: Some(ChatPresence::Never), ..ChannelSwitches::default() });
+        assert!(sits_in(&s, "1", false) && !sits_in(&s, "3", true));
     }
 }
