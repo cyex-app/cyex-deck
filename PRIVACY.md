@@ -24,6 +24,7 @@ Each group here is one switch on the installer page and in Settings > About > On
 - 7TV, BetterTTV, FrankerFaceZ: the IDs of the channels you open, to load their emotes, badges and paints. Settings > Emotes and badges, one switch per service and per kind. 7TV pictures can come from the mirror cdn.lilb.dev instead: Settings > Emotes and badges > 7TV pictures from.
 - 7TV and BetterTTV presence: when you're signed in, your Twitch account and the chat you're in, so other people see your 7TV paint and badges. Settings > Emotes and badges > Send presence to 7TV and BTTV.
 - cyex.tv (api.cyex.tv): the IDs of the channels you open and of the people chatting there, to load cyex.tv emotes, paints and badges. No account needed. Settings > Emotes and badges > cyex.tv emotes, and cyex.tv paints and badges.
+- Offline screens (api.cyex.tv, media.cyex.tv): the ID of an offline channel when you open it, to show the clip or picture it uploaded to cyex.tv. No account needed. Settings > Player > Offline screens.
 - cyex badges (api.cyex.app): downloads the public badge list. Nothing about you is sent. Settings > Emotes and badges > cyex badges.
 - Chat history (recent-messages.zneix.eu, then logs.cyex.app): the name of the channel you open, to show its last messages. Settings > Chat > Recent history, and Fill gaps from logs.cyex.app.
 - Link previews (embed.cyex.app, or braize.pajlada.com for Chatterino's previews): the address of a link in chat, when it scrolls into view or you hover it. Settings > Chat > Link previews.
