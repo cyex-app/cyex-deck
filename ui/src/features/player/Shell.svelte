@@ -9,7 +9,7 @@
   import { type MenuEntry, openMenu } from '../../components/menu.svelte';
   import { type PlayerControls, players, toggleFullscreen } from './players.svelte';
   import SeekReadout from './SeekReadout.svelte';
-  import { hitInside } from './shell';
+  import { hitInside, inBar } from './shell';
 
   interface Props {
     controls: PlayerControls;
@@ -84,10 +84,7 @@
 
   // captions-ui
   const PICTURE_SKIP = '.bar, .top, button, input, a, [data-caption]';
-  /** V118-39 The bar's own empty parts let the pointer through to captions behind them, but a
-   *  press there is still no press on the picture. */
-  const offPicture = (e: MouseEvent) =>
-    on(e, PICTURE_SKIP) || ((active || pinned) && !!barEl && e.clientY >= barEl.getBoundingClientRect().top);
+  const offPicture = (e: MouseEvent) => on(e, PICTURE_SKIP) || inBar(e.clientY, barEl);
 
   /** d-7 A press on the picture (not the controls) plays or pauses at once. The second press
    *  of a double click doesn't: the double click puts the play state back and goes fullscreen. */
