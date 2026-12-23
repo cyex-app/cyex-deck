@@ -28,9 +28,13 @@
     channelId: string;
     /** A clip or story plays over it. */
     covered: boolean;
+    /** Its picture is up: the card makes room. */
+    up?: boolean;
+    /** The play button is there. */
+    asks?: boolean;
   }
 
-  let { channelId, covered }: Props = $props();
+  let { channelId, covered, up = $bindable(false), asks = $bindable(false) }: Props = $props();
 
   /** No first frame by then: the still. */
   const LOAD_MS = 20_000;
@@ -166,21 +170,27 @@
     };
   }
 
-  const up = $derived((poster !== null && posterUp) || drawn !== null);
+  const shown = $derived((poster !== null && posterUp) || drawn !== null);
+  const button = $derived(show === 'ask' && posterUp);
+  $effect(() => {
+    up = shown;
+    asks = button;
+  });
+  $effect(() => () => void (up = asks = false));
   const label = $derived(pressed ? 'Stop the offline screen' : screen?.flashing ? 'Play the offline screen. It flashes.' : 'Play the offline screen');
 </script>
 
-<div class="screen" class:up bind:this={probe} aria-hidden="true">
+<div class="screen" class:up={shown} bind:this={probe} aria-hidden="true">
   {#if poster}
     <img src={poster} alt="" decoding="async" draggable="false" onload={() => (posterUp = true)} onerror={() => (posterUp = false)} />
   {/if}
   {#each clips as c (c.url)}
     <video data-offline-screen class:drawn={drawn === c.url} tabindex="-1" use:clip={c.url} use:releaseMedia></video>
   {/each}
-  <!-- The card stays readable on any picture. -->
+  <!-- The card's row stays readable on any picture. -->
   <span class="shade"></span>
 </div>
-{#if show === 'ask' && posterUp}
+{#if button}
   <button aria-label={label} use:tooltip={label} onclick={() => (pressed = !pressed)}>
     <Icon name={pressed ? 'pause' : 'play'} size={14} />
   </button>
@@ -212,26 +222,17 @@
   }
   .shade {
     position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 760px;
-    height: 460px;
-    translate: -50% -50%;
-    /* Even under the card, then fading in steps, so no oval edge shows. */
-    background: radial-gradient(
-      closest-side,
-      var(--scrim-strong) 44%,
-      rgba(0, 0, 0, 0.52) 58%,
-      rgba(0, 0, 0, 0.27) 73%,
-      rgba(0, 0, 0, 0.09) 87%,
-      transparent
-    );
+    inset: auto 0 0;
+    height: 120px;
+    /* Dark enough behind the whole row for its text on white (4.5:1), then gone. */
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.8), rgba(0, 0, 0, 0.68) 50px, rgba(0, 0, 0, 0.28) 86px, transparent);
   }
   button {
     position: absolute;
     z-index: 1;
-    bottom: 12px;
-    left: 12px;
+    /* In the middle of the card's row. */
+    bottom: 18px;
+    right: 14px;
     display: grid;
     place-items: center;
     width: 28px;
@@ -245,5 +246,10 @@
   }
   button:hover {
     background: var(--elevated);
+  }
+  @container (max-height: 124px) {
+    button {
+      bottom: 14px;
+    }
   }
 </style>
