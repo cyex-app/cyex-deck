@@ -42,6 +42,10 @@ const CONTROLS = 58;
 export const lift = (b: { top: number; height: number }, height: number) =>
   Math.min(Math.max(0, b.top), Math.max(0, b.top + b.height - (height - Math.min(CONTROLS, height * .54))));
 
+/** V118-47 Whether a drag takes the box's lower edge along. Only then does a box that stands over the
+ *  controls start from there; else a side drawn wider would leave it higher for good. */
+export const pullsUp = (mode: Grip | 'move') => mode === 'move' || mode.startsWith('s');
+
 /** V118-37 Pixels from an edge or the middle at which a dragged box lands exactly there. */
 export const SNAP = 12;
 const stops = [.5, 0, 1];

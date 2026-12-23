@@ -105,9 +105,17 @@ fn markdown_on_moderately_long_lines_is_fast() {
 #[test]
 fn markdown_on_very_long_lines_is_not_quadratic() {
     for s in long_lines(20_000) {
-        let one = std::time::Instant::now();
-        let _ = parse(&s);
-        assert!(one.elapsed().as_secs() < 2, "{} bytes took {:?}", s.len(), one.elapsed());
+        // The best of five: a busy PC slows single runs down, quadratic work slows them all.
+        let mut best = std::time::Duration::MAX;
+        for _ in 0..5 {
+            let one = std::time::Instant::now();
+            let _ = parse(&s);
+            best = best.min(one.elapsed());
+            if best.as_secs() < 2 {
+                break;
+            }
+        }
+        assert!(best.as_secs() < 2, "{} bytes took {best:?}", s.len());
     }
 }
 

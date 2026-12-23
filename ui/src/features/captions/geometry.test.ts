@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { containRect } from '../player/videoRect.ts';
-import { layout, safeRect, resize, rest, lift, snap, vertical, reposition } from './geometry.ts';
+import { layout, safeRect, pullsUp, resize, rest, lift, snap, vertical, reposition } from './geometry.ts';
 
 const desired = {place:{x:.3,y:.4},width:.5,size:1,maxLines:2};
 const safe = {left:20,top:18,width:800,height:400};
@@ -129,4 +129,10 @@ test('V118-39 low in small windows, over the controls only while they show',()=>
   const low={top:373-rest(373)-57,height:57};
   assert.ok(Math.abs(low.top+low.height-lift(low,373)-(373-58))<1e-9);
   assert.equal(lift({top:100,height:57},373),0,'higher up it stays');
+});
+test('V118-47 only a drag that takes the lower edge along starts over the controls',()=>{
+  assert.deepEqual((['move','sw','se','w','e','nw','ne'] as const).map(pullsUp),[true,true,true,false,false,false,false]);
+  // The others leave the lower edge, and with it the place at the bottom, alone.
+  const low={place:{x:.5,y:1},width:.5,size:1,maxLines:2};
+  for(const grip of ['w','e','nw','ne'] as const) assert.ok(Math.abs(resize(safe,600,low,grip,20,-10).place.y-1)<1e-9,grip);
 });

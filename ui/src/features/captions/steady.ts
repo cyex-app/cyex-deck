@@ -39,14 +39,21 @@ const STAGGER = .09, SPREAD = .4;
 export function rows(old: Row[], lines: string[]): Row[] {
   const text = (r: Row) => r.words.map((w) => w.text).join(' ');
   const up = rolled(old.map(text), lines);
-  let id = old.reduce((n, r) => Math.max(n, r.id), 0), fresh = 0;
+  let id = old.reduce((n, r) => Math.max(n, r.id), 0);
+  const fresh: Row['words'] = [];
   const next = lines.map((line, i): Row => {
     const was = old[i + up], same = was && line.startsWith(text(was));
-    return { id: same ? was.id : ++id, words: line.split(' ').map((w, k) => (same && was.words[k]) || { text: w, wait: fresh++ }) };
+    return { id: same ? was.id : ++id, words: line.split(' ').map((w, k) => {
+      const had = same ? was.words[k] : undefined;
+      // V118-44 The last one may have grown: half a word, or a full stop.
+      if (had) return had.text === w ? had : { text: w, wait: had.wait };
+      const word = { text: w, wait: fresh.length };
+      fresh.push(word);
+      return word;
+    }) };
   });
-  const gap = Math.min(STAGGER, SPREAD / Math.max(1, fresh - 1));
-  const kept = new Set(old.flatMap((r) => r.words));
-  for (const r of next) for (const w of r.words) if (!kept.has(w)) w.wait *= gap;
+  const gap = Math.min(STAGGER, SPREAD / Math.max(1, fresh.length - 1));
+  for (const w of fresh) w.wait *= gap;
   return next;
 }
 

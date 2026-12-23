@@ -26,7 +26,7 @@
 
 ## Why cyex deck
 
-- **Light.** Most of the app is Rust. The installer is about 6 MB, and with one chat open the app uses about 150 MB of memory. Each extra chat adds only a little, and it has been tested with 100 tabs and 200 signed-in chats.
+- **Light.** Most of the app is Rust. The installer is about 20 MB, and with one chat open the app uses about 150 MB of memory. Each extra chat adds only a little, and it has been tested with 100 tabs and 200 signed-in chats.
 - **Everything in one place.** Watching, chatting, channel points, moderation, your own stream and your Twitch account all live in one app.
 - **Made for many channels.** Put streams and chats side by side, group your tabs, pop them out onto other screens and save the whole layout.
 - **Chatterino comforts built in.** 7TV, BTTV and FFZ, highlights, filters, custom commands, logs, usercards and Lua plugins. You can bring your Chatterino tabs along too.
