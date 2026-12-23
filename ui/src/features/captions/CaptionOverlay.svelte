@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { layer } from '../../lib/escape';
   import { containRect } from '../player/videoRect';
-  import { layout, reposition, resize, safeRect, snap, clamp, rest, lift, type Grip } from './geometry';
+  import { layout, reposition, resize, safeRect, snap, clamp, rest, lift, pullsUp, type Grip } from './geometry';
   import { wrap } from './wrap';
   import { rolled, rows, type Row } from './steady';
   import { gesture } from './drag';
@@ -35,7 +35,9 @@
   /** V118-37 Where the dragged box has snapped: 0, .5 or 1 of the area. */
   let guide = $state.raw<{ x?: number; y?: number }>({});
   const drag = gesture();
-  let start: Look | undefined, captured = $state<number>();
+  let start: Look | undefined, captured: number | undefined;
+  /** The draft is drawn at its own place, not lifted over the controls. */
+  let free = $state(false);
   const current = $derived(draft ?? look);
   const box = $derived(layout(safe,picture.height,current));
   // V118-39 Only the big player: the small one has its own bar, the settings preview none.
@@ -72,6 +74,7 @@
     drag.end();
     start = undefined;
     guide = {};
+    free = false;
     if (captured !== undefined && button?.hasPointerCapture(captured)) button.releasePointerCapture(captured);
     captured = undefined;
     if (commit && draft) {
@@ -81,16 +84,20 @@
     draft = undefined;
     if (adjusting) { close(); button?.blur(); }
   }
+  /** As it is seen: over the controls it stands higher than its place. */
+  function raised(): Look {
+    const over = up && !free && button?.closest('.shell.show, .shell:has([data-bar] :focus-visible)');
+    return over ? {...current,place:reposition(safe,box,0,-up,current.place)} : current;
+  }
   function down(e: PointerEvent) {
     if (start || e.button || !e.isPrimary || !button) return;
     e.stopPropagation();
     button.focus({preventScroll:true});
     button.setPointerCapture(e.pointerId);
     captured = e.pointerId;
-    // From where it is seen: over the controls it stands higher than its place.
-    const raised = up && button.closest('.shell.show, .shell:has([data-bar] :focus-visible)') ? up : 0;
-    start = raised ? {...current,place:reposition(safe,box,0,-raised,current.place)} : current;
-    drag.begin(e.pointerId,(e.target as HTMLElement).dataset.grip as Grip || 'move',e.clientX,e.clientY);
+    const mode = (e.target as HTMLElement).dataset.grip as Grip || 'move';
+    start = pullsUp(mode) ? raised() : current;
+    drag.begin(e.pointerId,mode,e.clientX,e.clientY);
   }
   function move(e: PointerEvent) {
     const delta = drag.delta(e.pointerId,e.clientX,e.clientY);
@@ -103,6 +110,7 @@
       guide = to;
       value = { place: to.place };
     } else value = resize(safe,picture.height,start,mode,dx,dy);
+    if (pullsUp(mode)) free = true;
     draft = {...start,...value};
   }
   $effect(() => {
@@ -207,7 +215,7 @@
   {/if}
   {#if visible && lines.length}
     <button type="button" class="cue" data-caption bind:this={button}
-      class:editing={adjusting || !!draft} class:held={captured !== undefined && !!draft} style:--lift={up+'px'} use:tooltip={t.help}
+      class:editing={adjusting || !!draft} class:held={free && !!draft} style:--lift={up+'px'} use:tooltip={t.help}
       style:left={box.left+'px'} style:top={box.top+'px'} style:width={box.width+'px'} style:height={box.height+'px'}
       style:font-family={'"'+family+'", sans-serif'} style:font-size={box.font+'px'} style:font-weight={current.weight}
       style:line-height={box.lineHeight+'px'} style:text-align={current.align} style:color={palette.color}
