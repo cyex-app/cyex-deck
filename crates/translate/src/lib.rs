@@ -51,9 +51,11 @@ pub enum Error {
 /// The one switch for the translation. `true`: release builds offer English and hand the packs out.
 /// `false`: a release build has no "Show: English" at all (test builds keep it).
 ///
-/// The owner decides: the models say Apache-2.0, their training data CC BY-NC-SA 4.0 (2026/12/22).
+/// On since the owner's decision of 2026/12/23: the models say Apache-2.0 and their makers that they may
+/// be used commercially; the training data is CC BY-NC-SA 4.0. How to take it back without a new
+/// version: docs/captions/release.md.
 /// After a change run the manifest test once (docs/captions/release.md).
-pub const SHIPPED: bool = false;
+pub const SHIPPED: bool = true;
 
 /// A model file the engine is tested with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

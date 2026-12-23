@@ -41,6 +41,7 @@
           <Button small variant="link" hit onclick={() => void read(n.licence, n.text)}>{n.licence}</Button>
           {#if n.more}{@const more = n.more}<Button small variant="link" hit onclick={() => void read(`${n.name}: ${more.label.toLowerCase()}`, more.text)}>{more.label}</Button>{/if}
           <Button small variant="link" hit onclick={() => open(n.source)}>{t.sourcePage}</Button>
+          {#if n.also}{@const also = n.also}<Button small variant="link" hit onclick={() => open(also.url)}>{also.label}</Button>{/if}
         </span>
         {#if n.changed}<span class="sub">{t.changed} {n.changed}</span>{/if}
         {#if n.note}<span class="sub">{n.note}</span>{/if}

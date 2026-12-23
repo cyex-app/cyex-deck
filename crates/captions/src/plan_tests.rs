@@ -21,18 +21,19 @@ fn put(root: &Path, f: &FileSpec, size: u64) {
 }
 
 /// D1 the runtime, the VAD and one pack's lean files.
-#[cfg(windows)]
 #[test]
 fn d1_files_per_language() {
+    let base = if cfg!(windows) { 4 } else { 3 };
+    assert_eq!(shared().len(), base);
     for (lang, id, own) in [("en", "en-fastconformer-multi-480", 7), ("es", "es-fastconformer-1424", 8), ("fr", "fr-zipformer-2023-04-14", 7)] {
         let p = plan(lang, Tier::Light, false, true).unwrap();
-        assert_eq!((p.pack.id, p.key().as_str(), p.files.len()), (id, id, 4 + own));
+        assert_eq!((p.pack.id, p.key().as_str(), p.files.len()), (id, id, base + own));
         assert!(p.translation.is_none());
-        assert!(p.files[4..].iter().all(|f| f.rel.contains("-lean/")), "{lang}: the lean files ship");
+        assert!(p.files[base..].iter().all(|f| f.rel.contains("-lean/")), "{lang}: the lean files ship");
     }
     for lang in packs::LANGUAGES {
         let p = plan(lang, Tier::Accurate, false, true).unwrap();
-        assert_eq!((p.pack.id, p.files.len()), ("nemotron-3.5-560", 8));
+        assert_eq!((p.pack.id, p.files.len()), ("nemotron-3.5-560", base + 4));
         for f in &p.files {
             assert!(f.size > 0 && f.sha256.len() == 64, "{}", f.rel);
         }
@@ -41,7 +42,6 @@ fn d1_files_per_language() {
 }
 
 /// D2 the translation comes only when English is asked for.
-#[cfg(windows)]
 #[test]
 fn d2_english() {
     for (lang, file) in [("es", "translate/spa-eng.pack"), ("fr", "translate/fra-eng.pack")] {
@@ -54,7 +54,6 @@ fn d2_english() {
 }
 
 /// D3 what is there isn't fetched again; a cut-off file isn't there.
-#[cfg(windows)]
 #[test]
 fn d3_missing() {
     let d = tmp("d3");
@@ -64,7 +63,7 @@ fn d3_missing() {
         put(&d, &f, f.size);
     }
     let left = p.missing(&d);
-    assert_eq!(left.len(), p.files.len() - 4);
+    assert_eq!(left.len(), p.files.len() - shared().len());
     for f in &left {
         put(&d, f, f.size);
     }
@@ -107,7 +106,6 @@ fn d5_only_cleared_packs_in_a_release() {
 }
 
 /// D6 every language in a release build has its Standard model (English since the CC BY 4.0 one).
-#[cfg(windows)]
 #[test]
 fn d6_standard_models_are_cleared() {
     for lang in packs::LANGUAGES {
@@ -131,7 +129,9 @@ fn n1_shipped_packs_have_their_texts() {
 fn manifest() -> Value {
     let list = |files: Vec<FileSpec>| files.iter().map(|f| f.sha256).collect::<Vec<_>>();
     let listed = PACKS.iter().filter(|p| p.listed);
-    let mut files: Vec<FileSpec> = shared();
+    let base = |b: &[Pinned]| b.iter().map(FileSpec::from).collect::<Vec<_>>();
+    let (windows, linux) = (base(packs::BASE_WINDOWS), base(packs::BASE_LINUX));
+    let mut files: Vec<FileSpec> = [windows.clone(), linux.clone()].concat();
     files.extend(listed.clone().flat_map(pack_files));
     files.extend(cyex_translate::PACKS.iter().map(translation_file));
     files.sort_by(|a, b| a.rel.cmp(&b.rel));
@@ -139,7 +139,8 @@ fn manifest() -> Value {
     json!({
         "format": MANIFEST_FORMAT,
         "about": "Files the app downloads from <base>/<sha256>. Upload only what a pack with \"shippable\": true needs, and its \"texts\" from ui/public/licences.",
-        "shared": list(shared()),
+        "shared": list(windows),
+        "sharedLinux": list(linux),
         "sharedTexts": SHARED_TEXTS,
         "packs": listed.map(|p| json!({
             "id": p.id, "languages": p.languages, "accurate": p.tier == Tier::Accurate,
@@ -153,7 +154,6 @@ fn manifest() -> Value {
 }
 
 /// D7 the checked-in manifest is this code's.
-#[cfg(windows)]
 #[test]
 fn d7_manifest_is_current() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("host-manifest.json");

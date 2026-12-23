@@ -243,7 +243,10 @@ async fn run(app: AppHandle, root: Root) {
                 if let Some(job) = jobs().list.iter_mut().find(|j| j.shown.key == key) {
                     job.shown.state = State::Failed { problem };
                 }
-                emit(&app);
+                // What did arrive may be a whole model: the speech without a translation that the host
+                // no longer has.
+                super::installed(&app);
+                changed(&app);
             }
         }
     }

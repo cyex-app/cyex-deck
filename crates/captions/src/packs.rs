@@ -117,35 +117,41 @@ pub const LANGUAGES: [&str; 3] = ["en", "es", "fr"];
 /// about 670 MiB); a third language waits until one is free.
 pub const MAX_LOADED: usize = 2;
 
-const RT: &str = "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib";
+const VAD_PIN: Pinned = Pinned {
+    rel: VAD,
+    size: 643_854,
+    sha256: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+};
 
-/// Runtime and VAD: every pack needs them.
+macro_rules! runtime {
+    ($build:literal, $($file:literal, $size:literal, $sha:literal;)+) => {
+        &[$(Pinned { rel: concat!("runtime/sherpa-onnx-v2.0.4-", $build, "/lib/", $file), size: $size, sha256: $sha },)+ VAD_PIN]
+    };
+}
+
+/// Runtime and VAD: every pack needs them. Both from k2-fsa's v2.0.4 release, pinned.
+pub const BASE_WINDOWS: &[Pinned] = runtime!("win-x64-shared-MD-Release-no-tts-lib",
+    "onnxruntime.dll", 17_136_128, "422d776ab0e3218260f7f628fcb84606aaa5c21116f720c8619a6da5e0b2e0f9";
+    "onnxruntime_providers_shared.dll", 10_752, "0190137dee4933261c065c5d030c3568a68c7aa43cad942b4726a07011738bc2";
+    "sherpa-onnx-c-api.dll", 4_885_504, "ea2b0a61d57160b737360d27431921c5b306beb42215684ffe4494c9aee07e72";
+);
+/// From sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 (sha256 dcf27991f0c4becb...). Needs
+/// glibc 2.17 and libstdc++ (GLIBCXX 3.4.19).
+pub const BASE_LINUX: &[Pinned] = runtime!("linux-x64-shared-no-tts-lib",
+    "libonnxruntime.so", 27_026_609, "4b3607aebd1784b26b6f9b20e4bd974c7ab8287043e4d095cb7d2cb40b5e566e";
+    "libsherpa-onnx-c-api.so", 7_299_880, "a01f09f095921f3c920d4ab9034d91a8517970741eac6e818fbb8385ce921a3f";
+);
+
 #[cfg(windows)]
-pub const BASE: &[Pinned] = &[
-    Pinned {
-        rel: "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/onnxruntime.dll",
-        size: 17_136_128,
-        sha256: "422d776ab0e3218260f7f628fcb84606aaa5c21116f720c8619a6da5e0b2e0f9",
-    },
-    Pinned {
-        rel: "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/onnxruntime_providers_shared.dll",
-        size: 10_752,
-        sha256: "0190137dee4933261c065c5d030c3568a68c7aa43cad942b4726a07011738bc2",
-    },
-    Pinned {
-        rel: "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/sherpa-onnx-c-api.dll",
-        size: 4_885_504,
-        sha256: "ea2b0a61d57160b737360d27431921c5b306beb42215684ffe4494c9aee07e72",
-    },
-    Pinned {
-        rel: "dl/silero_vad.onnx",
-        size: 643_854,
-        sha256: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
-    },
-];
-
-/// No runtime build for other systems yet (Linux is a later stage).
+pub const BASE: &[Pinned] = BASE_WINDOWS;
+#[cfg(windows)]
+const RT: &str = "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib";
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub const BASE: &[Pinned] = BASE_LINUX;
 #[cfg(not(windows))]
+const RT: &str = "runtime/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib/lib";
+/// No runtime build for other systems.
+#[cfg(not(any(windows, all(target_os = "linux", target_arch = "x86_64"))))]
 pub const BASE: &[Pinned] = &[];
 
 pub const RUNTIME_DIR: &str = RT;
@@ -342,8 +348,7 @@ pub const PACKS: &[Pack] = &[
         kind: Kind::Streaming,
         tier: Tier::Accurate,
         listed: true,
-        // OpenMDW-1.1 wants its full text to go along, and ui/public/licences doesn't have it yet.
-        // With OpenMDW-1.1.txt there: true (docs/captions/release.md).
+        // Not in the beta. Its licence text is there: true is all it takes (docs/captions/release.md).
         shippable: false,
         setup: Setup::PerStreamLanguage,
         gated: true,
