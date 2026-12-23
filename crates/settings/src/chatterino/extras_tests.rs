@@ -63,7 +63,7 @@ fn reads_each_kind_like_chatterino_stores_it() {
     );
     let r = reasons(&f);
     assert!(r.contains(&("(broken", "Ignore: Missing ).")));
-    assert!(r.contains(&(".*bot$", "Never highlight takes one name per row, no regex.")));
+    assert!(r.contains(&(".*bot$", "Ignored highlights take names, no regex.")));
     assert!(r.contains(&("not a channel", "Muted chat: not a channel name.")));
     assert!(r.contains(&("Broken", "Filter: Ends too early.")));
     assert!(r.iter().any(|(p, why)| *p == "^mod.*" && why.starts_with("Nickname: regex")));

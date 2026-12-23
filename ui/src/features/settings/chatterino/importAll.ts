@@ -17,7 +17,7 @@ export const KINDS: readonly { kind: ImportKind; label: string; hint: string }[]
   { kind: 'tabs', label: 'Tabs', hint: 'Your tabs and channels, in order and with their names.' },
   { kind: 'highlights', label: 'Highlights', hint: 'Words, people and badges that highlight.' },
   { kind: 'commands', label: 'Commands', hint: 'Your own commands, and the ones on right-click.' },
-  { kind: 'extras', label: 'Ignores, nicknames and filters', hint: 'Ignored words, never highlight, muted chats, filters and nicknames.' },
+  { kind: 'extras', label: 'Ignores, nicknames and filters', hint: 'Ignored words, ignored highlights, muted chats, filters and nicknames.' },
 ];
 
 /** What can't come from Chatterino, and why. */
@@ -57,7 +57,7 @@ export function highlightResult(r: HighlightImport): string {
 export function extrasParts(p: ExtrasPreview): string[] {
   return [
     p.ignores && plural(p.ignores, 'ignore'),
-    p.never && `${formatNumber(p.never)} never highlight`,
+    p.never && `${formatNumber(p.never)} ignored highlights`,
     p.muted && plural(p.muted, 'muted chat'),
     p.filters && plural(p.filters, 'filter'),
     p.nicknames && plural(p.nicknames, 'nickname'),
@@ -74,7 +74,7 @@ export function extrasHeadline(p: ExtrasPreview): string {
 
 /** The partitions an import can change, as they were before it. */
 export interface Before {
-  highlights: Pick<Highlights, 'phrases' | 'users' | 'badges' | 'ignores' | 'never' | 'muted' | 'filters'>;
+  highlights: Pick<Highlights, 'phrases' | 'users' | 'badges' | 'ignores' | 'never' | 'neverIds' | 'muted' | 'filters'>;
   commands: Pick<Commands, 'lines' | 'messageMenu'>;
   users: Chat['users'];
 }
@@ -87,6 +87,7 @@ export function snapshot(h: Highlights, c: Commands, chat: Chat): Before {
       badges: [...h.badges],
       ignores: [...h.ignores],
       never: [...h.never],
+      neverIds: { ...h.neverIds },
       muted: [...h.muted],
       filters: [...h.filters],
     },

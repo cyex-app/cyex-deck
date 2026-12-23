@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 use cyex_chat::build::{self, Colors, Ctx, Incoming};
 use cyex_chat::irc::Line;
 use cyex_chat::mentions::{self, MentionSet};
-use cyex_chat::model::{ChatMessage, Flag, Highlight, HighlightKind};
-use cyex_chat::rules::Outcome;
+use cyex_chat::model::{ChatMessage, Flag, Highlight, HighlightKind, ModRole, Sender};
+use cyex_chat::rules::{Outcome, Rules};
 use cyex_settings::Partition;
 use cyex_settings::schema::Highlights;
 use cyex_twitch::firehose::{self, Status};
@@ -305,13 +305,13 @@ fn outcome(set: &MentionSet, text: &str, scratch: &mut String) -> Option<(String
 
 /// A matched line as a message, marked as a mention in `color`, with its channel's id
 /// (`room-id`) when the line has one. None: not a chat message, your own (`own` sender id),
-/// or from someone never highlighted (`never` login).
+/// or from someone it isn't for (`skip`: ignored highlights, hidden or blocked people).
 fn mention_of(
     raw: &str,
     color: String,
     colors: &mut Colors,
     own: impl Fn(&str) -> bool,
-    never: impl Fn(&str) -> bool,
+    skip: impl Fn(&Sender) -> bool,
 ) -> Option<(ChatMessage, Option<String>)> {
     let line = Line::parse(raw)?;
     let room = line.tag_nonempty("room-id").map(str::to_owned);
@@ -323,8 +323,8 @@ fn mention_of(
     if m.sender_id().is_some_and(&own) {
         return None;
     }
-    // V107-Mq Never highlight holds here too.
-    if m.sender.as_ref().is_some_and(|s| never(&s.login)) {
+    // V107-Mq Ignored highlights, V118-31 hidden and blocked people hold here too.
+    if m.sender.as_ref().is_some_and(|s| skip(s)) {
         return None;
     }
     m.set(Flag::Mention);
@@ -334,6 +334,12 @@ fn mention_of(
         words: None,
     }));
     Some((m, room))
+}
+
+/// V118-30, V118-31 Whose lines are no global mention: people with ignored highlights, hidden for
+/// you (everywhere or in `channel`) or blocked on Twitch. `role`: ours there, when known.
+fn skips(rules: &Rules, s: &Sender, channel: &str, role: impl FnOnce() -> Option<ModRole>) -> bool {
+    rules.never(s) || rules.hides_person(&s.id, channel, role)
 }
 
 /// V117-16 Where a match goes and whether it may ping. The row's tab choice lands in `dest`
@@ -401,7 +407,7 @@ impl Reader {
         let accounts = crate::auth::accounts(&self.app);
         let rules = super::rules::current(&self.app);
         let own = |id: &str| accounts.get(id).is_some();
-        let Some((m, room)) = mention_of(raw, color, &mut self.colors, own, |login| rules.never(login)) else {
+        let Some((m, room)) = mention_of(raw, color, &mut self.colors, own, |s| skips(&rules, s, channel, || super::roles::best(&self.app, channel))) else {
             return;
         };
         // V111-12 The first copy of a message counts: the firehose's, an open chat's or a role read's.
@@ -505,7 +511,7 @@ mod tests {
         let set = MentionSet::new(&[row("seryxx", true, "")]);
         let peek = mentions::peek(raw)?;
         let (color, _) = outcome(&set, peek.text, &mut String::new())?;
-        mention_of(raw, color, &mut Colors::default(), |id| id == own, |login| login == never).map(|(m, _)| m)
+        mention_of(raw, color, &mut Colors::default(), |id| id == own, |s| s.login == never).map(|(m, _)| m)
     }
 
     // V111-12 A chat line matches like a firehose line; your own and never-highlight senders don't.
@@ -517,6 +523,38 @@ mod tests {
         assert!(matched(LINE, "2", "").is_none(), "own message");
         assert!(matched(LINE, "9", "ann").is_none(), "never highlight");
         assert!(matched(&LINE.replace("seryxx", "someone"), "9", "").is_none());
+    }
+
+    // V118-30, V118-31 Not from people whose highlights are ignored, who are hidden (everywhere or
+    // in that channel) or blocked on Twitch; "Still show them" counts where our role is known.
+    #[test]
+    fn v118_31_ignored_hidden_and_blocked_people_are_no_global_mentions() {
+        use cyex_settings::schema::{Blocked, BlockedShow, HiddenUser};
+        let lands = |h: &Highlights, blocked: bool, role: Option<ModRole>| {
+            let mut rules = Rules::new(h);
+            if blocked {
+                rules.set_blocked(["2".to_owned()].into());
+            }
+            let skip = |s: &Sender| skips(&rules, s, "somechan", || role);
+            mention_of(LINE, String::new(), &mut Colors::default(), |_| false, skip).is_some()
+        };
+        let h = Highlights::default;
+        assert!(lands(&h(), false, None));
+        assert!(!lands(&Highlights { never: vec!["ann".into()], ..h() }, false, None), "by name");
+        let renamed = Highlights { never: vec!["old".into()], never_ids: [("old".into(), "2".into())].into(), ..h() };
+        assert!(!lands(&renamed, false, None), "by id");
+        let hide = |c: &str| Highlights {
+            hidden_users: vec![HiddenUser { id: "2".into(), login: "ann".into(), channel: c.into() }],
+            ..h()
+        };
+        assert!(!lands(&hide(""), false, None));
+        assert!(!lands(&hide("somechan"), false, None));
+        assert!(lands(&hide("other"), false, None));
+        let show = |enabled, show| Highlights { blocked: Blocked { enabled, show }, ..h() };
+        assert!(!lands(&show(true, BlockedShow::Never), true, Some(ModRole::Broadcaster)));
+        assert!(lands(&show(false, BlockedShow::Never), true, None), "the switch is off");
+        assert!(!lands(&show(true, BlockedShow::Moderator), true, None), "role not known: hidden");
+        assert!(lands(&show(true, BlockedShow::Moderator), true, Some(ModRole::Moderator)));
     }
 
     // V117-16 The owner's rule (replaces V116-11's test, where a tabbed channel's match was left

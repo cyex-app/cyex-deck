@@ -49,6 +49,9 @@ pub fn on_hermes(app: &AppHandle, e: &hermes::Event) {
 /// A whisper sent or received. `to` names the other person on our own lines when known.
 pub(super) fn incoming(app: &AppHandle, thread_id: &str, m: api::Message, to: Option<api::Person>) {
     let n: Notifications = app.state::<Settings>().read(Partition::Notifications);
+    let rules = crate::chat::rules::current(app);
+    // V118-31 Hidden in every chat: kept in the list, but quiet.
+    let quiet = rules.hides_everywhere(&m.from.id);
     let (line, own, alert, feed_from, change) = {
         let mut inner = lock(app);
         let Some(me) = inner.me.clone() else { return };
@@ -115,7 +118,7 @@ pub(super) fn incoming(app: &AppHandle, thread_id: &str, m: api::Message, to: Op
         let change = inner.threads.iter().find(|t| t.view.id == thread_id).map(|t| WhisperThreadChange {
             thread: t.view.clone(),
             dropped,
-            unread: unread(&inner),
+            unread: unread(&inner, &rules),
         });
         if !own {
             inner.last_from = Some(m.from.login.clone());
@@ -130,7 +133,7 @@ pub(super) fn incoming(app: &AppHandle, thread_id: &str, m: api::Message, to: Op
     }
     emit_line(app, thread_id, &line);
     // U4 Streamer mode keeps whispers off chat and the screen.
-    let hidden = crate::streamer::hides(app, |s| s.hide_whispers);
+    let hidden = quiet || crate::streamer::hides(app, |s| s.hide_whispers);
     // R8 The whispers feed too.
     if let Some(p) = feed_from.as_ref().filter(|_| !hidden) {
         crate::feeds::whispers::received(app, thread_id, p, &line);

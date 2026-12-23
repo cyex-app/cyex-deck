@@ -72,6 +72,39 @@ pub async fn ids_by_login(http: &Http, logins: &[String]) -> Result<Vec<(String,
     Ok(data.users.into_iter().flatten().map(|u| (u.login, u.id)).collect())
 }
 
+/// V118-32 A profile picture in a list of people.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "PersonPicture")]
+pub struct Picture {
+    pub id: String,
+    pub login: String,
+    pub url: String,
+}
+
+#[derive(Deserialize)]
+struct Pictured {
+    #[serde(default)]
+    by_id: Vec<Option<GqlUser>>,
+    #[serde(default)]
+    by_login: Vec<Option<GqlUser>>,
+}
+
+/// V118-32 Pictures by user id and by login, public, at most 100 of each per call. People Twitch
+/// hides or doesn't know, and those without a picture, are left out.
+pub async fn pictures(http: &Http, ids: &[String], logins: &[String]) -> Result<Vec<Picture>> {
+    const Q: &str = "query($ids: [ID!], $logins: [String!]) { by_id: users(ids: $ids) { ...P } \
+        by_login: users(logins: $logins) { ...P } } fragment P on User { id login displayName profileImageURL(width: 70) }";
+    let mut out = Vec::new();
+    for at in (0..ids.len().max(logins.len())).step_by(100) {
+        let part = |l: &[String]| l.iter().skip(at).take(100).cloned().collect::<Vec<_>>();
+        let data: Pictured = query(http, Auth::PUBLIC, Q, json!({ "ids": part(ids), "logins": part(logins) })).await?;
+        out.extend(data.by_id.into_iter().chain(data.by_login).flatten().filter_map(|u| {
+            Some(Picture { id: u.id, login: u.login, url: u.profile_image_url.filter(|p| !p.is_empty())? })
+        }));
+    }
+    Ok(out)
+}
+
 /// Public profile for the usercard (1.36).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]

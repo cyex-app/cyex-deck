@@ -127,7 +127,7 @@ fn every_chatterino_placeholder_is_documented() {
 fn help_line_reads_as_before() {
     assert_eq!(
         help_line(),
-        "/me, /echo, /set var, /chain, /foreach, /runin, /timer, /user, /logs, /namehistory, /follow, /unfollow, /copy, /block, /unblock, /hideuser, /unhideuser, /mutepings, /tl, /translate, /vote, /search, /popout, /mods, /vips, /roles, /spam, /color, /cosmetics, /combo, /paint, /badge, /add, /remove, /rename, /steal, /whoadded, /w, /r. Mods: /ban, /timeout, /unban, /warn and Twitch’s other mod commands. Your own commands are in Settings → Commands."
+        "/me, /echo, /set var, /chain, /foreach, /runin, /timer, /user, /logs, /namehistory, /follow, /unfollow, /copy, /block, /unblock, /hideuser, /unhideuser, /ignorehighlights, /mutepings, /tl, /translate, /vote, /search, /popout, /mods, /vips, /roles, /spam, /color, /cosmetics, /combo, /paint, /badge, /add, /remove, /rename, /steal, /whoadded, /w, /r. Mods: /ban, /timeout, /unban, /warn and Twitch’s other mod commands. Your own commands are in Settings → Commands."
     );
 }
 

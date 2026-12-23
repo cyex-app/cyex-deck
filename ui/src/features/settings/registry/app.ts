@@ -413,7 +413,7 @@ export const APP: Entry[] = [
     id: 'import:extras',
     page: 'import',
     label: 'Import ignores, nicknames and filters from Chatterino',
-    description: 'Ignored words, never highlight, muted chats, filters and nicknames.',
+    description: 'Ignored words, ignored highlights, muted chats, filters and nicknames.',
     keywords: ['chatterino', 'ignores', 'nicknames', 'aliases', 'filters', 'blacklist', 'muted', 'migrate'],
   },
   {

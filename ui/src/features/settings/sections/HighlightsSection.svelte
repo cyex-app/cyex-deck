@@ -22,6 +22,8 @@
   import { settings } from '../../../lib/settings.svelte';
   import { mentionsTab } from '../../chat/mentionsTab.svelte';
   import HighlightImport from '../chatterino/HighlightImport.svelte';
+  import { isIgnored } from '../../chat/ignoredHighlights';
+  import { settingsJump } from '../menus/place.svelte';
   import { loginProblem } from '../mentions/login';
   import { goesNowhere, statusText } from '../mentions/status';
   import type { Field } from '../rules/fields';
@@ -99,6 +101,8 @@
     { key: 'regex', kind: 'check', ...OPT.regex, hint: 'The name is a regular expression.' },
     ...alert<UserRule>(),
   ];
+  /** V118-30 The ignore wins over a rule for the same person. */
+  const ignoredRule = (r: UserRule) => !r.regex && !!r.login && isIgnored(h, { id: null, login: r.login });
   const badgeFields: Field<BadgeRule>[] = [
     on<BadgeRule>(),
     {
@@ -159,7 +163,6 @@
   type Login = { login: string };
   const rows = (l: string[]): Login[] => l.map((login) => ({ login }));
   const logins = (r: Login[]) => r.map((x) => x.login);
-  const neverFields: Field<Login>[] = [{ key: 'login', label: 'Name', kind: 'text', placeholder: 'Username, like nightbot', main: true }];
   const mutedFields: Field<Login>[] = [{ key: 'login', label: 'Channel', kind: 'text', placeholder: 'Channel name', main: true }];
   /** V107-H16 Global rows pick the Mentions tab and/or a feed, like word rows; a row
    * with neither says so. Your names are looked for too (V107-Mq). */
@@ -232,6 +235,7 @@
   slots={2}
   layout="split"
   make={() => ({ ...blank, login: '', regex: false })}
+  note={(r) => (ignoredRule(r) ? 'Their highlights are ignored (Settings → Ignores), so this does nothing.' : null)}
   reorder={{ key: 'highlights.users', label: (r, i) => r.login || `Rule ${i + 1}` }}
   onchange={(users) => save({ users })}
   empty="No people yet."
@@ -309,19 +313,10 @@
   />
 {/if}
 
-<SectionHead title="Never highlight" setting="highlights.never">These names never light up or play sounds, e.g. bots.</SectionHead>
-<RuleList
-  items={rows(h.never)}
-  max={CAPS.names}
-  fields={neverFields}
-  layout="split"
-  make={() => ({ login: '' })}
-  problem={(r) => loginProblem(r.login)}
-  deleted="Name removed."
-  onchange={(r) => save({ never: logins(r) })}
-  empty="No names yet."
-  emptyIcon="user"
-/>
+<!-- V118-30 The list itself is on the Ignores page. -->
+<p class="intro more elsewhere">
+  People whose highlights you ignore are in <Button variant="link" hit onclick={() => (settingsJump.to = 'ignores')}>Ignores</Button>.
+</p>
 <SectionHead title="Silent chats" setting="highlights.muted">These chats never play sounds or flash. Also in a chat’s menu.</SectionHead>
 <RuleList
   items={rows(h.muted)}
@@ -341,6 +336,9 @@
     margin: -2px 0 6px;
     color: var(--dim);
     font-size: var(--text-sub);
+  }
+  .elsewhere {
+    margin-top: 22px;
   }
   .status {
     display: flex;
