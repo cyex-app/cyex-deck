@@ -57,7 +57,7 @@ export interface ScrollSource<T extends Item> {
   dropped?: () => number;
   /** V114-M44 History lines put above so far (a running total): older lines, not ones that came in. */
   above?: () => number;
-  /** V118-22 Lines drawn while following; WINDOW without it. */
+  /** V118-24 Lines drawn while following; WINDOW without it. */
   window?: () => number;
   /** The window shrank: the list goes back to the bottom if it still follows. */
   onshrink: () => void;
@@ -209,7 +209,7 @@ export class ChatScroll<T extends Item = Item> {
     return this.#src.window?.() ?? WINDOW;
   }
 
-  /** V108-C01 The first lines are on screen: draw the whole window (V118-22 on Linux fewer lines, by the
+  /** V108-C01 The first lines are on screen: draw the whole window (V118-24 on Linux fewer lines, by the
    *  list's height). False when it was already. */
   widen(): boolean {
     const full = this.#full();

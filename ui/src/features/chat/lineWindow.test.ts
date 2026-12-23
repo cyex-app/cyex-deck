@@ -11,7 +11,7 @@ test('newest WINDOW lines are drawn while following (V107-M6)', () => {
   assert.equal(startOf([], null), 0);
 });
 
-test('V118-22 on Linux only as many lines as the list can show, and a few more', () => {
+test('V118-24 on Linux only as many lines as the list can show, and a few more', () => {
   assert.equal(linuxWindow(0), 40);
   // The smallest line is 16 px or more: the window always fills the list, with lines to spare above.
   for (const client of [300, 700, 1000, 1400, 2100]) assert.ok(linuxWindow(client) * 16 >= client + 200, String(client));

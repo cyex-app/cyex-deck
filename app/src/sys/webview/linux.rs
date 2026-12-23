@@ -86,10 +86,10 @@ fn clock_ms() -> u64 {
     u64::try_from(START.get_or_init(std::time::Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX).max(1)
 }
 
-/// V118-23 When the app's own page last answered a [`probe`], also one given up on.
+/// V118-25 When the app's own page last answered a [`probe`], also one given up on.
 static PROBE_REPLIED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
-/// V118-23 The watchdog's question to an app page (never a sign-in or Twitch window: those have a
+/// V118-25 The watchdog's question to an app page (never a sign-in or Twitch window: those have a
 /// web process of their own). A page kept busy by a chat full of moving emotes answers after more
 /// than the 2 s waited here; that answer still counts, see [`last_probe_reply`].
 pub async fn probe(window: &tauri::WebviewWindow) -> bool {
@@ -108,7 +108,7 @@ pub async fn probe(window: &tauri::WebviewWindow) -> bool {
     asked.is_ok() && tokio::time::timeout(Duration::from_secs(2), rx).await.is_ok_and(|r| r == Ok(true))
 }
 
-/// V118-23 The last answer to a probe, however late.
+/// V118-25 The last answer to a probe, however late.
 pub fn last_probe_reply() -> Option<std::time::Instant> {
     *PROBE_REPLIED.lock().unwrap_or_else(|p| p.into_inner())
 }

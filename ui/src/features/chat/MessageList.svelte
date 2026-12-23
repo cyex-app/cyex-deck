@@ -141,7 +141,7 @@
 
   /** V107-R15 Following, pauses and the drawn window (chatScroll.svelte.ts); this is its DOM side. */
   const pauseOpts = () => ({ pauseOnHover: c.pauseOnHover, pauseStillTenths: c.pauseStillTenths });
-  /** V118-22 WebKitGTK draws only what the list can show, and nothing new while its tab is out of sight. */
+  /** V118-24 WebKitGTK draws only what the list can show, and nothing new while its tab is out of sight. */
   const linux = platform.os === 'linux';
   let tall = $state(0);
   const scroll = new ChatScroll(
@@ -405,7 +405,7 @@
   /** V107-M6 Only the newest lines are drawn; scrolled up or paused, what's drawn stays put
    * (chatScroll.svelte.ts). */
   const newest = $derived(scroll.drawn);
-  /** V118-22 Linux: what was drawn when the tab went out of sight; its new lines are drawn when it shows. */
+  /** V118-24 Linux: what was drawn when the tab went out of sight; its new lines are drawn when it shows. */
   let left = $state.raw<readonly ChatMessage[] | null>(null);
   $effect.pre(() => {
     const out = linux && asleep();

@@ -135,13 +135,13 @@ pub fn process_hung(last: Instant, suspended: bool, now: Instant, wait: Duration
     !suspended && now.saturating_duration_since(last) >= wait
 }
 
-/// V118-23 The later of the last answer in time and a late one. The page's grace after a load
+/// V118-25 The later of the last answer in time and a late one. The page's grace after a load
 /// (a time ahead) stays.
 pub fn later(answer: Option<Instant>, late: Option<Instant>) -> Option<Instant> {
     answer.max(late)
 }
 
-/// V118-23 A page that answered a probe within `HUNG`, however late, is slow and not hung: ending its
+/// V118-25 A page that answered a probe within `HUNG`, however late, is slow and not hung: ending its
 /// web process would start every chat and stream over and make it slower still.
 pub fn answers_late(reply: Option<Instant>, now: Instant) -> bool {
     reply.is_some_and(|r| now.saturating_duration_since(r) < HUNG)
@@ -523,10 +523,10 @@ mod tests {
         assert!(!disk_wait(false, HUNG));
     }
 
-    /// V118-23 A page 5 s behind: every probe gives up after 2 s, its answer comes 3 s later. That was
+    /// V118-25 A page 5 s behind: every probe gives up after 2 s, its answer comes 3 s later. That was
     /// "no answer" for good, so 10 s later the web process was ended and the chat wiped.
     #[test]
-    fn v118_23_a_page_that_answers_late_is_not_hung() {
+    fn v118_25_a_page_that_answers_late_is_not_hung() {
         let t0 = Instant::now();
         let mut last = Some(t0);
         for tick in 1..60 {

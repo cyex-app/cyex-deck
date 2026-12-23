@@ -81,12 +81,12 @@ pub fn script_note() -> String {
     String::new()
 }
 
-/// V118-23 The watchdog's question to a page.
+/// V118-25 The watchdog's question to a page.
 pub async fn probe(window: &tauri::WebviewWindow) -> bool {
     run_script(window, "1").await.is_some()
 }
 
-/// V118-23 Only WebKitGTK's watchdog counts late answers.
+/// V118-25 Only WebKitGTK's watchdog counts late answers.
 pub fn last_probe_reply() -> Option<std::time::Instant> {
     None
 }

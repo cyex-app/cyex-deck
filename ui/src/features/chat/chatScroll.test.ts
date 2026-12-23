@@ -511,7 +511,7 @@ test('V114-M44 history put above while scrolled up doesn\u2019t count as new lin
   assert.equal(s.fresh, 200);
 });
 
-test('V118-22 Linux: the window follows the list’s height, scrolling up still draws older lines', () => {
+test('V118-24 Linux: the window follows the list’s height, scrolling up still draws older lines', () => {
   const msgs = make(0, 400);
   let lines = 78;
   const s = new ChatScroll({ lines: () => msgs, messages: () => msgs, onshrink: () => {}, window: () => lines }, { pauseOnHover: true, pauseStillTenths: 0 }, new FakeClock());

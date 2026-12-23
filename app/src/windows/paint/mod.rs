@@ -585,7 +585,7 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
         let Some(w) = app.get_webview_window(&label) else { continue };
         let answered = crate::sys::probe(&w).await;
         let at = Instant::now();
-        // V118-23 It answers, only late: busy, not hung.
+        // V118-25 It answers, only late: busy, not hung.
         let slow = answers_late(crate::sys::last_probe_reply(), at);
         let mut restart_hung = false;
         let mut restart_app_now = false;

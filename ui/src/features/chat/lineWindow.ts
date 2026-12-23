@@ -4,7 +4,7 @@
 // (`from`), so new lines below and history put in above never move what's drawn.
 
 export const WINDOW = 250;
-/** V118-22 Lines drawn while following on Linux, for a list `client` px tall: every line it can show
+/** V118-24 Lines drawn while following on Linux, for a list `client` px tall: every line it can show
  *  and a few more. WebKitGTK lays the whole window out for each frame of each moving emote (Chromium
  *  skips what's off screen), so 250 lines of emotes kept the page's main thread busy all the time.
  *  Scrolling up draws older lines as everywhere. */
