@@ -10,8 +10,8 @@
 mod imp;
 
 pub use imp::{
-    allow_speaker_choice, clear_picture_cache, for_shared_process, in_shared_process, low_memory, on_page_close, run_script, script_note,
-    share_process_of,
+    allow_speaker_choice, clear_picture_cache, for_shared_process, in_shared_process, last_probe_reply, low_memory, on_page_close, probe, run_script,
+    script_note, share_process_of,
 };
 #[cfg(not(windows))]
 pub use imp::{add_cookies, clear_cookies, cookies, delete_cookies, no_capture_plugin, site_data};

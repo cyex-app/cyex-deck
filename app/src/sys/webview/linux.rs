@@ -86,6 +86,33 @@ fn clock_ms() -> u64 {
     u64::try_from(START.get_or_init(std::time::Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX).max(1)
 }
 
+/// V118-23 When the app's own page last answered a [`probe`], also one given up on.
+static PROBE_REPLIED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// V118-23 The watchdog's question to an app page (never a sign-in or Twitch window: those have a
+/// web process of their own). A page kept busy by a chat full of moving emotes answers after more
+/// than the 2 s waited here; that answer still counts, see [`last_probe_reply`].
+pub async fn probe(window: &tauri::WebviewWindow) -> bool {
+    let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
+    SCRIPT_ASKED.store(clock_ms(), Ordering::Relaxed);
+    let asked = window.with_webview(move |w| {
+        SCRIPT_SENT.store(clock_ms(), Ordering::Relaxed);
+        w.inner().evaluate_javascript("1", None, None, None::<&Cancellable>, move |res| {
+            SCRIPT_REPLIED.store(clock_ms(), Ordering::Relaxed);
+            if res.is_ok() {
+                *PROBE_REPLIED.lock().unwrap_or_else(|p| p.into_inner()) = Some(std::time::Instant::now());
+            }
+            let _ = tx.send(res.is_ok());
+        });
+    });
+    asked.is_ok() && tokio::time::timeout(Duration::from_secs(2), rx).await.is_ok_and(|r| r == Ok(true))
+}
+
+/// V118-23 The last answer to a probe, however late.
+pub fn last_probe_reply() -> Option<std::time::Instant> {
+    *PROBE_REPLIED.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 /// L163 Where the last script stands, for the watchdog's "no answer" line.
 pub fn script_note() -> String {
     let (now, asked, sent, replied) = (

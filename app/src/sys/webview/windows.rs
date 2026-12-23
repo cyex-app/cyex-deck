@@ -81,6 +81,16 @@ pub fn script_note() -> String {
     String::new()
 }
 
+/// V118-23 The watchdog's question to a page.
+pub async fn probe(window: &tauri::WebviewWindow) -> bool {
+    run_script(window, "1").await.is_some()
+}
+
+/// V118-23 Only WebKitGTK's watchdog counts late answers.
+pub fn last_probe_reply() -> Option<std::time::Instant> {
+    None
+}
+
 /// V1051-02 Runs a script in a window's page and returns its result as JSON text, or `None`.
 /// The result is never logged (it can hold a token).
 pub async fn run_script(window: &tauri::WebviewWindow, script: &'static str) -> Option<String> {

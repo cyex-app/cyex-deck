@@ -29,7 +29,7 @@ pub use relaunch::{Show, resume, retry_start};
 
 #[allow(unused_imports)] // the module's public names, as before the split
 pub use decide::{Gate, HUNG, Page, RELOAD_GAP, RETRY, RateLimit, STALL, Step, decide, hung, stalled};
-use decide::{LOAD_GRACE, disk_wait, held_after, hung_wait, may_restart, next_streak, process_hung, restart_app, skipped_reload};
+use decide::{LOAD_GRACE, answers_late, disk_wait, held_after, hung_wait, later, may_restart, next_streak, process_hung, restart_app, skipped_reload};
 use log::log;
 
 /// A hidden page in the foreground window is nudged at most this often (never reloaded).
@@ -479,13 +479,15 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
         *lock(&state.process_answer) = Some(now);
         return;
     }
-    let answered = crate::sys::run_script(&main, "1").await.is_some();
+    let answered = crate::sys::probe(&main).await;
     let at = Instant::now();
     let (last, before) = {
         let mut a = lock(&state.process_answer);
         let before = *a;
         if answered {
             *a = Some(at);
+        } else {
+            *a = later(before, crate::sys::last_probe_reply());
         }
         (*a.get_or_insert(now), before)
     };
@@ -581,8 +583,10 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
             continue;
         }
         let Some(w) = app.get_webview_window(&label) else { continue };
-        let answered = crate::sys::run_script(&w, "1").await.is_some();
+        let answered = crate::sys::probe(&w).await;
         let at = Instant::now();
+        // V118-23 It answers, only late: busy, not hung.
+        let slow = answers_late(crate::sys::last_probe_reply(), at);
         let mut restart_hung = false;
         let mut restart_app_now = false;
         let step = {
@@ -601,7 +605,7 @@ async fn check(app: &AppHandle, state: &Paint, now: Instant) {
                     }
                     // L133 WebKitGTK may never report the hang: after `HUNG`, end its web process and load the page again.
                     let on_disk = disk_wait(state.on_disk.load(Ordering::Relaxed), at.saturating_duration_since(e.page.frame));
-                    let restarts = !answered && crate::sys::paint::RESTARTS_HUNG;
+                    let restarts = !answered && !slow && crate::sys::paint::RESTARTS_HUNG;
                     if restarts && !crate::sys::paint::WATCHES_PROCESS && restart_app(e.hang_restarts, &e.page, &e.gate, at) {
                         restart_app_now = true;
                     } else if restarts && hung(&e.page, &e.gate, at, hung_wait_now(state, at)) && !on_disk && may_restart_now(state, at) {
