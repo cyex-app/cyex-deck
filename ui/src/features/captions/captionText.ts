@@ -13,7 +13,7 @@ export const t = {
   background:'Background colour', outline:'Outline', none:'None', thin:'Thin', thick:'Thick',
   save:'Use current appearance as default', restore:'Restore inherited appearance',
   preview:'Meet me on the other side of the bridge', handle:'Drag to resize',
-  help:'Drag to move, arrows to nudge, + or − to resize, Enter to apply, Escape to cancel',
+  help:'Drag to move (hold Ctrl to place it freely), arrows to nudge, + or − to resize, Enter to apply, Escape to cancel',
   done:'Done', cancel:'Cancel', scenes:['Bright','Dark','Mixed','Busy'], font:'Font', weight:'Weight',
   align:'Alignment', start:'Start', center:'Centre', end:'End', resetAll:'Restore caption defaults',
   anchor:['Top left','Top centre','Top right','Middle left','Centre','Middle right','Bottom left','Bottom centre','Bottom right'],

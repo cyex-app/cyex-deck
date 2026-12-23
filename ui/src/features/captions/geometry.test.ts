@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { containRect } from '../player/videoRect.ts';
-import { layout, safeRect, resize, vertical, reposition } from './geometry.ts';
+import { layout, safeRect, resize, snap, vertical, reposition } from './geometry.ts';
 
 const desired = {place:{x:.3,y:.4},width:.5,size:1,maxLines:2};
 const safe = {left:20,top:18,width:800,height:400};
@@ -108,4 +108,14 @@ test('U2 • handles stay in picture before and after gestures, including tiny t
       }
     }
   }
+});
+test('V118-37 a dragged box snaps to the edges and the middle',()=>{
+  const a={left:10,top:20,width:1000,height:500}, b={width:600,height:60} as Parameters<typeof snap>[1]; // 400 and 440 px of room
+  const at=(x:number,y:number)=>snap(a,b,{x:x/400,y:y/440});
+  assert.deepEqual(at(211,209),{place:{x:.5,y:.5},x:.5,y:.5});
+  assert.deepEqual(at(11,429),{place:{x:0,y:1},x:0,y:1});
+  assert.deepEqual(at(213,13),{place:{x:213/400,y:13/440},x:undefined,y:undefined});
+  assert.deepEqual(snap(a,{...b,width:1000},{x:.3,y:.3}).place,{x:.3,y:.3},'as wide as the area: nothing to snap');
+  const tight=[0,.1,.25,.4,.5,.75,1].map(x=>snap(a,{...b,width:970},{x,y:.3}).x);
+  assert.deepEqual(tight,[0,0,undefined,.5,.5,undefined,1],'a little room still has free places');
 });

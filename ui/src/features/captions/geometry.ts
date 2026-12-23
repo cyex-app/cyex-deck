@@ -34,6 +34,21 @@ export function reposition(a: Rect, b: Rect, dx: number, dy: number, prior: Plac
   };
 }
 
+/** V118-37 Pixels from an edge or the middle at which a dragged box lands exactly there. */
+export const SNAP = 12;
+const stops = [.5, 0, 1];
+
+/** `place` pulled to the edges and the middle of the area, and which of them it landed on. */
+export function snap(a: Rect, b: Rect, place: Place): { place: Place; x?: number; y?: number } {
+  const pull = (at: number, room: number) => {
+    // With little room the stops keep free space between them.
+    const reach = Math.min(SNAP, room / 6);
+    return room > 0 ? stops.find((s) => Math.abs(at - s) * room <= reach) : undefined;
+  };
+  const x = pull(place.x, a.width - b.width), y = pull(place.y, a.height - b.height);
+  return { place: { x: x ?? place.x, y: y ?? place.y }, x, y };
+}
+
 export function resize(a: Rect, ph: number, d: Geometry, grip: Grip, dx: number, dy: number): Geometry {
   const before = layout(a, ph, d);
   if (!before.visible) return d;

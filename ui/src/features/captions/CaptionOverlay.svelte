@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { layer } from '../../lib/escape';
   import { containRect } from '../player/videoRect';
-  import { layout, reposition, resize, safeRect, clamp, type Grip } from './geometry';
+  import { layout, reposition, resize, safeRect, snap, clamp, type Grip } from './geometry';
   import { wrap } from './wrap';
   import { rolled, rows, type Row } from './steady';
   import { gesture } from './drag';
@@ -31,6 +31,8 @@
   let safe = $state(containRect(0,0,0,0));
   let visible = $state(false), paused = $state(true), fontRevision = $state(0);
   let alpha = $state(1), draft = $state.raw<Look>();
+  /** V118-37 Where the dragged box has snapped: 0, .5 or 1 of the area. */
+  let guide = $state.raw<{ x?: number; y?: number }>({});
   const drag = gesture();
   let start: Look | undefined, captured: number | undefined;
   const current = $derived(draft ?? look);
@@ -66,6 +68,7 @@
   function finish(commit: boolean) {
     drag.end();
     start = undefined;
+    guide = {};
     if (captured !== undefined && button?.hasPointerCapture(captured)) button.releasePointerCapture(captured);
     captured = undefined;
     if (commit && draft) {
@@ -88,9 +91,13 @@
     const delta = drag.delta(e.pointerId,e.clientX,e.clientY);
     if (!delta || !start) return;
     const { mode, dx, dy } = delta;
-    const value = mode === 'move'
-      ? {place:reposition(safe,layout(safe,picture.height,start),dx,dy,start.place)}
-      : resize(safe,picture.height,start,mode,dx,dy);
+    let value: Partial<Look>;
+    if (mode === 'move') {
+      const from = layout(safe,picture.height,start), free = reposition(safe,from,dx,dy,start.place);
+      const to = e.ctrlKey || e.altKey ? { place: free } : snap(safe,from,free);
+      guide = to;
+      value = { place: to.place };
+    } else value = resize(safe,picture.height,start,mode,dx,dy);
     draft = {...start,...value};
   }
   $effect(() => {
@@ -187,6 +194,12 @@
 </script>
 
 <div class="bounds" bind:this={host}>
+  {#if visible && guide.x !== undefined}
+    <span class="guide" aria-hidden="true" style:left={safe.left+safe.width*guide.x+'px'} style:top={safe.top+'px'} style:height={safe.height+'px'}></span>
+  {/if}
+  {#if visible && guide.y !== undefined}
+    <span class="guide flat" aria-hidden="true" style:top={safe.top+safe.height*guide.y+'px'} style:left={safe.left+'px'} style:width={safe.width+'px'}></span>
+  {/if}
   {#if visible && lines.length}
     <button type="button" class="cue" data-caption bind:this={button}
       class:editing={adjusting || !!draft} use:tooltip={t.help}
@@ -221,6 +234,8 @@
   @media (prefers-reduced-motion:reduce) {.cue i {animation:none;}}
   .handles {visibility:hidden;}
   .cue:hover .handles,.cue:focus-visible .handles,.editing .handles {visibility:visible;}
+  .guide {position:absolute;width:1px;background:#fff;opacity:.8;box-shadow:0 0 0 1px rgba(0,0,0,.45);translate:-.5px 0;}
+  .guide.flat {width:auto;height:1px;translate:0 -.5px;}
   .actions {position:absolute;top:4px;left:50%;transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto;}
   .actions.compact {left:4px;transform:none;}
   .actions.lower {top:auto;bottom:4px;}
