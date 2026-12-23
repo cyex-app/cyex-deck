@@ -231,7 +231,7 @@ type FragLoader = Loader<FragmentLoaderContext>;
 /** The fragment loader for progressive live: hls.js's own (fetch, set by `progressive`) with
  *  fMP4 segments gated (Fmp4Gate). TS and everything else pass straight through. */
 export class ProgressiveLoader implements FragLoader {
-  private readonly inner: FragLoader;
+  protected readonly inner: FragLoader;
   /** V108-LL7 Where the fMP4 gate holds the rest of a segment (fmp4Stream.ts streams it all). */
   protected cut = FMP4_CUT;
   /** V108-LL7 Bytes hls.js gathers before it passes a piece on; null keeps its 128 KB. */

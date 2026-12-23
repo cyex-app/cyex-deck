@@ -3,27 +3,35 @@
 
 export const MOD_CYCLE_MS = 6000;
 
+/** V118-P4 60 changes a second at most, not one per frame of the fastest screen connected
+ *  (design/loops.css): `steps` counts per stretch between two keyframes, so the ones with many
+ *  stops take their usual stretch. Hues turn 30 times a second, which nobody sees. */
+const per = (secs: number, rate = 60): string => `steps(${Math.max(1, Math.round(secs * rate))})`;
+
+/** One slide across in `secs`. */
+export const slideMotion = (secs: number): string => `emote-slide ${secs}s ${per(secs)} infinite`;
+
 /** V111-20 Each moving modifier's animation, timed as BTTV and FFZ time them. The keyframes are
  *  in emotes.css; they move only translate, rotate, scale and filter, so the compositor runs them
  *  and a flip (transform) stays under a spin. */
 export const MOTION = {
-  rainbow: 'emote-rainbow 2s linear infinite',
-  party: 'emote-party 1.5s linear infinite',
-  rotate: 'emote-spin 1.5s linear infinite',
-  shake: 'emote-shake 0.1s linear infinite',
+  rainbow: `emote-rainbow 2s ${per(2, 30)} infinite`,
+  party: `emote-party 1.5s ${per(1.5, 30)} infinite`,
+  rotate: `emote-spin 1.5s ${per(1.5)} infinite`,
+  shake: `emote-shake 0.1s ${per(0.01)} infinite`,
   jitter: 'emote-jitter 0.5s step-start infinite',
-  jam: 'emote-jam 0.6s linear infinite',
-  bounce: 'emote-bounce 0.5s linear infinite',
-  slide: 'emote-slide 1s linear infinite',
-  appear: 'emote-appear 3s linear infinite',
-  leave: 'emote-leave 3s linear infinite',
+  jam: `emote-jam 0.6s ${per(0.06)} infinite`,
+  bounce: `emote-bounce 0.5s ${per(0.05)} infinite`,
+  slide: slideMotion(1),
+  appear: `emote-appear 3s ${per(0.15)} infinite`,
+  leave: `emote-leave 3s ${per(0.15)} infinite`,
 } as const;
 
 /** Modifier classes that animate. */
 export const MOVING = Object.keys(MOTION) as (keyof typeof MOTION)[];
 
 /** FFZ: appear and leave together come in and go out over 6 s. */
-export const IN_OUT = 'emote-in-out 6s linear infinite';
+export const IN_OUT = `emote-in-out 6s ${per(0.15)} infinite`;
 
 /** How long one slide across takes, all dividing the cycle. */
 export const SLIDE_SECS = [0.5, 0.75, 1, 1.2, 1.5, 2, 3] as const;
@@ -46,7 +54,7 @@ export function motion(names: readonly string[], slide = 1): string {
   // FFZ doesn't spin what slides.
   if (on.has('slide')) on.delete('rotate');
   for (const [name, a] of Object.entries(MOTION)) {
-    if (on.has(name)) out.push(name === 'slide' ? a.replace(' 1s ', ` ${slide}s `) : a);
+    if (on.has(name)) out.push(name === 'slide' ? slideMotion(slide) : a);
   }
   return out.join(', ');
 }

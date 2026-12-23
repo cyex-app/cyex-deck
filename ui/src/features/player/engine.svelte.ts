@@ -46,6 +46,7 @@ import { Steer } from './steer';
 import { tune } from './tuning';
 import { longTasks, StallLog, watchLongTasks } from './stallLog';
 import { exposeLive, ll7Old, streamFmp4 } from './fmp4Stream';
+import { type Bus, freeAppended } from './spent';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
 import { hlsAnchor } from './hlsAnchor';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
@@ -714,6 +715,7 @@ export class Engine {
       if (this.lowLatency && !ll7Old()) streamFmp4(hls);
       exposeLive(hls);
     }
+    if (platform.os === 'windows') freeAppended(hls as unknown as Bus, { appending: Hls.Events.BUFFER_APPENDING, appended: Hls.Events.BUFFER_APPENDED });
     this.H = Hls;
     // K3 A boosted video's picture waits for its Web Audio sound. A new delay reloads the
     // buffer at the play head, so it's in sync at once. Read again when the graph changes,
