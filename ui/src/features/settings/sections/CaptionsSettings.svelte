@@ -38,9 +38,9 @@
   const choices=(values:(keyof typeof t)[])=>values.map(value=>({value,label:String(t[value])}));
 </script>
 
-<SectionHead title={t.title} setting="general.captions">{t.defaultHint}</SectionHead>
+<SectionHead title={t.title} tag={{ label: t.beta, hint: t.betaHint }} setting="general.captions">{t.defaultHint}</SectionHead>
 <CaptionsPreview {look} {onchange}/>
-{#if !offered.disabled}
+{#if offered.sources.length>1}
   <Row label={t.source}>
     <Select label={t.source} options={choices(offered.sources)} value={look.source} onchange={v=>onchange({source:v as Look['source']})}/>
   </Row>
@@ -114,7 +114,7 @@
   .anchors {display:grid;grid-template-columns:repeat(3,28px);gap:3px;}
   button {background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--r-control);height:20px;}
   button:hover {background:var(--surface-hover);}
-  button[aria-pressed=true] {background:var(--accent-dim);color:var(--text);border-color:var(--accent-border);}
+  button[aria-pressed=true] {background:var(--accent-dim);color:var(--text);}
   button[aria-pressed=true]::after {content:'';display:block;background:currentColor;width:6px;height:6px;border-radius:50%;margin:auto;}
   .reset {padding:4px 8px;height:auto;margin:8px 0;}
 </style>

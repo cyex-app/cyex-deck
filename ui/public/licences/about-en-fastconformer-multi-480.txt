@@ -1,0 +1,8 @@
+Live captions in cyex deck run on your computer with this component.
+The original authors do not endorse the app or the changes. No warranty.
+
+English captions
+  STT En FastConformer Hybrid Large Streaming Multi, by NVIDIA.
+  CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ (full text: CC-BY-4.0.txt)
+  https://huggingface.co/nvidia/stt_en_fastconformer_hybrid_large_streaming_multi
+  Changed: Exported to ONNX at 480 ms, int8 and re-packed by us, position table shortened.

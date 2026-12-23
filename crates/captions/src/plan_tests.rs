@@ -89,16 +89,16 @@ fn d4_pins_are_the_files() {
 #[test]
 fn d5_only_cleared_packs_in_a_release() {
     let blocked: Vec<&str> = PACKS.iter().filter(|p| !p.shippable).map(|p| p.id).collect();
-    assert_eq!(blocked, ["en-fastconformer-480", "kroko-en"]);
-    assert!(cyex_translate::PACKS.iter().all(|t| !t.shippable), "OPUS-MT is still open");
+    assert_eq!(blocked, ["en-fastconformer-480", "nemotron-3.5-560", "kroko-en"]);
     assert!(offered(false).all(|p| p.shippable && p.listed));
     for lang in packs::LANGUAGES {
-        assert!(translation(lang, false).is_none(), "{lang}");
+        // One switch for both directions.
+        assert_eq!(translation(lang, false).is_some(), cyex_translate::SHIPPED && lang != "en", "{lang}");
         for tier in [Tier::Light, Tier::Accurate] {
             if let Some(p) = plan(lang, tier, true, false) {
-                assert!(p.pack.shippable && p.translation.is_none(), "{lang}");
+                assert!(p.pack.shippable && p.translation.is_none_or(|t| t.shippable), "{lang}");
                 let off = PACKS.iter().filter(|p| !p.shippable).flat_map(pack_files);
-                let off: Vec<FileSpec> = off.chain(cyex_translate::PACKS.iter().map(translation_file)).collect();
+                let off: Vec<FileSpec> = off.chain(cyex_translate::PACKS.iter().filter(|t| !t.shippable).map(translation_file)).collect();
                 assert!(p.files.iter().all(|f| !off.contains(f)), "{lang}");
             }
         }
@@ -116,6 +116,18 @@ fn d6_standard_models_are_cleared() {
     }
 }
 
+/// N1 (Rust side) every pack a release hands out has its licence text here, whole.
+#[test]
+fn n1_shipped_packs_have_their_texts() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/public/licences");
+    for name in texts(false) {
+        assert!(dir.join(&name).metadata().is_ok_and(|m| m.len() > 200), "{name}");
+    }
+    for p in PACKS.iter().filter(|p| p.shippable) {
+        assert_eq!(pack_texts(p).len(), 2, "{}: no text for {}", p.id, p.licence);
+    }
+}
+
 fn manifest() -> Value {
     let list = |files: Vec<FileSpec>| files.iter().map(|f| f.sha256).collect::<Vec<_>>();
     let listed = PACKS.iter().filter(|p| p.listed);
@@ -126,14 +138,15 @@ fn manifest() -> Value {
     files.dedup_by(|a, b| a.sha256 == b.sha256);
     json!({
         "format": MANIFEST_FORMAT,
-        "about": "Files the app downloads from <base>/<sha256>. Upload only what a pack with \"shippable\": true needs.",
+        "about": "Files the app downloads from <base>/<sha256>. Upload only what a pack with \"shippable\": true needs, and its \"texts\" from ui/public/licences.",
         "shared": list(shared()),
+        "sharedTexts": SHARED_TEXTS,
         "packs": listed.map(|p| json!({
             "id": p.id, "languages": p.languages, "accurate": p.tier == Tier::Accurate,
-            "licence": p.licence, "shippable": p.shippable, "files": list(pack_files(p)),
+            "licence": p.licence, "shippable": p.shippable, "files": list(pack_files(p)), "texts": pack_texts(p),
         })).collect::<Vec<_>>(),
         "translations": cyex_translate::PACKS.iter().map(|t| json!({
-            "id": t.pair, "from": t.source, "shippable": t.shippable, "files": [t.sha256],
+            "id": t.pair, "from": t.source, "shippable": t.shippable, "files": [t.sha256], "texts": translation_texts(t),
         })).collect::<Vec<_>>(),
         "files": files.iter().map(|f| json!({ "path": f.rel, "size": f.size, "sha256": f.sha256 })).collect::<Vec<_>>(),
     })

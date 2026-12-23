@@ -12,6 +12,7 @@
   import NumberField from '../../../components/NumberField.svelte';
   import Toggle from '../../../components/Toggle.svelte';
   import { formatTime } from '../../../lib/format';
+  import { has } from '../../../lib/platform';
   import { settings } from '../../../lib/settings.svelte';
   import { MAX_HIDDEN_TAGS, withoutHidden, withTag } from '../../discover/hidden';
   import FontPicker from '../FontPicker.svelte';
@@ -68,7 +69,9 @@
 </div>
 
 <!-- captions-ui -->
-<CaptionsSettings look={globalLook()} onchange={saveDefaults} caps={feed(() => 0).capabilities('')} />
+{#if has('captions')}
+  <CaptionsSettings look={globalLook()} onchange={saveDefaults} caps={feed(() => 0).capabilities('')} />
+{/if}
 
 <SectionHead title="App" />
 <Row setting="general.tooltips" label="Tooltips" hint="Short explanations when you hover buttons.">

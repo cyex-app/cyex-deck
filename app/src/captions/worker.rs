@@ -118,13 +118,22 @@ fn spawn(tx: &SyncSender<Msg>) -> Option<Running> {
 fn read(stdout: ChildStdout, wake: &SyncSender<Msg>, epoch: u32) {
     let mut r = BufReader::new(stdout);
     let mut buf = Vec::new();
+    let mut ours = false;
     while let Ok(true) = wire::read_frame(&mut r, &mut buf) {
-        let Ok(m) = FromWorker::decode(&buf) else { break };
+        let m = FromWorker::decode(&buf);
         if lock().epoch != epoch {
             break;
         }
+        if !ours {
+            ours = m.as_ref().is_ok_and(FromWorker::is_ours);
+            if !ours {
+                super::foreign();
+                break;
+            }
+        }
+        let Ok(m) = m else { break };
         match m {
-            FromWorker::Ready => {}
+            FromWorker::Ready { .. } => {}
             FromWorker::Opened { session, result } => {
                 let id = session.0 as u32;
                 let of = |e: &super::registry::Entry<_>| (e.spoken, e.pack, e.english && !e.translate);

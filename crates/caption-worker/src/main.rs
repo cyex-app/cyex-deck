@@ -91,7 +91,7 @@ const TICK: Duration = Duration::from_millis(5);
 fn write_loop(mut desk: Desk, from: &mpsc::Receiver<Out>) {
     let mut out = BufWriter::new(std::io::stdout().lock());
     let mut frames = Vec::with_capacity(4096);
-    let mut replies = vec![FromWorker::Ready];
+    let mut replies = vec![FromWorker::ready()];
     loop {
         for m in &mut replies {
             if let FromWorker::Event(e) = m

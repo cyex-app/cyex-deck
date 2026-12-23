@@ -1,0 +1,9 @@
+Live captions in cyex deck run on your computer with this component.
+The original authors do not endorse the app or the changes. No warranty.
+
+French captions
+  Streaming Zipformer (icefall), by shaojieli.
+  Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0 (full text: Apache-2.0.txt)
+  https://huggingface.co/shaojieli/icefall-asr-commonvoice-fr-pruned-transducer-stateless7-streaming-2023-04-02
+  Changed: ONNX export by k2-fsa, int8, re-packed by us, position tables shortened.
+  Trained on LibriSpeech (CC BY 4.0) and Common Voice 12 (CC0).

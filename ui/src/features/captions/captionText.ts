@@ -1,7 +1,8 @@
 import type { CaptionStatus } from './contract.ts';
 
 export const t = {
-  title:'Captions', cc:'CC', open:'Caption controls', disabled:'No captions in this build',
+  title:'Captions', beta:'Beta', betaHint:'Captions are new and can be wrong or late.',
+  cc:'CC', open:'Caption controls', disabled:'No captions in this build',
   show:'Show', original:'Original', en:'English', spoken:'Spoken language', source:'Source',
   auto:'Automatic', stream:'Stream', native:'Stream', onDevice:'On-device',
   box:'Box', custom:'Custom', adaptive:'Adaptive', solid:'Solid',
@@ -46,7 +47,7 @@ export const t = {
   dismiss:'Dismiss', intoEnglish:(name:string) => `${name} to English`,
   total:(all:string, shared:string) => `${all} in total, ${shared} of it shared by all models.`,
   accurateLater:(size:string) => `Downloads ${size} the next time you turn on captions.`,
-  licences:'Licences', licencesTitle:'Caption licences', by:'by', sourcePage:'Source', changed:'Modified:',
+  licences:'Licences', noText:'Couldn’t open that text.', licencesTitle:'Caption licences', by:'by', sourcePage:'Source', changed:'Modified:',
   licencesLead:'Captions run on your PC with these models and tools. Their authors don’t endorse this app or the changes, and give no warranty.',
 };
 let names: Intl.DisplayNames | undefined;

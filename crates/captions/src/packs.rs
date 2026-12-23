@@ -342,7 +342,9 @@ pub const PACKS: &[Pack] = &[
         kind: Kind::Streaming,
         tier: Tier::Accurate,
         listed: true,
-        shippable: true,
+        // OpenMDW-1.1 wants its full text to go along, and ui/public/licences doesn't have it yet.
+        // With OpenMDW-1.1.txt there: true (docs/captions/release.md).
+        shippable: false,
         setup: Setup::PerStreamLanguage,
         gated: true,
         dir: "models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11",
