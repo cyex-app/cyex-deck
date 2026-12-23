@@ -7,7 +7,8 @@
 //! cargo run -p cyex-caption-worker --example feed -- --worker <exe> --assets <dir>
 //!     --pack en-fastconformer-480 --lang en [--snr 0] [--level -45] [--speed 3] file.wav...
 //! ```
-//! A `.aac` file (ADTS) goes in as it is, for the worker to decode (Linux). `--text`: prints every final
+//! A `.aac` file (ADTS) goes in as it is, for the worker to decode (Linux). `--streams 6`: that
+//! many copies of it at once. `--text`: prints every final
 //! as `start<TAB>end<TAB>text` instead.
 //! Output: one JSON line per file (finals, partials, final text length, first final s).
 
@@ -72,6 +73,7 @@ fn main() {
     let (mut worker, mut assets, mut pack, mut lang) = (None, None, String::new(), String::new());
     let (mut snr, mut level, mut speed) = (None::<f32>, None::<f32>, 3.0f32);
     let (mut files, mut text) = (Vec::new(), false);
+    let mut streams = 1usize;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--worker" => worker = args.next().map(PathBuf::from),
@@ -82,6 +84,7 @@ fn main() {
             "--level" => level = args.next().and_then(|v| v.parse().ok()),
             "--speed" => speed = args.next().and_then(|v| v.parse().ok()).unwrap_or(3.0),
             "--text" => text = true,
+            "--streams" => streams = args.next().and_then(|v| v.parse().ok()).unwrap_or(1),
             _ => files.push(PathBuf::from(a)),
         }
     }
@@ -160,8 +163,15 @@ fn main() {
                 }
             }
         };
+        // Copies of the stream beside it to load the worker like as many tiles.
+        let more: Vec<SessionId> = (1..streams).map(|k| SessionId(1_000 * k as u64 + i as u64)).collect();
+        for s in &more {
+            send(&ToWorker::Open { session: *s, generation: g, pack: pack.clone(), lang: lang.clone(), translate: false }, &mut stdin);
+        }
         for (t, a) in &adts {
-            send(&ToWorker::Aac { session: id, generation: g, media_time: *t, adts: a.clone() }, &mut stdin);
+            for s in std::iter::once(&id).chain(&more) {
+                send(&ToWorker::Aac { session: *s, generation: g, media_time: *t, adts: a.clone() }, &mut stdin);
+            }
             drain(Duration::from_secs_f32(0.34 / speed));
         }
         for (n, c) in v.chunks(2_400).enumerate() {
@@ -170,7 +180,9 @@ fn main() {
             drain(Duration::from_secs_f32(0.15 / speed));
         }
         drain(Duration::from_millis(1_500));
-        send(&ToWorker::Close { session: id }, &mut stdin);
+        for s in std::iter::once(&id).chain(&more) {
+            send(&ToWorker::Close { session: *s }, &mut stdin);
+        }
         if text {
             continue;
         }
