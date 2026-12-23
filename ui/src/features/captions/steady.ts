@@ -3,6 +3,11 @@
 
 /** Seconds without news after which a held word shows anyway. */
 export const REST = .7;
+/** V118-50 The same for lines that are rewritten as a whole every 2,25 s: they only get calm if a rest
+ *  is longer than that. And the most such a line stands still while news comes. */
+export const LONG_REST = 2.5, STANDS = 4;
+/** Translations, and Spanish: its model hears the whole line again each time. */
+export const rewritten = (e: { spoken?: string; shown?: string }) => (!!e.shown && !!e.spoken && e.shown !== e.spoken) || e.spoken === 'es';
 
 const words = (s: string) => s.match(/\S+/gu) ?? [];
 function common(a: string[], b: string[]) {
@@ -14,11 +19,11 @@ function common(a: string[], b: string[]) {
 export function steady() {
   let raw: string[] = [], shown: string[] = [];
   return {
-    /** The next revision of an unfinished line. `translated`: every revision is a new sentence, so
+    /** The next revision of an unfinished line. `anew` (`rewritten`): every revision is a new sentence, so
      *  only words that two of them agree on count; else all but the last word, which may be half. */
-    next(text: string, translated: boolean) {
+    next(text: string, anew: boolean) {
       const now = words(text);
-      const sure = translated ? common(raw, now) : Math.max(0, now.length - 1);
+      const sure = anew ? common(raw, now) : Math.max(0, now.length - 1);
       raw = now;
       if (common(shown, now) === shown.length) shown = now.slice(0, Math.max(sure, shown.length));
       else if (sure >= shown.length || !now.length) shown = now.slice(0, sure);
