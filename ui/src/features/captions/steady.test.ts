@@ -119,3 +119,41 @@ test('V118-44 what is drawn is what the session wants, for any revisions', () =>
     }
   }
 });
+
+/** One line through a session, a tick every quarter second. `news`: [second, text]. What is on screen at each change. */
+function played(news: [number, string][], langs: { spoken?: string; shown?: string }, seconds: number) {
+  let sink!: Parameters<CaptionFeed['open']>[2], now = 0, last = '', i = 0;
+  const seen: [number, string][] = [];
+  const feed: CaptionFeed = { open: (_t, _r, s) => { sink = s; return () => {}; },
+    capabilities: () => ({ languages: ['es'], native: false, onDevice: true, translateToEnglish: true }) };
+  const s = session(feed, 'a', () => now, (text) => { if (text !== last) seen.push([now, last = text]); }, () => {});
+  s.sync({ source: 'auto', spoken: 'es', show: 'en' });
+  for (; now <= seconds; now += .25) {
+    for (; i < news.length && news[i][0] <= now; i++) sink.event({ tile: 'a', generation: 1, cue: 1, revision: i + 1, kind: 'partial', start: 0, end: now, text: news[i][1], source: 'onDevice', ...langs });
+    s.tick();
+  }
+  return seen;
+}
+/** As the Spanish model does it: every 2,25 s the whole line anew, its beginning too. */
+const swinging: [number, string][] = ['he said the dog is', 'she said that the dog is here', 'he says the dog was here today', 'she said the dogs were here today with us',
+  'he says the dog is here today with us and', 'she told the dog to come here today with us and them'].map((t, i) => [i * 2.25, t]);
+const ES_EN = { spoken: 'es', shown: 'en' }, ES = { spoken: 'es', shown: 'es' }, FR = { spoken: 'fr', shown: 'fr' };
+
+test('V118-50 a line that is rewritten rests 2,5 s before all of it shows', () => {
+  for (const langs of [ES_EN, ES]) {
+    assert.deepEqual(played([[0, 'i went to house']], langs, 3), [[2.5, 'i went to house']]);
+    // Between two revisions, 2,25 s apart, nothing unsure comes up.
+    assert.deepEqual(played([[0, 'i went to house'], [2.25, 'i went to the house']], langs, 3), [[2.25, 'i went to']]);
+  }
+  assert.deepEqual(played([[0, 'je suis alle']], FR, 1), [[0, 'je suis'], [.75, 'je suis alle']], 'French and English as before');
+  assert.deepEqual(played([[0, 'i went to']], { spoken: 'en', shown: 'en' }, 1), [[0, 'i went'], [.75, 'i went to']]);
+});
+test('V118-50 it never stands still for more than 4 s while news comes', () => {
+  for (const langs of [ES_EN, ES]) {
+    const seen = played(swinging, langs, 13);
+    assert.ok(seen.length >= 3 && seen[0][0] <= 4, JSON.stringify(seen));
+    for (let i = 1; i < seen.length; i++) assert.ok(seen[i][0] - seen[i - 1][0] <= 4.25, JSON.stringify(seen));
+    // Calmer than showing every revision.
+    assert.ok(seen.length < swinging.length, JSON.stringify(seen));
+  }
+});
