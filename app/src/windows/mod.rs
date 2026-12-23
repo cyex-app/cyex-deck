@@ -32,6 +32,16 @@ use crate::settings::Settings;
 
 pub const MAIN: &str = "main";
 
+/// V118-22 Whether the user has one of Twitch's or 7TV's pages open (sign-in, checkout…). They
+/// run in browser processes of their own; the hidden helpers don't count.
+pub fn remote_page_open(app: &AppHandle) -> bool {
+    app.webview_windows().iter().any(|(label, w)| is_remote_page(label) && w.is_visible().unwrap_or(false))
+}
+
+fn is_remote_page(label: &str) -> bool {
+    ["twitch-", "signin-twitch", "seventv-"].iter().any(|p| label.starts_with(p))
+}
+
 /// WebView2 flags for every window. All webviews in one profile must use the same set.
 /// Turns off background services the app never uses (saves ~6 MB, measured 2026/10/09) and
 /// runs the network service inside the browser process (one process fewer, ~8 MB, D13).
@@ -110,7 +120,11 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     // V118-10 After a restart of ours the window comes back the way it was.
     match paint::resume(app) {
         paint::Show::Normal => main.show()?,
-        paint::Show::Minimized => main.minimize()?,
+        // Shown first: a window that was never shown goes hidden with a minimize, taskbar button and all.
+        paint::Show::Minimized => {
+            main.show()?;
+            main.minimize()?;
+        }
         paint::Show::Hidden => set_low_memory(app, MAIN, true),
     }
     Ok(())

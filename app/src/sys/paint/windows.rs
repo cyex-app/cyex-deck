@@ -210,6 +210,13 @@ pub fn nudge(webview: &tauri::Webview, done: impl FnOnce(Result<(), String>) + S
     }
 }
 
+/// V118-22 Whether Windows is logging off or shutting down.
+pub fn shutting_down() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
+    // SAFETY: a plain query without pointers.
+    unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
+}
+
 /// V118-12 Linux only (see `Gate::wayland`).
 pub fn on_wayland() -> bool {
     false
