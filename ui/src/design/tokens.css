@@ -191,6 +191,9 @@
   --bg: #f3f3f4;
   --surface: #ffffff;
   --surface-hover: #f6f6f7;
+  /* V118-20 The picked option of a Segmented on light: Mono dark's grey, its text on it (11:1). */
+  --pick: #3a3a3a;
+  --pick-text: #ffffff;
   --elevated: #ffffff;
   --elevated-2: #f4f4f6;
   --border: #dcdde1;
