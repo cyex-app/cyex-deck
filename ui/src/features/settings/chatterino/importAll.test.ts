@@ -18,7 +18,7 @@ const extras = (p: Partial<ExtrasPreview>): ExtrasPreview => ({
 test('V111-60 extras headline names each kind', () => {
   assert.equal(extrasHeadline(extras({})), 'Nothing new to import.');
   assert.equal(extrasHeadline(extras({ ignores: 2, nicknames: 1 })), '3 new: 2 ignores, 1 nickname.');
-  assert.equal(extrasHeadline(extras({ never: 1200 })), '1.200 new: 1.200 never highlight.');
+  assert.equal(extrasHeadline(extras({ never: 1200 })), '1.200 new: 1.200 ignored highlights.');
 });
 
 test('V111-60 highlight texts moved from the dialog stay the same', () => {

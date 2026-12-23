@@ -15,6 +15,6 @@ export const CAPS = {
   globalList: 100,
   /** MAX_RULES: people, badges, apps and ignores. */
   rules: 200,
-  /** MAX_NEVER: Never highlight and Silent chats. */
+  /** MAX_NEVER: Ignored highlights and Silent chats. */
   names: 500,
 } as const;

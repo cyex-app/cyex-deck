@@ -646,9 +646,11 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
     if !moments.is_empty() {
         super::moments::announce(app, channel, moments);
     }
-    let muted = super::rules::current(app).muted(channel);
-    // V114-37 Subs, raids, Bits and the like also go to the Activity feed.
-    for m in &live {
+    let rules = super::rules::current(app);
+    let muted = rules.muted(channel);
+    // V114-37 Subs, raids, Bits and the like also go to the Activity feed (V118-30 not what someone
+    // with ignored highlights typed).
+    for m in live.iter().filter(|m| !rules.ignored_line(m)) {
         crate::feeds::activity::seen(app, channel, m);
     }
     for (m, outcome) in outcomes {

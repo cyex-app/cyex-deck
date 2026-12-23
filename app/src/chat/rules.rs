@@ -10,10 +10,12 @@ use cyex_chat::rules::Rules;
 use cyex_chat::similar::RepeatCheck;
 use cyex_settings::Partition;
 use cyex_settings::schema::{Chat as ChatSettings, Highlights};
-use cyex_twitch::{gql, helix};
+use cyex_twitch::blocks::BlockedUser;
+use cyex_twitch::gql;
 use tauri::{AppHandle, Manager};
 
 use super::Chat;
+use super::blocks::Refused;
 use crate::settings::Settings;
 
 #[derive(Default)]
@@ -60,7 +62,11 @@ pub fn rebuild(app: &AppHandle) {
     // V116-13 Lines of any signed-in account are never a global mention (as in `chat::global`).
     rules.set_own_ids(crate::auth::accounts(app).list.iter().map(|a| a.user_id.clone()).collect());
     let rules = Arc::new(rules);
-    *state.rules.lock().unwrap_or_else(|p| p.into_inner()) = rules.clone();
+    let old = std::mem::replace(&mut *state.rules.lock().unwrap_or_else(|p| p.into_inner()), rules.clone());
+    // V118-31 The unread count leaves out whispers of hidden people.
+    if !old.hides_same(&rules) {
+        crate::whispers::hidden_changed(app);
+    }
     if let Some(chat) = app.try_state::<Chat>() {
         for entry in chat.lock().rooms.values_mut() {
             entry.room.set_rules(rules.clone());
@@ -88,38 +94,18 @@ pub fn stream_into(app: &AppHandle, room: &mut cyex_chat::Room) {
 /// F2 Every signed-in account's block list, Helix first, else GQL.
 pub fn load_blocked(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        let http = app.state::<crate::auth::Auth>().http.clone();
         let mut lists = Vec::new();
         for id in crate::auth::accounts(&app).list.iter().map(|a| a.user_id.clone()) {
-            // V111-47 Helix first; the list comes over GQL when there is no Helix sign-in or
-            // Helix refused the token (needs::use_gql), not on any other Helix error.
-            let helix_ids = if let Some((token, client_id)) =
-                crate::auth::helix_scoped(&app, &id, "user:read:blocked_users")
-            {
-                let auth = crate::auth::helix_auth(&token, &client_id);
-                Some(helix::blocks::blocked_ids(&http, auth, &id).await)
-            } else {
-                None
-            };
-            let ids = match helix_ids {
-                Some(Ok(ids)) => Ok(ids),
-                failed => {
-                    let err = failed.and_then(Result::err);
-                    let gql = crate::auth::gql_token(&app, &id)
-                        .filter(|_| crate::needs::use_gql(err.as_ref().map(|e| e.status())));
-                    match (gql, err) {
-                        (Some((token, client_id)), _) => {
-                            let auth = crate::auth::gql_auth(&token, &client_id);
-                            gql::blocks::blocked_ids(&http, auth).await
-                        }
-                        (None, Some(e)) => Err(e),
-                        (None, None) => continue,
-                    }
+            match super::blocks::read(&app, &id).await {
+                Ok(list) => lists.push((id, list.into_iter().map(|u| u.id).collect())),
+                Err(Refused::NoSignIn) => {}
+                // V118-32 The list read before stays, so nobody blocked comes back for one failed read.
+                Err(Refused::Twitch(e)) => {
+                    eprintln!("chat: no block list for {id}: {e}");
+                    let state = app.state::<RuleState>();
+                    let old = state.blocked.lock().unwrap_or_else(|p| p.into_inner());
+                    lists.extend(old.iter().find(|(a, _)| *a == id).cloned());
                 }
-            };
-            match ids {
-                Ok(ids) => lists.push((id, ids.into_iter().collect())),
-                Err(e) => eprintln!("chat: no block list for {id}: {e}"),
             }
         }
         *app.state::<RuleState>()
@@ -128,6 +114,21 @@ pub fn load_blocked(app: AppHandle) {
             .unwrap_or_else(|p| p.into_inner()) = lists;
         rebuild(&app);
     });
+}
+
+/// V118-32 The list Settings just read, for the rules too (blocked on twitch.tv meanwhile).
+pub fn note_list(app: &AppHandle, account: &str, list: &[BlockedUser]) {
+    let ids: HashSet<String> = list.iter().map(|u| u.id.clone()).collect();
+    {
+        let state = app.state::<RuleState>();
+        let mut lists = state.blocked.lock().unwrap_or_else(|p| p.into_inner());
+        match lists.iter_mut().find(|(a, _)| a == account) {
+            Some((_, old)) if *old == ids => return,
+            Some((_, old)) => *old = ids,
+            None => lists.push((account.to_owned(), ids)),
+        }
+    }
+    rebuild(app);
 }
 
 /// `/block` or `/unblock` went through.

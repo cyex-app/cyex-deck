@@ -9,6 +9,7 @@ import { pluginsIpc } from '../../ipc/plugins';
 import { accounts } from '../../lib/accounts.svelte';
 import { copy } from '../../lib/clipboard';
 import { errorText } from '../../lib/errors';
+import { settings } from '../../lib/settings.svelte';
 import { toast } from '../../lib/toast.svelte';
 import { may, whose } from '../modview/may';
 import { mods, timeouts } from '../modview/moderation.svelte';
@@ -25,6 +26,8 @@ import { roomRoute } from './roomRoute';
 import { plugins } from '../plugins/plugins.svelte';
 import { whispers } from '../whispers/whispers.svelte';
 import { runEntry, toItems, userMenus } from './menus.svelte';
+import { allowHighlights, ignoreHighlights } from './ignoreActions';
+import { isIgnored } from './ignoredHighlights';
 import { openInLogs } from './inLogs';
 import { plainText } from './text';
 import { blockUser, hideUser, type Run, withUndo } from './undo';
@@ -65,6 +68,8 @@ export function nameMenu(c: NameMenu): MenuEntry[] {
   const warn = c.onprefill ? () => c.onprefill!(`/warn ${login} `) : open;
   const standing = standings.of(c.channel, login, c.standing);
   const userId = ctx.userId;
+  const them = { id: userId, login };
+  const ignored = isIgnored(settings.v.highlights, them);
   const run = (line: string) => void c.run(line);
   const menu: NameCtx = {
     login,
@@ -73,6 +78,7 @@ export function nameMenu(c: NameMenu): MenuEntry[] {
     mention: !!c.onmention,
     search: !!c.onaction,
     userId: !!userId,
+    ignored,
     mod:
       canMod && caps
         ? { login, roles: caps.roles, onMod: onModTarget(caps, standing?.mod), standing, presets: timeouts(), run: c.run, warn }
@@ -85,6 +91,7 @@ export function nameMenu(c: NameMenu): MenuEntry[] {
       logs: () => openInLogs(channel, login),
       copyName: () => void copy(login, 'Name'),
       hide: () => void hideUser(c.run, login),
+      ignoreHighlights: () => void (ignored ? allowHighlights(them) : ignoreHighlights(them)),
       block: () => void blockUser(c.run, login),
       unblock: () => run(`/unblock ${login}`),
       openChat: () => void popOut(roomRoute(login, c.account), `${login} chat`),

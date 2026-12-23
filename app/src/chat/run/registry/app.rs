@@ -162,6 +162,16 @@ pub(super) const BEFORE: &[Cmd] = &[
         .changes(Settings, "Highlights settings.")
         .ex(&[ex("/unhideuser someone", "someone shows again.")])
         .errs(&[WHO, NOT_A_NAME, "No user called {login}."]),
+    Cmd::new("ignorehighlights", "/ignorehighlights name", "Ignores a user’s highlights: you still see their messages, but they never light up or ping. Again allows them.", "V118-30")
+        .help("/ignorehighlights")
+        .args(&[req("name", "login")])
+        .changes(Settings, "The Ignored highlights list in Settings → Ignores.")
+        .ex(&[
+            ex("/ignorehighlights someone", "someone’s highlights are ignored now. Run it again to allow them."),
+            ex("/ignorehighlights someone", "someone’s highlights are allowed again."),
+        ])
+        .errs(&[WHO, NOT_A_NAME, "No user called {login}.", "500 people at most. Allow someone again first."])
+        .notes("Replies to you, your name, Global mentions and feeds all skip them. Subs and raids still show as usual."),
     Cmd::new("mutepings", "/mutepings", "Turns sounds and flashes for this chat off, or on again.", "C27")
         .help("/mutepings")
         .changes(Settings, "Highlights settings.")

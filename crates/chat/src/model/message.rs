@@ -330,6 +330,10 @@ pub struct Badge {
 pub struct Reply {
     pub parent_id: String,
     pub parent_login: String,
+    /// V118-31 Who is quoted, by user id; empty when Twitch didn't say. Not for the UI.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub parent_user: String,
     pub parent_display: String,
     pub parent_body: String,
     /// The first message of the thread.

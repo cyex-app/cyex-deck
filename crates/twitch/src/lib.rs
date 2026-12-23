@@ -58,4 +58,5 @@ mod fuzz_tests;
 pub use call::{Call, Reply, Verb};
 pub use download::DownloadError;
 pub use error::{Error, Result, already_text, integrity_text};
+pub mod blocks;
 pub use http::{BROWSER_AGENT, Http, RateLimit, TEST_TOKEN_PREFIX, is_test_token};
