@@ -205,6 +205,7 @@
             style:--from={bar.from}
             style:--dur="{bar.ms}ms"
             style:--delay="{bar.delay}ms"
+            style:--steps={Math.max(1, Math.round(bar.ms * 0.03))}
             style:transform={still ? `scaleX(${level})` : undefined}
             aria-hidden="true"
           ></div>
@@ -321,7 +322,8 @@
   }
   .bar.run {
     will-change: transform;
-    animation: drain var(--dur) var(--delay) linear forwards;
+    /* V118-P5 30 steps a second, each well under a pixel: the bar takes up to 90 s. */
+    animation: drain var(--dur) var(--delay) steps(var(--steps)) forwards;
   }
   @keyframes drain {
     from {

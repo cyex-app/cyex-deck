@@ -85,7 +85,7 @@
       </button>
       <button class="x" aria-label="Close" onclick={(e) => close(c.id, e.currentTarget.closest('.card') as HTMLElement)}><Icon name="x" size={10} /></button>
       <!-- V114-55 How long the card stays; it waits with the card while hovered or focused. -->
-      {#if !reduced()}<span class="left" style:animation-duration="{CARD_MS}ms" aria-hidden="true"></span>{/if}
+      {#if !reduced()}<span class="left" style:animation-duration="{CARD_MS}ms" style:--steps={CARD_MS * 0.06} aria-hidden="true"></span>{/if}
       {#if a}
         <div class="actions"><Button small onclick={() => press(c.id, a)}>{a.label}</Button></div>
       {/if}
@@ -164,7 +164,8 @@
     height: 2px;
     background: color-mix(in srgb, var(--text) 45%, transparent);
     transform-origin: left;
-    animation: drain linear forwards;
+    /* V118-P5 60 steps a second, not one per frame of a faster screen. */
+    animation: drain steps(var(--steps)) forwards;
     pointer-events: none;
   }
   .card:hover .left,
