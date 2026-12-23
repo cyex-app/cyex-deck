@@ -9,8 +9,10 @@
 
 #![windows_subsystem = "windows"]
 
+mod aac;
 mod desk;
 mod models;
+mod resample;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -28,6 +30,7 @@ use cyex_captions::packs::{self, Pack};
 use cyex_captions::router::{Factory, RouteError, Router};
 use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker, Translation};
 use cyex_captions::{CaptionEvent, EngineError, Generation, SessionId};
+use aac::Lanes;
 use desk::Desk;
 use models::Models;
 
@@ -55,14 +58,15 @@ fn main() {
         std::process::exit(3);
     }
     let mut engine = Router::new(factory(root));
+    let mut lanes = Lanes::default();
     loop {
         let wait = if engine.session_count() > 0 { Duration::from_millis(20) } else { Duration::from_secs(1) };
         match rx.recv_timeout(wait) {
             Ok(m) => {
-                handle(&mut engine, m, &out);
+                handle(&mut engine, &mut lanes, m, &out);
                 // Everything already queued, then one step for all of it.
                 while let Ok(m) = rx.try_recv() {
-                    handle(&mut engine, m, &out);
+                    handle(&mut engine, &mut lanes, m, &out);
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}
@@ -164,7 +168,7 @@ fn factory(root: PathBuf) -> Factory<AnyBackend> {
     })
 }
 
-fn handle(engine: &mut Router<AnyBackend>, m: ToWorker, out: &mpsc::Sender<Out>) {
+fn handle(engine: &mut Router<AnyBackend>, lanes: &mut Lanes, m: ToWorker, out: &mpsc::Sender<Out>) {
     match m {
         ToWorker::Open { session, generation, pack, lang, translate } => {
             let result = match packs::by_id(&pack) {
@@ -182,7 +186,13 @@ fn handle(engine: &mut Router<AnyBackend>, m: ToWorker, out: &mpsc::Sender<Out>)
             // Unknown or stale: the session was closed or moved on; nothing to do.
             let _ = engine.push_i16(session, generation, media_time, &samples);
         }
+        ToWorker::Aac { session, generation, media_time, adts } => {
+            lanes.decode(session, generation, media_time, &adts, |start, samples| {
+                let _ = engine.push_i16(session, generation, start, samples);
+            });
+        }
         ToWorker::Close { session } => {
+            lanes.close(session);
             engine.close(session);
             let _ = out.send(Out::Closed(session));
         }

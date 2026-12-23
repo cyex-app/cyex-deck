@@ -7,6 +7,8 @@
 //! cargo run -p cyex-caption-worker --example feed -- --worker <exe> --assets <dir>
 //!     --pack en-fastconformer-480 --lang en [--snr 0] [--level -45] [--speed 3] file.wav...
 //! ```
+//! A `.aac` file (ADTS) goes in as it is, for the worker to decode (Linux). `--text`: prints every final
+//! as `start<TAB>end<TAB>text` instead.
 //! Output: one JSON line per file (finals, partials, final text length, first final s).
 
 #![allow(clippy::print_stdout)]
@@ -46,11 +48,30 @@ fn read_wav(p: &PathBuf) -> Vec<f32> {
     out
 }
 
+/// ADTS frames of a file, 16 at a time, with the media time of each group.
+fn read_adts(p: &PathBuf) -> Vec<(f64, Vec<u8>)> {
+    const RATES: [f64; 13] = [96e3, 88.2e3, 64e3, 48e3, 44.1e3, 32e3, 24e3, 22.05e3, 16e3, 12e3, 11.025e3, 8e3, 7.35e3];
+    let b = std::fs::read(p).expect("aac");
+    let (mut at, mut time, mut out) = (0, 0.0, Vec::<(f64, Vec<u8>)>::new());
+    let mut n = 0;
+    while at + 7 <= b.len() {
+        let size = usize::from(b[at + 3] & 3) << 11 | usize::from(b[at + 4]) << 3 | usize::from(b[at + 5] >> 5);
+        let frame = &b[at..(at + size.max(7)).min(b.len())];
+        if n % 16 == 0 {
+            out.push((time, Vec::new()));
+        }
+        out.last_mut().unwrap().1.extend_from_slice(frame);
+        time += 1024.0 / RATES[usize::from(b[at + 2] >> 2 & 15).min(12)];
+        (at, n) = (at + frame.len(), n + 1);
+    }
+    out
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let (mut worker, mut assets, mut pack, mut lang) = (None, None, String::new(), String::new());
     let (mut snr, mut level, mut speed) = (None::<f32>, None::<f32>, 3.0f32);
-    let mut files = Vec::new();
+    let (mut files, mut text) = (Vec::new(), false);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--worker" => worker = args.next().map(PathBuf::from),
@@ -60,6 +81,7 @@ fn main() {
             "--snr" => snr = args.next().and_then(|v| v.parse().ok()),
             "--level" => level = args.next().and_then(|v| v.parse().ok()),
             "--speed" => speed = args.next().and_then(|v| v.parse().ok()).unwrap_or(3.0),
+            "--text" => text = true,
             _ => files.push(PathBuf::from(a)),
         }
     }
@@ -93,7 +115,8 @@ fn main() {
         w.flush().unwrap();
     };
     for (i, f) in files.iter().enumerate() {
-        let mut v = read_wav(f);
+        let adts = if f.extension().is_some_and(|e| e == "aac") { read_adts(f) } else { Vec::new() };
+        let mut v = if adts.is_empty() { read_wav(f) } else { Vec::new() };
         if let Some(s) = snr {
             v = synth::mix_at_snr(&v, &game, s);
         }
@@ -124,6 +147,9 @@ fn main() {
                 {
                     match e.kind {
                         CueKind::Final if !e.text.trim().is_empty() => {
+                            if text {
+                                println!("{:.2}\t{:.2}\t{}", e.start, e.end, e.text);
+                            }
                             finals += 1;
                             chars += e.text.len();
                             first.get_or_insert(e.end);
@@ -134,6 +160,10 @@ fn main() {
                 }
             }
         };
+        for (t, a) in &adts {
+            send(&ToWorker::Aac { session: id, generation: g, media_time: *t, adts: a.clone() }, &mut stdin);
+            drain(Duration::from_secs_f32(0.34 / speed));
+        }
         for (n, c) in v.chunks(2_400).enumerate() {
             let pcm: Vec<i16> = c.iter().map(|x| (x * 32_767.0) as i16).collect();
             send(&ToWorker::Audio { session: id, generation: g, media_time: n as f64 * 0.15, samples: pcm }, &mut stdin);
@@ -141,6 +171,9 @@ fn main() {
         }
         drain(Duration::from_millis(1_500));
         send(&ToWorker::Close { session: id }, &mut stdin);
+        if text {
+            continue;
+        }
         println!(
             "{{\"file\":{:?},\"secs\":{:.1},\"finals\":{finals},\"partials\":{partials},\"chars\":{chars},\"firstFinal\":{},\"wall\":{:.1},\"open\":{open_s:.2}}}",
             f.file_name().unwrap_or_default(),

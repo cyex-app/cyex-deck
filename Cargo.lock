@@ -761,6 +761,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "cyex-aac"
+version = "0.1.16"
+
+[[package]]
 name = "cyex-auth"
 version = "0.1.16"
 dependencies = [
@@ -782,6 +786,7 @@ dependencies = [
 name = "cyex-caption-worker"
 version = "0.1.16"
 dependencies = [
+ "cyex-aac",
  "cyex-captions",
  "cyex-translate",
  "sha2 0.10.9",

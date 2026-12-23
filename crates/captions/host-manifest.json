@@ -137,6 +137,16 @@
       "size": 4819
     },
     {
+      "path": "runtime/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib/lib/libonnxruntime.so",
+      "sha256": "4b3607aebd1784b26b6f9b20e4bd974c7ab8287043e4d095cb7d2cb40b5e566e",
+      "size": 27026609
+    },
+    {
+      "path": "runtime/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib/lib/libsherpa-onnx-c-api.so",
+      "sha256": "a01f09f095921f3c920d4ab9034d91a8517970741eac6e818fbb8385ce921a3f",
+      "size": 7299880
+    },
+    {
       "path": "runtime/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-no-tts-lib/lib/onnxruntime.dll",
       "sha256": "422d776ab0e3218260f7f628fcb84606aaa5c21116f720c8619a6da5e0b2e0f9",
       "size": 17136128
@@ -241,6 +251,11 @@
     "422d776ab0e3218260f7f628fcb84606aaa5c21116f720c8619a6da5e0b2e0f9",
     "0190137dee4933261c065c5d030c3568a68c7aa43cad942b4726a07011738bc2",
     "ea2b0a61d57160b737360d27431921c5b306beb42215684ffe4494c9aee07e72",
+    "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+  ],
+  "sharedLinux": [
+    "4b3607aebd1784b26b6f9b20e4bd974c7ab8287043e4d095cb7d2cb40b5e566e",
+    "a01f09f095921f3c920d4ab9034d91a8517970741eac6e818fbb8385ce921a3f",
     "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
   ],
   "translations": [

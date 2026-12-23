@@ -12,6 +12,8 @@ use crate::session::{CaptionEvent, CueKind, Generation, SessionId};
 pub const MAX_FRAME: usize = 64 * 1024;
 /// Most PCM16 samples in one audio frame (1 s at 16 kHz).
 pub const MAX_SAMPLES: usize = 16_000;
+/// Most bytes of compressed sound in one frame. A second of Twitch's sound is about 20 KB.
+pub const MAX_AAC: usize = 32 * 1024;
 /// Longest caption text sent back, in bytes (cut at a char boundary).
 pub const MAX_TEXT: usize = 4 * 1024;
 /// Longest pack id and language tag in an `Open`, in bytes.
@@ -21,6 +23,7 @@ pub const MAX_LANG: usize = 8;
 const K_OPEN: u8 = 1;
 const K_AUDIO: u8 = 2;
 const K_CLOSE: u8 = 3;
+const K_AAC: u8 = 4;
 const K_READY: u8 = 10;
 const K_OPENED: u8 = 11;
 const K_EVENT: u8 = 12;
@@ -44,6 +47,8 @@ pub enum ToWorker {
     /// streams (empty = none); `translate`: its lines go out in English where a model exists.
     Open { session: SessionId, generation: Generation, pack: String, lang: String, translate: bool },
     Audio { session: SessionId, generation: Generation, media_time: f64, samples: Vec<i16> },
+    /// The same as whole ADTS frames, for the worker to decode (Linux).
+    Aac { session: SessionId, generation: Generation, media_time: f64, adts: Vec<u8> },
     Close { session: SessionId },
 }
 
@@ -137,6 +142,18 @@ impl ToWorker {
                     out.extend_from_slice(&s.to_le_bytes());
                 }
             }
+            Self::Aac { session, generation, media_time, adts } => {
+                if adts.len() > MAX_AAC {
+                    out.truncate(start);
+                    return Err(WireError::TooLarge);
+                }
+                out.push(K_AAC);
+                put_u64(out, session.0);
+                put_u32(out, generation.0);
+                put_f64(out, *media_time);
+                put_u32(out, adts.len() as u32);
+                out.extend_from_slice(adts);
+            }
             Self::Close { session } => {
                 out.push(K_CLOSE);
                 put_u64(out, session.0);
@@ -170,6 +187,16 @@ impl ToWorker {
                 let raw = r.take(n * 2)?;
                 let samples = raw.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect();
                 Self::Audio { session, generation, media_time, samples }
+            }
+            K_AAC => {
+                let session = SessionId(r.u64()?);
+                let generation = Generation(r.u32()?);
+                let media_time = r.f64()?;
+                let n = r.u32()? as usize;
+                if n > MAX_AAC || !media_time.is_finite() {
+                    return Err(WireError::Malformed);
+                }
+                Self::Aac { session, generation, media_time, adts: r.take(n)?.to_vec() }
             }
             K_CLOSE => Self::Close { session: SessionId(r.u64()?) },
             _ => return Err(WireError::Malformed),
@@ -368,6 +395,7 @@ mod tests {
             ToWorker::Open { session: SessionId(7), generation: Generation(2), pack: "nemotron-3.5-560".into(), lang: "es".into(), translate: true },
             ToWorker::Open { session: SessionId(8), generation: Generation(0), pack: "en-fastconformer-480".into(), lang: String::new(), translate: false },
             ToWorker::Audio { session: SessionId(7), generation: Generation(2), media_time: 12.5, samples: vec![0, -1, i16::MAX, i16::MIN] },
+            ToWorker::Aac { session: SessionId(7), generation: Generation(2), media_time: 12.5, adts: vec![0xff, 0xf1, 0] },
             ToWorker::Close { session: SessionId(u64::MAX) },
         ];
         for m in msgs {
@@ -497,6 +525,8 @@ mod tests {
         let too_many = ToWorker::Audio { session: SessionId(1), generation: Generation(1), media_time: 0.0, samples: vec![0; MAX_SAMPLES + 1] };
         assert!(too_many.encode(&mut v).is_err());
         assert!(v.is_empty(), "nothing half-written");
+        let too_much = ToWorker::Aac { session: SessionId(1), generation: Generation(1), media_time: 0.0, adts: vec![0; MAX_AAC + 1] };
+        assert!(too_much.encode(&mut v).is_err() && v.is_empty());
     }
 
     #[test]

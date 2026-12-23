@@ -10,6 +10,7 @@ name = "cyex-caption-worker"
 path = "src/main.rs"
 
 [dependencies]
+cyex-aac = { path = "../aac" }
 cyex-captions = { path = "../captions" }
 cyex-translate = { path = "../translate" }
 sha2.workspace = true

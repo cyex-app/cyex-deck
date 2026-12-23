@@ -44,6 +44,7 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 pub enum Msg {
     Wake,
     Audio { session: u32, generation: u32, media_time: f64, pcm: Vec<i16> },
+    Aac { session: u32, generation: u32, media_time: f64, adts: Vec<u8> },
 }
 
 /// What a window gets on its channel. Shapes are the UI contract's (`contract.ts`).
@@ -396,7 +397,7 @@ pub fn close(window: &str, session: u32) {
 
 /// One frame of a tap. Never blocks: a full queue drops the frame (counted).
 pub fn audio(window: &str, body: &[u8]) -> Result<(), String> {
-    let (h, pcm) = frame::parse(body).map_err(|e| format!("Bad frame: {e:?}"))?;
+    let (h, sound) = frame::parse(body).map_err(|e| format!("Bad frame: {e:?}"))?;
     let tx = {
         let mut s = lock();
         match s.reg.accept(window, &h) {
@@ -411,7 +412,11 @@ pub fn audio(window: &str, body: &[u8]) -> Result<(), String> {
         s.manager.clone()
     };
     let Some(tx) = tx else { return Ok(()) };
-    let m = Msg::Audio { session: h.session, generation: h.generation, media_time: h.media_time, pcm: frame::samples(pcm) };
+    let frame::Header { session, generation, media_time, .. } = h;
+    let m = match sound {
+        frame::Sound::Pcm(b) => Msg::Audio { session, generation, media_time, pcm: frame::samples(b) },
+        frame::Sound::Aac(b) => Msg::Aac { session, generation, media_time, adts: b.to_vec() },
+    };
     if !worker::offer(&tx, m) {
         lock().reg.counters.dropped += 1;
     }

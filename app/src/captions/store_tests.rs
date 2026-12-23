@@ -54,7 +54,6 @@ fn m7_the_variable_wins_and_its_files_are_not_ours() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-#[cfg(windows)]
 #[test]
 fn m6_the_shared_files_go_with_the_last_model() {
     let d = dir("m6");
@@ -92,7 +91,6 @@ impl Model {
 
 static TESTS: Mutex<()> = Mutex::new(());
 
-#[cfg(windows)]
 #[test]
 fn l14_old_leftovers_go_and_whole_models_stay() {
     let _one = TESTS.lock().unwrap_or_else(PoisonError::into_inner);

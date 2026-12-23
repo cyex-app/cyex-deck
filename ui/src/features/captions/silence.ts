@@ -38,6 +38,12 @@ export class SilenceWatch {
     if (now - this.silentSince >= NO_AUDIO_S) this.set(true);
   }
 
+  /** Sound arrived that isn't looked at (AAC). */
+  heard(now: number): void {
+    this.alive = now;
+    this.set(false);
+  }
+
   /** The player's clock: `playing` false (paused, or just started again) restarts the count. */
   tick(now: number, playing: boolean): void {
     if (!playing || this.alive === null) {

@@ -287,13 +287,19 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
             r.write(&ToWorker::Close { session: SessionId(u64::from(id)) }, &mut buf);
             r.open.remove(&id);
         }
-        if let Some(Msg::Audio { session, generation, media_time, pcm }) = msg
+        let sound = match msg {
+            Some(Msg::Audio { session, generation, media_time, pcm }) => {
+                Some((session, ToWorker::Audio { session: SessionId(u64::from(session)), generation: Generation(generation), media_time, samples: pcm }))
+            }
+            Some(Msg::Aac { session, generation, media_time, adts }) => {
+                Some((session, ToWorker::Aac { session: SessionId(u64::from(session)), generation: Generation(generation), media_time, adts }))
+            }
+            _ => None,
+        };
+        if let Some((session, m)) = sound
             && r.open.contains_key(&session)
         {
-            r.write(
-                &ToWorker::Audio { session: SessionId(u64::from(session)), generation: Generation(generation), media_time, samples: pcm },
-                &mut buf,
-            );
+            r.write(&m, &mut buf);
         }
         r.flush();
     }

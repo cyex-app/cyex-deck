@@ -10,14 +10,19 @@
 //! | 24 | sample count | u32 |
 //! | 28 | flags (none yet, must be 0) | u32 |
 //!
+//! The same with the magic `CCA2`: whole ADTS frames of AAC follow, as the stream sent them, the
+//! field at 24 is their length in bytes, and the worker decodes them (Linux: the page can't have
+//! the player's sound there).
+//!
 //! Everything is checked before a single sample is copied.
 
-use cyex_captions::wire::MAX_SAMPLES;
+use cyex_captions::wire::{MAX_AAC, MAX_SAMPLES};
 
 pub const MAGIC: [u8; 4] = *b"CCA1";
+pub const MAGIC_AAC: [u8; 4] = *b"CCA2";
 pub const HEADER: usize = 32;
-/// Largest body accepted: one second of audio plus the header.
-pub const MAX_BODY: usize = HEADER + MAX_SAMPLES * 2;
+/// Largest body accepted: one second of audio, or the most compressed sound, plus the header.
+pub const MAX_BODY: usize = HEADER + if MAX_SAMPLES * 2 > MAX_AAC { MAX_SAMPLES * 2 } else { MAX_AAC };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Header {
@@ -25,7 +30,15 @@ pub struct Header {
     pub generation: u32,
     pub sequence: u32,
     pub media_time: f64,
+    /// 0 in a frame of AAC.
     pub samples: usize,
+}
+
+/// What follows the header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound<'a> {
+    Pcm(&'a [u8]),
+    Aac(&'a [u8]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,20 +55,22 @@ fn u32_at(b: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
 }
 
-/// Checks a body; returns its header and the PCM bytes.
-pub fn parse(body: &[u8]) -> Result<(Header, &[u8]), Bad> {
+/// Checks a body; returns its header and the sound in it.
+pub fn parse(body: &[u8]) -> Result<(Header, Sound<'_>), Bad> {
     if body.len() > MAX_BODY {
         return Err(Bad::TooLarge);
     }
     if body.len() < HEADER {
         return Err(Bad::Short);
     }
-    if body[..4] != MAGIC {
+    let aac = body[..4] == MAGIC_AAC;
+    if !aac && body[..4] != MAGIC {
         return Err(Bad::Magic);
     }
-    let samples = u32_at(body, 24) as usize;
-    let pcm = &body[HEADER..];
-    if samples > MAX_SAMPLES || pcm.len() != samples * 2 {
+    let count = u32_at(body, 24) as usize;
+    let rest = &body[HEADER..];
+    let (most, bytes) = if aac { (MAX_AAC, count) } else { (MAX_SAMPLES, count.saturating_mul(2)) };
+    if count > most || rest.len() != bytes {
         return Err(Bad::Length);
     }
     let mut t = [0u8; 8];
@@ -72,9 +87,9 @@ pub fn parse(body: &[u8]) -> Result<(Header, &[u8]), Bad> {
         generation: u32_at(body, 8),
         sequence: u32_at(body, 12),
         media_time,
-        samples,
+        samples: if aac { 0 } else { count },
     };
-    Ok((h, pcm))
+    Ok((h, if aac { Sound::Aac(rest) } else { Sound::Pcm(rest) }))
 }
 
 /// PCM16 little-endian bytes to samples.
@@ -110,8 +125,9 @@ mod tests {
     fn a_good_body_parses() {
         let pcm = [1i16, -2, 3];
         let b = build(&header(3), &pcm);
-        let (h, raw) = parse(&b).unwrap();
+        let (h, sound) = parse(&b).unwrap();
         assert_eq!(h, header(3));
+        let Sound::Pcm(raw) = sound else { panic!("not PCM") };
         assert_eq!(samples(raw), pcm);
         // An empty frame is legal (nothing to do).
         assert!(parse(&build(&header(0), &[])).is_ok());
@@ -135,8 +151,24 @@ mod tests {
     #[test]
     fn wrong_magic_is_refused() {
         let mut b = build(&header(1), &[1]);
-        b[3] = b'2';
+        b[3] = b'9';
         assert_eq!(parse(&b), Err(Bad::Magic));
+    }
+
+    // The compressed kind: its length counts bytes and has its own limit.
+    #[test]
+    fn aac_bodies_are_checked_too() {
+        let aac = |n: usize| {
+            let mut b = build(&header(0), &[]);
+            b[..4].copy_from_slice(&MAGIC_AAC);
+            b[24..28].copy_from_slice(&(n as u32).to_le_bytes());
+            b.resize(HEADER + n, 7);
+            b
+        };
+        assert_eq!(parse(&aac(5)), Ok((header(0), Sound::Aac(&[7; 5]))));
+        assert_eq!(parse(&aac(5)[..HEADER + 4]), Err(Bad::Length));
+        assert!(parse(&aac(MAX_AAC)).is_ok());
+        assert!(parse(&aac(MAX_AAC + 1)).is_err());
     }
 
     // I3 oversize bodies and frames over one second.

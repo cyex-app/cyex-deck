@@ -9,8 +9,10 @@ import { captionsIpc, type CaptionAvailable, type CaptionMsg } from '../../ipc/c
 import type { CaptionCapabilities, CaptionFeed, CaptionStatus } from './contract';
 import { onModels } from './models.svelte';
 import { SilenceWatch } from './silence';
+import { platform } from '../../lib/platform';
+import { tapAac } from './aacTap';
 import { tap } from './tap';
-import { frame } from './wire';
+import { frame, frameAac } from './wire';
 
 /** Test hook (pass-2 test plan E3, C10): set from CDP to see messages and frames with the
  *  player's time. Unset, it costs one property read. Never gets audio. */
@@ -153,13 +155,25 @@ function attach(media: () => HTMLVideoElement | undefined, tile: Parameters<Open
         session = id;
         shown = true;
         look();
+        const push = (body: Uint8Array) => {
+          if (queue.length >= MAX_QUEUED) queue.shift();
+          queue.push(body);
+          if (!sending) pump();
+        };
+        // WebKitGTK doesn't give the player's sound (docs/captions/linux.md): the stream's own goes out.
+        if (platform.os === 'linux') {
+          stopTap = tapAac(video, (adts, start, generation) => {
+            watch.heard(now());
+            push(frameAac({ session: id, generation, sequence: sequence++, start }, adts));
+            probe()?.({ kind: 'frame', samples: 0, start, generation, pcm: new Int16Array(0) }, video.currentTime);
+          }).stop;
+          return;
+        }
         stopTap = tap(
           video,
           (pcm, start, generation) => {
             watch.frame(pcm, now());
-            if (queue.length >= MAX_QUEUED) queue.shift();
-            queue.push(frame({ session: id, generation, sequence: sequence++, start }, pcm));
-            if (!sending) pump();
+            push(frame({ session: id, generation, sequence: sequence++, start }, pcm));
             probe()?.({ kind: 'frame', samples: pcm.length, start, generation, pcm }, video.currentTime);
           },
           () => !stopped && sink.status({ state: 'unavailable', reason: 'noAudio' }),
