@@ -68,7 +68,8 @@ struct State {
     /// master request that waited on it gets the same answer instead of asking usher again.
     failed: Option<(Instant, Error)>,
     /// What each variant's player got so far.
-    out: HashMap<usize, Stitcher>,
+    /// V118-61 Sound only and video apart: after a new master a number may be the other kind.
+    out: HashMap<(usize, bool), Stitcher>,
     backups: Backups,
     ad: AdState,
     /// V110-U57 Ms left of a cut-out break at the last poll, when the playlist says.
@@ -219,7 +220,7 @@ impl<F: Fetch> Live<F> {
         st.ad_left = if ad == AdState::Waiting { ads::left_ms(&from) } else { None };
         let audio = variant.is_audio_only();
         st.last[usize::from(audio)] = Some(index);
-        let out = st.out.entry(index).or_default();
+        let out = st.out.entry((index, audio)).or_default();
         let before = out.next_seq();
         out.encode(&format!("{} {}", variant.id, variant.height()));
         if self.options.block_ads {
@@ -804,7 +805,31 @@ mod tests {
         }
         // A new master is numbered by what there is now.
         assert_eq!(live.master().await.unwrap().matches("STREAM-INF").count(), 3);
-        assert!(live.media(1).await.unwrap().0.contains("https://b480/8.ts"));
+        // What number 1 already listed (720p, up to its prefetch) stays, each moment only once; 480p
+        // goes on from there with a mark.
+        set(&s, "https://b/480.m3u8", playlist("b480", 5, 12, 0));
+        let (text, _) = live.media(1).await.unwrap();
+        let (before, after) = text.rsplit_once("#EXT-X-DISCONTINUITY\n").unwrap();
+        assert!(before.ends_with("https://b720/9.ts\n"), "{text}");
+        assert_eq!(uris(after), ["https://b480/10.ts", "https://b480/11.ts", "https://b480/12.ts"]);
+    }
+
+    #[tokio::test]
+    async fn v118_61_a_number_that_was_sound_only_starts_its_video_afresh() {
+        // Audio only played as number 1. A new master lists one more quality: number 1 is video now,
+        // and its list mustn't start with segments without a picture.
+        let s = script();
+        s.masters.lock().unwrap().insert("popout", ladder("a", &["720", "audio"]));
+        set(&s, "https://a/audio.m3u8", playlist("aaudio", 0, 5, 0));
+        let live = Live::new(&s, "xqc", OPTIONS);
+        live.master().await.unwrap();
+        live.media(1).await.unwrap();
+        s.masters.lock().unwrap().insert("popout", ladder("b", &["1080", "720", "audio"]));
+        set(&s, "https://b/720.m3u8", playlist("b720", 0, 6, 0));
+        live.master().await.unwrap();
+        let (text, _) = live.media(1).await.unwrap();
+        assert!(!text.contains("aaudio"), "{text}");
+        assert!(text.contains("https://b720/0.ts"));
     }
 
     #[tokio::test]
