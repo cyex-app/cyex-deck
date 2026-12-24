@@ -94,7 +94,7 @@ pub fn most_open_files(_pids: &HashSet<u32>) -> Option<usize> {
 }
 
 /// V118-43 Whether a link in `/proc/<pid>/fd` is a GPU fence.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 pub fn is_fence(link: &str) -> bool {
     link.contains("sync_file")
 }
