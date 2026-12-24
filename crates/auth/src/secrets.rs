@@ -856,7 +856,8 @@ mod tests {
         // No more prompts: the store isn't asked again, even after the L7 wait.
         g.load("1.helix").unwrap();
         assert!(locked.entries.lock().unwrap().is_empty());
-        assert_eq!(g.real.running.load(Ordering::SeqCst), 0);
+        // The second try's thread answers first and counts itself out after.
+        until(|| g.real.running.load(Ordering::SeqCst) == 0);
     }
 
     #[test]

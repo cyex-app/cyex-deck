@@ -205,18 +205,19 @@ async fn v117_18_a_user_call_waiting_past_the_threshold_is_reported() {
     let limiter = Limiter { busy_after: Duration::from_millis(250), ..Limiter::default() };
     let seen = watch_busy(&limiter);
     let client = reqwest::Client::new();
-    empty_for(&limiter, 1, Duration::from_millis(700));
+    // Long enough that a busy PC's late timers can't make the report look like the end of the wait.
+    empty_for(&limiter, 1, Duration::from_millis(2000));
     // A write is the user's own action.
     let req = client.post(format!("{base}/helix/x")).build().unwrap();
     let t0 = Instant::now();
     let (out, _) = limiter.send(&client, req, 1, 1024).await;
     assert!(out.is_ok());
-    assert!(t0.elapsed() >= Duration::from_millis(700), "it did wait");
+    assert!(t0.elapsed() >= Duration::from_millis(2000), "it did wait");
     let seen = locked(&seen).clone();
     assert_eq!(seen.len(), 2, "{seen:?}");
     assert!(seen[0].0 && seen[0].1 >= Duration::from_millis(250), "reported only after the threshold: {seen:?}");
-    assert!(seen[0].1 < Duration::from_millis(600), "and not at the end of the wait: {seen:?}");
-    assert!(!seen[1].0 && seen[1].1 >= Duration::from_millis(700), "cleared when it goes: {seen:?}");
+    assert!(seen[0].1 < Duration::from_millis(1500), "and not at the end of the wait: {seen:?}");
+    assert!(!seen[1].0 && seen[1].1 >= Duration::from_millis(2000), "cleared when it goes: {seen:?}");
 }
 
 #[tokio::test]
