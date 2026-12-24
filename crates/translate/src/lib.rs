@@ -2,6 +2,7 @@
 //!
 //! [`Pack`] maps a model file, [`Translator`] turns text into text, and [`protect`] holds the
 //! rules around a line: what must stay as it is, and when the source is the better answer.
+//! [`sentence`] takes a line of several sentences apart.
 //!
 //! A pack must be the exact file from [`PACKS`]. [`Pack::open`] rejects damaged files, but only
 //! the hash tells whether the weights are the right ones, and the caller checks that.
@@ -14,6 +15,7 @@ mod map;
 mod math;
 mod pack;
 pub mod protect;
+pub mod sentence;
 mod tokens;
 
 #[cfg(test)]

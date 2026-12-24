@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
 use cyex_translate::protect::{self, Shown};
+use cyex_translate::sentence::Memory;
 use cyex_translate::{DIR, Limits, Pack, Translator, into_english};
 use sha2::{Digest, Sha256};
 
@@ -16,7 +17,7 @@ const MAX_TOKENS: usize = 128;
 
 pub struct Models {
     root: PathBuf,
-    open: BTreeMap<&'static str, Translator>,
+    open: BTreeMap<&'static str, (Translator, Memory)>,
 }
 
 /// The spoken language as a pack knows it, if there is a pack from it into English.
@@ -80,7 +81,7 @@ fn ordinary(text: &str) -> Cow<'_, str> {
 impl Engine for Models {
     fn load(&mut self, lang: &'static str) -> bool {
         let Some(t) = self.ready(lang) else { return false };
-        self.open.insert(lang, t);
+        self.open.insert(lang, (t, Memory::default()));
         true
     }
 
@@ -89,10 +90,10 @@ impl Engine for Models {
     }
 
     fn translate(&mut self, lang: &'static str, text: &str, cancel: &AtomicBool) -> Option<String> {
-        let t = self.open.get_mut(lang)?;
+        let (t, memory) = self.open.get_mut(lang)?;
         let limits = Limits { max_tokens: MAX_TOKENS, cancel: Some(cancel) };
         // Speech holds no emotes; names, links and numbers are found in the text itself.
-        match protect::translate(&ordinary(text), &[""; 0], |part| t.translate(part, &limits)) {
+        match protect::translate(&ordinary(text), &[""; 0], |part| memory.translate(part, |s| t.translate(s, &limits))) {
             Shown::New(s) => Some(s),
             Shown::Source(_) => None,
         }
@@ -101,7 +102,32 @@ impl Engine for Models {
 
 #[cfg(test)]
 mod tests {
-    use super::{ordinary, sentence_case};
+    use std::sync::atomic::AtomicBool;
+
+    use super::{Models, ordinary, sentence_case};
+    use crate::desk::Engine;
+
+    /// With the real models: `CYEX_CAPTIONS_ASSETS=<dir> cargo test -p cyex-caption-worker -- --ignored`.
+    #[test]
+    #[ignore = "needs CYEX_CAPTIONS_ASSETS"]
+    fn no_sentence_of_a_line_is_left_out() {
+        let root = std::env::var_os("CYEX_CAPTIONS_ASSETS").expect("CYEX_CAPTIONS_ASSETS");
+        let mut m = Models::new(root.into());
+        assert!(m.load("es") && m.load("fr"));
+        let go = AtomicBool::new(false);
+        let mut es = |s: &str| m.translate("es", s, &go);
+        // Lines from streams. As one text the model gave only the first or the last sentence back.
+        let one = es("Serían veinte mil pesos y yo ya no tendría que ir al panteón, ¿verdad?").unwrap();
+        let two = es("Serían veinte mil pesos y yo ya no tendría que ir al panteón, ¿verdad? Mil dólares cada uno").unwrap();
+        assert!(two.starts_with(&one) && two.contains("dollars"), "{two}");
+        let three = es("Sony también ha dicho que no. No han autorizado esto. Nadie sabe nada.").unwrap();
+        assert_eq!(three.matches('.').count(), 3, "{three}");
+        // The longest line there is, with marks and without.
+        let long = "la verdad es que no sé qué ha pasado con esto. ".repeat(8);
+        assert!(es(&long[..360]).unwrap().len() > 200);
+        assert!(es(&long.replace('.', "")[..350]).is_some());
+        assert!(m.translate("fr", "ET LE TRAIN EST PARTI SANS NOUS HIER SOIR", &go).unwrap().contains("train"));
+    }
 
     #[test]
     fn capitals_become_a_sentence() {

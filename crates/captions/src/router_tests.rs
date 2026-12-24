@@ -143,19 +143,21 @@ fn rt2_clean_swap() {
     assert_eq!(live(&log), vec![FR]);
 }
 
-/// RT3 the cap: a third pack is refused, nothing loaded; once one is free it opens.
+/// RT3 the cap: every language at once is fine (V118-56: French was refused beside English and
+/// Spanish); one pack more is refused, nothing loaded, and opens once one is free.
 #[test]
 fn rt3_cap() {
     let (mut r, log) = router(&[]);
     r.open(SessionId(1), G, p(EN), Some("en")).unwrap();
     r.open(SessionId(2), G, p(ES), Some("es")).unwrap();
-    assert!(matches!(r.open(SessionId(3), G, p(FR), Some("fr")), Err(RouteError::TooMany)));
-    assert_eq!(live(&log), vec![EN, ES]);
-    assert_eq!(r.session_count(), 2);
-    r.close(SessionId(1));
-    assert_eq!(live(&log), vec![ES]);
     r.open(SessionId(3), G, p(FR), Some("fr")).unwrap();
+    assert!(matches!(r.open(SessionId(4), G, p(BIG), Some("en")), Err(RouteError::TooMany)));
+    assert_eq!(live(&log), vec![EN, ES, FR]);
+    assert_eq!(r.session_count(), 3);
+    r.close(SessionId(1));
     assert_eq!(live(&log), vec![ES, FR]);
+    r.open(SessionId(4), G, p(BIG), Some("en")).unwrap();
+    assert_eq!(live(&log), vec![ES, FR, BIG]);
 }
 
 /// A pack that fails to load leaves nothing behind and doesn't count against the cap.
