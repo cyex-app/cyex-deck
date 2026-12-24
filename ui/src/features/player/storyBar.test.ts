@@ -3,6 +3,9 @@ import { test } from 'node:test';
 
 import { DRIFT_MS, pictureBar, videoBar } from './storyBar.ts';
 
+// V118-P6 100 px at 100 %: 400 steps of a quarter pixel, but 60 a second at most.
+(globalThis as { devicePixelRatio?: number }).devicePixelRatio = 1;
+
 interface FakeAnim {
   keys: Keyframe[];
   opts: KeyframeAnimationOptions;
@@ -18,6 +21,7 @@ interface FakeAnim {
 function fakeEl() {
   const anims: FakeAnim[] = [];
   const el = {
+    offsetWidth: 100,
     animate(keys: Keyframe[], opts: KeyframeAnimationOptions) {
       const a: FakeAnim = {
         keys,
@@ -40,7 +44,7 @@ function fakeEl() {
       return a;
     },
   };
-  return { el: el as unknown as Element, anims };
+  return { el: el as unknown as HTMLElement, anims };
 }
 
 class FakeVideo extends EventTarget {
@@ -68,13 +72,13 @@ function video(t: { el: Element }, v = new FakeVideo()) {
   return { v, stop };
 }
 
-test('picture bar animates transform only, 6 s linear (V106-20)', () => {
+test('picture bar animates transform only, 6 s in even steps (V106-20, V118-P6)', () => {
   const { el, anims } = fakeEl();
   pictureBar(el, 6000, () => {});
   assert.equal(anims.length, 1);
   const [a] = anims;
   assert.equal(a.opts.duration, 6000);
-  assert.equal(a.opts.easing, 'linear');
+  assert.equal(a.opts.easing, 'steps(360)');
   for (const k of a.keys) {
     assert.deepEqual(Object.keys(k), ['transform']);
     assert.ok(!('width' in k));

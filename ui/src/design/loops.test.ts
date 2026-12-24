@@ -48,3 +48,58 @@ test('V118-P4 no loop changes more than about 60 times a second', () => {
   }
   assert.match(IN_OUT, /steps\(9\)/);
 });
+
+// V118-P5 The same for motion that runs most of the time while it is up: the words of live captions
+// (someone always speaks) and the bars that run down over 10 to 90 s.
+const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+
+test('V118-P5 caption words fade in at most 60 steps a second, on the curve of ease-out', () => {
+  const css = src('../features/captions/CaptionOverlay.svelte');
+  const [, ms, n] = /animation:word (\d+)ms steps\((\d+)\) backwards/.exec(css)!;
+  const stops = [...css.match(/@keyframes word \{(.*)\}/)![1].matchAll(/(\d+)% \{opacity:([\d.]+);\}/g)].map((m) => [Number(m[1]) / 100, Number(m[2])]);
+  assert.ok((stops.length * Number(n)) / (Number(ms) / 1000) <= 60.001);
+  // cubic-bezier(0,0,.58,1), solved for its time.
+  const ease = (x: number) => {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 40; i++) {
+      const t = (lo + hi) / 2;
+      if (3 * 0.58 * t * t * (1 - t) + t ** 3 < x) lo = t;
+      else hi = t;
+    }
+    return 3 * lo * lo * (1 - lo) + lo ** 3;
+  };
+  for (const [at, o] of stops) assert.ok(Math.abs(ease(at) - o) < 0.01, `${at}: ${o} and not ${ease(at).toFixed(3)}`);
+});
+
+test('V118-P5 bars that run down step, at most 60 times a second', () => {
+  const card = src('../components/NoticeCards.svelte');
+  assert.match(card, /animation: drain steps\(var\(--steps\)\) forwards/);
+  assert.match(card, /--steps=\{CARD_MS \* 0\.06\}/);
+  const raid = src('../features/chat/RaidBanner.svelte');
+  assert.match(raid, /animation: drain var\(--dur\) var\(--delay\) steps\(var\(--steps\)\) forwards/);
+  assert.match(raid, /--steps=\{Math\.max\(1, Math\.round\(bar\.ms \* 0\.03\)\)\}/);
+});
+
+// V118-P6 A bar that runs down evenly for minutes (a pinned message, a Hype Train) moves far less than a
+// pixel per frame and still has the whole page drawn at the fastest screen's rate. `linear` motion goes
+// through lib/barSteps.ts (or `steps()` in CSS), or in here with its reason.
+const LINEAR: Record<string, string> = {
+  'features/channel/Offline.svelte': 'an old picture fading out, once and short',
+  'features/chat/MessageList.svelte': 'new lines sliding up: a spring of about 250 ms, written out as keyframes',
+};
+
+test('V118-P6 nothing moves evenly at the screen\'s rate', () => {
+  const found = new Set<string>();
+  for (const f of files(root)) {
+    const name = relative(root, f).split(sep).join('/');
+    const text = bare(readFileSync(f, 'utf8'));
+    const css = [...text.matchAll(/(?:animation|transition)(?:-timing-function)?:[^;{}]*\blinear\b(?!\()[^;{}]*;/g)].map((m) => m[0]).filter((l) => !/\b0s linear\b/.test(l));
+    // Web Animations are even unless they say otherwise.
+    const js = [...text.matchAll(/easing:\s*'linear'/g)].map((m) => m[0]);
+    const plain = [...text.matchAll(/\.animate\(/g)].filter((m) => !/easing/.test(text.slice(m.index, m.index + 600))).map(() => '.animate( without easing');
+    if (!css.length && !js.length && !plain.length) continue;
+    found.add(name);
+    assert.ok(name in LINEAR, `${name}: ${[...css, ...js, ...plain].join(' | ')}`);
+  }
+  assert.deepEqual([...found].sort(), Object.keys(LINEAR).sort(), 'a file that lost it leaves the list');
+});
