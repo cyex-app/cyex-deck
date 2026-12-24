@@ -129,6 +129,8 @@ export class Engine {
   stallReason = $state('');
   /** d-4 Set by LivePlayer: an ad break waits on purpose, that's no stall. */
   adBreak = false;
+  /** V118-75 Set by LivePlayer: the PC's sound output hangs, no reopen helps. */
+  outputHangs = false;
   /** Live players: reopens the stream, live when `at` is null, else the VOD from there. */
   onreopen: ((at: number | null) => void) | null = null;
   /** V108-N24 A replay segment Twitch no longer has. */
@@ -1272,7 +1274,7 @@ export class Engine {
   /** d-4 Once a second while live. */
   private checkStall(): void {
     const v = this.video;
-    const active = !!this.session && this.liveSrc && !isPaused(this.st) && !this.st.pendingPause && !this.holding && !this.failure && !this.adBreak;
+    const active = !!this.session && this.liveSrc && !isPaused(this.st) && !this.st.pendingPause && !this.holding && !this.failure && !this.adBreak && !this.outputHangs;
     const ready = !v.paused && !v.seeking && v.readyState >= 3;
     const date = this.hls?.playingDate?.getTime() ?? null;
     const now = performance.now();
