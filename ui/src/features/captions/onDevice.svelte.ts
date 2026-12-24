@@ -10,7 +10,9 @@ import type { CaptionCapabilities, CaptionFeed, CaptionStatus } from './contract
 import { onModels } from './models.svelte';
 import { SilenceWatch } from './silence';
 import { platform } from '../../lib/platform';
+import { graphLost } from '../player/graphLost.svelte';
 import { tapAac } from './aacTap';
+import { AGAIN, listen, outputRuns } from './output';
 import { tap } from './tap';
 import { frame, frameAac } from './wire';
 
@@ -18,6 +20,10 @@ import { frame, frameAac } from './wire';
  *  player's time. Unset, it costs one property read. Never gets audio. */
 type Probe = (m: CaptionMsg | { kind: 'frame'; samples: number; start: number; generation: number; pcm: Int16Array }, now: number) => void;
 const probe = () => (globalThis as { __captionProbe?: Probe }).__captionProbe;
+
+/** One look at the sound output for all tiles that ask at the same time. */
+let looking: Promise<boolean> | undefined;
+const runs = () => (looking ??= outputRuns().finally(() => (looking = undefined)));
 
 /** Frames waiting for the one in flight (1.2 s). */
 const MAX_QUEUED = 8;
@@ -110,9 +116,16 @@ function attach(media: () => HTMLVideoElement | undefined, tile: Parameters<Open
   // Pass 4: "no audio" only for a broken capture (silence.ts); Rust's own status otherwise.
   let last: CaptionStatus = { state: 'starting' };
   let noAudio = false;
-  const watch = new SilenceWatch((v) => {
+  const quiet = (v: boolean) => {
+    if (v === noAudio) return;
     noAudio = v;
     sink.status(v ? { state: 'unavailable', reason: 'noAudio' } : last);
+  };
+  let ears: ReturnType<typeof listen> | undefined;
+  /** V118-66 The PC's sound output hangs. */
+  let deaf = false;
+  const watch = new SilenceWatch((v) => {
+    if (!deaf) quiet(v);
   });
   const now = () => performance.now() / 1000;
   const played = () => watch.tick(now(), !video.paused);
@@ -171,15 +184,31 @@ function attach(media: () => HTMLVideoElement | undefined, tile: Parameters<Open
           }).stop;
           return;
         }
-        stopTap = tap(
+        const capture = () => tap(
           video,
           (pcm, start, generation) => {
-            watch.frame(pcm, now());
+            ears?.heard(watch.frame(pcm, now()), pcm.length / 16_000);
             push(frame({ session: id, generation, sequence: sequence++, start }, pcm));
             probe()?.({ kind: 'frame', samples: pcm.length, start, generation, pcm }, video.currentTime);
           },
           () => !stopped && sink.status({ state: 'unavailable', reason: 'noAudio' }),
         ).stop;
+        ears = listen({
+          // A picked device is a player's own (output.svelte.ts); only the default one can be looked at.
+          runs: () => (video.sinkId ? Promise.resolve(true) : runs()),
+          capture,
+          deaf(v) {
+            deaf = v;
+            quiet(v);
+          },
+          // Every player of the window hangs on that output: they start over with new video elements.
+          hung: () => void graphLost.times++,
+          later(fn) {
+            const timer = setTimeout(fn, AGAIN);
+            return () => clearTimeout(timer);
+          },
+        });
+        stopTap = ears.stop;
       },
       () => !stopped && sink.status({ state: 'unavailable', reason: 'failed' }),
     );
