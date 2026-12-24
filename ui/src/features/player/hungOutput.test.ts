@@ -158,3 +158,12 @@ test('V118-75 both players show it, and the stall watchdog rests meanwhile', () 
   const engine = readFileSync(new URL('./engine.svelte.ts', import.meta.url), 'utf8');
   assert.match(engine, /const active = [^\n]*!this\.outputHangs/);
 });
+
+test('V118-89 a clip shows it too and goes on muted at its place', () => {
+  const src = readFileSync(new URL('./ClipPlayer.svelte', import.meta.url), 'utf8');
+  assert.match(src, /\{#key hung\.fresh\}\s+<video/);
+  assert.match(src, /\{HUNG_TEXT\}/);
+  assert.match(src, /onclick=\{hung\.mute\}/);
+  // The new element takes the old one's time over.
+  assert.match(src, /void src;\s+void hung\.fresh;\s+const v = untrack\(\(\) => video\);/);
+});

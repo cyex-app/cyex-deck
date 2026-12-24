@@ -21,6 +21,8 @@
   import { clipSaves } from './clipSave.svelte';
   import { afterAsk, type Answer, ASK_MS } from './clipWait';
   import { isFresh } from './freshClips';
+  import { HUNG_TEXT } from './hungOutput';
+  import { useHungOutput } from './hungOutput.svelte';
   import { playerEntries } from './entries';
   import { playerFullscreen } from './players.svelte';
   import SeekBar from './SeekBar.svelte';
@@ -81,6 +83,8 @@
 
   // svelte-ignore state_referenced_locally
   const sound = useSound(() => tile);
+  // V118-89 A hanging sound output holds a clip at its place too (V118-75).
+  const hung = useHungOutput(() => video, sound);
 
   // svelte-ignore state_referenced_locally
   void load(slug, 0);
@@ -168,6 +172,7 @@
   let carry: { t: number; paused: boolean } | null = null;
   $effect.pre(() => {
     void src;
+    void hung.fresh;
     const v = untrack(() => video);
     // V110-F69 Paused only if it had played: a file swapped before autoplay started (the resize
     // that follows the first layout) is not "paused by the user"; a carried pause (kicked) stays.
@@ -277,20 +282,27 @@
     <!-- The clip's place in the stream keeps going when the quality changes. Twitch clips
          have no captions. -->
     <!-- svelte-ignore a11y_media_has_caption -->
-    <video
-      bind:this={video}
-      use:releaseMedia
-      {src}
-      autoplay
-      playsinline
-      onplay={() => (playing = true)}
-      onpause={() => (playing = false)}
-      {onloadedmetadata}
-      {oncanplay}
-      {onerror}
-      {ontimeupdate}
-    ></video>
-    {#if retrying}<div class="center over">Getting the clip ready…</div>{/if}
+    {#key hung.fresh}
+      <video
+        bind:this={video}
+        use:releaseMedia
+        {src}
+        autoplay
+        playsinline
+        onplay={() => (playing = true)}
+        onpause={() => (playing = false)}
+        {onloadedmetadata}
+        {oncanplay}
+        {onerror}
+        {ontimeupdate}
+      ></video>
+    {/key}
+    {#if hung.on}
+      <div class="center hung">
+        <span>{HUNG_TEXT}</span>
+        <button class="retry" onclick={hung.mute}><Icon name="volumeOff" size={14} />Go on muted</button>
+      </div>
+    {:else if retrying}<div class="center over">Getting the clip ready…</div>{/if}
   {:else}
     <div class="center">{problem ?? ''}</div>
   {/if}
@@ -336,6 +348,23 @@
     padding: 16px;
     color: var(--on-video-dim);
     text-align: center;
+  }
+  .center.hung {
+    position: absolute;
+    inset: 0;
+    align-content: center;
+    background: var(--scrim);
+  }
+  .retry {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 6px 12px;
+    background: color-mix(in srgb, var(--on-video) 14%, transparent);
+    border: 0;
+    border-radius: var(--r-control);
+    color: var(--on-video);
   }
   .title {
     flex: 1;
