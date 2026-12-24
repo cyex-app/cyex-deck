@@ -259,9 +259,12 @@ fn tier(app: &AppHandle) -> Tier {
     }
 }
 
-/// The developer override (`CYEX_CAPTIONS_PACK`): unlisted packs such as Kroko, tests only.
+/// The developer override (`CYEX_CAPTIONS_PACK`): unlisted packs such as Kroko, test builds only.
 fn dev_pack() -> Option<String> {
-    std::env::var(packs::DEV_OVERRIDE).ok().filter(|v| !v.is_empty())
+    #[cfg(feature = "mocks")]
+    return std::env::var(packs::DEV_OVERRIDE).ok().filter(|v| !v.is_empty());
+    #[cfg(not(feature = "mocks"))]
+    None
 }
 
 /// The installed pack for a language.
