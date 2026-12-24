@@ -11,8 +11,10 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 
 use super::paint::log;
 
-/// How long it is tried before the user is asked.
+/// How long it is tried before the user is asked: a folder in use gets free by itself.
 const TRY: Duration = Duration::from_secs(20);
+/// Any other error (WebView2 missing or broken) hardly ever goes away: asked soon.
+const TRY_OTHER: Duration = Duration::from_secs(3);
 const PAUSE: Duration = Duration::from_millis(250);
 /// A browser process left behind may end by itself this long.
 const LEFT: Duration = Duration::from_secs(2);
@@ -34,7 +36,11 @@ fn in_use(error: &str) -> bool {
     ["0x800700AA", "0x8007139F"].iter().any(|code| error.contains(code))
 }
 
-/// `build` until it works. Tried again for `TRY`, then `ask` decides about another round; a no
+fn try_for(error: &str) -> Duration {
+    if in_use(error) { TRY } else { TRY_OTHER }
+}
+
+/// `build` until it works. Tried again for `try_for`, then `ask` decides about another round; a no
 /// gives the last error back. `pause` waits and returns how long the round has taken so far.
 fn keep_trying<T, E: std::fmt::Display>(
     mut build: impl FnMut() -> Result<T, E>,
@@ -47,7 +53,7 @@ fn keep_trying<T, E: std::fmt::Display>(
             Ok(made) => return Ok(made),
             Err(e) => e,
         };
-        if pause(fresh) < TRY {
+        if pause(fresh) < try_for(&error.to_string()) {
             fresh = false;
             continue;
         }
@@ -101,11 +107,15 @@ mod tests {
 
     /// Runs with `fails` errors first, 1 s a try, `yes` answers of Retry; (result, tries, asked).
     fn run(fails: u32, yes: u32) -> (Result<u32, String>, u32, u32) {
+        run_with(BUSY, fails, yes)
+    }
+
+    fn run_with(error: &str, fails: u32, yes: u32) -> (Result<u32, String>, u32, u32) {
         let (tries, asked, clock) = (Cell::new(0), Cell::new(0), Cell::new(0u64));
         let made = keep_trying(
             || {
                 tries.set(tries.get() + 1);
-                if tries.get() > fails { Ok(tries.get()) } else { Err(BUSY.to_owned()) }
+                if tries.get() > fails { Ok(tries.get()) } else { Err(error.to_owned()) }
             },
             |fresh| {
                 clock.set(if fresh { 1 } else { clock.get() + 1 });
@@ -131,6 +141,14 @@ mod tests {
         let (made, tries, asked) = run(1000, 2);
         assert!(made.is_err());
         assert_eq!((tries, asked), (60, 3), "three rounds of 20 s, then Cancel");
+    }
+
+    #[test]
+    fn another_error_asks_soon() {
+        assert_eq!(run_with("0x80070002 not found", 2, 0), (Ok(3), 3, 0));
+        let (made, tries, asked) = run_with("0x80070002 not found", 1000, 1);
+        assert!(made.is_err());
+        assert_eq!((tries, asked), (6, 2), "two rounds of 3 s");
     }
 
     #[test]
