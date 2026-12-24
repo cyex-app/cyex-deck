@@ -153,7 +153,7 @@ export class Engine {
   /** V116-40 Stalls for `logs\player.log`; what it read before one. */
   private readonly stallLog = new StallLog();
   private lastAhead = Number.NaN;
-  /** V118-51 How long a segment may send nothing; kept across loads, the line stays the same. */
+  /** V118-62 How long a segment may send nothing; kept across loads, the line stays the same. */
   private readonly patience: Patience;
   private endSn: number | null = null;
   /** V116-40 This load has played: a `waiting` from now on is a stall, not the start. */
@@ -276,7 +276,7 @@ export class Engine {
       },
       pause: () => {
         this.onPause();
-        // V118-52 The stall watchdog's own pause (its jump to live) goes on counting.
+        // V118-63 The stall watchdog's own pause (its jump to live) goes on counting.
         if (!this.stalled || isPaused(this.st)) this.stallLog.cancel();
       },
       waiting: () => {

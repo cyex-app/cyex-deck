@@ -140,10 +140,10 @@ export function liveConfig(lowLatency: boolean, patience?: Patience): Partial<Hl
 export const LIVE_FIRST_BYTE_MS = { low: 2500, normal: 4000 } as const;
 export const LIVE_TIMEOUT_TRIES = 3;
 
-/** V118-51 The longest wait for a first byte: hls.js's own, and ours before V116-41. */
+/** V118-62 The longest wait for a first byte: hls.js's own, and ours before V116-41. */
 export const FIRST_BYTE_MAX_MS = 10_000;
 
-/** V118-51 How long the next segment may send nothing. Asking again starts the wait over: on a line
+/** V118-62 How long the next segment may send nothing. Asking again starts the wait over: on a line
  *  (or a PC) where every answer takes 3 s, no segment ever came within 2,5 s; hls.js then jumped to
  *  the edge, went through the qualities and stood for 20 s and more. So each try that got nothing
  *  doubles the time for the next, and an answer well within the first limit sets it back: one hung

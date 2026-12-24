@@ -32,7 +32,7 @@ test('V116-40 short stalls, none under way and seeks write nothing', () => {
   assert.equal(log.end(end, []), null, 'a seek or pause cancelled it');
 });
 
-test('V118-52 a stop that ends in a skip or a try of our own is still a stall', () => {
+test('V118-63 a stop that ends in a skip or a try of our own is still a stall', () => {
   const log = new StallLog();
   // hls.js skips a gap: it says so, then the video's `seeking` comes.
   log.begin(start);

@@ -59,7 +59,7 @@ pub struct Live<F> {
 struct State {
     /// The stream's variants, best first.
     variants: Option<Vec<Variant>>,
-    /// V118-50 The variants as the player's master numbered them. A stream that restarted may come
+    /// V118-61 The variants as the player's master numbered them. A stream that restarted may come
     /// back with other qualities: its numbers still mean these.
     listed: Vec<Variant>,
     /// V114-45 When `prefetch` loaded `variants`, until a master request used them (V114-M31).
@@ -312,7 +312,7 @@ impl<F: Fetch> Live<F> {
     }
 }
 
-/// V118-50 The variant the player means by `index`: the one its master listed there, found again
+/// V118-61 The variant the player means by `index`: the one its master listed there, found again
 /// among the stream's variants now (the closest when it's gone; sound only stays sound only).
 fn numbered(listed: &[Variant], now: &[Variant], index: usize) -> Option<Variant> {
     let Some(asked) = listed.get(index) else { return now.get(index).cloned() };

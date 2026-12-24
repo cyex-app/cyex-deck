@@ -272,7 +272,7 @@ test('V116-41 a hung live segment is asked again after 2,5 s (low latency) or 4 
   assert.equal('fragLoadPolicy' in dvrConfig(30), false);
 });
 
-test('V118-51 a slow line gets more time at each try, a hung request is still asked again fast', () => {
+test('V118-62 a slow line gets more time at each try, a hung request is still asked again fast', () => {
   const p = new Patience(2500);
   // What hls.js reads for each load.
   const policy = liveFragPolicy(true, p).default;

@@ -39,11 +39,11 @@ export interface StallFacts {
   level: string;
   dropped: { dropped: number; total: number } | null;
   lowLatency: boolean;
-  /** V118-52 What hls.js was doing (`loaderFacts`). */
+  /** V118-63 What hls.js was doing (`loaderFacts`). */
   loader?: string;
 }
 
-/** V118-52 hls.js at a stall: its state, the segment it's on (number, KB that came, ms to the first
+/** V118-63 hls.js at a stall: its state, the segment it's on (number, KB that came, ms to the first
  *  byte, age of the request) and the source buffers still busy with an append. A Linux tester's
  *  picture stood 14 s five times while the playlist went on: whether a request hung or an append
  *  never ended wasn't in the log. Reads hls.js's insides: '?' when they changed. No addresses. */

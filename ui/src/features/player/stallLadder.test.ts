@@ -44,7 +44,7 @@ test('L159 the log line holds what a report needs', () => {
   assert.ok(stallLine({ ...facts, hls: 'x'.repeat(2000) }).length <= 600);
 });
 
-test('V118-52 the log line says what hls.js was doing', () => {
+test('V118-63 the log line says what hls.js was doing', () => {
   const buffer = (updating: boolean) => ({ buffer: { updating } });
   const hls = {
     streamController: { state: 'FRAG_LOADING', fragCurrent: { sn: 412, cc: 2, stats: { loaded: 65_536, total: 0, loading: { start: 1000, first: 1100, end: 0 } } } },

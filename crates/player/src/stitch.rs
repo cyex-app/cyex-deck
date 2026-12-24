@@ -30,7 +30,7 @@ pub struct Stitcher {
     gone_switches: u64,
     last: Option<Last>,
     target: u32,
-    /// V118-50 The quality the stream's segments come from, and whether it just became another.
+    /// V118-61 The quality the stream's segments come from, and whether it just became another.
     encode: String,
     changed: bool,
 }
@@ -51,7 +51,7 @@ struct Last {
 }
 
 impl Stitcher {
-    /// V118-50 The quality the next segments come from (the variant's id and height). Another one than before
+    /// V118-61 The quality the next segments come from (the variant's id and height). Another one than before
     /// (a restart without it) is another encode: the next segment gets a discontinuity.
     pub fn encode(&mut self, id: &str) {
         if self.encode != id {
