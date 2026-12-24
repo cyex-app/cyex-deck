@@ -179,7 +179,7 @@ mod tests {
         let rules = Rules::new(&Highlights { never: vec!["bob".into()], ..Highlights::default() });
         let from = |login: &str| {
             let mut m = notice(NoticeKind::Sub, "They subscribed for 5 months");
-            m.sender = Some(Sender { id: "7".into(), login: login.into(), display: login.into(), color: NameColor { dark: "".into(), light: "".into() }, badges: Vec::new() });
+            m.sender = Some(std::sync::Arc::new(Sender { id: "7".into(), login: login.into(), display: login.into(), color: NameColor { dark: "".into(), light: "".into() }, badges: Vec::new() }));
             m.body = vec![Fragment::Text { text: "hello me".into() }];
             entry("chan", &m, &rules).unwrap()
         };

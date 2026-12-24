@@ -15,7 +15,7 @@ mod rooms;
 
 pub use closed::any as reopenable;
 pub use rooms::chat_logins;
-pub use resume::{clean_exit, resume, session_end, take_pending as resume_pending};
+pub use resume::{awaiting, clean_exit, resume, session_end, take_pending as resume_pending};
 
 pub use live::snapshot as live;
 
