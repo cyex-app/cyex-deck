@@ -2,14 +2,16 @@
 // never a per-frame state write. Pictures end the animation themselves; videos drive it.
 // Web Animations, not CSS keyframes: Reduce motion zeroes CSS animation durations (tokens.css).
 
+import { barSteps } from '../../lib/barSteps.ts';
+
 const KEYS: Keyframe[] = [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }];
 
 /** Seek drift (ms) that makes a video's bar re-sync. */
 export const DRIFT_MS = 250;
 
 /** A picture: fills in `ms`, then `onend`. Returns the stop function. */
-export function pictureBar(el: Element, ms: number, onend: () => void): () => void {
-  const a = el.animate(KEYS, { duration: ms, easing: 'linear', fill: 'forwards' });
+export function pictureBar(el: HTMLElement, ms: number, onend: () => void): () => void {
+  const a = el.animate(KEYS, { duration: ms, easing: barSteps(el, ms), fill: 'forwards' });
   a.onfinish = onend;
   return () => {
     a.onfinish = null;
@@ -20,13 +22,13 @@ export function pictureBar(el: Element, ms: number, onend: () => void): () => vo
 const VIDEO_EVENTS = ['loadedmetadata', 'durationchange', 'playing', 'pause', 'waiting', 'seeked', 'ratechange'] as const;
 
 /** A video: the bar follows its clock (play, pause, waiting, seek, rate). Returns the stop function. */
-export function videoBar(el: Element, v: HTMLVideoElement): () => void {
+export function videoBar(el: HTMLElement, v: HTMLVideoElement): () => void {
   let a: Animation | null = null;
   const sync = () => {
     if (!Number.isFinite(v.duration) || v.duration <= 0) return;
     const duration = v.duration * 1000;
-    if (a) a.effect?.updateTiming({ duration });
-    else a = el.animate(KEYS, { duration, easing: 'linear', fill: 'forwards' });
+    if (a) a.effect?.updateTiming({ duration, easing: barSteps(el, duration) });
+    else a = el.animate(KEYS, { duration, easing: barSteps(el, duration), fill: 'forwards' });
     a.playbackRate = v.playbackRate;
     a.currentTime = v.currentTime * 1000;
     if (v.paused || v.readyState < 3) a.pause();

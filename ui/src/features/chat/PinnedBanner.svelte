@@ -11,6 +11,7 @@
 
   import Icon from '../../components/Icon.svelte';
   import { everyShown } from '../../lib/awake';
+  import { barSteps } from '../../lib/barSteps';
   import { openMenuAt, type MenuEntry } from '../../components/menu.svelte';
   import type { Pinned } from '../../ipc/bindings/Pinned';
   import { chatIpc } from '../../ipc/chat';
@@ -163,7 +164,7 @@
       raf = requestAnimationFrame(() => {
         anim = node.animate([{ transform: `scaleX(${q.from})` }, { transform: 'scaleX(0)' }], {
           duration: q.ms,
-          easing: 'linear',
+          easing: barSteps(node, q.ms),
           fill: 'forwards',
         });
       });

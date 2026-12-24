@@ -79,3 +79,27 @@ test('V118-P5 bars that run down step, at most 60 times a second', () => {
   assert.match(raid, /animation: drain var\(--dur\) var\(--delay\) steps\(var\(--steps\)\) forwards/);
   assert.match(raid, /--steps=\{Math\.max\(1, Math\.round\(bar\.ms \* 0\.03\)\)\}/);
 });
+
+// V118-P6 A bar that runs down evenly for minutes (a pinned message, a Hype Train) moves far less than a
+// pixel per frame and still has the whole page drawn at the fastest screen's rate. `linear` motion goes
+// through lib/barSteps.ts (or `steps()` in CSS), or in here with its reason.
+const LINEAR: Record<string, string> = {
+  'features/channel/Offline.svelte': 'an old picture fading out, once and short',
+  'features/chat/MessageList.svelte': 'new lines sliding up: a spring of about 250 ms, written out as keyframes',
+};
+
+test('V118-P6 nothing moves evenly at the screen\'s rate', () => {
+  const found = new Set<string>();
+  for (const f of files(root)) {
+    const name = relative(root, f).split(sep).join('/');
+    const text = bare(readFileSync(f, 'utf8'));
+    const css = [...text.matchAll(/(?:animation|transition)(?:-timing-function)?:[^;{}]*\blinear\b(?!\()[^;{}]*;/g)].map((m) => m[0]).filter((l) => !/\b0s linear\b/.test(l));
+    // Web Animations are even unless they say otherwise.
+    const js = [...text.matchAll(/easing:\s*'linear'/g)].map((m) => m[0]);
+    const plain = [...text.matchAll(/\.animate\(/g)].filter((m) => !/easing/.test(text.slice(m.index, m.index + 600))).map(() => '.animate( without easing');
+    if (!css.length && !js.length && !plain.length) continue;
+    found.add(name);
+    assert.ok(name in LINEAR, `${name}: ${[...css, ...js, ...plain].join(' | ')}`);
+  }
+  assert.deepEqual([...found].sort(), Object.keys(LINEAR).sort(), 'a file that lost it leaves the list');
+});

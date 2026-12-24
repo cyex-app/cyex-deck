@@ -12,7 +12,7 @@
      V108-C35b Progress is a percentage ("45 %": subs and bits both count) and the bar's own
      background fills with it, a washed pastel half rainbow (gold for a Golden Kappa train,
      with its Kappa for the bolt). A 2 px line along the bottom drains with the level's time
-     (element.animate, linear). The fill sweeps by animating its clip-path. Celebrations: the start sweeps the fill in, a sheen crosses
+     (element.animate, in steps too small to see). The fill sweeps by animating its clip-path. Celebrations: the start sweeps the fill in, a sheen crosses
      and sparkles burst from the bolt; a level up sheens, pops the level and bursts; the end
      (V108-C35h no sheen) keeps where the last level got to (V108-C35c) and lets a few sparkles rise along it. 0,7 to 1,3 s, transform, opacity and
      the fill's clip only; reduced motion keeps the tint flash and drops the rest.
@@ -28,6 +28,7 @@
   import type { HypeTrain } from '../../ipc/bindings/HypeTrain';
   import { hypeIpc } from '../../ipc/hypetrain';
   import { everyShown } from '../../lib/awake';
+  import { barSteps } from '../../lib/barSteps';
   import { density } from '../../lib/density.svelte';
   import { formatNumber } from '../../lib/format';
   import { nowSecond } from '../../lib/clock.svelte';
@@ -150,7 +151,7 @@
       const left = t ? msLeft(t.expiresAt, Date.now()) : 0;
       const from = t ? timerFraction(left, t.span) : 0;
       node.style.transform = `scaleX(${from})`;
-      if (left > 0) a = node.animate([{ transform: `scaleX(${from})` }, { transform: 'scaleX(0)' }], { duration: left, easing: 'linear', fill: 'forwards' });
+      if (left > 0) a = node.animate([{ transform: `scaleX(${from})` }, { transform: 'scaleX(0)' }], { duration: left, easing: barSteps(node, left), fill: 'forwards' });
     };
     run(t);
     return { update: run, destroy: () => a?.cancel() };
