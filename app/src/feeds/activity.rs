@@ -4,6 +4,7 @@
 //! session, newest 400; while no tab shows it each one is a small string pushed into a ring.
 
 use cyex_chat::model::{ChatMessage, Flag, Fragment, NoticeKind};
+use cyex_chat::rules::Rules;
 use cyex_settings::schema::FeedKind;
 use serde::Serialize;
 use tauri::AppHandle;
@@ -43,8 +44,8 @@ pub struct ActivityEntry {
 }
 
 /// A live chat line: it goes in the feed when it is one of the kinds above.
-pub fn seen(app: &AppHandle, channel: &str, m: &ChatMessage) {
-    if let Some(entry) = entry(channel, m) {
+pub fn seen(app: &AppHandle, channel: &str, m: &ChatMessage, rules: &Rules) {
+    if let Some(entry) = entry(channel, m, rules) {
         push_unique(app, FeedKind::Activity, FeedEntry::Activity(entry), |_| false);
     }
 }
@@ -63,12 +64,14 @@ pub fn redeemed(app: &AppHandle, channel: &str, text: &str) {
     push(app, FeedKind::Activity, FeedEntry::Activity(entry), |_| false);
 }
 
-fn entry(channel: &str, m: &ChatMessage) -> Option<ActivityEntry> {
+fn entry(channel: &str, m: &ChatMessage, rules: &Rules) -> Option<ActivityEntry> {
     if m.has(Flag::History) || m.id.starts_with("local-") {
         return None;
     }
     let (kind, text) = classify(m)?;
-    let message = if m.notice.is_some() { cyex_chat::model::plain(&m.body) } else { String::new() };
+    // V118-53 What someone with ignored highlights typed stays out; that they subscribed still lists.
+    let typed = m.notice.is_some() && !m.sender.as_ref().is_some_and(|s| rules.never(s));
+    let message = if typed { cyex_chat::model::plain(&m.body) } else { String::new() };
     Some(ActivityEntry {
         key: format!("{channel}/{}", m.id),
         ts: m.ts,
@@ -118,7 +121,8 @@ fn classify(m: &ChatMessage) -> Option<(ActivityKind, String)> {
 
 #[cfg(test)]
 mod tests {
-    use cyex_chat::model::{Meta, Notice, RewardRef};
+    use cyex_chat::model::{Meta, NameColor, Notice, RewardRef, Sender};
+    use cyex_settings::schema::Highlights;
 
     use super::*;
 
@@ -162,9 +166,25 @@ mod tests {
         assert!(classify(&line("d", None)).is_none());
         let mut old = notice(NoticeKind::Sub, "Foo subscribed.");
         old.flags.push(Flag::History);
-        assert!(entry("chan", &old).is_none());
-        assert!(entry("chan", &line("local-1", Some(Notice::new(NoticeKind::Sub, "x")))).is_none());
-        let e = entry("chan", &notice(NoticeKind::Raid, "3 raiders")).unwrap();
+        let rules = Rules::default();
+        assert!(entry("chan", &old, &rules).is_none());
+        assert!(entry("chan", &line("local-1", Some(Notice::new(NoticeKind::Sub, "x"))), &rules).is_none());
+        let e = entry("chan", &notice(NoticeKind::Raid, "3 raiders"), &rules).unwrap();
         assert_eq!((e.key.as_str(), e.channel.as_str()), ("chan/a", "chan"));
+    }
+
+    // V118-53 Someone with ignored highlights: their sub still lists, what they typed with it doesn't.
+    #[test]
+    fn v118_53_an_ignored_persons_sub_message_stays_out() {
+        let rules = Rules::new(&Highlights { never: vec!["bob".into()], ..Highlights::default() });
+        let from = |login: &str| {
+            let mut m = notice(NoticeKind::Sub, "They subscribed for 5 months");
+            m.sender = Some(Sender { id: "7".into(), login: login.into(), display: login.into(), color: NameColor { dark: "".into(), light: "".into() }, badges: Vec::new() });
+            m.body = vec![Fragment::Text { text: "hello me".into() }];
+            entry("chan", &m, &rules).unwrap()
+        };
+        let ignored = from("bob");
+        assert_eq!((ignored.text.as_str(), ignored.message.as_str()), ("They subscribed for 5 months", ""));
+        assert_eq!(from("amy").message, "hello me");
     }
 }

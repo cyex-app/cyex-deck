@@ -665,7 +665,7 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
     // V114-37 Subs, raids, Bits and the like also go to the Activity feed (V118-30 not what someone
     // with ignored highlights typed).
     for m in live.iter().filter(|m| !rules.ignored_line(m)) {
-        crate::feeds::activity::seen(app, channel, m);
+        crate::feeds::activity::seen(app, channel, m, &rules);
     }
     for (m, outcome) in outcomes {
         // V118-07 Only a chat the user has open (never a room only the miner sits in).

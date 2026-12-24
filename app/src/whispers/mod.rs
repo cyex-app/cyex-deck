@@ -172,6 +172,28 @@ pub fn state(app: &AppHandle) -> WhisperState {
     }
 }
 
+/// Test builds only: a whisper from the chat mock (an event of kind `whisper`), taken as one
+/// Twitch delivered, so hidden people and `/r` can be driven in the running app.
+#[cfg(feature = "mocks")]
+pub fn mock_incoming(app: &AppHandle, e: &serde_json::Value) {
+    let Some(me) = lock(app).me.clone() else { return };
+    let text = |k: &str| e[k].as_str().unwrap_or_default().to_owned();
+    let (from, login) = (text("from"), text("login"));
+    let mut pair = [me.id.clone(), from.clone()];
+    pair.sort_by_key(|id| (id.len(), id.clone()));
+    let message = cyex_twitch::gql::whispers::Message {
+        id: text("id"),
+        nonce: None,
+        sent_at: text("sentAt"),
+        from: cyex_twitch::gql::whispers::Person { id: from, login: login.clone(), display: login, color: String::new(), avatar: None },
+        text: text("text"),
+        emotes: Vec::new(),
+        edited: false,
+        deleted: false,
+    };
+    live::incoming(app, &pair.join("_"), message, None);
+}
+
 /// Unread in threads that aren't muted or archived, nor (V118-31) with someone hidden in every chat.
 fn unread(inner: &Inner, rules: &Rules) -> u32 {
     inner
