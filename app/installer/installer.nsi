@@ -58,6 +58,12 @@ ${StrLoc}
 !if ! /FileExists "${CAPTIONWORKERSRC}"
   !error "${CAPTIONWORKER} is missing beside the app. Build it first: cargo build --release --locked -p cyex-caption-worker"
 !endif
+!define VCRUNTIMESRC "${MAINBINARYSRCPATH}\..\vc-runtime"
+!if "$%CYEX_NO_VC_RUNTIME%" == "1"
+  !define NOVCRUNTIME
+!else if ! /FileExists "${VCRUNTIMESRC}\msvcp140_1.dll"
+  !error "vc-runtime is missing beside the app. Run app/installer/vc-runtime.ps1 -Out <target>\release first."
+!endif
 !define BUNDLEID "{{bundle_id}}"
 !define COPYRIGHT "{{copyright}}"
 !define OUTFILE "{{out_file}}"
@@ -687,6 +693,11 @@ Section Install
   ; Captions: the recogniser beside it.
   !insertmacro CyexFreeWorker
   File "/oname=${CAPTIONWORKER}" "${CAPTIONWORKERSRC}"
+  !ifdef NOVCRUNTIME
+    !insertmacro CyexVcRuntimeDelete
+  !else
+    !insertmacro CyexVcRuntimeWrite "${VCRUNTIMESRC}"
+  !endif
 
   ; Copy resources
   {{#each resources_dirs}}
@@ -827,6 +838,7 @@ Section Uninstall
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
 
   !insertmacro CyexFreeWorker
+  !insertmacro CyexVcRuntimeDelete
   ${If} $UpdateMode <> 1
     !insertmacro CyexModelsDelete
   ${EndIf}

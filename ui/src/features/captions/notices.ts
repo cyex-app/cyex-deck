@@ -4,7 +4,8 @@
 // beside the downloaded models (app/src/captions/texts.rs).
 
 export interface Notice {
-  /** The models' ids in crates/captions/host-manifest.json; `shared`: comes with every model. */
+  /** The models' ids in crates/captions/host-manifest.json; `shared`: comes with every model;
+   *  `app`: comes with the app on Windows (app/installer/vc-runtime.ps1), not with the models. */
   id: string;
   use: string;
   name: string;
@@ -77,6 +78,11 @@ export const notices: Notice[] = [
     id: 'shared', use: 'Hears when someone speaks', name: 'Silero VAD', author: 'Silero Team',
     licence: MIT, licenceUrl: 'https://github.com/snakers4/silero-vad/blob/master/LICENSE', text: 'silero-vad.txt', source: 'https://github.com/snakers4/silero-vad',
     note: 'Copyright (c) 2020-present Silero Team.',
+  },
+  {
+    id: 'app', use: 'Lets the speech models start on every PC', name: 'Visual C++ Runtime', author: 'Microsoft Corporation',
+    licence: 'Microsoft licence terms', licenceUrl: 'https://visualstudio.microsoft.com/license-terms/', text: 'vc-runtime.txt',
+    source: 'https://learn.microsoft.com/visualstudio/releases/2022/redistribution', note: 'Windows only, unchanged.',
   },
 ];
 

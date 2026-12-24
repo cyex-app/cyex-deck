@@ -52,7 +52,7 @@ export type CaptionStatus =
        *  'missing': the translation isn't downloaded. */
       translation?: 'loading' | 'on' | 'failed' | 'missing';
     }
-  | { state: 'unavailable'; reason: 'noModel' | 'needsDownload' | 'noAudio' | 'unsupportedLanguage' | 'failed' };
+  | { state: 'unavailable'; reason: 'noModel' | 'needsDownload' | 'noAudio' | 'unsupportedLanguage' | 'failed' | 'cantStart' | 'needsRuntime' };
 
 export interface CaptionFeed {
   /** Called when a tile's captions are switched on or its request changes. Must be cheap and

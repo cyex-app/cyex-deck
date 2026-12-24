@@ -27,3 +27,7 @@ pub use backend::{BackendError, RecognitionBackend, SpeechDetector};
 pub use engine::{Engine, EngineConfig, EngineError, Pipeline, Stats};
 pub use gate::GateConfig;
 pub use session::{CaptionEvent, CueKind, Generation, SessionId};
+
+/// V118-58 The folder beside the exes where the Windows installer puts Microsoft's Visual C++ runtime
+/// (app/installer/vc-runtime.ps1). Missing in other copies and with `release.ps1 -NoVcRuntime`.
+pub const VC_RUNTIME_DIR: &str = "vc-runtime";

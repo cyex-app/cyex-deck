@@ -76,7 +76,7 @@ export interface CaptionModels {
   shared: number;
   canDownload: boolean;
   canRemove: boolean;
-  /** Ids of all models this build offers. */
+  /** Ids of all models this build offers, and `app` where the Visual C++ runtime came with it. */
   offered: string[];
 }
 

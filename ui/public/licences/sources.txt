@@ -8,4 +8,6 @@ onnxruntime-third-party.txt  the same tag, ThirdPartyNotices.txt
 silero-vad.txt               https://github.com/snakers4/silero-vad, branch master, LICENSE
 sherpa-onnx.txt              put together here from the projects' own files at the versions sherpa-onnx v2.0.4 builds with;
                              Darts-clone from Chromium's notices
+vc-runtime.txt               written here from Microsoft's "Visual Studio 2022 Redistribution" (page of 2025/09/11):
+                             everything in VC\redist but debug_nonredist may go out unchanged with a program
 about-*.txt                  written here

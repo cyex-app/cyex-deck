@@ -17,7 +17,7 @@ test('M9 every model has a notice that says who made it and what we changed', ()
   for (const n of notices) {
     assert.ok(n.name && n.author && n.licence, n.id);
     for (const url of [n.licenceUrl, n.source]) assert.equal(new URL(url).protocol, 'https:', n.name);
-    assert.ok(n.id === 'shared' || models.some((m) => m.id === n.id), `${n.id} is no model`);
+    assert.ok(['shared', 'app'].includes(n.id) || models.some((m) => m.id === n.id), `${n.id} is no model`);
   }
   assert.deepEqual(notices.filter((n) => n.id === 'shared').map((n) => n.name), ['sherpa-onnx', 'ONNX Runtime', 'Silero VAD']);
 });
@@ -26,6 +26,8 @@ test('only what a build offers is listed', () => {
   const cleared = models.filter((m) => m.shippable).map((m) => m.id);
   const names = noticesFor(cleared).map((n) => n.name);
   assert.equal(names.length, cleared.length + 3);
+  // V118-58 Only where Microsoft's runtime came with the app.
+  assert.ok(!names.includes('Visual C++ Runtime') && noticesFor(['app']).some((n) => n.name === 'Visual C++ Runtime'));
   assert.ok(!names.some((n) => /480 ms/.test(n)));
   // The translation is one switch (SHIPPED in crates/translate): both or none.
   const translated = names.filter((n) => /OPUS/.test(n)).length;
@@ -46,9 +48,19 @@ test('N1 what we hand out comes with its full licence text and a note of the cha
 });
 
 test('N2 the notes beside the files say what the app says', () => {
-  for (const id of new Set(notices.map((n) => n.id))) {
+  for (const id of new Set(notices.map((n) => n.id).filter((id) => id !== 'app'))) {
     const file = `${TEXTS}about-${id}.txt`;
     if (process.env.CYEX_CAPTIONS_NOTICES_WRITE) writeFileSync(file, about(id));
     assert.equal(readFileSync(file, 'utf8'), about(id), `${file}: run once with CYEX_CAPTIONS_NOTICES_WRITE=1`);
   }
+});
+
+// V118-58 Microsoft's files: exactly those the installer brings, named in the text the app shows.
+test('N3 the Visual C++ runtime files are the ones the installer packs', () => {
+  const [n] = notices.filter((x) => x.id === 'app');
+  const files = (f: string) => [...new Set(readFileSync(f, 'utf8').match(/\b(?:vcruntime|msvcp)140\w*\.dll/g))].sort();
+  const named = files(TEXTS + n.text);
+  assert.equal(named.length, 4);
+  for (const f of ['app/installer/vc-runtime.ps1', 'app/installer/hooks.nsh', 'crates/captions/src/sherpa/ffi.rs']) assert.deepEqual(files(f), named, f);
+  assert.match(readFileSync(TEXTS + n.text, 'utf8'), /learn\.microsoft\.com\/visualstudio\/releases\/2022\/redistribution/);
 });

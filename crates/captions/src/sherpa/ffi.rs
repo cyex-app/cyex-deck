@@ -200,6 +200,32 @@ fn open(path: &Path) -> Result<Library, String> {
     unsafe { Library::new(path) }.map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The Visual C++ runtime the two libraries below import: Microsoft's own files, since not every PC has
+/// them. In a folder of their own (`VC_RUNTIME_DIR`) and not right beside the worker: there the app
+/// itself would find them too, and with it any driver or shell extension it loads, which may need a
+/// newer one (V118-58). Each one imports only those before it.
+#[cfg(windows)]
+const VC: [&str; 4] = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll"];
+
+/// Loaded once by full path; the libraries' imports then resolve to these. A copy without the folder
+/// (no installer) uses the system's.
+#[cfg(windows)]
+fn vc_runtime() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let Some(dir) = std::env::current_exe().ok().map(|p| p.with_file_name(crate::VC_RUNTIME_DIR)).filter(|d| d.is_dir()) else {
+            return;
+        };
+        for name in VC {
+            match open(&dir.join(name)) {
+                // For as long as the process lives.
+                Ok(lib) => std::mem::forget(lib),
+                Err(e) => return eprintln!("captions: {e}"),
+            }
+        }
+    });
+}
+
 macro_rules! sym {
     ($lib:expr, $name:literal) => {{
         // SAFETY: the symbol type matches the pinned header (see the type aliases).
@@ -213,6 +239,8 @@ impl Api {
     /// Loads the runtime from `dir`. onnxruntime is loaded first by full path, so the
     /// C API's import of it resolves to that copy and never to one on the search path.
     pub fn load(dir: &Path) -> Result<Api, String> {
+        #[cfg(windows)]
+        vc_runtime();
         let ort = open(&dir.join(ORT))?;
         let lib = open(&dir.join(CAPI))?;
         let version_fn: FnVersion = sym!(lib, "SherpaOnnxGetVersionStr");

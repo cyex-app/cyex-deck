@@ -12,4 +12,7 @@ test('L1u loading line only while High accuracy starts', () => {
   assert.equal(notice({ state: 'off' }, true), '');
   assert.equal(notice({ state: 'unavailable', reason: 'noAudio' }, true), 'No audio to caption');
   assert.equal(notice({ state: 'unavailable', reason: 'failed' }, true), '');
+  // V118-58
+  assert.match(notice({ state: 'unavailable', reason: 'cantStart' }), /^Captions can’t start\. /);
+  assert.match(notice({ state: 'unavailable', reason: 'needsRuntime' }), /Visual C\+\+ Redistributable/);
 });

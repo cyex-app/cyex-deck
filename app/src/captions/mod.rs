@@ -139,6 +139,8 @@ pub struct Shared {
     worker_pid: Option<u32>,
     /// Bumped per worker process: replies of an older one are dropped.
     epoch: u32,
+    /// This worker process has said its first word.
+    spoke: bool,
     restarts: u32,
     given_up: bool,
 }

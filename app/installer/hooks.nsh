@@ -9,6 +9,28 @@
 ; of its own version, so the two are always written together.
 !define CAPTIONWORKER "cyex-caption-worker.exe"
 
+; V118-58 The Visual C++ runtime for the libraries the captions download: Microsoft's own files
+; (app/installer/vc-runtime.ps1), in a folder of their own that only the worker looks into
+; (crates/captions/src/sherpa/ffi.rs). Written after CyexFreeWorker: the old worker holds them open.
+; CYEX_NO_VC_RUNTIME=1 while building (release.ps1 -NoVcRuntime) leaves them out.
+!define VCRUNTIME "vc-runtime"
+!macro CyexVcRuntimeWrite FROM
+  SetOutPath "$INSTDIR\${VCRUNTIME}"
+  File "${FROM}\vcruntime140.dll"
+  File "${FROM}\vcruntime140_1.dll"
+  File "${FROM}\msvcp140.dll"
+  File "${FROM}\msvcp140_1.dll"
+  SetOutPath $INSTDIR
+!macroend
+
+!macro CyexVcRuntimeDelete
+  Delete "$INSTDIR\${VCRUNTIME}\vcruntime140.dll"
+  Delete "$INSTDIR\${VCRUNTIME}\vcruntime140_1.dll"
+  Delete "$INSTDIR\${VCRUNTIME}\msvcp140.dll"
+  Delete "$INSTDIR\${VCRUNTIME}\msvcp140_1.dll"
+  RMDir "$INSTDIR\${VCRUNTIME}"
+!macroend
+
 ; Takes the old one away. It ends by itself within a moment of the app; until then the file is locked.
 !macro CyexFreeWorker
   StrCpy $0 0
@@ -68,6 +90,8 @@ Function .onInstFailed
     Delete "$INSTDIR\${CAPTIONWORKER}"
     ${If} ${FileExists} "$INSTDIR\${CAPTIONWORKER}.old"
       Rename "$INSTDIR\${CAPTIONWORKER}.old" "$INSTDIR\${CAPTIONWORKER}"
+    ${Else}
+      !insertmacro CyexVcRuntimeDelete
     ${EndIf}
   ${EndIf}
 FunctionEnd

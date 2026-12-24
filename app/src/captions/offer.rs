@@ -157,6 +157,10 @@ pub async fn models() -> Models {
         .collect();
     let mut offered: Vec<&str> = plan::offered(test).map(|p| p.id).collect();
     offered.extend(["es", "fr"].iter().filter_map(|l| plan::translation(l, test)).map(|t| t.pair));
+    // Its licence is shown where it came with the app (notices.ts).
+    if super::worker::brings_runtime() {
+        offered.push("app");
+    }
     Models {
         shared: if list.is_empty() { 0 } else { plan::bytes(&plan::shared()) },
         list,
