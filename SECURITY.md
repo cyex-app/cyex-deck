@@ -23,8 +23,8 @@ Only the latest release gets fixes. The app tells you when a new one is out (Set
 
 Twitch, 7TV, BTTV, FFZ and the other services the app talks to have their own security contacts.
 
-## Signed releases
+## Releases
 
-Windows releases are built from this repository on GitHub's own runners and signed through
-SignPath Foundation (see [Code signing policy](README.md#code-signing-policy)). The in-app updater
-only installs a release from this repository and checks its signature first.
+Every release is built from this repository. The in-app updater only installs a release from this
+repository and checks its update signature first. That signature is separate from Windows code
+signing: the Windows installer has no code signing certificate, so SmartScreen may warn about it.

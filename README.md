@@ -426,18 +426,9 @@ npm run test:ui
 | `ui/` | The Svelte 5 frontend. |
 | `logo/` | App icon and logo. |
 
-## Code signing policy
+## Privacy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-Applies to the Windows exe and installer from the first signed release. Until SignPath Foundation accepts the project, the installer is unsigned. Linux packages aren't signed this way.
-
-- Committers and reviewers: [seryxx](https://github.com/sery-yx)
-- Approvers: [seryxx](https://github.com/sery-yx)
-
-Only the committer above can change this repository; pull requests from anyone else are reviewed before they're merged. Every release is built from this repository on GitHub's own runners by [release-windows.yml](.github/workflows/release-windows.yml), and each signing request is approved by hand. Everyone on the team must use multi-factor authentication on GitHub and SignPath.
-
-**Privacy policy:** [PRIVACY.md](PRIVACY.md). This program sends data to other networked systems only as listed there. Twitch is needed to watch and chat; every other service can be turned off in Settings or is reached only when you use it. The Windows installer shows the same notice before it installs. The services' own privacy policies are linked at its end.
+The privacy policy is [PRIVACY.md](PRIVACY.md). This program sends data to other networked systems only as listed there. Twitch is needed to watch and chat; every other service can be turned off in Settings or is reached only when you use it. The Windows installer shows the same notice before it installs. The services' own privacy policies are linked at its end.
 
 ## Licence
 

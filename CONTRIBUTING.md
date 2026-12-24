@@ -12,5 +12,4 @@ Thanks for helping with cyex deck.
   The maintainer reviews every pull request before it's merged.
 - **Licence:** by contributing you agree that your work is released under the project's licence,
   GPL-3.0-or-later ([LICENSE](LICENSE)).
-- **Releases:** only the maintainer makes releases. Signed Windows releases are built from tags on
-  `main` on GitHub's own runners (see [Code signing policy](README.md#code-signing-policy)).
+- **Releases:** only the maintainer makes releases, and every release is built from this repository.
