@@ -28,6 +28,9 @@ export const CLEAR_NEW_CHECKS = 2;
 export const NEW_MS = 1000;
 /** qd-3 A playlist that ends this close to the stuck picture: the stream stopped, not the loading. */
 export const EDGE_NEAR_MS = 3000;
+/** V118-73 How far (ms) past the playlist's newest listed content a picture can be: the segments
+ *  still being made aren't listed. */
+export const PAST_EDGE_MS = 10_000;
 
 export interface StallState {
   /** Play head at the last check. */
@@ -94,8 +97,15 @@ export function stallStep(
   const d = o.pos - s.pos;
   const watched = o.clock !== undefined;
   const played = watched ? o.clock! > MOVED_S || (o.frames ?? 0) >= FRAMES_MOVED : o.ready && d > 0.05;
-  const date = o.ready || (watched && played) ? (o.date ?? null) : null;
-  const seen = later(s.seen, date);
+  // V118-73 Where a stream's timestamps start over, hls.js can date the picture minutes ahead for a
+  // moment. Taken as shown, everything after it counted as old: the stream was reopened every 2 s
+  // until the clock had caught up. Nothing is newer than its playlist.
+  const top = o.edge == null ? Infinity : o.edge + PAST_EDGE_MS;
+  const real = (v: number | null): number | null => (v !== null && v > top ? o.edge! : v);
+  const at = o.ready || (watched && played) ? (o.date ?? null) : null;
+  const date = at !== null && at > top ? null : at;
+  const seen = later(real(s.seen), date);
+  if (s.frontier !== real(s.frontier)) s = { ...s, frontier: real(s.frontier) };
   if (!o.active) return { s: stallStart(o.now, o.pos, seen), action: s.stalled ? 'clear' : 'none' };
   if (o.loading && !played) return loading(s, o, seen);
   if (!s.stalled) {

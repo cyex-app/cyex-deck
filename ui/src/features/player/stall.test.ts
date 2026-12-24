@@ -254,3 +254,20 @@ test('V116-19 a start is not tried again while its master playlist may still com
   const r = sim(MASTER_WAIT_MS, () => 0, { loading: () => true });
   assert.deepEqual(r.out, []);
 });
+
+/** V118-73 A stream whose timestamps start over at 5 s: the picture is dated `off` ms ahead for 2 s, then
+ *  stands still until 18 s and plays on from there. */
+const startsOver = (off: number) =>
+  runDated(
+    60_000,
+    (t) => (t < 7000 ? t / 1000 : t < 18_000 ? 7 : 7 + (t - 18_000) / 1000),
+    (t) => 100_000 + (t < 5000 ? t : t < 7000 ? t + off : t < 18_000 ? 7000 : t - 3000),
+    (t) => 100_000 + t + 4000,
+  );
+
+test('V118-73 a picture dated minutes ahead for a moment doesn’t keep a playing stream reopening', () => {
+  const right = startsOver(0);
+  assert.equal(right.at(-1)?.[1], 'clear');
+  assert.ok(right.length <= 3, JSON.stringify(right));
+  assert.deepEqual(startsOver(600_000), right);
+});
