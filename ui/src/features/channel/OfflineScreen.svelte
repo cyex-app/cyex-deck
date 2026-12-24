@@ -18,6 +18,7 @@
   import { cyextvIpc, type OfflineFile, type OfflineScreen } from '../../ipc/cyextv';
   import { onShown, pageHidden } from '../../lib/awake';
   import { CYEXTV_READY } from '../../lib/cyextv';
+  import { platform } from '../../lib/platform';
   import { releaseMedia } from '../../lib/releaseMedia';
   import { settings } from '../../lib/settings.svelte';
   import { streamer } from '../../lib/streamer.svelte';
@@ -152,7 +153,15 @@
     };
     const bad = () => alive && gaveUp(url);
     const late = setTimeout(bad, LOAD_MS);
-    v.muted = v.defaultMuted = v.loop = v.playsInline = true;
+    v.muted = v.defaultMuted = v.playsInline = true;
+    // V118-88 WebKitGTK's own loop starts over long before the end from the second pass on.
+    if (platform.os !== 'linux') v.loop = true;
+    else
+      v.addEventListener('ended', () => {
+        if (!alive) return;
+        v.currentTime = 0;
+        void v.play().catch(() => {});
+      });
     v.disablePictureInPicture = true;
     v.disableRemotePlayback = true;
     // Linux: it has no sound, so nothing of it waits for a stuck sound server.

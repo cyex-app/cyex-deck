@@ -67,3 +67,9 @@ test('V118-87 a clip whose frame callback never comes (WebKitGTK, unseen video) 
   assert.match(src, /requestVideoFrameCallback\?\.\(first\);/);
   assert.match(src, /addEventListener\('timeupdate', \(\) => v\.currentTime > 0 && v\.readyState >= 2 && first\(\)\)/);
 });
+
+test('V118-88 on Linux the clip starts over at its end by hand, not by the loop attribute', () => {
+  const src = readFileSync(new URL('./OfflineScreen.svelte', import.meta.url), 'utf8');
+  assert.match(src, /if \(platform\.os !== 'linux'\) v\.loop = true;/);
+  assert.match(src, /addEventListener\('ended', \(\) => \{\s+if \(!alive\) return;\s+v\.currentTime = 0;\s+void v\.play\(\)/);
+});
