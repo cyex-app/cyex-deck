@@ -45,6 +45,8 @@ const SETTLE: Duration = Duration::from_millis(500);
 const TICK: Duration = Duration::from_secs(1);
 /// A tick this late means the app didn't run (sleep, hibernate): every clock starts over.
 const SUSPEND_GAP: Duration = Duration::from_secs(5);
+/// V118-70 No answer for this long: the stacks go to the log.
+const STACKS_AFTER: Duration = Duration::from_secs(5);
 /// L133 A hung page is restarted at most this often.
 const HUNG_GAP: Duration = Duration::from_secs(30);
 
@@ -101,6 +103,8 @@ pub struct Paint {
     on_disk: AtomicBool,
     /// L163 The current disk wait is logged.
     disk_logged: AtomicBool,
+    /// V118-70 The stacks of this silence are in the log.
+    stacked: AtomicBool,
     /// L146 The last hang restart: pages loading soon after start their players held.
     last_restart: Mutex<Option<Instant>>,
     /// L163 The hang restart before `last_restart`.
@@ -140,6 +144,7 @@ impl Default for Paint {
             process_logged: AtomicBool::default(),
             on_disk: AtomicBool::default(),
             disk_logged: AtomicBool::default(),
+            stacked: AtomicBool::default(),
             last_restart: Mutex::default(),
             prev_restart: Mutex::default(),
             restart_streak: AtomicU32::default(),
@@ -510,6 +515,7 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
         if quiet >= HUNG {
             log(&format!("web process: answers again after {} ms, no restart ({})", quiet.as_millis(), memory_note()));
         }
+        state.stacked.store(false, Ordering::Relaxed);
         state.process_logged.store(false, Ordering::Relaxed);
         state.disk_logged.store(false, Ordering::Relaxed);
         state.on_disk.store(false, Ordering::Relaxed);
@@ -518,6 +524,9 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
     // L163 Every tick without an answer, so the page-fault count compares tick to tick.
     let on_disk = crate::sys::paint::web_process_on_disk();
     state.on_disk.store(on_disk, Ordering::Relaxed);
+    if at.saturating_duration_since(last) >= STACKS_AFTER && !state.stacked.swap(true, Ordering::Relaxed) {
+        log_stacks().await;
+    }
     if !process_hung(last, false, at, hung_wait_now(state, at)) {
         return;
     }
@@ -546,6 +555,22 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
     crate::sys::paint::restart_hung(&main);
     after_the_end(seen);
 }
+
+/// V118-70 Where the web process's threads stand, to the log once per silence.
+#[cfg(target_os = "linux")]
+async fn log_stacks() {
+    let look = tauri::async_runtime::spawn_blocking(|| {
+        let web = crate::sys::usage::own_pids().into_iter().filter(|p| std::fs::read_to_string(format!("/proc/{p}/comm")).is_ok_and(|c| c.starts_with("WebKitWeb")));
+        web.flat_map(crate::sys::paint::stacks).collect::<Vec<_>>()
+    });
+    match tokio::time::timeout(Duration::from_secs(3), look).await {
+        Ok(Ok(lines)) => lines.iter().for_each(|l| log(&format!("stack: {l}"))),
+        _ => log("stack: the web process couldn't be read"),
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn log_stacks() {}
 
 /// V118-26 A page hangs (Linux): its last steps and what our processes do go to the log before its web
 /// process is ended. Takes a good second. `None`: it answered meanwhile, so it goes on.

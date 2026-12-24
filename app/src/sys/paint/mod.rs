@@ -146,6 +146,10 @@ fn screens_line(added: bool, size: (i32, i32), now: &[ScreenAt]) -> String {
 mod evidence;
 #[cfg(target_os = "linux")]
 pub use evidence::collect as evidence;
+#[cfg(any(target_os = "linux", test))]
+mod stacks;
+#[cfg(target_os = "linux")]
+pub use stacks::of as stacks;
 #[cfg(not(windows))]
 pub use imp::hang_note;
 
