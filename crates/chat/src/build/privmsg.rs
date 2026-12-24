@@ -137,6 +137,7 @@ fn reply(line: &Line<'_>) -> Option<Reply> {
             .map_or_else(|| parent_login.clone(), |d| shown(&d).into_owned()),
         // V110-F94 The quoted line is shown too.
         parent_body: shown(&line.tag("reply-parent-msg-body").unwrap_or_default()).into_owned(),
+        parent_was: None,
         parent_login,
         parent_user: line.tag("reply-parent-user-id").unwrap_or_default().into_owned(),
     })

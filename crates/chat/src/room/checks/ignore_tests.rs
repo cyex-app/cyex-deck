@@ -207,3 +207,33 @@ fn v118_31_a_quote_of_a_hidden_person_goes() {
     assert_eq!(quote(hidden), "Message hidden");
     assert_eq!(quote(blocks_seven(BlockedShow::Never, true)), "Message hidden");
 }
+
+// V118-S2 Shown again: the quotes that were hidden meanwhile come back, in lines and in history, and
+// the open chat hears of each once. Someone else who is still hidden stays so.
+#[test]
+fn v118_s2_a_quote_comes_back_with_the_person() {
+    let reply = |id: &str, user: &str| format!("@id={id};user-id=8;tmi-sent-ts=1000;reply-parent-msg-id=p1;reply-parent-user-id={user};reply-parent-user-login=bob;reply-parent-display-name=Bob;reply-parent-msg-body=secret :amy!a@x PRIVMSG #chan :@Bob no");
+    let hide = |ids: &[&str]| {
+        let hidden_users = ids.iter().map(|id| HiddenUser { id: (*id).into(), login: format!("u{id}"), channel: String::new() }).collect();
+        Arc::new(Rules::new(&Highlights { hidden_users, ..Highlights::default() }))
+    };
+    let mut r = Room::new("chan", None);
+    r.set_rules(hide(&["7", "9"]));
+    r.history(&[reply("h1", "7")], 1_000, &NoEmotes);
+    say(&mut r, &reply("m1", "7"));
+    say(&mut r, &reply("m2", "9"));
+    let quotes = |r: &Room| -> Vec<String> { r.buffer.iter().map(|m| m.reply.as_ref().unwrap().parent_body.clone()).collect() };
+    assert_eq!(quotes(&r), ["Message hidden"; 3]);
+    assert!(r.set_rules(hide(&["7", "9"])).is_empty(), "nothing changed");
+    let back: Vec<String> = r
+        .set_rules(hide(&["9"]))
+        .into_iter()
+        .map(|e| match e {
+            RoomEvent::Update { message } => message.id.clone(),
+            e => panic!("{e:?}"),
+        })
+        .collect();
+    assert_eq!(back, ["h1", "m1"]);
+    assert_eq!(quotes(&r), ["secret", "secret", "Message hidden"]);
+    assert!(r.set_rules(hide(&["9"])).is_empty(), "told once");
+}

@@ -90,30 +90,76 @@ fn write(path: &Path, n: &Note) {
     }
 }
 
+/// V118-S1 What comes after `row` restarts in a row.
+#[derive(Debug, PartialEq, Eq)]
+enum Next {
+    Restart(Duration),
+    /// They didn't help: the user decides.
+    Ask,
+}
+
+fn next(row: u32) -> Next {
+    if row > MOST { Next::Ask } else { Next::Restart(wait(row)) }
+}
+
+const GAVE_UP: &str = "cyex deck’s window keeps closing. A new graphics driver or a restart of your PC often helps.\n\n\
+Try again, or cancel to close cyex deck.";
+
+/// V118-S1 Returns once `ending` said no `CALM` times in a row: a shutdown takes this app with it,
+/// a called-off one leaves it running with a dead window.
+async fn called_off(ending: impl Fn() -> bool, tick: Duration) {
+    const CALM: u32 = 3;
+    let mut calm = 0;
+    while calm < CALM {
+        calm = if ending() { 0 } else { calm + 1 };
+        tokio::time::sleep(tick).await;
+    }
+}
+
+/// This run is over: a restart (or the question about one) is on its way.
+static GOING: AtomicBool = AtomicBool::new(false);
+
+/// V118-S3 The watchdog leaves the dead page alone then: it ended WebView2 once a second.
+pub(super) fn going() -> bool {
+    GOING.load(Ordering::Relaxed)
+}
+
 /// Starts the app again. Only the first call counts; the rest of this run is over.
-pub(super) fn restart(app: &AppHandle, why: &str) {
-    static GOING: AtomicBool = AtomicBool::new(false);
-    // V118-22 Windows is shutting down: its processes end in any order.
-    if crate::sys::paint::shutting_down() || GOING.swap(true, Ordering::Relaxed) {
+pub(super) fn restart(app: &AppHandle, why: &'static str) {
+    if GOING.swap(true, Ordering::Relaxed) {
         return;
     }
-    let path = path(app);
-    let row = next_row(path.as_deref().and_then(read).as_ref(), unix_now());
-    if row > MOST {
-        log(&format!("{why}: {MOST} restarts in a row didn't help, no more by itself"));
-        return;
-    }
-    let wait = wait(row);
-    log(&format!("{why}: the app starts again in {} s (restart {row} in a row)", wait.as_secs()));
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
+        // V118-22 Windows is shutting down: its processes end in any order.
+        if crate::sys::paint::shutting_down() {
+            log(&format!("{why}: Windows is shutting down"));
+            called_off(crate::sys::paint::shutting_down, Duration::from_secs(1)).await;
+        }
+        let path = path(&app);
+        let mut row = next_row(path.as_deref().and_then(read).as_ref(), unix_now());
+        let wait = match next(row) {
+            Next::Restart(wait) => wait,
+            Next::Ask => {
+                log(&format!("{why}: {MOST} restarts in a row didn't help, asking"));
+                let again = tauri::async_runtime::spawn_blocking(|| crate::sys::fatal::ask(cyex_core::app::NAME, GAVE_UP));
+                if !again.await.unwrap_or(false) {
+                    log("the user closed the app");
+                    app.exit(0);
+                    return;
+                }
+                row = 1;
+                wait(row)
+            }
+        };
+        log(&format!("{why}: the app starts again in {} s (restart {row} in a row)", wait.as_secs()));
         tokio::time::sleep(wait).await;
         let since = std::time::Instant::now();
         while windows::remote_page_open(&app) && since.elapsed() < HOLD {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
         if crate::sys::paint::shutting_down() {
-            return;
+            called_off(crate::sys::paint::shutting_down, Duration::from_secs(1)).await;
         }
         let main = app.get_webview_window(MAIN);
         // Read last: the user may close a pop-out or bring the window up while this waits.
@@ -131,21 +177,6 @@ pub(super) fn restart(app: &AppHandle, why: &str) {
         // Goes through `RunEvent::Exit`: settings flushed, a clean exit, the instance lock freed.
         app.request_restart();
     });
-}
-
-/// The main window couldn't be made at start. Right after a restart of ours the old WebView2 may
-/// still hold its folder (0x800700AA): start once more, until the note is `FRESH` no longer.
-/// Returns when this start wasn't one of ours.
-pub fn retry_start(app: &AppHandle, error: &str) {
-    if !path(app).and_then(|p| read(&p)).is_some_and(|n| fits(&n, unix_now())) {
-        return;
-    }
-    log(&format!("the window couldn't be made ({error}): once more"));
-    std::thread::sleep(Duration::from_secs(2));
-    // On the main thread `restart` skips `RunEvent::Exit`: leave cleanly here.
-    crate::tabs::clean_exit(app);
-    tauri_plugin_single_instance::destroy(app);
-    app.restart();
 }
 
 /// How the main window comes up.
@@ -205,6 +236,33 @@ mod tests {
         assert_eq!(next_row(Some(&note(1000, 3)), 900), 1);
         let waits: Vec<u64> = (1..=5).map(|r| wait(r).as_secs()).collect();
         assert_eq!(waits, [1, 5, 30, 60, 60]);
+    }
+
+    /// V118-S1 It never just gives up: past the last restart the user is asked, and restarts days
+    /// apart never get there.
+    #[test]
+    fn v118_s1_after_the_last_restart_the_user_is_asked() {
+        assert!((1..=MOST).all(|r| next(r) == Next::Restart(wait(r))));
+        assert_eq!(next(MOST + 1), Next::Ask);
+        let day = 24 * 60 * 60;
+        let mut last = note(1000, MOST);
+        for _ in 0..20 {
+            last = note(last.at + day, next_row(Some(&last), last.at + day));
+            assert_eq!(last.row, 1);
+        }
+    }
+
+    /// V118-S1 A shutdown another app called off: the restart goes on, not before.
+    #[tokio::test]
+    async fn v118_s1_a_called_off_shutdown_goes_on() {
+        let asked = std::cell::Cell::new(0);
+        // On its way, a gap, on its way again, then off for good.
+        let ending = || {
+            asked.set(asked.get() + 1);
+            !matches!(asked.get(), 3 | 6..)
+        };
+        called_off(ending, Duration::ZERO).await;
+        assert_eq!(asked.get(), 8);
     }
 
     #[test]

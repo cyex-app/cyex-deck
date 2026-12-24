@@ -9,8 +9,9 @@ use crate::rules::{Outcome, Rules};
 use crate::similar::{SimilarCheck, dice, lcs_ratio, normalize};
 
 impl Room {
-    /// New rules apply to messages from now on.
-    pub fn set_rules(&mut self, rules: Arc<Rules>) {
+    /// New rules apply to messages from now on. V118-S2 Quotes of someone who isn't hidden any more
+    /// come back: those lines, for the open chats.
+    pub fn set_rules(&mut self, rules: Arc<Rules>) -> Vec<RoomEvent> {
         let old = std::mem::replace(&mut self.rules, rules);
         // V114-M2 Names without `@` on: the roster starts from who is in the buffer; off, it goes.
         if self.rules.plain_names != old.plain_names {
@@ -25,6 +26,14 @@ impl Room {
         if self.rules.repeat.is_none() && old.repeat.is_some() {
             self.repeats = Default::default();
         }
+        let back: Vec<(usize, ChatMessage)> =
+            self.buffer.iter().enumerate().filter_map(|(i, m)| Some((i, self.rules.unhush_quote(m, &self.ctx(m, None))?))).collect();
+        back.into_iter()
+            .map(|(i, m)| {
+                self.buffer[i] = Arc::new(m);
+                RoomEvent::Update { message: self.buffer[i].clone() }
+            })
+            .collect()
     }
 
     /// V109-C01 Follows or unfollows the thread that starts at message `thread`.

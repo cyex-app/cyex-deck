@@ -122,6 +122,9 @@ fn plan_for(exe: PathBuf, command_line: Option<&str>) -> Launch {
 }
 
 pub use imp::last_browser;
+// V118-S1 The left-behind check of a start (`sys::paint`).
+#[cfg(windows)]
+pub use imp::command_line;
 
 /// L59 Whether a browser is there to open a sign-in page. Always on Windows.
 pub fn has_browser() -> bool {

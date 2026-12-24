@@ -153,7 +153,7 @@ pub use imp::hang_note;
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod imp;
 
-pub use imp::{ENGINE, RESTARTS_HUNG, WATCHES_PROCESS, end_browser, foreground, nudge, on_input, on_process_failed, on_screens, on_wayland, painting, restart_hung, shown, shutting_down, watch_display, web_process_on_disk};
+pub use imp::{ENGINE, RESTARTS_HUNG, WATCHES_PROCESS, clear_left_on, end_browser, foreground, nudge, on_browser_end, on_input, on_process_failed, on_screens, on_wayland, painting, restart_hung, shown, shutting_down, watch_display, web_process_on_disk};
 #[cfg(windows)]
 pub use imp::on_message;
 
