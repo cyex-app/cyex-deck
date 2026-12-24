@@ -1,6 +1,14 @@
 <!-- A clip (1.19, 1.20): a plain MP4 from Twitch's CDN, in the quality that fits the
      player unless one is picked (V101-17). A clip that was just made (P9) may need a few
      seconds before it plays. -->
+<script module lang="ts">
+  import { systemIpc } from '../../ipc/system';
+  import { scanGate } from './mediaScan';
+
+  // V118-86 Linux: a clip or story can be the page's first video, so it waits for the plugin scan too.
+  const pluginScan = scanGate(() => systemIpc.mediaReady());
+</script>
+
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
 
@@ -106,6 +114,8 @@
       const c = await playerIpc.clip(s);
       if (gone) return;
       if (c.state === 'ready') {
+        await pluginScan.wait();
+        if (gone) return;
         problem = null;
         clip = c.clip;
         onloaded?.(c.clip);

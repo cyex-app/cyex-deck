@@ -1,5 +1,13 @@
 <!-- A channel's stories (1.1), one after the other, over the stream. Clicking the left or
      right side goes back or on. Closing marks what was shown as seen, like twitch.tv. -->
+<script module lang="ts">
+  import { systemIpc } from '../../ipc/system';
+  import { scanGate } from './mediaScan';
+
+  // V118-86 Linux: a clip or story can be the page's first video, so it waits for the plugin scan too.
+  const pluginScan = scanGate(() => systemIpc.mediaReady());
+</script>
+
 <script lang="ts">
   import { onDestroy } from 'svelte';
 
@@ -59,7 +67,10 @@
 
   // svelte-ignore state_referenced_locally
   (recaps ? recapsIpc.stories(account, channelId) : channelIpc.stories(channelId, account))
-    .then((list) => (stories = list))
+    .then(async (list) => {
+      await pluginScan.wait();
+      stories = list;
+    })
     .catch((e) => (problem = errorText(e)));
 
   const story = $derived(stories?.[index]);

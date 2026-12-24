@@ -61,3 +61,9 @@ test('V118-34 the clip is no player: marked, silent and left out of what plays',
   assert.doesNotMatch(src, /hls|AudioContext|trackPlayer|useSound|mediaSession/i);
   assert.equal(PLAYERS, 'video:not([data-offline-screen])');
 });
+
+test('V118-87 a clip whose frame callback never comes (WebKitGTK, unseen video) shows once it moves', () => {
+  const src = readFileSync(new URL('./OfflineScreen.svelte', import.meta.url), 'utf8');
+  assert.match(src, /requestVideoFrameCallback\?\.\(first\);/);
+  assert.match(src, /addEventListener\('timeupdate', \(\) => v\.currentTime > 0 && v\.readyState >= 2 && first\(\)\)/);
+});

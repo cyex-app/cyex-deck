@@ -158,8 +158,10 @@
     // Linux: it has no sound, so nothing of it waits for a stuck sound server.
     soundGate.empty(v);
     v.addEventListener('error', bad);
-    if (typeof v.requestVideoFrameCallback === 'function') v.requestVideoFrameCallback(first);
-    else v.addEventListener('timeupdate', () => v.currentTime > 0 && first());
+    v.requestVideoFrameCallback?.(first);
+    // V118-87 WebKitGTK sends no frame callback for a video nobody sees yet, and it stays unseen
+    // until then: a clip that moves has its picture as well.
+    v.addEventListener('timeupdate', () => v.currentTime > 0 && v.readyState >= 2 && first());
     v.src = url;
     v.play().catch((e: unknown) => (e as Error)?.name === 'NotAllowedError' && bad());
     return {
