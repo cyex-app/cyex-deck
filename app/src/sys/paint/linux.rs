@@ -67,9 +67,6 @@ pub fn shutting_down() -> bool {
 /// V118-10 Not used on Linux: `watch_process` restarts the web process there.
 pub async fn end_browser(_window: &tauri::WebviewWindow) {}
 
-/// V118-S3 Not used on Linux: `watch_process` sees a web process that went away.
-pub fn on_browser_end(_window: &tauri::WebviewWindow, _f: impl FnOnce() + Send + 'static) {}
-
 /// V118-S1 Not used on Linux: WebKit has no browser process that outlives the app.
 pub fn clear_left_on(_folder: &std::path::Path, _wait: std::time::Duration) -> usize {
     0

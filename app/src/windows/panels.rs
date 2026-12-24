@@ -19,7 +19,33 @@ pub(super) const MIN_SIZE: (f64, f64) = (320.0, 240.0);
 
 /// Window label → route, for the panels open right now.
 #[derive(Default)]
-pub struct PanelRegistry(Mutex<HashMap<String, String>>);
+pub struct PanelRegistry(Mutex<HashMap<String, String>>, Opening);
+
+/// V118-S4 Pop-outs being made right now, and whether they were asked to close meanwhile. A close
+/// in the middle of it left an invisible, empty window behind, and the next open showed that.
+#[derive(Default)]
+struct Opening(Mutex<HashMap<String, bool>>);
+
+impl Opening {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, bool>> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// False when it is being made already; a close asked for before is off then.
+    fn begin(&self, label: &str) -> bool {
+        self.lock().insert(label.to_owned(), false).is_none()
+    }
+
+    /// True when `label` is being made: it closes once it is there.
+    fn close_later(&self, label: &str) -> bool {
+        self.lock().get_mut(label).map(|c| *c = true).is_some()
+    }
+
+    /// It is there, or couldn't be made. True when it has to close.
+    fn end(&self, label: &str) -> bool {
+        self.lock().remove(label).unwrap_or(false)
+    }
+}
 
 impl PanelRegistry {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
@@ -113,7 +139,11 @@ pub fn forget(app: &AppHandle, label: &str) {
 
 /// 3.14 Closing a pop-out docks its panel back.
 pub fn close(app: &AppHandle, route: &str) -> tauri::Result<()> {
-    match app.get_webview_window(&label_for(route)) {
+    let label = label_for(route);
+    if app.state::<PanelRegistry>().1.close_later(&label) {
+        return Ok(());
+    }
+    match app.get_webview_window(&label) {
         Some(w) => w.close(),
         None => Ok(()),
     }
@@ -139,6 +169,20 @@ fn open_panel_here(app: &AppHandle, route: &str, title: &str, size: Option<(f64,
     if !pops_out(route) {
         return Ok(());
     }
+    let label = label_for(route);
+    if !app.state::<PanelRegistry>().1.begin(&label) {
+        return Ok(());
+    }
+    let made = make_panel(app, route, title, size);
+    if app.state::<PanelRegistry>().1.end(&label)
+        && let Some(w) = app.get_webview_window(&label)
+    {
+        return w.close();
+    }
+    made
+}
+
+fn make_panel(app: &AppHandle, route: &str, title: &str, size: Option<(f64, f64)>) -> tauri::Result<()> {
     let label = label_for(route);
     if let Some(existing) = app.get_webview_window(&label) {
         existing.unminimize()?;
@@ -212,7 +256,23 @@ fn open_panel_here(app: &AppHandle, route: &str, title: &str, size: Option<(f64,
 
 #[cfg(test)]
 mod tests {
-    use super::{label_for, pops_out, shows_chats};
+    use super::{Opening, label_for, pops_out, shows_chats};
+
+    /// V118-S4 Closed while it opens, opened twice at once.
+    #[test]
+    fn a_close_waits_for_the_window() {
+        let o = Opening::default();
+        assert!(!o.close_later("a"), "nothing opens: closed the usual way");
+        assert!(o.begin("a"));
+        assert!(!o.close_later("b"));
+        assert!(o.close_later("a"));
+        assert!(!o.begin("a"), "opened again meanwhile: one window");
+        assert!(!o.end("a"), "and it stays");
+        assert!(o.begin("a"));
+        assert!(o.close_later("a"));
+        assert!(o.end("a"));
+        assert!(!o.close_later("a"));
+    }
 
     #[test]
     fn labels_only_use_safe_characters() {
