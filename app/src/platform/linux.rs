@@ -31,10 +31,11 @@ fn session() -> zbus::Result<Connection> {
 }
 
 fn tray_watcher() -> bool {
-    session().is_ok_and(|conn| watcher_owned(&conn))
+    session().ok().and_then(|conn| watcher_owned(&conn)).unwrap_or(false)
 }
 
-fn watcher_owned(conn: &Connection) -> bool {
+/// `None`: the bus didn't answer.
+fn watcher_owned(conn: &Connection) -> Option<bool> {
     conn.call_method(
         Some("org.freedesktop.DBus"),
         "/org/freedesktop/DBus",
@@ -44,7 +45,18 @@ fn watcher_owned(conn: &Connection) -> bool {
     )
     .ok()
     .and_then(|m| m.body().deserialize::<bool>().ok())
-    .unwrap_or(false)
+}
+
+/// The same, asked again for a few seconds: one missed answer isn't a missing tray, a bus that
+/// never answers is.
+fn watcher_there(conn: &Connection) -> bool {
+    for _ in 0..5 {
+        if let Some(owned) = watcher_owned(conn) {
+            return owned;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    false
 }
 
 /// V119-03 Whether the watcher says something shows its icons; `None` without an answer.
@@ -106,7 +118,7 @@ pub(super) fn follow_tray(there: bool, window: impl Fn() -> (bool, bool) + Send 
         let mut tray = TrayHost::new(there);
         // Asked once here: it may have changed between the start's question and the signals.
         loop {
-            let owned = watcher_owned(&conn);
+            let owned = watcher_there(&conn);
             let host = if owned { has_host(&conn) } else { None };
             if let Some(a) = tray.answer(owned, host, Instant::now()) {
                 act(a);
