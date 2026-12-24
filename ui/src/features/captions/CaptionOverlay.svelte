@@ -213,7 +213,7 @@
   });
 </script>
 
-<div class="bounds" bind:this={host}>
+<div class="bounds" class:mini bind:this={host}>
   {#if visible && guide.x !== undefined}
     <span class="guide" aria-hidden="true" style:left={safe.left+safe.width*guide.x+'px'} style:top={safe.top+'px'} style:height={safe.height+'px'}></span>
   {/if}
@@ -244,6 +244,8 @@
 
 <style>
   .bounds {position:absolute;inset:0;overflow:hidden;pointer-events:none;}
+  /* V118-78 Over the small player's play button, which lies on the whole picture. */
+  .bounds.mini {z-index:3;}
   /* V118-39 Low while the controls are hidden, above them while they show. */
   .cue {transition:translate var(--base) var(--ease);}
   :global(.shell.show) .cue:not(.held),:global(.shell:has([data-bar] :focus-visible)) .cue:not(.held) {translate:0 calc(-1 * var(--lift));}

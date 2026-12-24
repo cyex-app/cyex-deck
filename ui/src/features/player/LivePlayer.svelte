@@ -57,6 +57,8 @@
   import Stats from './Stats.svelte';
   import { rememberStats, statsWanted } from './statsPref';
   import { graphLost } from './graphLost.svelte';
+  import { HUNG_TEXT } from './hungOutput';
+  import { useHungOutput } from './hungOutput.svelte';
   import { useSound } from './sound.svelte';
   import { watchPip, copyText, openLink, pipFor, playerKeys } from './tools';
   import Volume from './Volume.svelte';
@@ -132,6 +134,7 @@
 
   // svelte-ignore state_referenced_locally
   const sound = useSound(() => tile, () => hushed, true);
+  const hung = useHungOutput(() => video, sound);
 
   // V110-U57 When a cut-out break ends on this clock, and the clock the note reads.
   let adEnd = $state<number | null>(null);
@@ -318,6 +321,9 @@
   // d-4 An ad break waits on purpose: no stall.
   $effect(() => {
     if (engine) engine.adBreak = ad === 'waiting';
+  });
+  $effect(() => {
+    if (engine) engine.outputHangs = hung.on;
   });
   // Q14 a The spinner only after 300 ms: a quick swap or start shows none.
   let slow = $state(false);
@@ -600,7 +606,7 @@
   <!-- captions-ui -->
   <Shell bind:this={shell} {controls} {menu} press={!mini && !hushed && !(tile && tabs.soundElsewhere(tile.id))} pinned={!engine?.playing || cc.open || cc.adjusting} onvolume={(s) => sound.step(s)}>
     <!-- V118-23 -->
-    {#key graphLost.times}
+    {#key `${graphLost.times} ${hung.fresh}`}
       <video
         bind:this={video}
         playsinline
@@ -609,7 +615,7 @@
     {/key}
     <!-- captions-ui -->
     <!-- V118-48 Also between two lines: the caption may be on its way to another place. -->
-    {#if video && !pip && !failure && (cc.enabled || cc.adjusting)}
+    {#if video && !pip && !failure && !hung.on && (cc.enabled || cc.adjusting)}
       <CaptionOverlay {video} {mini} look={cc.look} text={ccNotice || cc.text} adjusting={cc.adjusting}
         onchange={(v) => cc.change(v)} close={() => cc.adjusting = false} />
     {/if}
@@ -620,7 +626,13 @@
         <span>Audio only</span>
       </div>
     {/if}
-    {#if failure}
+    {#if hung.on && (!failure || failure === 'media' || failure === 'stalled')}
+      <!-- V118-75 -->
+      <div class="center">
+        <span>{HUNG_TEXT}</span>
+        <button class="retry" onclick={hung.mute}><Icon name="volumeOff" size={14} />Go on muted</button>
+      </div>
+    {:else if failure}
       <div class="center">
         <span>
           {failure === 'offline'
@@ -675,7 +687,7 @@
     {/if}
     {#if mini}
       <!-- Small, a press drags it; play and pause sit in the middle on hover. -->
-      {#if engine && !failure}
+      {#if engine && !failure && !hung.on}
         <div class="mini-play">
           <button class="ctl" aria-label={engine.playing ? 'Pause' : 'Play'} onclick={controls.togglePlay}>
             <Icon name={engine.playing ? 'pause' : 'play'} size={26} />

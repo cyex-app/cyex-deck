@@ -30,10 +30,13 @@
   import GearButton from './GearButton.svelte';
   import Shell from './Shell.svelte';
   import { graphLost } from './graphLost.svelte';
+  import { HUNG_TEXT } from './hungOutput';
+  import { useHungOutput } from './hungOutput.svelte';
   import { useSound } from './sound.svelte';
   import Stats from './Stats.svelte';
   import { rememberStats, statsWanted } from './statsPref';
   import { clock, linkTime } from './time';
+  import { type Seen, startOf } from './vodStart';
   import { chapterRows } from './chapters';
   import { ownVideo, vodClipOffset } from './vodClip';
   import { watchPip, copyText, openLink, pipFor, playerKeys } from './tools';
@@ -102,11 +105,14 @@
     stats = tile ? statsWanted(tile.id) : false;
   });
   let saved = 0;
+  /** V118-76 */
+  let seen: Seen | null = null;
   /** V107-Mv The engine is going: its reset to 0 must not overwrite the saved spot. */
   let gone = false;
 
   // svelte-ignore state_referenced_locally
   const sound = useSound(() => tile, () => hushed, true);
+  const hung = useHungOutput(() => video, sound);
 
   $effect(() => {
     if (!video) return;
@@ -119,11 +125,12 @@
     if (session) void playerIpc.close(session.id);
     session = null;
     const current = starts.begin();
+    const from = startOf(seen, id, at);
     void (async () => {
       try {
         const [s, last, meta] = await Promise.all([
           playerIpc.vod(id, account),
-          at > 0 ? Promise.resolve(at) : playerIpc.position(id).catch(() => null),
+          from !== null ? Promise.resolve(from) : playerIpc.position(id).catch(() => null),
           playerIpc.video(id).catch(() => null),
         ]);
         // Another video, or this one closed, while the session was made.
@@ -198,6 +205,8 @@
   function ontimeupdate() {
     if (!video || gone) return;
     time = video.currentTime;
+    // 0: a new element, or one that was just reset.
+    if (time > 0) seen = { id, at, time };
     duration = Number.isFinite(video.duration) ? video.duration : info?.length ?? 0;
     const b = video.buffered;
     buffered = b.length ? b.end(b.length - 1) : 0;
@@ -315,7 +324,7 @@
   <!-- V108-F42 As in LivePlayer: a hushed tile's press only moves the sound. -->
   <Shell bind:this={shell} {controls} {menu} press={!hushed && !(tile && tabs.soundElsewhere(tile.id))} pinned={!engine?.playing && !mini} onvolume={(s) => sound.step(s)}>
     <!-- V118-23 -->
-    {#key graphLost.times}
+    {#key `${graphLost.times} ${hung.fresh}`}
       <video
         bind:this={video}
         playsinline
@@ -326,7 +335,13 @@
       ></video>
     {/key}
     {#if pip}<PipNotice name={info?.channelName ? whoName(info.channelLogin, info.channelName) : tile ? whoName(tile.channel.login, tile.channel.name) : 'The video'} avatar={null} />{/if}
-    {#if failure}
+    {#if hung.on && (!failure || failure === 'media')}
+      <!-- V118-75 -->
+      <div class="center">
+        <span>{HUNG_TEXT}</span>
+        <button class="retry" onclick={hung.mute}><Icon name="volumeOff" size={14} />Go on muted</button>
+      </div>
+    {:else if failure}
       <div class="center">
         {failure === 'subs'
           ? 'This video is for subscribers only.'
@@ -346,7 +361,7 @@
     {/if}
     {#if stats && engine}<Stats read={() => engine!.stats()} {video} onclose={() => setStats(false)} />{/if}
     {#if mini}
-      {#if engine && !failure}
+      {#if engine && !failure && !hung.on}
         <div class="mini-play">
           <button class="ctl" aria-label={engine.playing ? 'Pause' : 'Play'} onclick={controls.togglePlay}>
             <Icon name={engine.playing ? 'pause' : 'play'} size={26} />

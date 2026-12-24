@@ -12,7 +12,7 @@ import { SilenceWatch } from './silence';
 import { platform } from '../../lib/platform';
 import { graphLost } from '../player/graphLost.svelte';
 import { tapAac } from './aacTap';
-import { AGAIN, listen, outputRuns } from './output';
+import { listen, lookAtOutput } from './output';
 import { tap } from './tap';
 import { frame, frameAac } from './wire';
 
@@ -20,10 +20,6 @@ import { frame, frameAac } from './wire';
  *  player's time. Unset, it costs one property read. Never gets audio. */
 type Probe = (m: CaptionMsg | { kind: 'frame'; samples: number; start: number; generation: number; pcm: Int16Array }, now: number) => void;
 const probe = () => (globalThis as { __captionProbe?: Probe }).__captionProbe;
-
-/** One look at the sound output for all tiles that ask at the same time. */
-let looking: Promise<boolean> | undefined;
-const runs = () => (looking ??= outputRuns().finally(() => (looking = undefined)));
 
 /** Frames waiting for the one in flight (1.2 s). */
 const MAX_QUEUED = 8;
@@ -195,7 +191,7 @@ function attach(media: () => HTMLVideoElement | undefined, tile: Parameters<Open
         ).stop;
         ears = listen({
           // A picked device is a player's own (output.svelte.ts); only the default one can be looked at.
-          runs: () => (video.sinkId ? Promise.resolve(true) : runs()),
+          runs: () => (video.sinkId ? Promise.resolve('runs') : lookAtOutput()),
           capture,
           deaf(v) {
             deaf = v;
@@ -203,8 +199,8 @@ function attach(media: () => HTMLVideoElement | undefined, tile: Parameters<Open
           },
           // Every player of the window hangs on that output: they start over with new video elements.
           hung: () => void graphLost.times++,
-          later(fn) {
-            const timer = setTimeout(fn, AGAIN);
+          later(fn, ms) {
+            const timer = setTimeout(fn, ms);
             return () => clearTimeout(timer);
           },
         });
