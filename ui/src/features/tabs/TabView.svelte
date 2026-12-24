@@ -10,13 +10,16 @@
   import Button from '../../components/Button.svelte';
   import type { Tab } from '../../ipc/bindings/Tab';
   import { type Box, stackColumns, tileNeed } from '../../lib/fit';
+  import { BASE, EASE, reduced } from '../../lib/motion';
   import { type Divider, layout as layOut, nodeAt, type Split } from '../../lib/panels';
+  import { modviewPlace } from '../modview/where.svelte';
   import { tileState } from '../player/players.svelte';
   import { drag } from './drag.svelte';
   import { theatre } from './theatre.svelte';
   import { fullBox } from './theatre';
   import { clampGrid, dividerKey, dragGrid, gridLine, gridTree, resized, slimSizes } from './grid';
   import { dragged, layout } from './layout.svelte';
+  import { gliding, glideFrom, type Spot } from './tileGlide';
   import TileView from './TileView.svelte';
   import { tabs, tiles } from './tabs.svelte';
 
@@ -98,6 +101,37 @@
     const l = layOut(tree, box, LINE);
     if (!inTheatre || !theatre.tile) return l;
     return { ...l, panels: new Map([[theatre.tile, fullBox(box.w, box.h)]]), dividers: [] };
+  });
+
+  // V118-84 A ready-made layout: where every tile is drawn now is read before the page changes, so
+  // another pick mid-way goes on from there. Then one layout and a transform per tile. Not with a
+  // mod view in a tile: the player over it is placed by what's measured on screen.
+  const cells = () => [...(root?.querySelectorAll<HTMLElement>(':scope > .cell') ?? [])];
+  let boxes = '';
+  let was: Map<string, Spot> | null = null;
+  let moves: Animation[] = [];
+  $effect.pre(() => {
+    const now = JSON.stringify([...laid.panels]);
+    untrack(() => {
+      if (now === boxes) return;
+      boxes = now;
+      const glides = gliding.has(tab.id) && !background && !asleep && !reduced() && !tiles(tab).some((t) => modviewPlace.isIn(t.id));
+      was = glides ? new Map(cells().map((c) => [c.dataset.cell!, c.getBoundingClientRect()])) : null;
+    });
+  });
+  $effect(() => {
+    void laid;
+    // The same places again: what's under way goes on.
+    if (!was) return;
+    const from = was;
+    was = null;
+    for (const m of moves) m.cancel();
+    moves = [];
+    const all = cells().map((c) => ({ c, start: glideFrom(from.get(c.dataset.cell!), c.getBoundingClientRect()) }));
+    for (const { c, start } of all) {
+      if (start) moves.push(c.animate([{ transformOrigin: '0 0', transform: start }, { transformOrigin: '0 0', transform: 'none' }], { duration: BASE, easing: EASE }));
+    }
+    for (const d of root?.querySelectorAll(':scope > .divider') ?? []) moves.push(d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: BASE, easing: EASE }));
   });
 
   /** Drags a divider between columns, or between tiles in a column. */
@@ -203,6 +237,7 @@
         {@const aside = inTheatre && id !== theatre.tile}
         <div
           class="cell"
+          data-cell={id}
           class:aside
           style:left={px(r?.x ?? 0)}
           style:top={px(r?.y ?? 0)}

@@ -27,6 +27,7 @@ import { positionItems } from './barPosition';
 import { setBarSide } from './barSide';
 import { sortTabs } from './sortAct';
 import type { SortMode } from './tabSort';
+import { layoutEntry } from './arrange';
 import { audioFocus } from './audioFocus.svelte';
 import { takeSound } from './takeSound';
 import { dragged, layout } from './layout.svelte';
@@ -55,6 +56,7 @@ export function tabCtx(tab: Tab, targets: Tab[]): TabCtx {
   return {
     edit: one && !feed ? edit('Edit') : one && feed && list.length === 1 ? edit('Rename') : null,
     add: one && !feed ? { run: () => openAdd(tab.id) } : null,
+    arrange: one ? layoutEntry(tab) : null,
     together: one && !feed ? togetherAct(tab) : null,
     popOut: one && !feed ? { popped, run: () => (popped ? tabs.dock(tab.id) : tabs.popOut(tab)) } : null,
     held: one && tabs.held === tab.id ? { run: () => (tabs.held = null) } : null,

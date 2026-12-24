@@ -90,6 +90,9 @@ pub enum TabOp {
         columns: Vec<f32>,
         rows: Vec<Vec<f32>>,
     },
+    /// V118-84 A ready-made layout: the tab's tiles in these columns, rows even. Ignored if the
+    /// tiles aren't exactly the tab's (one was closed or added meanwhile).
+    Arrange { tab: String, columns: Vec<ArrangedColumn> },
     /// F4 A new tab showing a feed. Shows it.
     AddFeed {
         name: String,
@@ -132,6 +135,14 @@ pub enum TabOp {
     },
     /// Keeps the tabs, drops the group.
     Ungroup { group: String },
+}
+
+/// V118-84 A column of a ready-made layout: its width share and its tiles, top to bottom.
+#[derive(Clone, Debug, Deserialize, TS)]
+#[ts(export)]
+pub struct ArrangedColumn {
+    pub size: f32,
+    pub tiles: Vec<String>,
 }
 
 /// U3 Where a dragged tile lands on another one.
@@ -504,6 +515,11 @@ impl Tabs {
                 }
                 Ok(None)
             }
+            TabOp::Arrange { tab, columns } => {
+                let i = self.tab_index(&tab)?;
+                arrange(&mut self.tabs[i], columns);
+                Ok(None)
+            }
             TabOp::AddFeed { name, kind } => {
                 let kind = kind.unwrap_or_default();
                 let name = kind.label().map(str::to_owned).unwrap_or_else(|| name.trim().to_owned());
@@ -808,6 +824,27 @@ fn place_into(tab: &mut Tab, made: Vec<Tile>) {
         let Some(col) = tab.columns.iter_mut().min_by_key(|c| c.tiles.len()) else { return };
         let size = col.tiles.iter().map(|t| t.size).sum::<f32>() / col.tiles.len().max(1) as f32;
         col.tiles.push(Tile { size, ..tile });
+    }
+}
+
+/// V118-84 The same tiles, only their places and sizes change, so nothing restarts.
+fn arrange(tab: &mut Tab, columns: Vec<ArrangedColumn>) {
+    let mut want: Vec<&str> = columns.iter().flat_map(|c| &c.tiles).map(String::as_str).collect();
+    let mut have: Vec<&str> = tab.tiles().map(|t| t.id.as_str()).collect();
+    want.sort_unstable();
+    have.sort_unstable();
+    if want != have {
+        return;
+    }
+    let mut tiles: Vec<Tile> = std::mem::take(&mut tab.columns).into_iter().flat_map(|c| c.tiles).collect();
+    for ArrangedColumn { size, tiles: ids } in columns {
+        let mut column = Column { size, tiles: Vec::new() };
+        for id in ids {
+            let at = tiles.iter().position(|t| t.id == id).expect("compared above");
+            column.tiles.push(Tile { size: 1.0, ..tiles.swap_remove(at) });
+        }
+        // An empty one goes in `sanitize`.
+        tab.columns.push(column);
     }
 }
 

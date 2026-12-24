@@ -504,6 +504,8 @@ fn ops_parse_from_the_ui() {
     assert!(matches!(op, TabOp::Activate { tab: None }));
     let op: TabOp = serde_json::from_str(r#"{"op":"chatSide","tile":"x","side":"bottom"}"#).unwrap();
     assert!(matches!(op, TabOp::ChatSide { side: Some(ChatPosition::Bottom), .. }));
+    let op: TabOp = serde_json::from_str(r#"{"op":"arrange","tab":"t","columns":[{"size":3,"tiles":["x"]}]}"#).unwrap();
+    assert!(matches!(op, TabOp::Arrange { columns, .. } if columns[0].tiles == ["x"]));
 }
 
 #[test]
@@ -818,4 +820,68 @@ fn captions_belong_to_one_tile() {
     assert_eq!(t.tabs[1], before.tabs[1]);
     apply(&mut t, TabOp::Captions { tile: "a-1".into(), enabled: false, look: None });
     assert_eq!(t, before);
+}
+
+fn arrange_op(tab: &str, columns: &[(f32, &[&str])]) -> TabOp {
+    TabOp::Arrange {
+        tab: tab.into(),
+        columns: columns
+            .iter()
+            .map(|(size, tiles)| ArrangedColumn { size: *size, tiles: ids(tiles) })
+            .collect(),
+    }
+}
+
+#[test]
+fn a_layout_moves_every_tile_and_changes_nothing_else() {
+    let mut t = tabs(&["a"]);
+    let tab = add(&mut t, "host", None);
+    add_into(&mut t, &tab, &["b", "c", "d"]).unwrap();
+    let id = |t: &Tabs, login: &str| t.tab(&tab).unwrap().tiles().find(|x| x.channel.login == login).unwrap().id.clone();
+    let [h, b, c, d] = ["host", "b", "c", "d"].map(|l| id(&t, l));
+    let c_tile = c.clone();
+    apply(&mut t, TabOp::Sound { tile: c_tile, volume: 0.3, muted: false, boost: false });
+    apply(&mut t, TabOp::Activate { tab: Some("a".into()) });
+    let before: Vec<Tile> = t.tab(&tab).unwrap().tiles().cloned().collect();
+
+    apply(&mut t, arrange_op(&tab, &[(3.0, &[&c]), (1.0, &[&h, &b, &d])]));
+    let it = t.tab(&tab).unwrap();
+    assert_eq!(layout(it), [vec!["c"], vec!["host", "b", "d"]]);
+    assert!((it.columns[0].size / it.columns[1].size - 3.0).abs() < 1e-4);
+    for tile in it.tiles() {
+        let was = before.iter().find(|x| x.id == tile.id).expect("ids stay");
+        assert_eq!((tile.volume, tile.muted, &tile.channel.id, tile.show), (was.volume, was.muted, &was.channel.id, was.show));
+        assert!((tile.size - 1.0).abs() < 1e-4, "even rows");
+    }
+    assert_eq!(t.active.as_deref(), Some("a"), "the tab on screen stays");
+
+    // Another pick undoes it.
+    apply(&mut t, arrange_op(&tab, &[(1.0, &[&h, &c]), (1.0, &[&b, &d])]));
+    assert_eq!(layout(t.tab(&tab).unwrap()), [vec!["host", "c"], vec!["b", "d"]]);
+}
+
+#[test]
+fn a_layout_for_other_tiles_is_ignored() {
+    let mut t = tabs(&["a"]);
+    let tab = add(&mut t, "host", None);
+    add_into(&mut t, &tab, &["b"]).unwrap();
+    let all: Vec<String> = t.tab(&tab).unwrap().tiles().map(|x| x.id.clone()).collect();
+    let [h, b] = [all[0].as_str(), all[1].as_str()];
+    let cases: [&[(f32, &[&str])]; 5] = [
+        &[],
+        &[(1.0, &[h])],
+        &[(1.0, &[h, h])],
+        &[(1.0, &[h, b]), (1.0, &[b])],
+        &[(1.0, &[h, "a-1"])],
+    ];
+    for bad in cases {
+        apply(&mut t, arrange_op(&tab, bad));
+        assert_eq!(layout(t.tab(&tab).unwrap()), [vec!["host"], vec!["b"]], "{bad:?}");
+    }
+    // Sizes that make no sense are repaired, an empty column goes.
+    apply(&mut t, arrange_op(&tab, &[(f32::NAN, &[b]), (1.0, &[]), (1.0, &[h])]));
+    let it = t.tab(&tab).unwrap();
+    assert_eq!(layout(it), [vec!["b"], vec!["host"]]);
+    assert!(it.columns.iter().all(|c| c.size.is_finite() && c.size > 0.0));
+    assert_eq!(t.apply(arrange_op("nope", &[]), &mut counter()), Err(GONE_TAB));
 }

@@ -4,6 +4,7 @@
   import { imgDecoding } from '../../lib/platform';
   import EmojiText from '../../components/EmojiText.svelte';
   import Avatar from '../../components/Avatar.svelte';
+  import Icon from '../../components/Icon.svelte';
   import { openMenu } from '../../components/menu.svelte';
   import type { ChannelCard } from '../../ipc/bindings/ChannelCard';
   import type { ContentLabel } from '../../ipc/bindings/ContentLabel';
@@ -14,7 +15,7 @@
   import { labelChip } from './labels';
   import { nowMinute } from '../../lib/clock.svelte';
   import { preview, uptimeShort } from './lists';
-  import { type Nav, picked } from './open.svelte';
+  import { type Nav, picked, PICKED_WORD } from './open.svelte';
   import QuickOpen from './QuickOpen.svelte';
   import { keys, warm } from './quickKeys.svelte';
   import { whoName, whoText } from '../../lib/who.svelte';
@@ -37,21 +38,30 @@
 
   const stream = $derived(card.stream!);
   const click = $derived(cardClick(nav, card));
+  const isPicked = $derived(picked.has(card.id));
   const started = $derived(Date.parse(stream.startedAt));
   // V115-H2 The quick buttons are built on first hover or focus (or while the keyboard is in use).
   let hot = $state(false);
 </script>
 
-<div class="card" class:picked={picked.has(card.id)} use:warm={() => (hot = true)}>
+<div class="card" class:picked={isPicked} use:warm={() => (hot = true)}>
   <button
     class="pic"
-    aria-label="Open {whoText(card.login, card.name)}"
+    aria-label={isPicked ? `Remove ${whoText(card.login, card.name)} from multi-view` : `Open ${whoText(card.login, card.name)}`}
     onclick={click.onclick}
     onauxclick={click.onauxclick}
     onmousedown={click.onmousedown}
     oncontextmenu={(e) => (e.preventDefault(), openMenu(e, cardMenu(nav, card)))}
   >
     <img src={preview(card.login, 440, 248, nowMinute())} alt="" loading="lazy" decoding={imgDecoding()} />
+    {#if isPicked}
+      <!-- V118-83 A quiet placeholder; a click takes it out again. -->
+      <span class="queued">
+        <span class="queued-name">{whoName(card.login, card.name)}</span>
+        <span class="queued-word">{PICKED_WORD}</span>
+        <span class="queued-undo"><Icon name="undo" size={13} />Undo</span>
+      </span>
+    {/if}
     {#if stream.rerun || chip}
       <span class="badges">
         {#if stream.rerun}<span class="tag rerun">Rerun</span>{/if}
@@ -61,7 +71,7 @@
     <span class="tag viewers">{formatShort(stream.viewers)} {stream.viewers === 1 ? 'viewer' : 'viewers'}</span>
     {#if started}<span class="tag uptime">{uptimeShort(stream.startedAt, nowMinute())}</span>{/if}
   </button>
-  <div class="quick">{#if hot || keys.on}<QuickOpen channel={card} {nav} />{/if}</div>
+  <div class="quick">{#if (hot || keys.on) && !isPicked}<QuickOpen channel={card} {nav} />{/if}</div>
   <div class="info">
     <Avatar src={card.avatar} name={card.name} size={32} />
     <div class="text">
@@ -104,17 +114,65 @@
     border-radius: var(--r-surface);
     overflow: hidden;
   }
-  .picked .pic {
-    outline: 2px solid var(--accent-line);
-    outline-offset: 2px;
+  /* V118-83 Picked is a fill: the picture steps back behind the accent tint. */
+  .queued {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px;
+    background: var(--accent-dim);
+    color: var(--text);
+    animation: queued var(--fast) ease-out;
+  }
+  @keyframes queued {
+    from {
+      opacity: 0;
+    }
+  }
+  .queued-name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .queued-word {
+    font-size: 0.8rem;
+  }
+  .queued-undo {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
+    padding: 3px 8px;
+    background: var(--elevated);
+    border-radius: var(--r-control);
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .pic:hover .queued-undo {
+    background: var(--surface-hover);
+  }
+  .picked img {
+    opacity: 0.18;
+  }
+  .picked .tag {
+    opacity: 0;
   }
   img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform var(--base) var(--ease);
+    transition:
+      transform var(--base) var(--ease),
+      opacity var(--fast);
   }
-  .pic:hover img {
+  .card:not(.picked) .pic:hover img {
     transform: scale(1.03);
   }
   .tag {
@@ -125,6 +183,7 @@
     color: var(--on-video);
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
+    transition: opacity var(--fast);
   }
   /* V114-28 Top left: a Rerun mark and the Mature chip side by side. */
   .badges {

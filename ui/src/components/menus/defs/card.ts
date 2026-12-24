@@ -38,7 +38,7 @@ export const CARD_DEF: MenuDef<CardCtx> = {
           : { label: 'Favorite', icon: 'star', note: 'Keeps it on top of home', run: c.act.favorite },
       { renamable: false },
     ),
-    row('pick', 'Pick to watch side by side', 'columns', (c) => ({ label: c.picked ? 'Unpick' : 'Pick to watch side by side', icon: 'columns', hint: 'Ctrl+click', run: c.act.pick }), {
+    row('pick', 'Add to multi-view', 'columns', (c) => ({ label: c.picked ? 'Remove from multi-view' : 'Add to multi-view', icon: 'columns', hint: 'Ctrl+click', run: c.act.pick }), {
       renamable: false,
     }),
     // Palette only (3e).

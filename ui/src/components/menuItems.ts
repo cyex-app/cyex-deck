@@ -12,6 +12,12 @@
 import type { Lock } from '../lib/gate';
 import type { IconName } from './icons';
 
+/** V118-84 A column of a drawn tab layout: its width share and how many tiles it holds. */
+export interface ArtColumn {
+  size: number;
+  rows: number;
+}
+
 export interface MenuItem {
   /** V110-U69 A stable name for the layout registry (menus/); the menu itself never reads it. */
   id?: string;
@@ -21,6 +27,8 @@ export interface MenuItem {
   swatch?: string;
   /** A picture instead of an icon, e.g. an account. */
   avatar?: string;
+  /** V118-84 A small drawing instead of an icon: a tab layout's columns. The picked row is filled. */
+  art?: ArtColumn[];
   /** A shortcut, or the value a submenu has now. */
   hint?: string;
   /** V107-R1 A small dim word right after the label, e.g. "default" on an account. */
@@ -81,7 +89,7 @@ const MAX_HINT = 14;
 export function menuProblems(list: MenuEntry[]): string[] {
   const problems: string[] = [];
   const items = list.filter((e): e is MenuItem => e !== 'separator');
-  const pictured = items.filter((e) => e.icon || e.swatch || e.avatar).length;
+  const pictured = items.filter((e) => e.icon || e.swatch || e.avatar || e.art).length;
   if (pictured && pictured !== items.length) problems.push('icons on some items only');
   list.forEach((e, i) => {
     if (e === 'separator') {

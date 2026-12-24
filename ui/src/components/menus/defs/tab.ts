@@ -10,6 +10,8 @@ export interface TabCtx {
   /** Edit (a channel tab) or Rename (a feed tab); `null` for several tabs or a tab with several tiles (feed). */
   edit: (Act & { label: string; hint?: string }) | null;
   add: Act | null;
+  /** V118-84 The Layout submenu, with two channels or more. */
+  arrange: MenuEntry | null;
   /** V113-15 The tab's stream is in a Stream Together session with channels not in the tab. */
   together: Act | null;
   /** Pop out tab / Bring back. */
@@ -64,6 +66,7 @@ export const TAB_DEF: MenuDef<TabCtx> = {
   items: [
     row('edit', 'Edit', 'pencil', (c) => (c.edit ? { label: c.edit.label, icon: 'pencil', hint: c.edit.hint, run: c.edit.run } : null), { renamable: false }),
     row('add', 'Add a channel here', 'columns', (c) => (c.add ? { label: 'Add a channel here', icon: 'columns', run: c.add.run } : null)),
+    row('arrange', 'Layout', 'grid', (c) => c.arrange, { when: 'several channels' }),
     row('together', 'Watch all streams', 'users', (c) => (c.together ? { label: 'Watch all streams', icon: 'users', run: c.together.run } : null), {
       when: 'streaming together',
     }),
@@ -114,6 +117,7 @@ export const TAB_DEF: MenuDef<TabCtx> = {
   defaults: [
     item('edit'),
     item('add'),
+    item('arrange'),
     item('together'),
     item('popOut'),
     item('muteStream'),
@@ -139,6 +143,7 @@ export function tabSample(who: Who): TabCtx {
   return {
     edit: { label: 'Edit', hint: 'Double-click', run: noop },
     add: act,
+    arrange: { label: 'Layout', icon: 'grid', items: [{ label: 'Grid', icon: 'grid', run: noop }, { label: 'One large', icon: 'columns', run: noop }] },
     together: act,
     popOut: { popped: false, run: noop },
     held: a ? act : null,

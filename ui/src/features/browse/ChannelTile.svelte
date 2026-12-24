@@ -7,7 +7,7 @@
   import { formatDate } from '../../lib/format';
   import { cardClick, cardMenu } from './cardMenu';
   import { since } from './lists';
-  import { type Nav, picked } from './open.svelte';
+  import { type Nav, picked, PICKED_WORD } from './open.svelte';
   import QuickOpen from './QuickOpen.svelte';
   import { keys, warm } from './quickKeys.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
@@ -17,15 +17,17 @@
   let { card, nav, next = '' }: { card: ChannelCard; nav: Nav; next?: string } = $props();
 
   const click = $derived(cardClick(nav, card));
+  const isPicked = $derived(picked.has(card.id));
   const last = $derived(since(card.lastLive, nowMinute()));
   const sub = $derived([card.lastGame, card.lastTitle].filter(Boolean).join(' · '));
   // V115-H2 The quick buttons are built on first hover or focus (or while the keyboard is in use).
   let hot = $state(false);
 </script>
 
-<div class="tile" class:picked={picked.has(card.id)} use:warm={() => (hot = true)}>
+<div class="tile" class:picked={isPicked} use:warm={() => (hot = true)}>
   <button
     class="body"
+    aria-label={isPicked ? `Remove ${whoText(card.login, card.name)} from multi-view` : undefined}
     onclick={click.onclick}
     onauxclick={click.onauxclick}
     onmousedown={click.onmousedown}
@@ -33,13 +35,13 @@
   >
     <Avatar src={card.avatar} name={card.name} size={52} />
     <span class="name" title={whoText(card.login, card.name)}>{whoName(card.login, card.name)}</span>
-    <span class="last" use:tooltip={{ label: card.lastLive ? formatDate(new Date(card.lastLive)) : '', when: () => !!card.lastLive }}>
+    {#if isPicked}<span class="word">{PICKED_WORD}</span>{:else}<span class="last" use:tooltip={{ label: card.lastLive ? formatDate(new Date(card.lastLive)) : '', when: () => !!card.lastLive }}>
       {last ? `Live ${last}` : 'Not live lately'}
-    </span>
+    </span>{/if}
     {#if sub}<span class="sub" use:tooltip={{ label: sub }}>{sub}</span>{/if}
     {#if next}<span class="next">{next}</span>{/if}
   </button>
-  <div class="quick">{#if hot || keys.on}<QuickOpen channel={card} {nav} flat />{/if}</div>
+  <div class="quick">{#if (hot || keys.on) && !isPicked}<QuickOpen channel={card} {nav} flat />{/if}</div>
 </div>
 
 <style>
@@ -51,13 +53,26 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--r-surface);
+    transition: background var(--fast);
   }
   .tile:hover {
     background: var(--surface-hover);
   }
-  .picked {
-    outline: 2px solid var(--accent-line);
-    outline-offset: 1px;
+  /* V118-83 Picked is a fill, the rest steps back. */
+  .tile.picked {
+    background: var(--accent-dim);
+  }
+  .picked :global(.avatar) {
+    opacity: 0.4;
+  }
+  .word {
+    color: var(--accent-text);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .picked .sub,
+  .picked .next {
+    color: var(--muted);
   }
   .body {
     display: flex;

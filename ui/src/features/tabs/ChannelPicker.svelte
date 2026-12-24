@@ -32,9 +32,12 @@
     float?: boolean;
     /** V116-23 What the floating boxes keep clear of: the field's whole row (field and Add button). */
     row?: HTMLElement;
+    /** V118-83 Several in one go: Enter or a click hands a channel over and empties the field for
+     *  the next one; Enter in the empty field is done. */
+    several?: { add: (c: ChannelInfo) => void; done: () => void };
   }
 
-  let { text = $bindable(), picked = $bindable(), onsubmit, float = false, row }: Props = $props();
+  let { text = $bindable(), picked = $bindable(), onsubmit, float = false, row, several }: Props = $props();
   /** The field's width, which the suggestions take. */
   let fieldW = $state(0);
 
@@ -163,9 +166,17 @@
     }
   }
 
+  function hand(c: ChannelInfo) {
+    several!.add(c);
+    text = '';
+    asked = ''; // an answer still on its way is for the old text
+    field?.focus();
+  }
+
   async function onkeydown(e: KeyboardEvent) {
     if (enterKey(e)) {
       e.preventDefault();
+      if (several && !text.trim()) return void (e.repeat || several.done());
       // V108-F12 (S3-01) Enter acts on what's typed now: an older list never counts, so flush the lookup first.
       let t = enterTarget(text, asked, status, results, picked);
       if (t === 'wait') {
@@ -181,6 +192,7 @@
         return;
       }
       if (t && t !== 'wait') {
+        if (several) return hand(t);
         picked = t;
         onsubmit();
       }
@@ -239,7 +251,7 @@
 {:else if status === 'error'}
   <p class="note bad">{error}</p>
 {:else if status === 'done' && !results.length}
-  <p class="note bad">{manyNames(text) ? 'One channel at a time.' : 'No channel by that name or id.'}</p>
+  <p class="note bad">{manyNames(text) ? (several ? 'One name at a time, Enter after each.' : 'One channel at a time.') : 'No channel by that name or id.'}</p>
 {:else if shown.length}
   {#if refused}<p class="note bad">No channel called that. Pick one below.</p>
   {:else if shown.length > 1}<p class="note">Pick one. Best match first.</p>{/if}
@@ -251,7 +263,7 @@
         class:on={picked?.id === c.id}
         role="radio"
         aria-checked={picked?.id === c.id}
-        onclick={() => ((picked = c), (arrowed = true), (refused = false))}
+        onclick={() => (several ? hand(c) : ((picked = c), (arrowed = true), (refused = false)))}
       >
         <Avatar src={c.avatar} name={c.name} size={32} />
         <span class="who">
@@ -377,7 +389,7 @@
     border-color: var(--border-strong);
   }
   .result.on {
-    border-color: var(--accent-border);
+    background: var(--accent-dim);
   }
   .who {
     flex: 1;

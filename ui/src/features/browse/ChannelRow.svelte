@@ -10,17 +10,18 @@
   import { cardClick, cardMenu } from './cardMenu';
   import { uptime } from '../player/time';
   import { since } from './lists';
-  import { type Nav, picked } from './open.svelte';
+  import { type Nav, picked, PICKED_WORD } from './open.svelte';
   import { peekAt, unpeek, unpeekFrom } from './peeking.svelte';
   import QuickOpen from './QuickOpen.svelte';
   import { keys, warm } from './quickKeys.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
-  import { whoName } from '../../lib/who.svelte';
+  import { whoName, whoText } from '../../lib/who.svelte';
 
   /** V108-N03 "next: 2026/10/30 20:00", when the channel has a stream planned. */
   let { card, nav, next = '' }: { card: ChannelCard; nav: Nav; next?: string } = $props();
 
   const click = $derived(cardClick(nav, card));
+  const isPicked = $derived(picked.has(card.id));
   const stream = $derived(card.stream);
   const last = $derived(since(card.lastLive, nowMinute()));
   // "Live 2 days ago · Just Chatting · title"; the full title rides in the tooltip.
@@ -31,10 +32,11 @@
   const offlineTip = $derived([card.lastLive ? formatDate(new Date(card.lastLive)) : '', next, card.lastGame, card.lastTitle].filter(Boolean).join(' · '));
 </script>
 
-<div class="row" class:picked={picked.has(card.id)} use:warm={() => (hot = true)}>
+<div class="row" class:picked={isPicked} use:warm={() => (hot = true)}>
   <button
     use:ownPeek
     class="main"
+    aria-label={isPicked ? `Remove ${whoText(card.login, card.name)} from multi-view` : undefined}
     class:live={!!stream}
     onclick={(e) => (unpeek(), click.onclick(e))}
     onauxclick={click.onauxclick}
@@ -50,14 +52,16 @@
     <span class="name">{whoName(card.login, card.name)}</span>
     {#if stream}
       <span class="game">{stream.game?.name ?? ''}</span>
-      <span class="title"><EmojiText text={stream.title} /></span>
+      <span class="title" class:word={isPicked}>{#if isPicked}{PICKED_WORD}{:else}<EmojiText text={stream.title} />{/if}</span>
       <span class="num">{formatNumber(stream.viewers)}</span>
       <span class="num dim">{uptime(stream.startedAt, nowMinute())}</span>
+    {:else if isPicked}
+      <span class="title word">{PICKED_WORD}</span>
     {:else}
       <span class="title dim" use:tooltip={{ label: offlineTip, when: () => !!offlineTip }}>{offline}</span>
     {/if}
   </button>
-  <div class="quick">{#if hot || keys.on}<QuickOpen channel={card} {nav} flat />{/if}</div>
+  <div class="quick">{#if (hot || keys.on) && !isPicked}<QuickOpen channel={card} {nav} flat />{/if}</div>
 </div>
 
 <style>
@@ -66,12 +70,17 @@
     display: flex;
     align-items: center;
     border-radius: var(--r-inner-3);
+    transition: background var(--fast);
   }
   .row:hover {
     background: var(--row-hover);
   }
-  .picked {
+  /* V118-83 Picked stays filled under the pointer; the rest steps back. */
+  .row.picked {
     background: var(--accent-dim);
+  }
+  .picked :global(.avatar) {
+    opacity: 0.4;
   }
   .main {
     flex: 1;
@@ -124,6 +133,13 @@
   .game,
   .title {
     font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .title.word {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .picked .dim {
     color: var(--muted);
   }
   .num {

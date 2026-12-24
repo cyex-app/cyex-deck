@@ -1,11 +1,15 @@
 // Opening channels from home and discover (1.6): their tab if one shows only them, else a
 // new tab. H3 picks several and opens them side by side. H2 favorites live in settings.
 
+import type { Tab } from '../../ipc/bindings/Tab';
 import type { TabChannel } from '../../ipc/bindings/TabChannel';
 import type { TileShow } from '../../ipc/bindings/TileShow';
 import { settings } from '../../lib/settings.svelte';
 import { toast } from '../../lib/toast.svelte';
-import { tabs, tiles } from '../tabs/tabs.svelte';
+import { addChannels, arrange } from '../tabs/arrange';
+import { defaultLayout, keptLayout, type MultiLayout, newcomers, offered } from '../tabs/multiLayout';
+import { label, streamIds, tabs, tiles } from '../tabs/tabs.svelte';
+import { fits, MAX_PICKED, roomText, toggled } from './picks';
 
 /** 1.6 The three quick options. */
 export type Layout = 'stream' | 'both' | 'chat';
@@ -21,9 +25,6 @@ export const LAYOUT_LABELS: Record<Layout, string> = {
   both: 'Stream and chat',
   chat: 'Chat',
 };
-
-/** H3 Same cap as Rust's `MAX_MULTI`: a 3 by 3 grid. */
-export const MAX_PICKED = 9;
 
 export interface Channel {
   id: string;
@@ -92,22 +93,69 @@ async function openOnce(nav: Nav, c: Channel, how: OpenHow): Promise<void> {
   } else nav.show(id);
 }
 
+/** V118-83 What a picked card, tile and row say. */
+export const PICKED_WORD = 'In multi-view';
+
 /** H3 Channels picked with Ctrl+click, across home and discover. */
 class Picked {
   list = $state<Channel[]>([]);
+  /** V118-83 The open tab they go into; `null`: a new one. */
+  private into = $state<string | null>(null);
+  /** V118-84 The layout picked in the bar. */
+  private choice = $state<MultiLayout | null>(null);
+
+  /** The open tab they go into, while it's there. */
+  get target(): Tab | null {
+    return tabs.tab(this.into) ?? null;
+  }
+
+  /** How many channels the tab will show. */
+  get count(): number {
+    const t = this.target;
+    return t ? tiles(t).length + newcomers(this.list, tiles(t)).length : this.list.length;
+  }
+
+  /** The layout they open in: the one picked here, else the open tab's own, else the usual one. */
+  get layout(): MultiLayout | null {
+    const n = this.count;
+    if (n < 2) return null;
+    if (this.choice && offered(n).includes(this.choice)) return this.choice;
+    return (this.target && keptLayout(this.target.columns)) ?? defaultLayout(n);
+  }
+
+  setTarget(tab: string | null): void {
+    this.into = tab;
+  }
+
+  setLayout(l: MultiLayout): void {
+    this.choice = l;
+  }
+
+  /** Open tabs with a stream, and whether the picked channels still fit. */
+  targets(): { tab: Tab; fits: boolean; room: string }[] {
+    return tabs.list
+      .filter((t) => streamIds(t).length)
+      .map((tab) => {
+        const there = tiles(tab);
+        return { tab, fits: fits(there.length, newcomers(this.list, there).length), room: roomText(there.length) };
+      });
+  }
 
   has(id: string): boolean {
     return this.list.some((c) => c.id === id);
   }
 
   toggle(c: Channel): void {
-    if (this.has(c.id)) this.list = this.list.filter((x) => x.id !== c.id);
-    else if (this.list.length >= MAX_PICKED) toast.info(`${MAX_PICKED} at most, side by side.`);
-    else this.list = [...this.list, plain(c)];
+    const next = toggled(this.list, plain(c));
+    if (!next) toast.info(`Multi-view takes ${MAX_PICKED} channels at most.`);
+    else if (next.length) this.list = next;
+    else this.clear();
   }
 
   clear(): void {
     this.list = [];
+    this.into = null;
+    this.choice = null;
   }
 
   private opening = false;
@@ -115,10 +163,23 @@ class Picked {
   async open(nav: Nav, layout: Layout): Promise<void> {
     const channels = this.list.map(plain);
     if (!channels.length || this.opening) return;
+    const into = this.target;
+    const there = into ? tiles(into) : [];
+    const fresh = newcomers(channels, there);
+    if (into && !fits(there.length, fresh.length)) return void toast.info(`${label(into)}: ${roomText(there.length)}`);
     this.opening = true;
     let id: string | null;
     try {
-      id = await tabs.apply({ op: 'addMany', channels, show: LAYOUTS[layout], account: nav.account() });
+      const picked = this.choice && this.layout === this.choice ? this.choice : null;
+      if (into) {
+        // All of them there already: only the layout.
+        if (!fresh.length && picked) await arrange(into, picked);
+        id = !fresh.length || (await addChannels(into, fresh, LAYOUTS[layout], nav.account(), picked)) ? into.id : null;
+      } else {
+        id = await tabs.apply({ op: 'addMany', channels, show: LAYOUTS[layout], account: nav.account() });
+        const made = tabs.tab(id);
+        if (made && picked && picked !== defaultLayout(channels.length)) await arrange(made, picked);
+      }
     } finally {
       this.opening = false;
     }

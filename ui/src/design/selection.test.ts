@@ -43,3 +43,12 @@ test('nothing picked is marked with a bar, an edge or an underline', () => {
   }
   assert.deepEqual(found, []);
 });
+
+test('V118-83 a channel picked for multi-view is filled, never outlined', () => {
+  for (const f of ['StreamCard', 'ChannelTile', 'ChannelRow']) {
+    const text = readFileSync(join('ui/src/features/browse', `${f}.svelte`), 'utf8');
+    const picked = [...text.matchAll(/([^{};]*\.picked[^{};]*)\{([^{}]*)\}/g)].map((m) => m[2]).join('\n');
+    assert.ok(picked, f);
+    assert.doesNotMatch(picked, /outline|border|box-shadow/, f);
+  }
+});

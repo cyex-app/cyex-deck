@@ -3,10 +3,12 @@
      existing tab (U3), or a feed tab (F4), and can put the channel in the miner (1.34). -->
 <script lang="ts">
   import { orToast } from '../../lib/orToast';
+  import Avatar from '../../components/Avatar.svelte';
   import Button from '../../components/Button.svelte';
   import Checkbox from '../../components/Checkbox.svelte';
   import Dialog from '../../components/Dialog.svelte';
   import type { ChannelInfo } from '../../ipc/bindings/ChannelInfo';
+  import type { Tab } from '../../ipc/bindings/Tab';
   import type { TileShow } from '../../ipc/bindings/TileShow';
   import { minerIpc } from '../../ipc/miner';
   import { errorText } from '../../lib/errors';
@@ -19,6 +21,11 @@
   import ChannelPicker from './ChannelPicker.svelte';
   import { closeTabDialog, type TabDialogMode } from './dialog.svelte';
   import ShowPicker from './ShowPicker.svelte';
+  import { addChannels, keeper } from './arrange';
+  import { addedList, tooMany } from './addSeveral';
+  import IconButton from '../../components/IconButton.svelte';
+  import { whoName } from '../../lib/who.svelte';
+  import { newcomers } from './multiLayout';
   import { label, tabs, tiles } from './tabs.svelte';
 
   interface Props {
@@ -51,6 +58,18 @@
   let anon = $state(tile ? tile.account === null : fallbackAccount === null);
   let alias = $state(editing ? (tab?.alias ?? '') : '');
   let busy = $state(false);
+  /** V118-83 Into an open tab: the channels taken so far, on top of the one in the field. */
+  let taken = $state<ChannelInfo[]>([]);
+  const all = $derived(addedList(taken, picked));
+  /** With several, ones already in the tab are left out and the tab's limit counts. */
+  const there = $derived(into && all.length > 1 ? all.filter((c) => !newcomers([c], tab ? tiles(tab) : []).length) : []);
+  const over = $derived(into && tab ? tooMany(tiles(tab).length, all.length, there.length) : '');
+  const several = into
+    ? {
+        add: (c: ChannelInfo) => (taken = addedList(taken, c)),
+        done: () => void submit(),
+      }
+    : undefined;
   /** F4 Making a feed tab instead of a channel tab. */
   let feedMode = $state(false);
   let feedKind = $state<FeedChoice>('mentions');
@@ -69,7 +88,7 @@
 
   /** Renaming a feed tab: only its name. */
   const renamingFeed = !!editing && !!tile?.feed;
-  const title = renamingFeed ? 'Rename feed' : editing ? 'Edit tab' : into ? `Add a channel to ${tab ? label(tab) : 'this tab'}` : 'Add a tab';
+  const title = renamingFeed ? 'Rename feed' : editing ? 'Edit tab' : into ? `Add channels to ${tab ? label(tab) : 'this tab'}` : 'Add a tab';
   const named = !into;
 
   /** Another tab that already shows this channel. v1.07 t1 Not while editing a tile that keeps
@@ -90,7 +109,8 @@
       ? !busy
       : feedMode
         ? !haveFeed && !busy && (feedKind !== 'custom' || !!feedName.trim())
-        : !!picked && (show.player || show.chat) && !busy,
+        
+        : (into ? all.length > 0 && !over && there.length < all.length : !!picked) && (show.player || show.chat) && !busy,
   );
 
   /** V110-N12 A tab added with Enter: focus goes to its chat box, not back to the + button (a ring there). */
@@ -110,6 +130,9 @@
   async function submit() {
     if (renamingFeed && tab) return void renameFeed(tab.id, tab.alias);
     if (feedMode) return void addFeed();
+    if (into && tab && ready && all.length > 1) return void addSeveral(tab);
+    // One taken from the list counts like one in the field.
+    if (into && !picked && all.length) picked = all[0];
     if (!ready || !picked) return;
     busy = true;
     const channel = { id: picked.id, login: picked.login, name: picked.name };
@@ -127,8 +150,10 @@
         void settings.patch('miner', { channels: settings.v.miner.channels.filter((c) => c.id !== tile.channel.id) });
       }
     } else {
+      const keep = into && tab ? keeper(tab) : null;
       const id = await tabs.apply({ op: 'add', channel, show, account: who, alias: name, into: into ?? null });
       if (id) {
+        await keep?.();
         onopen(id);
         added = true;
         if (show.chat) focusChat(channel.login);
@@ -137,6 +162,19 @@
     if (mine) orToast(minerIpc.add(channel), 'add it to the miner');
     busy = false;
     closeTabDialog();
+  }
+
+  /** V118-83 Several channels into the open tab, in one go. */
+  async function addSeveral(to: Tab) {
+    busy = true;
+    const channels = all.map((c) => ({ id: c.id, login: c.login, name: c.name }));
+    const added = await addChannels(to, channels, { ...show }, anon ? null : (account ?? fallbackAccount));
+    if (added) {
+      onopen(to.id);
+      if (mine) for (const c of channels) if (!settings.v.miner.channels.some((x) => x.id === c.id)) orToast(minerIpc.add(c), 'add it to the miner');
+    }
+    busy = false;
+    if (added) closeTabDialog();
   }
 
   async function renameFeed(id: string, was: string | null) {
@@ -200,8 +238,21 @@
   {:else}
     <div class="form">
       <section>
-        <span class="label">Channel</span>
-        <ChannelPicker bind:text bind:picked onsubmit={submit} />
+        <span class="label">{into ? 'Channels' : 'Channel'}</span>
+        {#if taken.length}
+          <ul class="taken" aria-label="Channels to add">
+            {#each taken as c (c.id)}
+              <li>
+                <Avatar src={c.avatar} name={c.name} size={20} />
+                <span class="who">{whoName(c.login, c.name)}</span>
+                <IconButton icon="x" label="Remove {whoName(c.login, c.name)}" size={13} onclick={() => (taken = taken.filter((x) => x.id !== c.id))} />
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <ChannelPicker bind:text bind:picked onsubmit={submit} {several} />
+        {#if over}<p class="note">{over}</p>{/if}
+        {#if there.length}<p class="note">Already in this tab: {there.map((c) => whoName(c.login, c.name)).join(', ')}.</p>{/if}
         {#if existing}
           <p class="note">
             Already open in {label(existing)}.
@@ -252,7 +303,7 @@
   {#snippet footer()}
     <Button variant="ghost" onclick={closeTabDialog}>Cancel</Button>
     <Button variant="primary" disabled={!ready} onclick={submit}>
-      {editing ? 'Save' : into ? 'Add channel' : feedMode ? 'Add feed' : 'Add tab'}
+      {editing ? 'Save' : into ? (all.length > 1 ? `Add ${all.length - there.length} ${all.length - there.length === 1 ? 'channel' : 'channels'}` : 'Add channel') : feedMode ? 'Add feed' : 'Add tab'}
     </Button>
   {/snippet}
 </Dialog>
@@ -270,6 +321,31 @@
   }
   .field {
     width: 100%;
+  }
+  .taken {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .taken li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 2px 2px 2px 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-control);
+    font-size: 0.82rem;
+  }
+  .who {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .note {
     margin: 2px 0 0;

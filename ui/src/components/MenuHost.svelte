@@ -16,6 +16,7 @@
   import ConfirmCallout from './ConfirmCallout.svelte';
   import GateFlag from './GateFlag.svelte';
   import Icon from './Icon.svelte';
+  import LayoutArt from './LayoutArt.svelte';
   import './menu.css';
   import { back, closeMenu, menu, menuDisarm, menuHold, menuMoveTo, menuOpener, menuOwns, pick, showSub, trim, type MenuItem } from './menu.svelte';
   import { menuMoveTarget } from './menus/keys.ts';
@@ -325,6 +326,7 @@
             <button
               class="cx-item"
               class:danger={entry.danger}
+              class:drawn={!!entry.art}
               class:locked={!!entry.lock}
               class:armed={menu.armed === entry}
               class:open={isOpen}
@@ -344,6 +346,7 @@
               {#if entry.stay}<span class="cx-box" class:on={entry.checked}>{#if entry.checked}<Icon name="check" size={12} />{/if}</span>
               {:else if entry.swatch}<span class="cx-swatch" style:background={entry.swatch}></span>
               {:else if entry.avatar !== undefined}<Avatar src={entry.avatar} name={entry.label} size={18} />
+              {:else if entry.art}<LayoutArt columns={entry.art} />
               {:else if entry.icon}<Icon name={entry.icon} size={14} />
               {:else}<span class="cx-blank"></span>{/if}
               <span class="cx-text">{entry.label}{#if entry.tag}<span class="cx-tag">{entry.tag}</span>{/if}</span>

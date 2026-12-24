@@ -41,6 +41,23 @@
 .cx-item.open {
   background: var(--surface-hover);
 }
+/* V118-84 A row with a drawing (tab layouts): the one that is on is filled. */
+.cx-item.drawn {
+  height: 34px;
+}
+.cx-item.drawn[aria-checked='true'],
+.cx-item.drawn[aria-checked='true']:hover:not(:disabled) {
+  background: var(--accent-dim);
+  color: var(--accent-text);
+}
+@media (forced-colors: active) {
+  .cx-item.drawn[aria-checked='true'],
+  .cx-item.drawn[aria-checked='true']:hover:not(:disabled) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
 /* Instant press feedback: no wait, no easing. */
 .cx-item:active:not(:disabled) {
   background: color-mix(in srgb, var(--text) 10%, var(--surface-hover));
