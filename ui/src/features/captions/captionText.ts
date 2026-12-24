@@ -52,6 +52,8 @@ export const t = {
   licences:'Licenses', noText:'Couldn’t open that text.', licencesTitle:'Caption licenses', by:'by', sourcePage:'Source', changed:'Modified:',
   licencesLead:'Captions run on your PC with these models and tools. Their authors don’t endorse this app or the changes, and give no warranty.',
 };
+/** V118-65 What to expect of a language that isn't good yet. */
+export const caveat = (tag?: string) => tag === 'fr' ? 'French is rough: it misses many words when people talk fast.' : '';
 let names: Intl.DisplayNames | undefined;
 export function language(tag: string) {
   if (tag === 'auto') return t.auto;

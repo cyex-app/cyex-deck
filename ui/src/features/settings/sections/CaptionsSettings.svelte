@@ -6,7 +6,7 @@
   import NumberField from '../../../components/NumberField.svelte';
   import { formatBytes } from '../../../lib/format';
   import { tooltip } from '../../../components/tooltip.svelte';
-  import { t, language } from '../../captions/captionText';
+  import { caveat, t, language } from '../../captions/captionText';
   import { boxChange, boxes, boxOf, defaults, type Box, type Look } from '../../captions/look';
   import { options } from '../../captions/menuModel';
   import type { CaptionCapabilities } from '../../captions/contract';
@@ -54,7 +54,7 @@
   </Row>
 {/if}
 {#if offered.language}
-  <Row label={t.spoken}>
+  <Row label={t.spoken} hint={caveat(look.spoken) || undefined}>
     <Select width="200px" label={t.spoken} options={['auto',...caps.languages].map(value=>({value,label:language(value)}))}
       value={look.spoken} onchange={spoken=>onchange({spoken})}/>
   </Row>

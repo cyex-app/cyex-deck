@@ -7,7 +7,7 @@
   import { toast } from '../../lib/toast.svelte';
   import type { CaptionsUI } from './captions.svelte';
   import CaptionProgress from './CaptionProgress.svelte';
-  import { language, t } from './captionText';
+  import { caveat, language, t } from './captionText';
   import { amount, problem, what } from './download';
   import { downloads } from './models.svelte';
   import { quality } from './preferences';
@@ -44,6 +44,7 @@
         <p class="error" role="alert">{problem(job.problem)}</p>
       {:else}
         <p>{offer.accurate ? t.accurateHint : t.once}</p>
+        {#if !offer.accurate && caveat(offer.spoken)}<p>{caveat(offer.spoken)}</p>{/if}
       {/if}
       <Button small variant="primary" onclick={start}>
         {job ? t.again : offer.left < offer.bytes ? t.goOn : t.download}
