@@ -148,7 +148,7 @@ fn p7_setup() {
     };
     assert_eq!((partial_every, min_chars, model_type), (16_000, 2, "nemo_transducer"));
     let fr = by_id("fr-zipformer-2023-04-14").unwrap();
-    assert!(!fr.gated, "FR runs raw (pass 3: E3-ZFR-r)");
+    assert!(fr.gated, "V118-64: better on streams");
     assert!(fr.encoder.contains(".int8."));
     for id in ["en-fastconformer-multi-480", "en-fastconformer-480", "nemotron-3.5-560"] {
         let p = by_id(id).unwrap();
