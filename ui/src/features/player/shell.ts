@@ -14,3 +14,10 @@ export function hitInside(target: El | null, root: El, selector: string): boolea
   }
   return false;
 }
+
+/** V118-39 The bar's empty parts let the pointer through, to captions behind them. V118-45 A press at
+ *  its height is still none on the picture, also while the controls are hidden: a second click on the
+ *  seek bar or on mute, with the mouse resting there, must not pause. */
+export function inBar(y: number, bar: { getBoundingClientRect(): { top: number } } | undefined): boolean {
+  return !!bar && y >= bar.getBoundingClientRect().top;
+}

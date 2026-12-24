@@ -374,7 +374,7 @@
       <div class="items" class:open={shown} inert={!shown} id="grp-{g.label}">
         <div class="items-in">
           {#each PAGES.filter((p) => p.group === g.label && has(p.needs)) as p (p.id)}
-            <button data-page={p.id} tabindex={stop === p.id ? 0 : -1} class:on={!searching && section === p.id} aria-label={p.beta ? `${p.label}, beta` : p.label} aria-current={!searching && section === p.id ? 'page' : undefined} onclick={() => open(p.id)} use:tooltip={{ label: p.label, hint: p.hint, side: 'right', when: () => (nav?.offsetWidth ?? 999) < 100 || !!settings.v.general?.tooltips }}>
+            <button data-page={p.id} tabindex={stop === p.id ? 0 : -1} class:on={!searching && section === p.id} aria-label={p.beta ? `${p.label}, beta` : p.label} aria-current={!searching && section === p.id ? 'page' : undefined} onclick={() => open(p.id)} use:tooltip={{ label: p.beta ? `${p.label} (beta)` : p.label, hint: p.hint, side: 'right', when: () => (nav?.offsetWidth ?? 999) < 100 || !!settings.v.general?.tooltips }}>
               <Icon name={p.icon} size={15} />
               <span class="cap-text">{p.label}</span>
               {#if p.beta}<span class="beta"><Tag label="Beta" /></span>{/if}
@@ -592,6 +592,7 @@
       padding-inline: 8px;
     }
     nav button span,
+    nav button .beta,
     .box.side {
       display: none;
     }

@@ -8,9 +8,11 @@
     /** Empty = the app font (IBM Plex Sans). */
     value: string;
     onpick: (value: string) => void;
+    /** What the list is, for screen readers. */
+    label?: string;
   }
 
-  let { value, onpick }: Props = $props();
+  let { value, onpick, label = 'Chat font' }: Props = $props();
 
   let open = $state(false);
 
@@ -28,7 +30,7 @@
     <span class="name cap-text clip" style:font-family={face(current)}>{current}</span>
     <Icon name="chevronDown" size={14} />
   </button>
-  <Popover bind:open align="end" role="menu" label="Chat font">
+  <Popover bind:open align="end" role="menu" {label}>
     <div class="panel">
       {#each FONTS as name (name)}
         <button class="row" role="menuitemradio" aria-checked={name === current} onclick={() => pick(name)}>
@@ -85,6 +87,10 @@
   }
   .row:hover {
     background: var(--surface-hover);
+  }
+  .row[aria-checked='true'] {
+    background: var(--accent-dim);
+    color: var(--accent-text);
   }
   /* V108-F55 The menus' focus: a ring inside the row, never the hover tint. */
   .row:focus-visible {

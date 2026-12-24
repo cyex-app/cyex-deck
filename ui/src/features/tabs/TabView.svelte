@@ -254,7 +254,7 @@
     gap: 6px 10px;
     padding: 4px 8px 4px 12px;
     background: var(--accent-dim);
-    border-bottom: 1px solid var(--accent-border);
+    border-bottom: 1px solid var(--border);
     font-size: 0.8rem;
   }
   .unlocked span {

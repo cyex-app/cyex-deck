@@ -1,17 +1,17 @@
 import type { CaptionEvent, CaptionFeed, CaptionRequest, CaptionStatus } from './contract.ts';
 import { defaults, draft, resolveLook, type Look } from './look.ts';
 import { options } from './menuModel.ts';
-import { REST, steady } from './steady.ts';
+import { LONG_REST, REST, rewritten, STANDS, steady } from './steady.ts';
 
 /** Seconds an unfinished on-device line stays without news. */
 const QUIET = 4;
 /** Seconds a finished one stays: about 15 characters a second, 2 to 6 s. */
 const reading = (text: string) => Math.min(6, Math.max(2, text.length / 15));
 
-interface Line { event: CaptionEvent; until: number; text: string; at: number; grow: ReturnType<typeof steady> }
+interface Line { event: CaptionEvent; until: number; text: string; at: number; changed: number; anew: boolean; grow: ReturnType<typeof steady> }
 
 export function session(feed: CaptionFeed, tile: string, now: () => number,
-    show: (value: string) => void, status: (s: CaptionStatus) => void) {
+    show: (value: string) => void, status: (s: CaptionStatus) => void, paused: () => boolean = () => false) {
   let current: Line | undefined, unsubscribe: (() => void) | undefined;
   /** The finished line before the current one. V118-36 On-device it stays as long as the current
    *  one: going on its own would pull the line being spoken up. */
@@ -26,7 +26,11 @@ export function session(feed: CaptionFeed, tile: string, now: () => number,
   const text = (l: Line | undefined, t: number) => (l && t >= l.event.start && t <= l.until ? l.text : '');
   function tick() {
     const t = now(), c = current;
-    if (c?.event.kind === 'partial' && c.event.source !== 'native' && t - c.at >= REST) c.text = c.grow.rest();
+    // V118-46 Paused, the time to rest never comes: someone is reading.
+    if (c?.event.kind === 'partial' && c.event.source !== 'native' && (paused() || t - c.at >= (c.anew ? LONG_REST : REST) || (c.anew && t - c.changed >= STANDS))) {
+      const all = c.grow.rest();
+      if (all !== c.text) { c.text = all; c.changed = t; }
+    }
     show([text(above, t), text(current, t)].filter(Boolean).join('\n'));
   }
   function clear() { current = above = undefined; show(''); }
@@ -56,10 +60,11 @@ export function session(feed: CaptionFeed, tile: string, now: () => number,
         const was = current;
         if (was && (e.source === 'native' || e.generation !== was.event.generation)) above = undefined;
         else if (was && e.cue !== was.event.cue) above = was.event.kind === 'final' && was.event.text && was.until >= now() ? was : undefined;
-        const grow = was && was.event.cue === e.cue && was.event.generation === e.generation ? was.grow : steady();
+        const same = was && was.event.cue === e.cue && was.event.generation === e.generation ? was : undefined;
+        const grow = same?.grow ?? steady(), anew = rewritten(e);
         const plain = e.source === 'native' || e.kind === 'final';
-        current = { event: e, until: until(e), at: now(), grow,
-          text: plain ? e.text : grow.next(e.text, !!e.shown && !!e.spoken && e.shown !== e.spoken) };
+        const text = plain ? e.text : grow.next(e.text, anew);
+        current = { event: e, until: until(e), at: now(), changed: same && same.text === text ? same.changed : now(), anew, grow, text };
         if (above) above.until = current.until = Math.max(above.until, current.until);
         tick();
       },
@@ -122,15 +127,16 @@ export function captions(tile: () => TilePrefs, global: () => Look, media: () =>
   $effect(() => {
     const target = id, v = media();
     if (!v) return;
-    const player = session(source,target,()=>v.currentTime,s=>text=s,s=>status=s);
+    const player = session(source,target,()=>v.currentTime,s=>text=s,s=>status=s,()=>v.paused);
     $effect(() => {
       const {source,spoken,show} = look;
       player.sync(enabled ? {source,spoken,show} : null);
     });
     $effect(() => {
       if (!enabled) return;
-      v.addEventListener('timeupdate',player.tick);
-      return () => v.removeEventListener('timeupdate',player.tick);
+      const events = ['timeupdate','pause'];
+      for (const e of events) v.addEventListener(e,player.tick);
+      return () => { for (const e of events) v.removeEventListener(e,player.tick); };
     });
     return () => {
       player.sync(null);
