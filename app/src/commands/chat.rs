@@ -21,6 +21,7 @@ use super::CmdResult;
 /// stream manager's own chat, which isn't a regular chat (V103-22). V118-52 `away`: the view
 /// starts out of sight (a usercard's), so the channel's tab keeps its count.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn chat_open(
     app: AppHandle,
     window: WebviewWindow,
