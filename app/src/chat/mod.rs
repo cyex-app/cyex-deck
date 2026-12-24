@@ -244,6 +244,14 @@ impl Entry {
         self.views.iter().any(|s| !s.away)
     }
 
+    /// A view joins the room. True when the room had news this view now shows (the tab's mark
+    /// goes). V118-52 One that starts out of sight (a usercard's) shows nothing.
+    fn attach(&mut self, sink: Sink) -> bool {
+        let shows = !sink.away;
+        self.views.push(sink);
+        shows && std::mem::take(&mut self.unread).level != Unread::Seen
+    }
+
     /// U9 What `events` add to the room's news while nobody sees it. `Some(news so far)` when the
     /// tab's mark changes (lit more, one more mention, a newer rule colour), for `unread::emit`.
     fn note_news(&mut self, events: &[RoomEvent]) -> Option<News> {
@@ -422,16 +430,24 @@ fn passes(filters: &[Arc<Filter>], m: &ChatMessage, channel: &str, live: bool) -
     }
 }
 
+/// What kind of view `open` adds.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ViewKind {
+    /// A view's own chat panel (V103-22), not a regular chat.
+    pub follows: bool,
+    /// V118-52 Starts out of sight: the room's news stays unseen.
+    pub away: bool,
+}
+
 /// Opens a view on a channel's chat, joining it if it isn't joined yet. `filter_ids`
-/// pick the F3 filters it shows messages through. `follows`: a view's own chat panel
-/// (V103-22), not a regular chat.
+/// pick the F3 filters it shows messages through.
 pub fn open(
     app: &AppHandle,
     window: &str,
     login: &str,
     account: Option<&str>,
     filter_ids: &[String],
-    follows: bool,
+    kind: ViewKind,
     view: View,
 ) -> Result<ChatOpened, String> {
     let login = login.trim().trim_start_matches('#').to_ascii_lowercase();
@@ -449,7 +465,7 @@ pub fn open(
     inner.next_view += 1;
     let id = inner.next_view;
     inner.views.insert(id, (key.clone(), window.to_owned()));
-    if follows {
+    if kind.follows {
         inner.follows.insert(id);
     }
     let entry = inner.rooms.get_mut(&key).expect("inserted above");
@@ -468,16 +484,15 @@ pub fn open(
     // view alone, drawn a piece per frame (historyDrip.ts), so a tab switch isn't one big parse.
     let older = split_open(&mut snapshot.messages, OPEN_TAIL);
     let early = (!older.is_empty()).then(|| view.clone());
-    entry.views.push(Sink {
+    let was_unread = entry.attach(Sink {
         id,
         view,
         filters,
         held: early.is_some().then(Vec::new),
-        away: false,
+        away: kind.away,
     });
     // V107-R16 Polls and predictions follow the first view (`votes`).
     chat.channels.view_opened(app, &login, account_of(&identity));
-    let was_unread = std::mem::take(&mut entry.unread).level != Unread::Seen;
     let opened = ChatOpened {
         view: id,
         account: match &identity {
@@ -496,7 +511,7 @@ pub fn open(
         let _ = early.send(vec![RoomEvent::History { messages: older }]);
         release(&chat, &key, id);
     }
-    if follows {
+    if kind.follows {
         shown::nudge(app);
     } else {
         shown::changed(app);
@@ -1363,6 +1378,22 @@ mod open_tests {
         assert!(e.set_away(1, false), "back on screen: the mark goes");
         assert_eq!(e.unread, News::default());
         assert!(!e.set_away(9, false), "an unknown view changes nothing");
+    }
+
+    // V118-52 A usercard's view starts out of sight: opening it (from Global mentions or Activity,
+    // the channel's tab asleep) used to clear the count before `away` could say so.
+    #[test]
+    fn v118_52_a_view_that_opens_out_of_sight_keeps_the_count() {
+        let mut e = Entry::hidden(Room::new("chan", None), 0);
+        let ev = said(&mut e, 0);
+        e.note_news(&ev);
+        assert!(!e.attach(sink(1, true)), "nothing was shown");
+        assert_eq!(e.unread.level, Unread::Message, "still lit");
+        let ev = said(&mut e, 1);
+        e.note_news(&ev);
+        assert_eq!(e.unread.level, Unread::Message);
+        assert!(e.attach(sink(2, false)), "a view on screen shows it");
+        assert_eq!(e.unread, News::default());
     }
 
     fn key(account: &str, login: &str) -> RoomKey {

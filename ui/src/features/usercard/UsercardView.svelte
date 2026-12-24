@@ -140,12 +140,12 @@
               if (ids && touches(events, id, ids)) void readMessages(id);
             },
             true,
+            // V118-52 The card shows one person's lines: the room isn't seen through it, its tab keeps counting.
+            true,
           )
           .then((o) => {
             if (dead) return void chatIpc.close(o.view);
             view = o.view;
-            // V118-52 The card shows one person's lines: the room isn't seen through it, its tab keeps counting.
-            void chatIpc.away(o.view, true);
             ids = theirIds(o.snapshot.messages, id);
             void readMessages(id);
           })

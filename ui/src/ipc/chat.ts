@@ -22,17 +22,19 @@ import type { UiAction } from './bindings/UiAction';
 export const chatIpc = {
   /** Opens a view on a channel's chat. Events arrive in 50 ms batches until `close`. */
   /** `filters`: F3 filter ids the view shows messages through. `follows`: the mod view's
-   * or the stream manager's own chat, not a regular one (V103-22). */
+   * or the stream manager's own chat, not a regular one (V103-22). V118-52 `away`: the view starts
+   * out of sight, so opening it shows nothing as far as the tab's count goes. */
   open: (
     login: string,
     account: string | null,
     filters: string[],
     onEvents: (events: RoomEvent[]) => void,
     follows = false,
+    away = false,
   ) => {
     const channel = new Channel<RoomEvent[]>();
     channel.onmessage = onEvents;
-    return invoke<ChatOpened>('chat_open', { login, account, filters, follows, onEvent: channel });
+    return invoke<ChatOpened>('chat_open', { login, account, filters, follows, away, onEvent: channel });
   },
   close: (view: number) => invoke<void>('chat_close', { view }),
   /** V116-01 The view's tab went out of sight (asleep, playing out of sight) or came back. */
