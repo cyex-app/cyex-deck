@@ -59,6 +59,9 @@ pub struct Live<F> {
 struct State {
     /// The stream's variants, best first.
     variants: Option<Vec<Variant>>,
+    /// V118-50 The variants as the player's master numbered them. A stream that restarted may come
+    /// back with other qualities: its numbers still mean these.
+    listed: Vec<Variant>,
     /// V114-45 When `prefetch` loaded `variants`, until a master request used them (V114-M31).
     spare: Option<Instant>,
     /// V116-19 When `prefetch` failed slowly (no answer in time, no connection) and how: the
@@ -83,6 +86,7 @@ impl<F: Fetch> Live<F> {
             options,
             state: Mutex::new(State {
                 variants: None,
+                listed: Vec::new(),
                 spare: None,
                 failed: None,
                 out: HashMap::new(),
@@ -136,6 +140,7 @@ impl<F: Fetch> Live<F> {
                 None => self.load(&mut st).await?,
             },
         };
+        st.listed.clone_from(&variants);
         Ok(master::render(&variants, |i| format!("{i}.m3u8")))
     }
 
@@ -162,6 +167,7 @@ impl<F: Fetch> Live<F> {
             Some(v) => v.clone(),
             None => self.load(&mut st).await?,
         };
+        st.listed.clone_from(&variants);
         let (i, v) = variants
             .iter()
             .enumerate()
@@ -178,18 +184,18 @@ impl<F: Fetch> Live<F> {
     /// The media playlist of variant `index`, and whether an ad break is on.
     pub async fn media(&self, index: usize) -> Result<(String, AdState)> {
         let mut st = self.state.lock().await;
-        let variant = match &st.variants {
-            Some(v) => v.get(index).cloned(),
-            None => self.load(&mut st).await?.get(index).cloned(),
-        }
-        .ok_or_else(|| gone("no such quality"))?;
+        let now = match &st.variants {
+            Some(v) => v.clone(),
+            None => self.load(&mut st).await?,
+        };
+        let mut variant = numbered(&st.listed, &now, index).ok_or_else(|| gone("no such quality"))?;
         let main = match self.fetch.text(&variant.uri, Route::Main).await {
             Ok(text) => media::parse(&text),
             // The stream restarted or the session ran out: ask usher again, once.
             Err(Error::Api { status: 403 | 404 | 410, .. }) => {
                 let fresh = self.load(&mut st).await?;
-                let v = fresh.get(index).ok_or_else(|| gone("no such quality"))?;
-                media::parse(&self.fetch.text(&v.uri, Route::Main).await?)
+                variant = numbered(&st.listed, &fresh, index).ok_or_else(|| gone("no such quality"))?;
+                media::parse(&self.fetch.text(&variant.uri, Route::Main).await?)
             }
             Err(e) => return Err(e),
         };
@@ -215,6 +221,7 @@ impl<F: Fetch> Live<F> {
         st.last[usize::from(audio)] = Some(index);
         let out = st.out.entry(index).or_default();
         let before = out.next_seq();
+        out.encode(&format!("{} {}", variant.id, variant.height()));
         if self.options.block_ads {
             out.push(source, from.target_duration, ads::live_segments(&from));
         } else {
@@ -303,6 +310,17 @@ impl<F: Fetch> Live<F> {
         st.backups.pause(now);
         None
     }
+}
+
+/// V118-50 The variant the player means by `index`: the one its master listed there, found again
+/// among the stream's variants now (the closest when it's gone; sound only stays sound only).
+fn numbered(listed: &[Variant], now: &[Variant], index: usize) -> Option<Variant> {
+    let Some(asked) = listed.get(index) else { return now.get(index).cloned() };
+    // The same list, as nearly always (a session that ran out): the same number.
+    now.get(index)
+        .filter(|v| v.id == asked.id && v.resolution == asked.resolution)
+        .or_else(|| backup::closest(now, asked))
+        .cloned()
 }
 
 /// V114-45 Variants prefetched at `spare` still serve a master request at `now`.
@@ -742,5 +760,69 @@ mod tests {
         set(&s, "https://popout2/1080.m3u8", playlist("main", 0, 3, 0));
         let (text, _) = live.media(0).await.unwrap();
         assert!(text.contains("https://main/2.ts"));
+    }
+
+    /// 1080p60, 720p60, 480p30 and audio of `names`, each at `https://<kind>/<name>.m3u8`.
+    fn ladder(kind: &str, names: &[&str]) -> String {
+        names.iter().fold(String::from("#EXTM3U\n"), |s, n| {
+            let size = match *n {
+                "1080" => "RESOLUTION=1920x1080,FRAME-RATE=60.000,",
+                "720" => "RESOLUTION=1280x720,FRAME-RATE=60.000,",
+                "480" => "RESOLUTION=852x480,FRAME-RATE=30.000,",
+                _ => "",
+            };
+            s + &format!("#EXT-X-STREAM-INF:BANDWIDTH=1000,{size}STABLE-VARIANT-ID=\"{n}\"\nhttps://{kind}/{n}.m3u8\n")
+        })
+    }
+
+    #[tokio::test]
+    async fn v118_a_restart_with_other_qualities_keeps_the_players_numbers() {
+        // The player got 1080, 720, 480, audio as 0..3. The stream comes back without 1080: by the
+        // bare number 480p (2) would play sound only, 720p (1) would play 480p.
+        let s = script();
+        s.masters.lock().unwrap().insert("popout", ladder("a", &["1080", "720", "480", "audio"]));
+        for q in ["1080", "720", "480", "audio"] {
+            set(&s, &format!("https://a/{q}.m3u8"), playlist(&format!("a{q}"), 0, 5, 0));
+        }
+        let live = Live::new(&s, "xqc", OPTIONS);
+        live.master().await.unwrap();
+        for i in 0..4 {
+            live.media(i).await.unwrap();
+        }
+        s.media.lock().unwrap().clear();
+        s.masters.lock().unwrap().insert("popout", ladder("b", &["720", "480", "audio"]));
+        for q in ["720", "480", "audio"] {
+            set(&s, &format!("https://b/{q}.m3u8"), playlist(&format!("b{q}"), 5, 9, 0));
+        }
+        for (i, q) in [(2, "480"), (1, "720"), (0, "720"), (3, "audio")] {
+            // The second ask goes to the kept variants.
+            for _ in 0..2 {
+                let (text, _) = live.media(i).await.unwrap();
+                let want = format!("https://b{q}/8.ts");
+                assert!(text.contains(&want), "number {i} plays {q}: {text}");
+            }
+        }
+        // A new master is numbered by what there is now.
+        assert_eq!(live.master().await.unwrap().matches("STREAM-INF").count(), 3);
+        assert!(live.media(1).await.unwrap().0.contains("https://b480/8.ts"));
+    }
+
+    #[tokio::test]
+    async fn v118_another_quality_under_the_same_number_is_marked() {
+        // The new session goes on in time, without a gap: hls.js needs the mark for the new encode.
+        let s = script();
+        s.masters.lock().unwrap().insert("popout", ladder("a", &["1080", "audio"]));
+        set(&s, "https://a/1080.m3u8", playlist("a1080", 0, 5, 0));
+        let live = Live::new(&s, "xqc", OPTIONS);
+        live.master().await.unwrap();
+        live.media(0).await.unwrap();
+        s.media.lock().unwrap().clear();
+        s.masters.lock().unwrap().insert("popout", ladder("b", &["720", "audio"]));
+        set(&s, "https://b/720.m3u8", playlist("b720", 0, 9, 0));
+        let (text, _) = live.media(0).await.unwrap();
+        assert_eq!(text.matches("#EXT-X-DISCONTINUITY\n").count(), 1, "{text}");
+        // The same quality again is no change.
+        let (text, _) = live.media(0).await.unwrap();
+        assert_eq!(text.matches("#EXT-X-DISCONTINUITY\n").count(), 1);
     }
 }

@@ -14,7 +14,7 @@ import { platform, steersSpeed } from '../../lib/platform';
 import { settings } from '../../lib/settings.svelte';
 import { Away, awayMs, outOfSight } from './away';
 import { GRAPH_EVENT, graphDelay } from './gain';
-import { behindLive, broadcastLatency, dvrConfig, addAhead, type Ahead, EDGE_SNAPS, EDGE_WINDOW_MS, edgeJump, liveConfig, liveGain, shiftAheads, liveState, maxLatency, needsLiveSeek, PAUSE_STOP_MS, pausedBehind, rangeEnd } from './liveEdge';
+import { behindLive, broadcastLatency, dvrConfig, addAhead, type Ahead, LIVE_FIRST_BYTE_MS, Patience, EDGE_SNAPS, EDGE_WINDOW_MS, edgeJump, liveConfig, liveGain, shiftAheads, liveState, maxLatency, needsLiveSeek, PAUSE_STOP_MS, pausedBehind, rangeEnd } from './liveEdge';
 import { MANIFEST_POLICY } from './recheck';
 import { failReason, networkFailure } from './failReason';
 import {
@@ -51,7 +51,7 @@ import { type Bus, freeAppended } from './spent';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
 import { hlsAnchor } from './hlsAnchor';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
-import { rung, stallLine, stallReason, type Rung } from './stallLadder';
+import { loaderFacts, rung, stallLine, stallReason, type Rung } from './stallLadder';
 import { playerIpc } from '../../ipc/player';
 import { type Owed, owePlay, oweToggle } from './soundGate';
 import { type GateChange, soundGate } from './soundGate.svelte';
@@ -152,6 +152,8 @@ export class Engine {
   /** V116-40 Stalls for `logs\player.log`; what it read before one. */
   private readonly stallLog = new StallLog();
   private lastAhead = Number.NaN;
+  /** V118-51 How long a segment may send nothing; kept across loads, the line stays the same. */
+  private readonly patience: Patience;
   private endSn: number | null = null;
   /** V116-40 This load has played: a `waiting` from now on is a stall, not the start. */
   private played = false;
@@ -248,6 +250,7 @@ export class Engine {
     private readonly live: boolean,
     private readonly lowLatency: boolean,
   ) {
+    this.patience = new Patience(lowLatency ? LIVE_FIRST_BYTE_MS.low : LIVE_FIRST_BYTE_MS.normal);
     const on = (name: string, f: () => void) => video.addEventListener(name, f);
     const set = {
       play: () => {
@@ -270,8 +273,9 @@ export class Engine {
         this.st = landed(this.st);
       },
       pause: () => {
-        this.stallLog.cancel();
         this.onPause();
+        // V118-52 The stall watchdog's own pause (its jump to live) goes on counting.
+        if (!this.stalled || isPaused(this.st)) this.stallLog.cancel();
       },
       waiting: () => {
         // V108-LL6 Ran dry while steering (not a seek): keep more spare on this stream.
@@ -288,7 +292,7 @@ export class Engine {
       },
       // V116-17 Seeks (ours, hls.js's nudges and hole skips) are no play.
       seeking: () => {
-        this.stallLog.cancel();
+        this.stallLog.seek(performance.now(), this.stalled);
         this.watch.seeking();
       },
       seeked: () => {
@@ -698,7 +702,7 @@ export class Engine {
     this.played = false;
     this.loadAt = performance.now();
     this.endSn = null;
-    this.stallLog.cancel();
+    if (!this.stalled) this.stallLog.cancel();
     const Hls = await loadHls();
     // rd-2 A newer load (or start) came meanwhile: it makes the instance, or two would load.
     if (this.session !== session || n !== this.loads || this.gone) return;
@@ -786,6 +790,7 @@ export class Engine {
       this.lastErr = `${d.details}${d.error?.message ? `: ${d.error.message}` : ''}`.slice(0, 160);
       // V116-42 Host kind and status only, never the address.
       rec('player-error', { type: d.type, details: d.details, fatal: d.fatal, status: d.response?.code ?? 0, host: hostKind(d.frag?.url ?? d.url ?? '') });
+      if (this.hls === hls && d.details === Hls.ErrorDetails.FRAG_LOAD_TIMEOUT) this.patience.timedOut();
       this.watchError(Hls, d);
       this.onError(Hls, d);
     });
@@ -798,6 +803,7 @@ export class Engine {
     hls.on(Hls.Events.FRAG_LOADED, (_, d) => {
       // V116-40 First byte and whole load (ms) of the last segments, for the stall log.
       const l = d.frag.stats.loading;
+      if (this.hls === hls) this.patience.came(l.first - l.start);
       if (this.liveSrc && this.hls === hls && typeof d.frag.sn === 'number') this.stallLog.frag({ sn: d.frag.sn, ttfb: l.first - l.start, load: l.end - l.start });
       if (!this.erred || this.hls !== hls) return;
       this.erred = false;
@@ -855,7 +861,7 @@ export class Engine {
     if (this.dvr) return { ...common, lowLatencyMode: false, ...dvrConfig(this.startAt) };
     // V1061-01 No hls.js catch-up rate: it does nothing without low latency mode (Q14 a). V108-LL2
     // steers the speed itself (steer.ts).
-    return { ...common, lowLatencyMode: false, ...liveConfig(this.lowLatency) };
+    return { ...common, lowLatencyMode: false, ...liveConfig(this.lowLatency, this.patience) };
   }
 
   private apply(smooth: boolean): void {
@@ -979,8 +985,10 @@ export class Engine {
   /** V116-17 hls.js moved the play head itself (nudge, hole skip) or reported a stall. */
   private watchError(Hls: typeof HlsType, d: ErrorData): void {
     const E = Hls.ErrorDetails;
-    if (d.details === E.BUFFER_NUDGE_ON_STALL || d.details === E.BUFFER_SEEK_OVER_HOLE) this.watch.nudged(this.video.currentTime, performance.now());
-    else if (d.details === E.BUFFER_STALLED_ERROR) this.watch.counts.stalls++;
+    if (d.details === E.BUFFER_NUDGE_ON_STALL || d.details === E.BUFFER_SEEK_OVER_HOLE) {
+      this.watch.nudged(this.video.currentTime, performance.now());
+      this.stallLog.skipped(performance.now());
+    } else if (d.details === E.BUFFER_STALLED_ERROR) this.watch.counts.stalls++;
   }
 
   /** V116-17 Frames shown so far (decoded minus dropped), read once per check while this player
@@ -1326,6 +1334,7 @@ export class Engine {
       level: lv ? `${lv.height}p ${lv.videoCodec ?? ''}`.trim() : '',
       dropped: q ? { dropped: q.droppedVideoFrames, total: q.totalVideoFrames } : null,
       lowLatency: this.lowLatency,
+      loader: loaderFacts(hls, performance.now()),
     });
     void playerIpc.log(line).catch(() => {});
   }

@@ -9,6 +9,9 @@ export const STALL_LOG_MAX = 200;
 /** ms before a stall in which long tasks count. */
 export const TASK_WINDOW_MS = 3000;
 
+/** V118-52 ms after hls.js skipped a gap in which a `seeking` is that skip's. */
+const SKIP_MS = 500;
+
 export type FragTime = { sn: number; ttfb: number; load: number };
 export type Task = { at: number; dur: number };
 export type StallStart = {
@@ -62,6 +65,7 @@ export class StallLog {
   private start: StallStart | null = null;
   private frags: FragTime[] = [];
   private written = 0;
+  private skipAt = -Infinity;
 
   frag(f: FragTime): void {
     this.frags.push(f);
@@ -73,7 +77,19 @@ export class StallLog {
     this.start ??= s;
   }
 
-  /** A seek, pause or new load: no stall to log. */
+  /** V118-52 hls.js moved the play head over a gap itself; its `seeking` follows. */
+  skipped(now: number): void {
+    this.skipAt = now;
+  }
+
+  /** V118-52 A `seeking`: no stall to log, unless it's hls.js's skip or the stall watchdog's own
+   *  try (`retry`): the picture stood still until then. Never written before: in a tester's
+   *  hour about 25 of 32 stops were missing, and every 14 s one. */
+  seek(now: number, retry: boolean): void {
+    if (!retry && now - this.skipAt > SKIP_MS) this.start = null;
+  }
+
+  /** A pause or new load: no stall to log. */
   cancel(): void {
     this.start = null;
   }

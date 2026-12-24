@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { GIVE_UP_TRIES, GREW_MS, rung, stallLine, stallReason, type StallFacts } from './stallLadder.ts';
+import { GIVE_UP_TRIES, GREW_MS, loaderFacts, rung, stallLine, stallReason, type StallFacts } from './stallLadder.ts';
 
 test('L159 a jump to live first, then reopens', () => {
   assert.equal(rung(0, null), 'seek');
@@ -42,6 +42,20 @@ test('L159 the log line holds what a report needs', () => {
   const line = stallLine({ ...facts, step: 'giveup', grew: null, dropped: null, error: { code: 3, message: 'Internal data stream error' }, hls: 'bufferStalledError' });
   assert.equal(line, 'stall giveup try=2 ready=1 net=2 pos=12.3 buffered=0.0s playlist+? level=1080p60 avc1.64002A ll=on error=decode:Internal data stream error hls=bufferStalledError');
   assert.ok(stallLine({ ...facts, hls: 'x'.repeat(2000) }).length <= 600);
+});
+
+test('V118-52 the log line says what hls.js was doing', () => {
+  const buffer = (updating: boolean) => ({ buffer: { updating } });
+  const hls = {
+    streamController: { state: 'FRAG_LOADING', fragCurrent: { sn: 412, cc: 2, stats: { loaded: 65_536, total: 0, loading: { start: 1000, first: 1100, end: 0 } } } },
+    bufferController: { tracks: { audio: buffer(false), video: buffer(true) } },
+  };
+  assert.equal(loaderFacts(hls, 13_000), 'FRAG_LOADING sn=412 cc=2 kb=64 fb=100 age=12.0s busy=video');
+  // hls.js's insides changed, or nothing there: no error, no guess.
+  assert.equal(loaderFacts({}, 0), '?');
+  assert.equal(loaderFacts(null, 0), '?');
+  assert.equal(loaderFacts({ streamController: { state: 'IDLE', fragCurrent: null }, bufferController: {} }, 0), 'IDLE');
+  assert.match(stallLine({ ...facts, loader: 'IDLE' }), / ll=on dropped=3\/900 loader=IDLE$/);
 });
 
 test('L159 reasons in plain words', () => {
