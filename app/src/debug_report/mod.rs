@@ -186,8 +186,19 @@ fn sample_loop(run: u64) {
             sample["each"] = json!(each);
         }
         record("usage", sample);
+        // V118-74 Linux only, in the first minute and every 10 min: what the web process's memory is.
+        #[cfg(target_os = "linux")]
+        if round_no % WEBMEM_EVERY == 6
+            && let Some(kinds) = crate::sys::webmem::look(&pids)
+        {
+            record("webmem", kinds);
+        }
     }
 }
+
+/// V118-74 Samples (10 s each) between two looks at the web process's memory: it reads all its mappings.
+#[cfg(target_os = "linux")]
+const WEBMEM_EVERY: u32 = 60;
 
 /// V118-59 Memory that jumps this much between two samples (MB) is recorded with the page's last steps:
 /// a tester's page took 280 and 570 MB within 10 s, and nothing said what had been opened.

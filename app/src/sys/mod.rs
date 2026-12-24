@@ -35,6 +35,9 @@ pub mod render;
 pub mod shortcuts;
 pub mod thumb;
 pub mod usage;
+#[cfg(any(target_os = "linux", test))]
+#[cfg_attr(windows, allow(dead_code))]
+pub mod webmem;
 pub mod webview;
 pub mod workarea;
 
