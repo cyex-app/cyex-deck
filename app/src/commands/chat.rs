@@ -18,7 +18,8 @@ use super::CmdResult;
 
 /// Opens a chat view; events stream over `on_event` until `chat_close`. `filters` are
 /// the F3 filter ids the panel shows messages through. `follows`: the mod view's or the
-/// stream manager's own chat, which isn't a regular chat (V103-22).
+/// stream manager's own chat, which isn't a regular chat (V103-22). V118-52 `away`: the view
+/// starts out of sight (a usercard's), so the channel's tab keeps its count.
 #[tauri::command]
 pub fn chat_open(
     app: AppHandle,
@@ -27,6 +28,7 @@ pub fn chat_open(
     account: Option<String>,
     filters: Option<Vec<String>>,
     follows: Option<bool>,
+    away: Option<bool>,
     on_event: Channel<Vec<RoomEvent>>,
 ) -> CmdResult<ChatOpened> {
     chat::open(
@@ -35,7 +37,7 @@ pub fn chat_open(
         &login,
         account.as_deref(),
         &filters.unwrap_or_default(),
-        follows.unwrap_or(false),
+        chat::ViewKind { follows: follows.unwrap_or(false), away: away.unwrap_or(false) },
         on_event,
     )
 }
