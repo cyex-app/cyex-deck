@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import type { Output } from '../captions/output.ts';
-import { HungOutput, LOOK_AGAIN_MS, type Check } from './hungOutput.ts';
+import { HungOutput, LOOK_AGAIN_MS, PLAYED_S, type Check } from './hungOutput.ts';
+import { StallWatch } from './stallWatch.ts';
 
 /** `answers`: what each look says, the last one from then on. */
 function rig(...answers: Output[]) {
@@ -54,6 +55,23 @@ test('V118-75 a slow or a locked output is no hanging one: both looks must say s
     await x.run(6);
     assert.deepEqual(x.log, [], answers.join());
   }
+});
+
+test('V118-75 the few frames after each jump back to live are no play', async () => {
+  const x = rig('hangs');
+  const w = new StallWatch();
+  let pos = 37.44;
+  w.rebase(pos, 0);
+  for (let s = 1; s <= 8; s++) {
+    if (s % 3 === 0) {
+      w.seeking();
+      w.seeked((pos += 6), s * 1000 - 500);
+      w.time((pos += 0.067), s * 1000 - 400, false);
+    }
+    w.time(pos, s * 1000, false);
+    await x.run(1, { played: w.take(false).clock > PLAYED_S });
+  }
+  assert.deepEqual(x.log, ['note']);
 });
 
 test('V118-75 playing, paused, or without data: it never even looks', async () => {

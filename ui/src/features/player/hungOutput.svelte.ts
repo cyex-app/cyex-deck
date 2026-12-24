@@ -6,9 +6,9 @@ import { untrack } from 'svelte';
 import { everyShown } from '../../lib/awake';
 import { platform } from '../../lib/platform';
 import { lookAtOutput } from '../captions/output';
-import { HungOutput } from './hungOutput';
+import { HungOutput, PLAYED_S } from './hungOutput';
 import type { Sound } from './sound.svelte';
-import { MOVED_S, StallWatch } from './stallWatch';
+import { StallWatch } from './stallWatch';
 
 export interface Hung {
   readonly on: boolean;
@@ -45,7 +45,7 @@ export function useHungOutput(video: () => HTMLVideoElement | undefined, sound: 
     });
     const stop = everyShown(() => {
       time();
-      hung.check({ now: performance.now(), played: watch.take(false).clock > MOVED_S, idle: paused || v.ended, ready: v.readyState >= 3 });
+      hung.check({ now: performance.now(), played: watch.take(false).clock > PLAYED_S, idle: paused || v.ended, ready: v.readyState >= 3 });
     }, 1000);
     return () => {
       stop();

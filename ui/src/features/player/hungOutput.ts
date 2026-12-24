@@ -10,6 +10,9 @@ export const HUNG_TEXT = 'Your sound output doesn’t answer.';
 /** Checks (one a second) without play before it looks, and how many of them had data. */
 const STANDS = 3;
 const WITH_DATA = 2;
+/** s of play in one check that count as playing. On a hanging output each jump back to live still
+ *  shows about 4 frames (0.07 s, measured 2026/12/24), every 5 to 8 s. */
+export const PLAYED_S = 0.25;
 /** ms between two looks. */
 export const LOOK_AGAIN_MS = 10_000;
 /** ms between two checks that mean the page or the PC slept. */

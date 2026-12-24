@@ -165,6 +165,7 @@ fn dumping(status: &str) -> bool {
     is("Name:", |v| v.starts_with("WebKitWeb")) && is("CoreDumping:", |v| v == "1")
 }
 #[cfg(any(target_os = "linux", test))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 mod stacks;
 #[cfg(target_os = "linux")]
 pub use stacks::of as stacks;
