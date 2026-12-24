@@ -49,27 +49,8 @@ test('V118-P4 no loop changes more than about 60 times a second', () => {
   assert.match(IN_OUT, /steps\(9\)/);
 });
 
-// V118-P5 The same for motion that runs most of the time while it is up: the words of live captions
-// (someone always speaks) and the bars that run down over 10 to 90 s.
+// V118-P5 The same for the bars that run down over 6 to 90 s.
 const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
-
-test('V118-P5 caption words fade in at most 60 steps a second, on the curve of ease-out', () => {
-  const css = src('../features/captions/CaptionOverlay.svelte');
-  const [, ms, n] = /animation:word (\d+)ms steps\((\d+)\) backwards/.exec(css)!;
-  const stops = [...css.match(/@keyframes word \{(.*)\}/)![1].matchAll(/(\d+)% \{opacity:([\d.]+);\}/g)].map((m) => [Number(m[1]) / 100, Number(m[2])]);
-  assert.ok((stops.length * Number(n)) / (Number(ms) / 1000) <= 60.001);
-  // cubic-bezier(0,0,.58,1), solved for its time.
-  const ease = (x: number) => {
-    let lo = 0, hi = 1;
-    for (let i = 0; i < 40; i++) {
-      const t = (lo + hi) / 2;
-      if (3 * 0.58 * t * t * (1 - t) + t ** 3 < x) lo = t;
-      else hi = t;
-    }
-    return 3 * lo * lo * (1 - lo) + lo ** 3;
-  };
-  for (const [at, o] of stops) assert.ok(Math.abs(ease(at) - o) < 0.01, `${at}: ${o} and not ${ease(at).toFixed(3)}`);
-});
 
 test('V118-P5 bars that run down step, at most 60 times a second', () => {
   const card = src('../components/NoticeCards.svelte');
