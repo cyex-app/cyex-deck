@@ -9,6 +9,7 @@ import type { PlayerSession } from '../../ipc/bindings/PlayerSession';
 import type { Quality } from '../../ipc/bindings/Quality';
 import { keepAudio } from './audioBytes';
 import { delayVideo, justStarted } from './avsync';
+import { evenVideo, pictureWidth } from './evenWidth';
 import { onShown, pageHidden } from '../../lib/awake';
 import { step } from '../../lib/steps';
 import { platform, steersSpeed } from '../../lib/platform';
@@ -598,7 +599,7 @@ export class Engine {
     const q = v.getVideoPlaybackQuality?.();
     const buffer = (rangeEnd(v.buffered, v.currentTime) ?? v.currentTime) - v.currentTime;
     return {
-      resolution: v.videoWidth ? `${v.videoWidth}×${v.videoHeight}` : 'audio',
+      resolution: v.videoWidth ? `${pictureWidth(v)}×${v.videoHeight}` : 'audio',
       level: lvl ? (lvl.height ? levelName(lvl) : 'audio') : '',
       bitrate: lvl?.bitrate ?? 0,
       bandwidth: hls?.bandwidthEstimate ?? 0,
@@ -724,6 +725,8 @@ export class Engine {
       if (this.lowLatency && !ll7Old()) streamFmp4(hls);
       exposeLive(hls);
     }
+    // V118-71 GStreamer aborts now and then on a picture 284 or 852 wide.
+    if (platform.os === 'linux') evenVideo(this.video, hls, Hls.Events.BUFFER_APPENDING);
     // Captions there read the stream's sound from here.
     if (platform.os === 'linux' && platform.captions) keepAudio(this.video, hls, Hls.Events.BUFFER_APPENDING);
     freeAppended(hls as unknown as Bus, { appending: Hls.Events.BUFFER_APPENDING, appended: Hls.Events.BUFFER_APPENDED });
