@@ -8,11 +8,11 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2Environment13, ICoreWebView2ProcessExtendedInfoCollection, ICoreWebView2ProcessFailedEventArgs2,
 };
 use webview2_com::{GetProcessExtendedInfosCompletedHandler, ProcessFailedEventHandler, take_pwstr};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT, WAIT_OBJECT_0, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
 use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
 use windows::Win32::System::Threading::{
-    INFINITE, OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+    OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DEVICE_NOTIFY_WINDOW_HANDLE, GetForegroundWindow, IsIconic, IsWindowVisible, PBT_APMRESUMEAUTOMATIC,
@@ -137,41 +137,6 @@ pub async fn end_browser(window: &tauri::WebviewWindow) {
     let pid = tokio::time::timeout(std::time::Duration::from_secs(2), rx).await.ok().and_then(Result::ok).unwrap_or(0);
     if pid != 0 {
         crate::sys::webview_tree(pid).into_iter().for_each(end);
-    }
-}
-
-/// V118-S3 Calls `f` once when the window's WebView2 browser process has ended. `ProcessFailed` says
-/// that too, but not always for a minimized window: it stayed grey for a minute after its return.
-pub fn on_browser_end(window: &tauri::WebviewWindow, f: impl FnOnce() + Send + 'static) {
-    let _ = window.with_webview(|w| {
-        let mut pid = 0u32;
-        // SAFETY: plain COM calls on the controller Tauri hands us, on the UI thread.
-        let known = unsafe { w.controller().CoreWebView2().and_then(|core| core.BrowserProcessId(&mut pid)) };
-        if known.is_ok() {
-            on_end(pid, f);
-        }
-    });
-}
-
-/// Calls `f` on a thread of its own once process `pid` has ended; never when it can't be opened.
-fn on_end(pid: u32, f: impl FnOnce() + Send + 'static) {
-    // SAFETY: plain call; the handle is closed below.
-    let Ok(h) = (unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) }) else { return };
-    let h = h.0 as usize;
-    let started = std::thread::Builder::new().name("browser-end".into()).stack_size(64 * 1024).spawn(move || {
-        let h = HANDLE(h as *mut _);
-        // SAFETY: our own open handle, closed once after the wait.
-        let ended = unsafe {
-            let r = WaitForSingleObject(h, INFINITE);
-            let _ = CloseHandle(h);
-            r == WAIT_OBJECT_0
-        };
-        if ended {
-            f();
-        }
-    });
-    if let Err(e) = started {
-        eprintln!("paint: browser watch: {e}");
     }
 }
 
@@ -380,20 +345,8 @@ pub fn on_message(msg: u32, wparam: WPARAM, lparam: LPARAM) {
 
 #[cfg(test)]
 mod tests {
-    use super::{on_end, on_folder};
+    use super::on_folder;
     use std::path::Path;
-    use std::time::Duration;
-
-    #[test]
-    fn v118_s3_the_end_of_a_process_is_noticed() {
-        let mut child = std::process::Command::new("ping").args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
-        let (tx, rx) = std::sync::mpsc::channel();
-        on_end(child.id(), move || tx.send(()).unwrap());
-        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "it still runs");
-        child.kill().unwrap();
-        rx.recv_timeout(Duration::from_secs(10)).expect("told");
-        let _ = child.wait();
-    }
 
     #[test]
     fn v118_s1_a_browser_is_matched_by_its_whole_folder() {

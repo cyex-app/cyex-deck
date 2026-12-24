@@ -167,13 +167,6 @@ pub fn init(app: &AppHandle) {
 pub fn watch(main: &WebviewWindow) {
     crate::sys::paint::watch_display(main);
     crate::sys::paint::on_screens(main, log);
-    // V118-S3 A window that is gone closed with the app: nothing to bring back.
-    let ended = main.app_handle().clone();
-    crate::sys::paint::on_browser_end(main, move || {
-        if ended.get_webview_window(super::MAIN).is_some() {
-            relaunch::restart(&ended, "WebView2's browser process is gone");
-        }
-    });
     let app = main.app_handle().clone();
     crate::sys::paint::on_input(main, move || {
         let Some(state) = app.try_state::<Paint>() else { return };
