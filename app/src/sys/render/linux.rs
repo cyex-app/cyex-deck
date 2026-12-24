@@ -60,10 +60,10 @@ pub fn tune_renderer() {
         // V118-43 The driver's fence leak. X11 and the green picture have the renderer off already; the user's switches win.
         let driver = std::fs::read_to_string("/sys/module/nvidia/version").ok();
         if !set(super::DMABUF_OFF) && !set(super::CPU_PAINT) && !set_here.contains(&super::DMABUF_OFF) && super::leaks_fences(driver.as_deref(), crate::sys::diag::webkit_version()) {
-            eprintln!("render: this NVIDIA driver runs out of open files when the GPU paints the page, so {}=1", super::CPU_PAINT);
+            eprintln!("render: this NVIDIA driver runs out of open files with WebKit's DMABUF renderer, so {}=1", super::DMABUF_OFF);
             // SAFETY: as above, before any other thread exists.
-            unsafe { std::env::set_var(super::CPU_PAINT, "1") };
-            set_here.push(super::CPU_PAINT);
+            unsafe { std::env::set_var(super::DMABUF_OFF, "1") };
+            set_here.push(super::DMABUF_OFF);
         }
         // V118-29 Last: only when nobody chose anything about the renderer.
         if let Some(on) = running() {

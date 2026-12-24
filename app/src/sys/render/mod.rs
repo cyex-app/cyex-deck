@@ -25,7 +25,7 @@ const DMABUF_SINK_OFF: &str = "WEBKIT_GST_DMABUF_SINK_DISABLED";
 #[cfg(any(not(windows), test))]
 const GL_SINK_OFF: &str = "WEBKIT_GST_DISABLE_GL_SINK";
 /// V118-43 WebKitGTK's switch that has the CPU paint the page while the GPU still puts it and the video
-/// together (anything but `0`).
+/// together (anything but `0`). Ours never; who sets it chose their own cure for the fence leak.
 #[cfg(any(not(windows), test))]
 #[cfg_attr(windows, allow(dead_code))]
 pub const CPU_PAINT: &str = "WEBKIT_SKIA_ENABLE_CPU_RENDERING";
@@ -139,9 +139,7 @@ fn nvidia_video_switches(gstreamer: Option<(u32, u32, u32)>, set: impl Fn(&str) 
 /// drivers: 580.82 to 580.196.07 leak, 590.48.01, 595.58.03, 595.91.07 and 615.71.09 don't (measured
 /// with both kernel modules, github.com/unslothai/unsloth/pull/19186); older branches weren't measured
 /// and count as leaking. Not simply every driver: 595.91.07 is reported to keep a core busy without
-/// GPU drawing. `None`: unknown, so nothing. `CPU_PAINT` leaves no tile painted by the GPU, so nothing to
-/// wait for; if a page still hangs, the next start goes without the renderer (V118-29), which makes no
-/// fence at all.
+/// GPU drawing. With the renderer off no fence is made. `None`: unknown, so nothing.
 #[cfg(any(not(windows), test))]
 fn leaks_fences(driver: Option<&str>, webkit: (u32, u32, u32)) -> bool {
     let mut parts = driver.unwrap_or_default().trim().split('.').map(|p| p.parse::<u32>().ok());
@@ -161,7 +159,6 @@ fn workaround_line(set: &[&str]) -> String {
             DMABUF_SINK_OFF => "NVIDIA video without DMA-BUF (green picture fix)",
             GL_SINK_OFF => "NVIDIA video without the GL sink (green picture fix for GStreamer 1.28)",
             UDMABUF_OFF => "GStreamer without udmabuf (green picture fix)",
-            CPU_PAINT => "page painted by the CPU (NVIDIA fence leak)",
             other => other,
         })
         .collect();
