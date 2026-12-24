@@ -521,6 +521,18 @@ async fn watch_process(app: &AppHandle, state: &Paint) {
         state.on_disk.store(false, Ordering::Relaxed);
         return;
     }
+    // V118-72 It crashed and is only being dumped: no use in waiting `HUNG` for it. No hang either, so
+    // V118-29's note stays as it is.
+    if crate::sys::paint::web_process_dumping() && may_restart_now(state, at) {
+        log(&format!("web process: crashed, its dump is still being written: restart the page ({})", memory_note()));
+        log_stacks().await;
+        if let Some(e) = lock(&state.pages).get_mut("main") {
+            e.page = Page::fresh(at + LOAD_GRACE, true);
+        }
+        restarted(state, Instant::now());
+        crate::sys::paint::restart_hung(&main);
+        return;
+    }
     // L163 Every tick without an answer, so the page-fault count compares tick to tick.
     let on_disk = crate::sys::paint::web_process_on_disk();
     state.on_disk.store(on_disk, Ordering::Relaxed);

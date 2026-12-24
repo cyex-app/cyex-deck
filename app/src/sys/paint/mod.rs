@@ -146,6 +146,24 @@ fn screens_line(added: bool, size: (i32, i32), now: &[ScreenAt]) -> String {
 mod evidence;
 #[cfg(target_os = "linux")]
 pub use evidence::collect as evidence;
+/// V118-72 Whether a web process of ours crashed and the kernel is still writing its dump: none of its
+/// threads runs any more, but the process ends only after it (over 12 s for 350 MB on a busy PC), and
+/// until then the page looks hung. It is past help, so nothing is lost by ending it.
+#[cfg(target_os = "linux")]
+pub fn web_process_dumping() -> bool {
+    crate::sys::usage::own_pids().into_iter().any(|p| std::fs::read_to_string(format!("/proc/{p}/status")).is_ok_and(|s| dumping(&s)))
+}
+#[cfg(not(target_os = "linux"))]
+pub fn web_process_dumping() -> bool {
+    false
+}
+
+/// `/proc/<pid>/status` of a web process that is being dumped (`CoreDumping`, since Linux 4.15).
+#[cfg(any(target_os = "linux", test))]
+fn dumping(status: &str) -> bool {
+    let is = |key: &str, yes: fn(&str) -> bool| status.lines().find_map(|l| l.strip_prefix(key)).is_some_and(|v| yes(v.trim()));
+    is("Name:", |v| v.starts_with("WebKitWeb")) && is("CoreDumping:", |v| v == "1")
+}
 #[cfg(any(target_os = "linux", test))]
 mod stacks;
 #[cfg(target_os = "linux")]
@@ -219,6 +237,15 @@ mod tests {
         assert_eq!(failure_for_reason(2, Some(Duration::from_secs(60)), false), Failure::Other(2));
         // A crash is a crash, restarted or not.
         assert_eq!(failure_for_reason(0, just, true), Failure::RenderExited);
+    }
+
+    #[test]
+    fn v118_72_a_web_process_being_dumped_is_told_from_a_hung_one() {
+        let status = |name: &str, d: &str| format!("Name:\t{name}\nState:\tS (sleeping)\nRssAnon:\t  300 kB\nCoreDumping:\t{d}\nThreads:\t9\n");
+        assert!(dumping(&status("WebKitWebProces", "1")));
+        assert!(!dumping(&status("WebKitWebProces", "0")));
+        assert!(!dumping(&status("cyex-deck", "1")));
+        assert!(!dumping("Name:\tWebKitWebProces\n") && !dumping(""));
     }
 
     #[test]
