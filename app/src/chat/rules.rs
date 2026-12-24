@@ -153,7 +153,25 @@ pub fn load_blocked(app: AppHandle) {
             .lock()
             .unwrap_or_else(|p| p.into_inner()) = lists;
         changed(&app);
+        drop_blocked(&app);
     });
+}
+
+/// V118-79 Chats that loaded their history before the lists came: blocked people's lines go,
+/// from closed (parked) chats too.
+fn drop_blocked(app: &AppHandle) {
+    let rules = current(app);
+    let Some(chat) = app.try_state::<Chat>() else { return };
+    let mut inner = chat.lock();
+    for entry in inner.rooms.values_mut() {
+        let gone = entry.room.drop_blocked(&rules);
+        if !gone.is_empty() {
+            super::queue(entry, gone, &chat.wake);
+        }
+    }
+    for room in inner.parked.rooms_mut() {
+        room.drop_blocked(&rules);
+    }
 }
 
 /// V118-32 The list Settings just read, for the rules too (blocked on twitch.tv meanwhile).
