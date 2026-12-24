@@ -36,6 +36,43 @@ impl Room {
             .collect()
     }
 
+    /// V118-79 A block list arrived after the history did: history lines of blocked people go,
+    /// and quotes of them are hushed. Live lines stay. Nothing to hide: no events.
+    pub fn drop_blocked(&mut self, rules: &Rules) -> Vec<RoomEvent> {
+        let changes: Vec<(usize, Option<ChatMessage>)> = self
+            .buffer
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.has(Flag::History))
+            .filter_map(|(i, m)| {
+                let ctx = self.ctx(m, None);
+                let blocked = m.sender.as_ref().is_some_and(|s| {
+                    !rules.hides_user(&s.id, ctx.channel) && rules.hides_person(&s.id, ctx.channel, || ctx.role)
+                });
+                if blocked {
+                    return Some((i, None));
+                }
+                let mut quiet = (**m).clone();
+                rules.hush_quote(&mut quiet, &ctx);
+                (quiet.reply != m.reply).then_some((i, Some(quiet)))
+            })
+            .collect();
+        // From the end, so the places found above stay right.
+        let mut out: Vec<RoomEvent> = changes
+            .into_iter()
+            .rev()
+            .filter_map(|(i, change)| match change {
+                Some(m) => {
+                    self.buffer[i] = Arc::new(m);
+                    Some(RoomEvent::Update { message: self.buffer[i].clone() })
+                }
+                None => self.buffer.remove(i).map(|m| RoomEvent::Remove { id: m.id.clone() }),
+            })
+            .collect();
+        out.reverse();
+        out
+    }
+
     /// V109-C01 Follows or unfollows the thread that starts at message `thread`.
     pub fn follow_thread(&mut self, thread: &str, on: bool) {
         if on {

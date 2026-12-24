@@ -49,6 +49,10 @@ impl Lot {
         self.rooms.get_mut(key).map(|p| &mut p.room)
     }
 
+    pub fn rooms_mut(&mut self) -> impl Iterator<Item = &mut Room> {
+        self.rooms.values_mut().map(|p| &mut p.room)
+    }
+
     /// An account signed out: its rooms go, so signing in again starts clean.
     pub fn forget(&mut self, identity: &Identity) {
         self.rooms.retain(|(i, _), _| i != identity);
