@@ -25,17 +25,19 @@ export class SilenceWatch {
     this.change(noAudio);
   }
 
-  /** One frame of the tap (the tap sends them only while playing). */
-  frame(pcm: Int16Array, now: number): void {
+  /** One frame of the tap (the tap sends them only while playing). True: digital silence. */
+  frame(pcm: Int16Array, now: number): boolean {
     this.alive = now;
     let peak = 0;
     for (let i = 0; i < pcm.length && peak <= SILENT_LSB; i++) peak = Math.max(peak, Math.abs(pcm[i]));
     if (peak > SILENT_LSB) {
       this.silentSince = null;
-      return this.set(false);
+      this.set(false);
+      return false;
     }
     this.silentSince ??= now;
     if (now - this.silentSince >= NO_AUDIO_S) this.set(true);
+    return true;
   }
 
   /** Sound arrived that isn't looked at (AAC). */
