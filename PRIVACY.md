@@ -14,7 +14,7 @@ The Windows installer shows a page after this notice, "Online services", with a 
 
 ## Needed to watch and chat
 
-- Twitch (twitch.tv, its API, chat, video and picture servers): the channels you open, your chat messages and, once you sign in, your Twitch account. You sign in on Twitch's own page, in your browser or in an app window that shows Twitch's site; your password goes only to Twitch. Twitch pages you open in the app (checkout, payment methods, subscriptions) are Twitch's website. This is the app's job, so it can't be turned off.
+- Twitch (twitch.tv, its API, chat, video and picture servers): the channels you open, your chat messages and, once you sign in, your Twitch account. You sign in on Twitch's own page, in your browser or in an app window that shows Twitch's site; your password goes only to Twitch. Twitch pages you open in the app (checkout, payment methods, subscriptions) are Twitch's website. This is the app's job, so it can't be turned off. The app also asks Twitch for the names and pictures of people it shows you, such as those on your ignore lists.
 - Emote, badge and avatar pictures load straight from the service that hosts them.
 
 ## On unless you turn it off
