@@ -16,10 +16,15 @@ export function nextPiece<T extends Item>(queue: T[][], n = PIECE): T[] {
   return piece;
 }
 
+/** V118-85 `list` without lines whose id is in `known` already, repeats inside `list` included:
+ *  one repeated id breaks the keyed list and takes the whole tab down. The new ids are added. */
+export function eachOnce<T extends Item>(list: readonly T[], known: Set<string>): T[] {
+  return list.filter((m) => !known.has(m.id) && known.add(m.id));
+}
+
 /** `piece` above `list`, without lines it has already. V114 `known`: the ids of `list`, kept by
  *  the room (the new ones are added), so a piece doesn't build a Set of every line. */
 export function prepend<T extends Item>(list: T[], piece: T[], known: Set<string> = new Set(list.map((m) => m.id))): T[] {
-  const fresh = piece.filter((m) => !known.has(m.id));
-  for (const m of fresh) known.add(m.id);
+  const fresh = eachOnce(piece, known);
   return fresh.length ? [...fresh, ...list] : list;
 }

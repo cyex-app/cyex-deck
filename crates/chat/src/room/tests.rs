@@ -408,6 +408,14 @@ fn history_goes_first_without_duplicates() {
 }
 
 #[test]
+fn v118_85_a_line_twice_in_the_history_shows_once() {
+    let mut r = room();
+    let added = r.history(&[msg("h1", "7"), msg("h2", "8"), msg("h1", "7")], 1_000, &NoEmotes);
+    assert_eq!(added.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["h1", "h2"]);
+    assert_eq!(r.snapshot().messages.len(), 2);
+}
+
+#[test]
 fn gift_subs_merge_into_their_mass_gift() {
     let mut r = room();
     let mass = r"@id=g0;login=a;msg-id=submysterygift;msg-param-mass-gift-count=2;msg-param-origin-id=77;system-msg=A\sis\sgifting\s2;user-id=9 :tmi.twitch.tv USERNOTICE #chan";

@@ -10,7 +10,7 @@ use cyex_settings::Partition;
 /// A save takes moments; anything this old is nobody's.
 const OLD: Duration = Duration::from_secs(60 * 60);
 /// Folders only the app writes into: every old `.tmp` below them goes.
-const CONFIG_FOLDERS: &[&str] = &["backups", "miner", "points", "recordings", "stats"];
+const CONFIG_FOLDERS: &[&str] = &["settings/backups", "miner", "points", "recordings", "stats"];
 const LOCAL_FOLDERS: &[&str] = &["toast-avatars"];
 /// As deep as `stats\chat\<account>`.
 const DEEP: u8 = 4;
@@ -21,10 +21,10 @@ pub fn start(config: PathBuf, local: PathBuf) {
 }
 
 fn sweep(config: &Path, local: &Path, now: SystemTime) {
-    let settings = Partition::ALL.iter().map(|p| p.key());
-    for name in settings.chain(["vod-positions"]) {
-        drop_old(&config.join(format!("{name}.tmp")), now);
+    for p in Partition::ALL {
+        drop_old(&config.join("settings").join(format!("{}.tmp", p.key())), now);
     }
+    drop_old(&config.join("vod-positions.tmp"), now);
     for name in ["badge-art", "blocked-people", "uploads"] {
         drop_old(&local.join(format!("{name}.tmp")), now);
     }
@@ -77,17 +77,17 @@ mod tests {
             p
         };
         let ours = [
-            put(config.join("chat.tmp")),
+            put(config.join("settings/chat.tmp")),
             put(config.join("vod-positions.tmp")),
             put(config.join("points/42/7.tmp")),
             put(config.join("stats/chat/42/2026-12.tmp")),
-            put(config.join("backups/2026-12-24/general.tmp")),
+            put(config.join("settings/backups/2026-12-24/general.tmp")),
             put(local.join("blocked-people.tmp")),
             put(local.join("toast-avatars/0a.tmp")),
         ];
         let others = [
             put(config.join("chat.json")),
-            put(config.join("mine.tmp")),
+            put(config.join("settings/mine.tmp")),
             put(config.join("plugins/x/data/chat.tmp")),
             put(config.join("points/42/7.jsonl")),
             put(local.join("chat.tmp")),

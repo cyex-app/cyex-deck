@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { nextPiece, prepend } from './historyDrip.ts';
+import { eachOnce, nextPiece, prepend } from './historyDrip.ts';
 
 const lines = (n: number, first = 0) => Array.from({ length: n }, (_, i) => ({ id: `m${first + i}` }));
 const ids = (l: { id: string }[]) => l.map((m) => m.id);
@@ -30,4 +31,13 @@ test('lines already shown are skipped', () => {
 test('an empty queue gives nothing', () => {
   assert.deepEqual(nextPiece([[]]), []);
   assert.deepEqual(nextPiece([]), []);
+});
+
+test('V118-85 a line twice in one piece, or in what a chat opens with, goes in once', () => {
+  const twice = [...lines(3), { id: 'm1' }];
+  const known = new Set(['m9']);
+  assert.deepEqual(ids(prepend([{ id: 'm9' }], twice, known)), ['m0', 'm1', 'm2', 'm9']);
+  assert.deepEqual([...known].sort(), ['m0', 'm1', 'm2', 'm9']);
+  assert.deepEqual(ids(eachOnce(twice, new Set())), ['m0', 'm1', 'm2']);
+  assert.match(readFileSync(new URL('./room.svelte.ts', import.meta.url), 'utf8'), /this\.messages = eachOnce\(/);
 });

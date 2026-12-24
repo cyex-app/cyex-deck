@@ -725,6 +725,8 @@ impl Room {
         // V114-M7 Borrowed ids: no copy of each kept line's id.
         let known: HashSet<&str> = self.buffer.iter().map(|m| m.id.as_str()).collect();
         let mut steps: Vec<Step> = Vec::new();
+        // V118-85 The service can hold one line twice; a repeated id breaks the chat's list.
+        let mut taken: HashSet<String> = HashSet::new();
         for raw in lines {
             let Some(line) = Line::parse(raw) else { continue };
             let incoming = {
@@ -739,7 +741,7 @@ impl Room {
                     | Incoming::Clear { notice: mut m }
                     | Incoming::Gift { message: mut m, .. },
                 ) => {
-                    if before.is_some_and(|b| m.ts >= b) || known.contains(m.id.as_str()) {
+                    if before.is_some_and(|b| m.ts >= b) || known.contains(m.id.as_str()) || !taken.insert(m.id.clone()) {
                         continue;
                     }
                     self.mark_old(&mut m, before.is_some());

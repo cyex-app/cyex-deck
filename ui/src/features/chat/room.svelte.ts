@@ -13,7 +13,7 @@ import { CappedMap } from '../../lib/capped';
 import { errorText } from '../../lib/errors';
 import { step } from '../../lib/steps';
 import { markGone, markOld } from './gone';
-import { nextPiece, prepend } from './historyDrip';
+import { eachOnce, nextPiece, prepend } from './historyDrip';
 import { OlderLines } from './olderLines';
 import { aboveCut, Batch, capLines } from './roomLines';
 
@@ -99,10 +99,8 @@ export class ChatRoom {
       this.account = opened.account;
       const s = opened.snapshot;
       const all = this.keep(s.messages);
-      const list = all.length > maxLines() ? all.slice(-maxLines()) : all;
       this.ids.clear();
-      for (const m of list) this.ids.add(m.id);
-      this.messages = list;
+      this.messages = eachOnce(all.length > maxLines() ? all.slice(-maxLines()) : all, this.ids);
       this.state = s.state;
       this.status = s.status;
       this.pinned = s.pinned;
