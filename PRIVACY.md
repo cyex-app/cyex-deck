@@ -1,6 +1,6 @@
 # Privacy
 
-cyex deck has no accounts of its own, no ads, no analytics, no telemetry and no crash reporting. Settings, logs, stats and crash reports stay on your PC. Sign-in tokens stay in the Windows Credential Manager or the Linux keyring and never go into files, backups or exports.
+cyex deck has no accounts of its own, no ads, no analytics, no telemetry and no crash reporting. Settings, logs, stats, crash reports and the IDs of people you blocked on Twitch stay on your PC. Sign-in tokens stay in the Windows Credential Manager or the Linux keyring and never go into files, backups or exports.
 
 The app sends data only to the services listed here. Each one sees your IP address and the app's name and version. The list says what else goes there and how to turn it off. cyex.app and cyex.tv are run by the maker of cyex deck; the others are third parties with their own privacy policies (links at the end).
 
