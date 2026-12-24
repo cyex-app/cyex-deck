@@ -8,8 +8,10 @@
  *  drawn (px from the end). height: the chat list has another height (px, before). window: another
  *  number of lines is drawn (lines before). older: older lines or a jump's are drawn. away: a tab's
  *  chat went out of sight (1) or came back (0). shown: the page is shown (1) or hidden (0). emotes:
- *  a chat's emotes are read again. */
-export type PageStep = 'batch' | 'history' | 'glide' | 'grown' | 'height' | 'window' | 'older' | 'away' | 'shown' | 'emotes';
+ *  a chat's emotes are read again. V118-59 The players: load: a new source (1 for sound only, 1 for
+ *  live). playing: the first picture (ms since the load). gone: a player goes. stall: it stands still
+ *  (ms still buffered). */
+export type PageStep = 'batch' | 'history' | 'glide' | 'grown' | 'height' | 'window' | 'older' | 'away' | 'shown' | 'emotes' | 'load' | 'playing' | 'gone' | 'stall';
 
 type Handler = { postMessage(line: string): void };
 /** Set up by `sys/webview/linux.rs` on the app's own windows; elsewhere there is none. */

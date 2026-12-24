@@ -63,7 +63,7 @@ fn note(line: &str) {
     }
 }
 
-fn webkit_version() -> (u32, u32, u32) {
+pub fn webkit_version() -> (u32, u32, u32) {
     unsafe extern "C" {
         fn webkit_get_major_version() -> std::ffi::c_uint;
         fn webkit_get_minor_version() -> std::ffi::c_uint;
@@ -392,6 +392,8 @@ pub fn text() -> String {
         env("GDK_BACKEND")
     );
     let _ = writeln!(out, "WebKitGTK {}.{}.{} (the web engine's own sandbox is off in cyex deck)", w.0, w.1, w.2);
+    // V118-43 With NVIDIA's fence leak this is how long a page lives.
+    let _ = writeln!(out, "open files allowed (soft, hard): {}", crate::sys::limits::open_files());
     gstreamer(&mut out);
     gpu(&mut out);
     let sound = match crate::sys::audio::probe_sound_server() {
@@ -431,6 +433,7 @@ pub fn text() -> String {
         "WEBKIT_DISABLE_COMPOSITING_MODE",
         "WEBKIT_GST_DISABLE_GL_SINK",
         "WEBKIT_GST_DMABUF_SINK_DISABLED",
+        crate::sys::render::CPU_PAINT,
         "GST_DISABLE_UDMABUF",
         "__NV_DISABLE_EXPLICIT_SYNC",
         media::HW_DECODE_VAR,

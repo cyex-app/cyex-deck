@@ -10,6 +10,7 @@ import type { Quality } from '../../ipc/bindings/Quality';
 import { keepAudio } from './audioBytes';
 import { delayVideo, justStarted } from './avsync';
 import { onShown, pageHidden } from '../../lib/awake';
+import { step } from '../../lib/steps';
 import { platform, steersSpeed } from '../../lib/platform';
 import { settings } from '../../lib/settings.svelte';
 import { Away, awayMs, outOfSight } from './away';
@@ -263,6 +264,7 @@ export class Engine {
         this.endStall();
         // V116-42 Start to first frame.
         if (this.loadAt !== null) {
+          step('playing', performance.now() - this.loadAt);
           rec('first-frame', { ms: Math.round(performance.now() - this.loadAt), live: this.liveSrc, path: this.hls ? 'hls.js (MSE)' : 'native' });
           this.loadAt = null;
         }
@@ -609,6 +611,7 @@ export class Engine {
 
   destroy(): void {
     this.gone = true;
+    step('gone');
     clearTimeout(this.stopTimer);
     clearInterval(this.pauseTick);
     clearInterval(this.stallTimer);
@@ -701,6 +704,7 @@ export class Engine {
     this.tornAt = null;
     this.played = false;
     this.loadAt = performance.now();
+    step('load', this.audioNow ? 1 : 0, this.liveSrc ? 1 : 0);
     this.endSn = null;
     if (!this.stalled) this.stallLog.cancel();
     const Hls = await loadHls();
@@ -722,7 +726,7 @@ export class Engine {
     }
     // Captions there read the stream's sound from here.
     if (platform.os === 'linux' && platform.captions) keepAudio(this.video, hls, Hls.Events.BUFFER_APPENDING);
-    if (platform.os === 'windows') freeAppended(hls as unknown as Bus, { appending: Hls.Events.BUFFER_APPENDING, appended: Hls.Events.BUFFER_APPENDED });
+    freeAppended(hls as unknown as Bus, { appending: Hls.Events.BUFFER_APPENDING, appended: Hls.Events.BUFFER_APPENDED });
     this.H = Hls;
     // K3 A boosted video's picture waits for its Web Audio sound. A new delay reloads the
     // buffer at the play head, so it's in sync at once. Read again when the graph changes,
@@ -1221,6 +1225,7 @@ export class Engine {
     const v = this.video;
     if (!this.liveSrc || this.replay || !this.played || v.seeking || v.paused || this.adBreak || this.holding || !this.hls) return;
     watchLongTasks();
+    step('stall', this.lastAhead * 1000);
     this.stallLog.begin({ at: performance.now(), buf: this.lastAhead, rate: v.playbackRate, margin: this.steer.margin, endSn: this.endSn });
   }
 

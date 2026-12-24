@@ -24,6 +24,11 @@ const DMABUF_SINK_OFF: &str = "WEBKIT_GST_DMABUF_SINK_DISABLED";
 /// uploaded by the CPU, so nothing of GStreamer's GL upload runs.
 #[cfg(any(not(windows), test))]
 const GL_SINK_OFF: &str = "WEBKIT_GST_DISABLE_GL_SINK";
+/// V118-43 WebKitGTK's switch that has the CPU paint the page while the GPU still puts it and the video
+/// together (anything but `0`). Ours never; who sets it chose their own cure for the fence leak.
+#[cfg(any(not(windows), test))]
+#[cfg_attr(windows, allow(dead_code))]
+pub const CPU_PAINT: &str = "WEBKIT_SKIA_ENABLE_CPU_RENDERING";
 /// V118-08 GStreamer's own switch for udmabuf in its GL upload, since 1.28.9 and 1.29.3 (any value counts).
 #[cfg(any(not(windows), test))]
 const UDMABUF_OFF: &str = "GST_DISABLE_UDMABUF";
@@ -125,6 +130,23 @@ fn nvidia_video_switches(gstreamer: Option<(u32, u32, u32)>, set: impl Fn(&str) 
     }
 }
 
+/// V118-43 Whether WebKit's DMABUF renderer runs this driver out of open files, which stops the page
+/// for good. NVIDIA's driver up to its 580 branch keeps one file open for each further
+/// `eglWaitSync` on a context before the next fence is made, and WebKitGTK before 2.54.4 waits once
+/// for every tile the GPU painted, so two or more in a frame leak. A chat of moving emotes paints tiles
+/// with every frame; once the open files we allow (L143) are gone, the page's main thread waits in the
+/// driver without end. WebKit bug 332147 (skips the wait, 2.54.4). The
+/// drivers: 580.82 to 580.196.07 leak, 590.48.01, 595.58.03, 595.91.07 and 615.71.09 don't (measured
+/// with both kernel modules, github.com/unslothai/unsloth/pull/19186); older branches weren't measured
+/// and count as leaking. Not simply every driver: 595.91.07 is reported to keep a core busy without
+/// GPU drawing. With the renderer off no fence is made. `None`: unknown, so nothing.
+#[cfg(any(not(windows), test))]
+fn leaks_fences(driver: Option<&str>, webkit: (u32, u32, u32)) -> bool {
+    let mut parts = driver.unwrap_or_default().trim().split('.').map(|p| p.parse::<u32>().ok());
+    let version = (parts.next().flatten(), parts.next().flatten().unwrap_or(0));
+    matches!(version, (Some(branch), minor) if (branch, minor) < (590, 48)) && webkit < (2, 54, 4)
+}
+
 /// V117-01 The `--diagnose` line for the switches the app set itself (`set` = their names), in
 /// words, so the debug report's redaction (long runs) keeps it readable.
 #[cfg(any(not(windows), test))]
@@ -150,7 +172,7 @@ fn workaround_line(set: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        DMABUF_OFF, DMABUF_SINK_OFF, GL_SINK_OFF, NV_EXPLICIT_SYNC_OFF, UDMABUF_OFF, dmabuf_off, nvidia, nvidia_stands_by, nvidia_switch,
+        DMABUF_OFF, DMABUF_SINK_OFF, GL_SINK_OFF, NV_EXPLICIT_SYNC_OFF, UDMABUF_OFF, dmabuf_off, leaks_fences, nvidia, nvidia_stands_by, nvidia_switch,
         nvidia_video_switches, virtio_without_3d,
         workaround_line,
     };
@@ -181,6 +203,22 @@ mod tests {
         }
         for theirs in [DMABUF_SINK_OFF, GL_SINK_OFF, UDMABUF_OFF] {
             assert!(nvidia_video_switches(Some((1, 28, 2)), |s| s == theirs).is_empty(), "{theirs}");
+        }
+    }
+
+    #[test]
+    fn v118_43_drivers_before_590_48_leak_fences_until_webkit_2_54_4() {
+        // The Mint tester, and Ubuntu 22.04's WebKit.
+        assert!(leaks_fences(Some("580.196.07\n"), (2, 52, 6)));
+        assert!(leaks_fences(Some("580.173.02"), (2, 50, 4)));
+        assert!(leaks_fences(Some("535.309.01"), (2, 54, 3)));
+        assert!(!leaks_fences(Some("580.196.07"), (2, 54, 4)));
+        assert!(leaks_fences(Some("590.44.01"), (2, 52, 6)));
+        assert!(!leaks_fences(Some("590.48.01"), (2, 52, 6)));
+        assert!(!leaks_fences(Some("595.91.07"), (2, 52, 6)));
+        assert!(!leaks_fences(Some("615.71.09"), (2, 52, 6)));
+        for unknown in [None, Some(""), Some("nvidia")] {
+            assert!(!leaks_fences(unknown, (2, 52, 6)));
         }
     }
 

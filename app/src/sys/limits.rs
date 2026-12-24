@@ -31,6 +31,17 @@ pub fn raise_open_files() {
     }
 }
 
+/// V118-43 The limit this app runs with, `soft, hard`, for `--diagnose` (the web process has the same).
+#[cfg(not(windows))]
+pub fn open_files() -> String {
+    let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: as in `raise_open_files`.
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
+        return "?".into();
+    }
+    format!("{}, {}", lim.rlim_cur, lim.rlim_max)
+}
+
 #[cfg(windows)]
 pub fn raise_open_files() {}
 

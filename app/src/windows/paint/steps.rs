@@ -35,6 +35,14 @@ enum PageStep {
     Shown,
     /// A chat's emotes are in and its lines are read again.
     Emotes,
+    /// V118-59 A player gets a new source: 1 for sound only, 1 for live.
+    Load,
+    /// V118-59 A player's first picture: ms since its load.
+    Playing,
+    /// V118-59 A player goes.
+    Gone,
+    /// V118-59 A player's picture stands still: ms still buffered.
+    Stall,
 }
 
 impl PageStep {
@@ -51,6 +59,10 @@ impl PageStep {
             "away" => Self::Away,
             "shown" => Self::Shown,
             "emotes" => Self::Emotes,
+            "load" => Self::Load,
+            "playing" => Self::Playing,
+            "gone" => Self::Gone,
+            "stall" => Self::Stall,
             _ => return None,
         })
     }
@@ -148,8 +160,8 @@ pub fn sent(view: u32, events: &[cyex_chat::model::RoomEvent]) {
     add(What::Sent { view, lines, updates, history, other, batches: 1 });
 }
 
-/// For the hang's log line: the last steps, each with how many ms ago it was.
-pub(super) fn last() -> String {
+/// V118-59 For the hang's log line and the debug recording (memory that jumped): the last steps, each with how many ms ago it was.
+pub fn last() -> String {
     STEPS.lock().unwrap_or_else(|p| p.into_inner()).text(Instant::now())
 }
 
@@ -172,7 +184,7 @@ mod tests {
         let ts = include_str!("../../../../ui/src/lib/steps.ts");
         let names = ts.split_once("export type PageStep =").and_then(|(_, r)| r.split_once(';')).expect("the names").0;
         let names: Vec<&str> = names.split('\'').skip(1).step_by(2).collect();
-        assert_eq!(names.len(), 10);
+        assert_eq!(names.len(), 14);
         assert!(names.iter().all(|n| PageStep::named(n).is_some()));
     }
 

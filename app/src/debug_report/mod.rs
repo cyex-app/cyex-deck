@@ -131,8 +131,11 @@ fn sample_loop(run: u64) {
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f64;
     let mut last: HashMap<u32, f64> = HashMap::new();
     let mut at = Instant::now();
+    let mut held = 0;
+    let mut round_no = 0_u32;
     loop {
         std::thread::sleep(EVERY);
+        round_no = round_no.wrapping_add(1);
         if !is_on() || RUN.load(Ordering::Relaxed) != run {
             return;
         }
@@ -156,6 +159,10 @@ fn sample_loop(run: u64) {
             })
             .collect();
         let first = last.is_empty();
+        if let Some(mb) = jumped(held, mem).filter(|_| !first) {
+            record("grew", json!({ "mb": mb, "steps": crate::windows::paint::steps::last() }));
+        }
+        held = mem;
         last = now.iter().map(|(pid, u)| (*pid, u.cpu_s)).collect();
         if first || now.is_empty() {
             continue;
@@ -171,11 +178,23 @@ fn sample_loop(run: u64) {
         if let Some(files) = crate::sys::usage::most_open_files(&pids) {
             sample["topFiles"] = json!(files);
         }
+        // V118-43 Linux only, once a minute: each open file is looked at.
+        if round_no.is_multiple_of(6) && let Some(fences) = crate::sys::usage::most_fences(&pids) {
+            sample["fences"] = json!(fences);
+        }
         if !each.is_empty() {
             sample["each"] = json!(each);
         }
         record("usage", sample);
     }
+}
+
+/// V118-59 Memory that jumps this much between two samples (MB) is recorded with the page's last steps:
+/// a tester's page took 280 and 570 MB within 10 s, and nothing said what had been opened.
+const JUMP_MB: u64 = 100;
+
+fn jumped(before: u64, now: u64) -> Option<u64> {
+    now.checked_sub(before).map(|b| b / 1_048_576).filter(|mb| *mb >= JUMP_MB)
 }
 
 fn round(x: f64) -> f64 {
@@ -352,6 +371,14 @@ fn cli_dirs() -> Result<crate::paths::Dirs, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v118_59_only_a_big_jump_of_memory_is_recorded() {
+        let mb = |n: u64| n * 1_048_576;
+        assert_eq!(jumped(mb(720), mb(1002)), Some(282));
+        assert_eq!(jumped(mb(720), mb(819)), None);
+        assert_eq!(jumped(mb(1318), mb(717)), None);
+    }
 
     #[test]
     fn v117_03_a_429_line_has_its_kind_and_a_redacted_message() {

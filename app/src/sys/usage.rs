@@ -93,6 +93,28 @@ pub fn most_open_files(_pids: &HashSet<u32>) -> Option<usize> {
     None
 }
 
+/// V118-43 Whether a link in `/proc/<pid>/fd` is a GPU fence.
+#[cfg(any(target_os = "linux", test))]
+pub fn is_fence(link: &str) -> bool {
+    link.contains("sync_file")
+}
+
+/// V118-43 The most GPU fences one process has open (Linux). NVIDIA's 580 driver leaks them until no
+/// file can be opened and the page stops for good (`sys::render`), so thousands here are the proof.
+#[cfg(target_os = "linux")]
+pub fn most_fences(pids: &HashSet<u32>) -> Option<usize> {
+    let fences = |pid: &u32| {
+        let files = std::fs::read_dir(format!("/proc/{pid}/fd")).ok()?;
+        Some(files.flatten().filter(|e| std::fs::read_link(e.path()).is_ok_and(|l| is_fence(&l.to_string_lossy()))).count())
+    };
+    pids.iter().filter_map(fences).max()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn most_fences(_pids: &HashSet<u32>) -> Option<usize> {
+    None
+}
+
 /// Each pid's usage; pids Windows won't open are left out.
 #[cfg(windows)]
 pub fn read(pids: &HashSet<u32>) -> Vec<(u32, Usage)> {
