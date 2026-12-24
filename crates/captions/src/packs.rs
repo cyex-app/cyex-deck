@@ -6,7 +6,7 @@
 //!   2026/12/23 our export of the CC BY 4.0 model;
 //!   ES = NeMo FastConformer ES 1424 h int8 on VAD segments with 1 s partials (gated; pass 5:
 //!   10 s segments cut at a pause, 2 s partials past 4 s);
-//!   FR = streaming Zipformer FR 2023-04-14 int8 (raw).
+//!   FR = streaming Zipformer FR 2023-04-14 int8 (gated since V118-64).
 //! - High accuracy (opt-in): Nemotron 3.5 streaming 560 ms int8, one model for en/es/fr with the
 //!   language set per stream (gated).
 //! - Kroko EN and the first FastConformer EN (NGC terms): unlisted; only a developer override
@@ -311,7 +311,8 @@ pub const PACKS: &[Pack] = &[
         listed: true,
         shippable: true,
         setup: Setup::Transducer,
-        gated: false,
+        // V118-64 Raw until 2026/12/24. On four streams the gate has fewer missing words and fewer errors.
+        gated: true,
         dir: "models/sherpa-onnx-streaming-zipformer-fr-2023-04-14",
         encoder: "encoder-epoch-29-avg-9-with-averaged-model.int8.onnx",
         decoder: "decoder-epoch-29-avg-9-with-averaged-model.int8.onnx",
