@@ -77,14 +77,40 @@ fn registers(line: &str) -> Option<(i64, u64, u64, u64)> {
 /// The candidates on a stack, newest first, a repeated one once in a row.
 fn candidates(stack: &[u8], max: usize, name: impl Fn(u64) -> Option<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for w in stack.chunks_exact(8) {
-        let Some(p) = name(u64::from_ne_bytes(w.try_into().unwrap_or_default())) else { continue };
+    for w in stack.as_chunks::<8>().0 {
+        let Some(p) = name(u64::from_ne_bytes(*w)) else { continue };
         if out.last() != Some(&p) {
             out.push(p);
         }
         if out.len() >= max {
             break;
         }
+    }
+    out
+}
+
+/// Threads that stand in the same place share a line (a renderer's 16 idle helpers say it once), and no
+/// more than `TEXT_MAX` in all.
+fn lines(threads: Vec<(String, String)>) -> Vec<String> {
+    let mut groups: Vec<(String, String, usize)> = Vec::new();
+    for (who, body) in threads {
+        match groups.iter_mut().find(|(_, b, _)| *b == body) {
+            Some(g) => g.2 += 1,
+            None => groups.push((who, body, 0)),
+        }
+    }
+    let (mut out, mut size, mut left) = (Vec::new(), 0, 0);
+    for (who, body, more) in groups {
+        if size > TEXT_MAX {
+            left += 1 + more;
+            continue;
+        }
+        let line = if more > 0 { format!("{who} (+{more} like it) {body}") } else { format!("{who} {body}") };
+        size += line.len();
+        out.push(line);
+    }
+    if left > 0 {
+        out.push(format!("{left} more threads"));
     }
     out
 }
@@ -113,16 +139,11 @@ pub fn of(pid: u32) -> Vec<String> {
         mem.read_exact_at(&mut b, addr.checked_sub(8)?).ok()?;
         after_call(&b).then_some(p)
     };
-    let mut out = Vec::new();
-    let (mut used, mut size, mut left) = (std::collections::BTreeSet::new(), 0, 0);
+    let mut all = Vec::new();
     for tid in &tids {
-        if size > TEXT_MAX {
-            left += 1;
-            continue;
-        }
         let who = format!("{tid} {}{}", names[tid], if *tid == pid { " (main)" } else { "" });
         let Some((nr, arg, sp, pc)) = text(format!("/proc/{pid}/task/{tid}/syscall")).and_then(|l| registers(&l)) else {
-            out.push(format!("{who}: running"));
+            all.push((who, "running".into()));
             continue;
         };
         let mut stack = vec![0; at(&maps, sp).map_or(0, |m| usize::try_from(m.to - sp).unwrap_or(DEPTH).min(DEPTH))];
@@ -136,14 +157,10 @@ pub fn of(pid: u32) -> Vec<String> {
             .flatten()
             .unwrap_or_default();
         let places = candidates(&stack, if *tid == pid { MAIN_MAX } else { OTHER_MAX }, name);
-        let line = format!("{who} call {nr}{held}: {}", place(&maps, pc).into_iter().chain(places).collect::<Vec<_>>().join(" < "));
-        size += line.len();
-        used.extend(line.split(['<', ' ']).filter_map(|p| p.split_once('+')).map(|(l, _)| l.to_owned()));
-        out.push(line);
+        all.push((who, format!("call {nr}{held}: {}", place(&maps, pc).into_iter().chain(places).collect::<Vec<_>>().join(" < "))));
     }
-    if left > 0 {
-        out.push(format!("{left} more threads"));
-    }
+    let mut out = lines(all);
+    let used: std::collections::BTreeSet<String> = out.iter().flat_map(|l| l.split(['<', ' '])).filter_map(|p| p.rsplit_once('+')).map(|(l, _)| l.to_owned()).filter(|l| !l.starts_with('(')).collect();
     let ids: Vec<String> = used
         .iter()
         .filter_map(|l| {
@@ -197,6 +214,14 @@ mod tests {
         let name = |a: u64| (a > 5).then(|| format!("l+{a}"));
         assert_eq!(candidates(&stack, 9, name), ["l+7", "l+8", "l+9"]);
         assert_eq!(candidates(&stack, 2, name), ["l+7", "l+8"]);
+    }
+
+    #[test]
+    fn v118_70_threads_in_the_same_place_share_a_line_and_the_text_has_an_end() {
+        let t = |who: &str, body: &str| (who.to_owned(), body.to_owned());
+        assert_eq!(lines(vec![t("1 a", "x"), t("2 p-0", "y"), t("3 p-1", "y"), t("4 p-2", "y")]), ["1 a x", "2 p-0 (+2 like it) y"]);
+        let long = "z".repeat(TEXT_MAX + 1);
+        assert_eq!(lines(vec![t("1 a", &long), t("2 b", "x"), t("3 c", "x")])[1..], ["2 more threads"]);
     }
 
     #[test]
