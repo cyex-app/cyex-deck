@@ -44,6 +44,7 @@ mod hermes;
 mod hotkeys;
 mod icons;
 mod keyring_note;
+mod leftovers;
 mod miner;
 #[cfg(feature = "mocks")]
 mod mock_url;
@@ -181,6 +182,8 @@ fn main() {
             paths::migrate(handle);
             paths::remove_old_env(handle);
             settings::init(handle)?;
+            // V118-81 After the settings are read: temp files a kill left behind, off this thread.
+            leftovers::start(dirs.config.clone(), dirs.local.clone());
             // V116-42 Recording only when the user turned it on.
             debug_report::init(handle);
             sound::init(handle);
