@@ -253,10 +253,9 @@
   .cue {position:absolute;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;overflow:hidden;border:none;padding:4px 8px;
     border-radius:var(--r-control);pointer-events:auto;touch-action:none;cursor:move;user-select:none;}
   .cue > span:not(.handles) {display:block;white-space:pre;overflow:hidden;text-overflow:ellipsis;letter-spacing:normal;word-spacing:normal;padding:0 calc(var(--stroke) / 2);-webkit-text-stroke:var(--stroke) black;paint-order:stroke fill;}
-  .cue i {font-style:inherit;animation:word 200ms steps(3) backwards;}
+  .cue i {font-style:inherit;animation:word 200ms ease-out backwards;}
   .cue i.still {animation:none;}
-  /* V118-P5 Ease-out in 12 steps, 60 a second: at the rate of a fast screen it had the page drawn nearly all the time. */
-  @keyframes word {0% {opacity:0;} 25% {opacity:.378;} 50% {opacity:.685;} 75% {opacity:.907;}}
+  @keyframes word {from {opacity:0;}}
   @media (prefers-reduced-motion:reduce) {.cue i {animation:none;}}
   .handles {visibility:hidden;}
   .cue:hover .handles,.cue:focus-visible .handles,.editing .handles {visibility:visible;}
