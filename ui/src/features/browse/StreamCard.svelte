@@ -47,7 +47,7 @@
 <div class="card" class:picked={isPicked} use:warm={() => (hot = true)}>
   <button
     class="pic"
-    aria-label={isPicked ? `Remove ${whoText(card.login, card.name)} from multi-view` : `Open ${whoText(card.login, card.name)}`}
+    aria-label={isPicked ? `Remove ${whoText(card.login, card.name)} from multi-view` : picked.selecting ? `Add ${whoText(card.login, card.name)} to multi-view` : `Open ${whoText(card.login, card.name)}`}
     onclick={click.onclick}
     onauxclick={click.onauxclick}
     onmousedown={click.onmousedown}
@@ -71,7 +71,7 @@
     <span class="tag viewers">{formatShort(stream.viewers)} {stream.viewers === 1 ? 'viewer' : 'viewers'}</span>
     {#if started}<span class="tag uptime">{uptimeShort(stream.startedAt, nowMinute())}</span>{/if}
   </button>
-  <div class="quick">{#if (hot || keys.on) && !isPicked}<QuickOpen channel={card} {nav} />{/if}</div>
+  <div class="quick">{#if (hot || keys.on) && !isPicked && !picked.selecting}<QuickOpen channel={card} {nav} />{/if}</div>
   <div class="info">
     <Avatar src={card.avatar} name={card.name} size={32} />
     <div class="text">

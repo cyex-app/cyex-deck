@@ -99,10 +99,17 @@ export const PICKED_WORD = 'In multi-view';
 /** H3 Channels picked with Ctrl+click, across home and discover. */
 class Picked {
   list = $state<Channel[]>([]);
+  /** V118-100 Selecting: a plain click on a channel picks it, until they're opened or it's left. */
+  selecting = $state(false);
   /** V118-83 The open tab they go into; `null`: a new one. */
   private into = $state<string | null>(null);
   /** V118-84 The layout picked in the bar. */
   private choice = $state<MultiLayout | null>(null);
+
+  /** V118-100 The header shows the choices for them instead of sorting. */
+  get active(): boolean {
+    return this.selecting || this.list.length > 0;
+  }
 
   /** The open tab they go into, while it's there. */
   get target(): Tab | null {
@@ -158,6 +165,12 @@ class Picked {
     this.choice = null;
   }
 
+  /** V118-100 The Select button; leaving drops what was picked. */
+  setSelecting(on: boolean): void {
+    this.selecting = on;
+    if (!on) this.clear();
+  }
+
   private opening = false;
 
   async open(nav: Nav, layout: Layout): Promise<void> {
@@ -184,7 +197,7 @@ class Picked {
       this.opening = false;
     }
     if (!id) return;
-    this.clear();
+    this.setSelecting(false);
     nav.show(id);
   }
 }

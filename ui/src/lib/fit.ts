@@ -119,6 +119,23 @@ export function fitTile(box: Box, side: Side, ratio: number, moved = false, part
   return { side: to, ratio: Math.min(1, goRow ? MIN.chatW / box.w : MIN.chatH / box.h), moved: to !== side };
 }
 
+/** V118-99 About nine lines and the message box: what a chat under a stream keeps in `fitShared`. */
+export const CHAT_UNDER = 280;
+
+/** V118-99 A tile sharing its tab with others, its chat's side left to the app: the chat goes under
+ * the stream when the picture gets bigger that way and the chat still has room. In a tall column
+ * both gain; in a wide one the chat stays beside. `moved` as in `fitTile`; it also has to be clearly
+ * bigger to turn, and a little smaller to turn back. */
+export function fitShared(box: Box, side: Side, ratio: number, moved = false): TileFit {
+  const beside = fitTile(box, side, ratio, moved);
+  if (!across(side) || box.w < MIN.streamW || box.h <= 0) return beside;
+  const chat = Math.max(CHAT_UNDER, box.h - STREAM_HEAD - (box.w * 9) / 16);
+  const under = pictureArea({ w: box.w, h: box.h - STREAM_HEAD - chat });
+  const now = beside.moved ? 0 : pictureArea({ w: box.w * (1 - beside.ratio), h: box.h - STREAM_HEAD });
+  if (under <= now * (moved ? 0.95 : 1.1) || box.h - chat < MIN.streamH) return beside;
+  return { side: 'bottom', ratio: chat / box.h, moved: true };
+}
+
 /** The least room a tile needs to be usable, whichever way round its panels go. */
 export function tileNeed(stream: boolean, chat: boolean): Box {
   return {

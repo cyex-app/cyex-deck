@@ -29,11 +29,11 @@ export function cardMenu(nav: Nav, c: Channel): MenuEntry[] {
 }
 
 /** Click opens, Ctrl+click picks (H3), middle click opens in the background. V118-83 A click on a
- *  picked one takes it out again. */
+ *  picked one takes it out again. V118-100 While selecting a plain click picks. */
 export function cardClick(nav: Nav, c: Channel) {
   return {
     onclick: (e: MouseEvent) => {
-      if (e.ctrlKey || e.metaKey || picked.has(c.id)) picked.toggle(c);
+      if (picked.selecting || e.ctrlKey || e.metaKey || picked.has(c.id)) picked.toggle(c);
       else void openChannel(nav, c);
     },
     onauxclick: (e: MouseEvent) => {

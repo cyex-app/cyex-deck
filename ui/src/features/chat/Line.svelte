@@ -257,8 +257,7 @@
             loading="lazy"
             decoding={imgDecoding()}
           />{:else}<span class="from" data-tip={from ? `Message from ${from.name}` : 'Message from another channel'}></span>{/if}{/if}
-      <Badges badges={lineBadges(m.source, sender.badges)} {channel} userId={sender.id} login={inWhispers || has('whisper') ? undefined : sender.login} {look} />
-      <span
+      <Badges badges={lineBadges(m.source, sender.badges)} {channel} userId={sender.id} login={inWhispers || has('whisper') ? undefined : sender.login} {look} /><!-- V118-101 No space here: the last badge's gap is the one between badges. --><span
         class="name {paint ?? ''}"
         class:painted={!!paint}
         class:fonted={!!font}

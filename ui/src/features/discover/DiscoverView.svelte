@@ -15,7 +15,7 @@
   import { accounts } from '../../lib/accounts.svelte';
   import { formatNumber } from '../../lib/format';
   import { settings } from '../../lib/settings.svelte';
-  import type { Nav } from '../browse/open.svelte';
+  import { type Nav, picked } from '../browse/open.svelte';
   import Peek from '../browse/Peek.svelte';
   import PickedBar from '../browse/PickedBar.svelte';
   import CategoryList from './CategoryList.svelte';
@@ -155,13 +155,18 @@
       onchange={(v) => place.kind !== v && discover.go({ kind: v })}
     />
     <span class="grow"></span>
-    {#if lists}
-      <button class="menu" onclick={sortMenu}>
-        <span class="cap-text">{SORTS.find(([v]) => v === discover.sort)?.[1]}</span><Icon name="chevronDown" size={13} />
-      </button>
-      <LanguagePicker />
+    {#if picked.active}
+      <PickedBar {nav} />
+    {:else}
+      {#if lists}
+        <button class="menu" onclick={sortMenu}>
+          <span class="cap-text">{SORTS.find(([v]) => v === discover.sort)?.[1]}</span><Icon name="chevronDown" size={13} />
+        </button>
+        <LanguagePicker />
+      {/if}
+      <IconButton icon="checkCheck" label="Select" hint="Pick several channels and open them in one tab." active={picked.selecting} toggle onclick={() => picked.setSelecting(!picked.selecting)} />
+      <IconButton icon="refresh" label="Refresh" hint="Load this again." onclick={refresh} />
     {/if}
-    <IconButton icon="refresh" label="Refresh" hint="Load this again." onclick={refresh} />
   </header>
 
   <div class="scroll" bind:this={scroller} use:keepScroll={spotKey(spot)}>
@@ -222,7 +227,6 @@
       {/if}
     {/key}
   </div>
-  <PickedBar {nav} />
   <Peek />
 </div>
 
@@ -239,8 +243,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 53px;
     padding: 12px 20px;
     border-bottom: 1px solid var(--border);
+    container-type: inline-size;
   }
   .grow {
     flex: 1;

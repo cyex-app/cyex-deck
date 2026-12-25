@@ -19,7 +19,7 @@
   import WindowedGrid from '../../components/WindowedGrid.svelte';
   import { nowMinute } from '../../lib/clock.svelte';
   import { nextText } from '../browse/schedule';
-  import type { Nav } from '../browse/open.svelte';
+  import { type Nav, picked } from '../browse/open.svelte';
   import Peek from '../browse/Peek.svelte';
   import PickedBar from '../browse/PickedBar.svelte';
   import StreamCard from '../browse/StreamCard.svelte';
@@ -147,10 +147,15 @@
     {/if}
     <SearchField small width="min(260px, 40%)" placeholder="Search…" label="Search channels" bind:value={query} />
     <span class="grow"></span>
-    <IconButton icon="sliders" label="Sort" haspopup="menu" hint="Order of live and offline channels." onclick={sortMenu} />
-    <IconButton icon="grid" label="Grid" hint="Cards with preview pictures." active={grid} toggle onclick={() => setLayout('grid')} />
-    <IconButton icon="list" label="List" hint="One row per channel." active={!grid} toggle onclick={() => setLayout('list')} />
-    <IconButton icon="refresh" label="Refresh" hint="Load who you follow again." disabled={home.loading} onclick={() => void home.refresh(true)} />
+    {#if picked.active}
+      <PickedBar {nav} />
+    {:else}
+      <IconButton icon="checkCheck" label="Select" hint="Pick several channels and open them in one tab." active={picked.selecting} toggle onclick={() => picked.setSelecting(!picked.selecting)} />
+      <IconButton icon="sliders" label="Sort" haspopup="menu" hint="Order of live and offline channels." onclick={sortMenu} />
+      <IconButton icon="grid" label="Grid" hint="Cards with preview pictures." active={grid} toggle onclick={() => setLayout('grid')} />
+      <IconButton icon="list" label="List" hint="One row per channel." active={!grid} toggle onclick={() => setLayout('list')} />
+      <IconButton icon="refresh" label="Refresh" hint="Load who you follow again." disabled={home.loading} onclick={() => void home.refresh(true)} />
+    {/if}
   </header>
 
   <div class="scroll" use:keepScroll={'home'}>
@@ -218,7 +223,6 @@
       </div>
     {/if}
   </div>
-  <PickedBar {nav} />
   <Peek />
 </div>
 
@@ -235,8 +239,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 53px;
     padding: 12px 20px;
     border-bottom: 1px solid var(--border);
+    container-type: inline-size;
   }
   h1 {
     margin: 0 6px 0 0;

@@ -27,7 +27,7 @@
 <div class="tile" class:picked={isPicked} use:warm={() => (hot = true)}>
   <button
     class="body"
-    aria-label={isPicked ? `Remove ${whoText(card.login, card.name)} from multi-view` : undefined}
+    aria-label={isPicked ? `Remove ${whoText(card.login, card.name)} from multi-view` : picked.selecting ? `Add ${whoText(card.login, card.name)} to multi-view` : undefined}
     onclick={click.onclick}
     onauxclick={click.onauxclick}
     onmousedown={click.onmousedown}
@@ -41,7 +41,7 @@
     {#if sub}<span class="sub" use:tooltip={{ label: sub }}>{sub}</span>{/if}
     {#if next}<span class="next">{next}</span>{/if}
   </button>
-  <div class="quick">{#if (hot || keys.on) && !isPicked}<QuickOpen channel={card} {nav} flat />{/if}</div>
+  <div class="quick">{#if (hot || keys.on) && !isPicked && !picked.selecting}<QuickOpen channel={card} {nav} flat />{/if}</div>
 </div>
 
 <style>

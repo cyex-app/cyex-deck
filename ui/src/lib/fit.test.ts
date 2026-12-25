@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import {
   fitModview,
+  CHAT_UNDER,
+  fitShared,
   fitTile,
   HYSTERESIS,
   MIN,
@@ -18,6 +20,35 @@ import { dragSizes, leaf, snapShare, split, type Split } from './panels.ts';
 test('a roomy tile keeps the user layout', () => {
   assert.deepEqual(fitTile({ w: 1600, h: 900 }, 'right', 0.28), { side: 'right', ratio: 0.28, moved: false });
   assert.deepEqual(fitTile({ w: 1600, h: 900 }, 'top', 0.3), { side: 'top', ratio: 0.3, moved: false });
+});
+
+test('V118-99 with others in the tab the chat goes under the stream where that shows more', () => {
+  const on = (w: number, h: number, moved = false) => fitShared({ w, h }, 'right', 0.28, moved);
+  // One column each, on a full screen: two, three and four of them.
+  for (const w of [793, 528, 396]) {
+    const f = on(w, 955);
+    assert.equal(f.side, 'bottom', `${w}`);
+    // The picture has the full width, the chat everything under it.
+    assert.equal(Math.round(955 * (1 - f.ratio)), Math.round(37 + (w * 9) / 16));
+  }
+  // The large one of One large: bigger picture, and the chat keeps its lines.
+  const large = on(1190, 955);
+  assert.equal(large.side, 'bottom');
+  assert.ok(large.ratio * 955 >= CHAT_UNDER - 0.01);
+  // A grid of four is too low for that: beside, as before.
+  assert.deepEqual(on(793, 477), fitTile({ w: 793, h: 477 }, 'right', 0.28));
+  // Settings with the chat over or under the stream stay.
+  assert.deepEqual(fitShared({ w: 396, h: 955 }, 'top', 0.4), fitTile({ w: 396, h: 955 }, 'top', 0.4));
+});
+
+test('V118-99 a resize at the edge does not flicker', () => {
+  let turned = false, turns = 0;
+  for (const h of [...Array.from({ length: 60 }, (_, i) => 500 + i * 5), ...Array.from({ length: 60 }, (_, i) => 795 - i * 5)]) {
+    const next = fitShared({ w: 793, h }, 'right', 0.28, turned).moved;
+    if (next !== turned) turns++;
+    turned = next;
+  }
+  assert.equal(turns, 2, 'once down, once back');
 });
 
 test('a narrow chat is widened before anything moves', () => {

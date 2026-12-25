@@ -2,6 +2,7 @@
 // emote card and emote menu, @mentions, #channels, links and uploads, and the tips over
 // badges, links and emoji. The lists delegate their clicks, keys and hovers here.
 
+import { anchorRect } from '../../lib/nameRect';
 import { sameTip } from './sameTip';
 import { adoptTip, hideTip, lingerTip, previewTip, retitleTip, showTip } from '../../components/tooltip.svelte';
 import type { MenuEntry } from '../../components/menu.svelte';
@@ -53,7 +54,7 @@ export function emoteAt(el: HTMLElement, host: LineHost): CardTarget | undefined
   const d = cardOf(el);
   if (!d) return undefined;
   const sender = host.senderOf(el);
-  return { ...d, ...(sender && { sender }), rect: el.getBoundingClientRect() };
+  return { ...d, ...(sender && { sender }), rect: anchorRect(el) };
 }
 
 /** Runs a click on a line's emote, link, upload, #channel or @name. False for anything else. */

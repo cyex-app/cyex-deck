@@ -18,7 +18,7 @@
   import PanelLayout from '../../components/PanelLayout.svelte';
   import type { Tab } from '../../ipc/bindings/Tab';
   import type { Tile } from '../../ipc/bindings/Tile';
-  import { type Box, fitModview, fitTile, type ModFit, MODVIEW, MODVIEW_SHARE, STREAM, type TileFit } from '../../lib/fit';
+  import { type Box, fitModview, fitShared, fitTile, type ModFit, MODVIEW, MODVIEW_SHARE, STREAM, type TileFit } from '../../lib/fit';
   import {
     type Edge,
     ensure,
@@ -132,7 +132,10 @@
     // Out of sight (a tab kept playing) nothing changes.
     if (b.w <= 0 || b.h <= 0) return;
     // Beside a chat with no stream the mod view needs its own room (V102-26).
-    const next = fitTile(b, chatSide(tile), tile.ratio, untrack(() => fit?.moved ?? false), streamIn ? STREAM : MODVIEW);
+    // V118-99 Several channels in the tab and no side picked for this one: where the stream is bigger.
+    const shared = streamIn && !modWanted && tile.chatSide == null && tiles(tab).length > 1;
+    const was = untrack(() => fit?.moved ?? false);
+    const next = shared ? fitShared(b, chatSide(tile), tile.ratio, was) : fitTile(b, chatSide(tile), tile.ratio, was, streamIn ? STREAM : MODVIEW);
     if (!next.moved) movedRatio = null;
     fit = next;
   });

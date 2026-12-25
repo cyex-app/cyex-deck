@@ -36,7 +36,7 @@
   <button
     use:ownPeek
     class="main"
-    aria-label={isPicked ? `Remove ${whoText(card.login, card.name)} from multi-view` : undefined}
+    aria-label={isPicked ? `Remove ${whoText(card.login, card.name)} from multi-view` : picked.selecting ? `Add ${whoText(card.login, card.name)} to multi-view` : undefined}
     class:live={!!stream}
     onclick={(e) => (unpeek(), click.onclick(e))}
     onauxclick={click.onauxclick}
@@ -61,7 +61,7 @@
       <span class="title dim" use:tooltip={{ label: offlineTip, when: () => !!offlineTip }}>{offline}</span>
     {/if}
   </button>
-  <div class="quick">{#if (hot || keys.on) && !isPicked}<QuickOpen channel={card} {nav} flat />{/if}</div>
+  <div class="quick">{#if (hot || keys.on) && !isPicked && !picked.selecting}<QuickOpen channel={card} {nav} flat />{/if}</div>
 </div>
 
 <style>

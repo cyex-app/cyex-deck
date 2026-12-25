@@ -1,10 +1,12 @@
-<!-- H3 The channels picked for multi-view (Ctrl+click or the card's menu), opened in one tab.
-     V118-83 In a new tab or one that is open, V118-84 in the layout picked here. -->
+<!-- H3 The channels picked for multi-view (V118-100 Select, Ctrl+click or the card's menu), opened in one tab.
+     V118-83 In a new tab or one that is open, V118-84 in the layout picked here. V118-100 It sits in
+     the page's header, in the place of sorting, while there is something to open. -->
 <script lang="ts">
   import Icon from '../../components/Icon.svelte';
   import LayoutArt from '../../components/LayoutArt.svelte';
   import { type MenuEntry, openMenu } from '../../components/menu.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
+  import { keyTaken } from '../../lib/escape';
   import { whoText } from '../../lib/who.svelte';
   import { drawing, layoutRows } from '../tabs/arrange';
   import { MULTI_LABELS } from '../tabs/multiLayout';
@@ -21,6 +23,10 @@
 
   const where = $derived(picked.target ? label(picked.target) : 'New tab');
   const targets = $derived(picked.list.length ? picked.targets() : []);
+
+  let bar = $state<HTMLElement>();
+  /** Too narrow for the words: the tips say them. */
+  const iconsOnly = () => !bar?.querySelector('.text')?.getClientRects().length;
 
   function whereMenu(): MenuEntry[] {
     const now = picked.target?.id ?? null;
@@ -40,10 +46,16 @@
   }
 </script>
 
-{#if picked.list.length}
-  <div class="bar" role="toolbar" aria-label="Multi-view">
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === 'Escape' && picked.selecting && !keyTaken(e) && !e.isComposing) picked.setSelecting(false);
+  }}
+/>
+
+{#if picked.active}
+  <div class="bar" bind:this={bar} role="toolbar" aria-label="Multi-view">
     <span class="names" title={picked.list.map((c) => whoText(c.login, c.name)).join(', ')}>
-      Multi-view <span class="count">{picked.list.length === 1 ? whoText(picked.list[0].login, picked.list[0].name) : `${picked.list.length} channels`}</span>
+      {#if picked.list.length}Open {picked.list.length === 1 ? whoText(picked.list[0].login, picked.list[0].name) : `${picked.list.length} channels`} as{:else}<span class="count">Click the channels you want</span>{/if}
     </span>
     {#if targets.length}
       <button class="pick" aria-haspopup="menu" aria-label="Where: {where}" use:tooltip={'Where they open'} onclick={(e) => openMenu(e.currentTarget, whereMenu())}>
@@ -63,36 +75,23 @@
       </button>
     {/if}
     {#each BUTTONS as b (b.layout)}
-      <button class="open" onclick={() => void picked.open(nav, b.layout)}>
-        <Icon name={b.icon} size={14} />{LAYOUT_LABELS[b.layout]}
+      <button class="open" disabled={!picked.list.length} aria-label={LAYOUT_LABELS[b.layout]} use:tooltip={{ label: LAYOUT_LABELS[b.layout], when: iconsOnly }} onclick={() => void picked.open(nav, b.layout)}>
+        <Icon name={b.icon} size={14} /><span class="text">{LAYOUT_LABELS[b.layout]}</span>
       </button>
     {/each}
-    <button class="clear" aria-label="Clear" use:tooltip={'Clear'} onclick={() => picked.clear()}><Icon name="x" size={14} /></button>
+    <button class="clear" aria-label={picked.selecting ? 'Stop selecting' : 'Clear'} use:tooltip={picked.selecting ? 'Stop selecting' : 'Clear'} onclick={() => picked.setSelecting(false)}><Icon name="x" size={14} /></button>
   </div>
 {/if}
 
 <style>
   .bar {
-    position: absolute;
-    left: 50%;
-    bottom: 16px;
-    z-index: var(--z-panel);
-    transform: translateX(-50%);
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
     gap: 6px;
-    width: max-content;
-    max-width: calc(100% - 32px);
-    padding: 6px 6px 6px 12px;
-    background: var(--elevated);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--r-control);
-    box-shadow: var(--shadow-pop);
+    min-width: 0;
   }
   .names {
-    max-width: 260px;
+    min-width: 0;
     margin-right: 4px;
     font-weight: 600;
     font-size: 0.85rem;
@@ -129,7 +128,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .open:hover {
+  .open:disabled {
+    opacity: 0.4;
+  }
+  .open:not(:disabled):hover {
     background: var(--accent);
     border-color: var(--accent);
     color: var(--accent-ink);
@@ -143,6 +145,17 @@
     border: 0;
     border-radius: var(--r-control);
     color: var(--dim);
+  }
+  /* The header's own width (`container` there), as tabs can take a side of the window. */
+  @container (max-width: 940px) {
+    .text {
+      display: none;
+    }
+  }
+  @container (max-width: 640px) {
+    .names {
+      display: none;
+    }
   }
   .clear:hover {
     background: var(--surface-hover);

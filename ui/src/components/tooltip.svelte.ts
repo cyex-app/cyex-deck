@@ -1,6 +1,7 @@
 // Tooltips (3.6). One shared tip for the whole window. The label always shows; the
 // explanation underneath is the "new user" part and follows the tooltips setting (2.7).
 
+import { anchorRect } from '../lib/nameRect';
 import { untrack } from 'svelte';
 
 import type { LinkPreview } from '../ipc/bindings/LinkPreview';
@@ -110,7 +111,7 @@ export function adoptTip(node: HTMLElement, next: HTMLElement): boolean {
   anchorEl = null;
   cards.move(node, next);
   titles.move(node, next);
-  tip.anchor = next.getBoundingClientRect();
+  tip.anchor = anchorRect(next);
   return true;
 }
 
@@ -156,7 +157,7 @@ function show(node: HTMLElement, opts: TipOptions): void {
     tip.card = cards.read(node) ?? null;
     tip.actions = opts.actions ?? [];
     anchorEl = opts.anchor?.() ?? null;
-    tip.anchor = (anchorEl ?? node).getBoundingClientRect();
+    tip.anchor = anchorRect(anchorEl ?? node);
     tip.side = opts.side ?? 'below';
     tip.align = opts.align ?? 'center';
     tip.warm = warm;
@@ -190,7 +191,7 @@ function hide(): void {
 if (typeof window !== 'undefined') {
   const moved = () => {
     if (!tip.visible || !owner || !tip.anchor) return;
-    const r = (anchorEl?.isConnected ? anchorEl : owner).getBoundingClientRect();
+    const r = anchorRect(anchorEl?.isConnected ? anchorEl : owner);
     if (Math.abs(r.top - tip.anchor.top) <= 1 && Math.abs(r.left - tip.anchor.left) <= 1) return;
     // V110-N19 Still under the pointer (a busy chat scrolling a line under it): the tip moves along.
     // Hiding it here flashed it once per new message, as the browser showed it again at once.
