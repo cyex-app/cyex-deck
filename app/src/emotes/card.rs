@@ -122,11 +122,11 @@ async fn third_party(
     personal: Option<Scope>,
 ) -> (EmoteCard, bool) {
     let found = find(app, login, provider, id);
-    let set_id = found.as_ref().map(|f| f.2.clone());
-    let set_name = found.as_ref().and_then(|f| f.3.clone());
-    let channel_page = found.as_ref().and_then(|f| channel_page(provider, f.1, f.4.as_deref(), login));
+    let set_id = found.as_ref().map(|f| f.set_id.clone());
+    let set_name = found.as_ref().and_then(|f| f.set_name.clone());
+    let channel_page = found.as_ref().and_then(|f| channel_page(provider, f.scope, f.page.as_deref(), login));
     let (mut local, scope) = found
-        .map(|(e, s, ..)| (e, Some(s)))
+        .map(|f| (f.emote, Some(f.scope)))
         .unwrap_or_else(|| (Emote::new(provider, id, name), None));
     let mut extra = None;
     let mut set_url = None;
@@ -395,13 +395,23 @@ fn in_personal(app: &AppHandle, user: &str, provider: Provider, id: &str) -> Opt
         .min_by_key(|s| u8::from(*s != Scope::Personal))
 }
 
+/// An emote in a loaded set, and what its card needs of the set.
+struct Found {
+    emote: Emote,
+    scope: Scope,
+    set_id: String,
+    set_name: Option<String>,
+    /// BTTV: the channel's page.
+    page: Option<String>,
+}
+
 /// The emote as this chat knows it, the kind of set it's in, and that set's id and name.
 fn find(
     app: &AppHandle,
     login: &str,
     provider: Provider,
     id: &str,
-) -> Option<(Emote, Scope, String, Option<String>, Option<String>)> {
+) -> Option<Found> {
     let state = app.state::<Emotes>();
     let inner = state.lock();
     let channel = inner
@@ -418,7 +428,13 @@ fn find(
             s.emotes
                 .iter()
                 .find(|e| &*e.id == id)
-                .map(|e| ((**e).clone(), s.scope, s.id.clone(), s.name.clone(), s.page.clone()))
+                .map(|e| Found {
+                    emote: (**e).clone(),
+                    scope: s.scope,
+                    set_id: s.id.clone(),
+                    set_name: s.name.clone(),
+                    page: s.page.clone(),
+                })
         })
 }
 
