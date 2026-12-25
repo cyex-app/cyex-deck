@@ -14,6 +14,7 @@ mod cyextv_lines;
 mod cyextv_live;
 pub mod edit;
 mod extra;
+pub mod guest;
 pub use extra::badge_note;
 pub mod jiltv;
 mod ffz_watch;
@@ -28,6 +29,7 @@ mod providers;
 mod retry;
 mod ttl;
 mod twitch_state;
+pub mod worn;
 
 pub use card::{EmoteCard, card};
 pub use load::{Baseline, known, refresh_diff, refresh_diff_from, twitch_emote, twitch_sets};
@@ -96,6 +98,8 @@ struct Inner {
     globals_done: Which,
     /// By channel login.
     channels: HashMap<String, Channel>,
+    /// V118-93 Channels without a chat that a global mention came from.
+    guests: guest::Shelf,
     /// C9 Personal and special 7TV sets by id, and which users have which.
     personal_sets: HashMap<String, Arc<EmoteSet>>,
     /// V107-R1 S7 Capped: last set change or read first to stay (B9).
@@ -196,6 +200,7 @@ pub fn init(app: &AppHandle) {
     cyextv_live::spawn(app.clone(), cyextv_rx);
     providers::spawn_bttv(app.clone(), bttv_rx);
     looks::spawn(app.clone());
+    worn::spawn(app.clone());
     cyextv::spawn(app.clone());
     cyextv_avatars::init(app);
     app.manage(jiltv::Cache::default());
@@ -469,6 +474,38 @@ pub fn room(app: &AppHandle, account: Option<&str>, login: &str) -> RoomEmotes {
     }
 }
 
+/// V118-93 What a feed's line from `login` is tokenized with: as in its chat when one is open, else
+/// with what was read for its global mentions (`guest`), the global sets and personal emotes.
+pub fn feed_room(app: &AppHandle, login: &str) -> RoomEmotes {
+    let Some(state) = app.try_state::<Emotes>() else {
+        return RoomEmotes::default();
+    };
+    let guest = {
+        let mut inner = state.lock();
+        if inner.channels.contains_key(login) { None } else { Some(inner.guests.room(login)) }
+    };
+    let Some(guest) = guest else {
+        return room(app, None, login);
+    };
+    // Also starts loading the global sets if no chat has yet.
+    let all = global(app);
+    let modifiers_on = state.lock().modifiers_on;
+    match guest {
+        Some(g) => RoomEmotes {
+            lookup: g.lookup,
+            personal_off: g.cyextv_personal_off.then_some(Provider::Cyextv),
+            modifiers: modifiers(Some(g.cyextv_modifiers), modifiers_on),
+            ..all
+        },
+        None => all,
+    }
+}
+
+/// V118-93 A chat of the channel is open: its emotes, badges and live changes come with it.
+pub fn is_joined(app: &AppHandle, login: &str) -> bool {
+    app.try_state::<Emotes>().is_some_and(|s| s.lock().channels.contains_key(login))
+}
+
 /// 1.26 What whispers are tokenized with: the global sets and personal emotes, no
 /// channel. Starts loading the global sets if no chat has yet.
 pub fn global(app: &AppHandle) -> RoomEmotes {
@@ -634,6 +671,7 @@ pub fn on_settings(app: &AppHandle) {
         inner.priority = p;
         inner.sets_off = plan.sets_off;
         inner.idle = plan.idle;
+        inner.guests.clear();
         let newly_off = plan.sets_off.minus(was_off);
         if newly_off.any() {
             drop_sets(&mut inner, &state.seventv, &state.cyextv_live, newly_off);
@@ -738,12 +776,13 @@ pub fn record_usage(app: &AppHandle, body: &[cyex_chat::model::Fragment]) {
 
 /// 1.39 FFZ's mod and VIP pictures for a channel.
 pub fn room_badges(app: &AppHandle, login: &str) -> cyex_emotes::ffz::api::RoomBadges {
-    app.state::<Emotes>()
-        .lock()
-        .channels
-        .get(login)
-        .map(|c| c.ffz_badges.clone())
-        .unwrap_or_default()
+    let state = app.state::<Emotes>();
+    let inner = state.lock();
+    match inner.channels.get(login) {
+        Some(c) => c.ffz_badges.clone(),
+        // V118-93 A channel only its global mentions are drawn of.
+        None => inner.guests.badges(login),
+    }
 }
 
 /// C23 A user's animated 7TV profile picture, if they have one. Cached for the run.

@@ -147,6 +147,11 @@ fn reread(app: &AppHandle, scope: Scope) {
     });
 }
 
+/// V118-93 A catalog read for a feed's lines, for the windows that draw the channel.
+pub(super) fn push(app: &AppHandle, login: &str, c: &cyex_twitch::gql::ChannelChat) {
+    let _ = app.emit(EVENT, CatalogUpdate::Channel { login: login.to_owned(), catalog: catalog::channel_view(c) });
+}
+
 /// Reads one catalog again; `None` when it failed or came back the same.
 async fn read(app: &AppHandle, scope: &Scope) -> Option<CatalogUpdate> {
     match scope {

@@ -7,6 +7,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { Celebration } from './bindings/Celebration';
 import type { CheerInfo } from './bindings/CheerInfo';
 import type { CheerSent } from './bindings/CheerSent';
+import type { ChannelCatalog } from './bindings/ChannelCatalog';
 import type { FeedEvent } from './bindings/FeedEvent';
 import type { SharedChatUpdate } from './bindings/SharedChatUpdate';
 import type { FeedLine } from './bindings/FeedLine';
@@ -31,6 +32,8 @@ export const chatxIpc = {
     channel.onmessage = onEvents;
     return invoke<FeedOpened>('feed_open', { name, onEvent: channel });
   },
+  /** V118-93 Badge and cheer pictures of the channels a feed draws, as far as Rust has them. */
+  feedCatalogs: (logins: string[]) => invoke<[string, ChannelCatalog][]>('feed_catalogs', { logins }),
   /** V107-MF Clear: only the lines the tab hid (`channel/id` keys). */
   feedClear: (name: string, keys: string[]) => invoke<void>('feed_clear', { name, keys }),
   feedClose: (view: number) => invoke<void>('feed_close', { view }),

@@ -204,6 +204,51 @@ fn personal(app: &AppHandle, added: bool, set_id: String, users: Vec<String>) {
     }
 }
 
+/// V118-93 `(user, set)` read from profiles (`worn`) instead of pushed. The sets nobody had yet are
+/// read together.
+pub(super) async fn grant(app: &AppHandle, grants: Vec<(String, String)>) {
+    let mut users: Vec<String> = grants.iter().map(|(u, _)| u.clone()).collect();
+    users.dedup();
+    let missing = {
+        let state = app.state::<Emotes>();
+        let mut inner = state.lock();
+        if users.is_empty() || inner.sets_off.seventv {
+            return;
+        }
+        let missing = claim(&mut inner, grants);
+        for u in &users {
+            inner.rebuild_personal(u);
+        }
+        inner.trim_personal();
+        missing
+    };
+    crate::chat::retokenize_users(app, &users);
+    for ids in missing.chunks(seventv::api::MAX_BATCH) {
+        match seventv::api::sets(&load::http(app), ids, Lane::Back).await {
+            Ok(sets) => put_personal(app, &users, sets),
+            Err(e) => {
+                eprintln!("emotes: no 7TV personal sets: {}", e.describe("7TV"));
+                return;
+            }
+        }
+    }
+}
+
+/// Notes who has which set; the ones not loaded yet, each once.
+fn claim(inner: &mut Inner, grants: Vec<(String, String)>) -> Vec<String> {
+    let mut missing: Vec<String> = Vec::new();
+    for (user, set) in grants {
+        if !inner.personal_sets.contains_key(&set) && !missing.contains(&set) {
+            missing.push(set.clone());
+        }
+        let sets = inner.user_sets.get_or_default(user);
+        if !sets.contains(&set) {
+            sets.push(set);
+        }
+    }
+    missing
+}
+
 /// C9 Granted 7TV sets in, for `users`, and their lines drawn again.
 fn put_personal(app: &AppHandle, users: &[String], sets: Vec<EmoteSet>) {
     let state = app.state::<Emotes>();
@@ -476,6 +521,21 @@ mod tests {
     /// The text of each line.
     fn texts(actor: Option<&str>, c: &SetChange) -> Vec<String> {
         lines(actor, c).into_iter().map(|(t, _)| t).collect()
+    }
+
+    /// V118-93 Two people with one event set: it's read once, and one that is here already not at all.
+    #[test]
+    fn v118_93_sets_read_from_profiles_are_asked_for_once() {
+        let mut inner = Inner::default();
+        let have = EmoteSet::new("have", Provider::Seventv, Scope::Personal, vec![emote("1", "a")]);
+        inner.personal_sets.insert("have".into(), Arc::new(have));
+        let g = |u: &str, s: &str| (u.to_owned(), s.to_owned());
+        let grants = vec![g("7", "have"), g("7", "event"), g("8", "event")];
+        assert_eq!(claim(&mut inner, grants.clone()), ["event"]);
+        claim(&mut inner, grants);
+        assert_eq!(inner.user_sets.get("7").unwrap(), &["have", "event"], "no repeats");
+        inner.rebuild_personal("7");
+        assert!(inner.personal["7"].get("a").is_some());
     }
 
     /// V111-01 Added, removed and renamed lines carry the emote for its picture.

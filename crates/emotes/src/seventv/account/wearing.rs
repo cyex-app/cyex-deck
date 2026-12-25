@@ -68,6 +68,42 @@ pub fn parse(user: Value) -> Result<Option<Wearing>, Error> {
     Ok(raw.map(wearing))
 }
 
+/// V118-93 What someone wears, and the 7TV sets that are theirs in every chat: the personal one and
+/// the event ones.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Worn {
+    pub wearing: Wearing,
+    pub sets: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct RawSetId {
+    id: String,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct RawSetIds {
+    personal_emote_set: Option<RawSetId>,
+    special_emote_sets: Vec<RawSetId>,
+}
+
+/// V118-93 A `query::worn` answer for these Twitch ids, in the order asked. Someone without a 7TV
+/// account, or whose entry doesn't read, is left out.
+pub fn read_worn(ids: &[String], answer: &Value) -> Vec<(String, Worn)> {
+    let users = answer.pointer("/data/users");
+    ids.iter()
+        .enumerate()
+        .filter_map(|(i, id)| {
+            let user = users?.get(format!("u{i}"))?;
+            let wearing = parse(user.clone()).ok()??;
+            let sets = RawSetIds::deserialize(user).unwrap_or_default();
+            let sets = sets.personal_emote_set.into_iter().chain(sets.special_emote_sets).map(|s| s.id).collect();
+            Some((id.clone(), Worn { wearing, sets }))
+        })
+        .collect()
+}
+
 /// The whole answer: status, rate-limit hint and body.
 pub fn read(status: u16, reset: Option<u64>, body: &[u8]) -> Result<Option<Wearing>, Error> {
     let data = classify(status, reset, body)?;
@@ -128,6 +164,31 @@ mod tests {
         assert_eq!((b.id.as_str(), b.title.as_str()), (BADGE, "NNYS 2025"));
         assert!(b.image1x.ends_with("1x.webp"), "{}", b.image1x);
         assert!(!b.image4x.is_empty());
+    }
+
+    #[test]
+    fn v118_93_several_people_in_one_answer() {
+        let mut one = fixture("v4_wearing_caressz.json");
+        one["personalEmoteSet"] = json!({ "id": "P1" });
+        one["specialEmoteSets"] = json!([{ "id": "S1" }]);
+        let ids = ["10".to_owned(), "11".to_owned(), "12".to_owned()];
+        let answer = json!({ "data": { "users": { "u0": null, "u1": one, "u2": { "id": 5 } } } });
+        let got = read_worn(&ids, &answer);
+        assert_eq!(got.len(), 1, "no account and a broken entry are left out");
+        assert_eq!(got[0].0, "11");
+        assert_eq!(got[0].1.sets, ["P1", "S1"]);
+        assert_eq!(got[0].1.wearing.paint.as_ref().unwrap().id, PAINT);
+        assert!(read_worn(&ids, &json!({ "data": null })).is_empty());
+    }
+
+    #[test]
+    fn v118_93_the_batch_names_everyone_asked_for() {
+        let q = crate::seventv::account::query::worn(2);
+        assert!(q.starts_with("query Worn($t0: String!, $t1: String!)"), "{q}");
+        assert!(q.contains("u1: userByConnection(platform: TWITCH, platformId: $t1)"));
+        assert_eq!(q.matches('{').count(), q.matches('}').count());
+        let w = crate::seventv::account::query::WEARING;
+        assert_eq!(w.matches('{').count(), w.matches('}').count());
     }
 
     #[test]

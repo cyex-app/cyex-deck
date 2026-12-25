@@ -4,7 +4,7 @@
      chat window (V102-05). V111-53 Mention tabs list the newest line at the top; each line
      has Show in logs, and Show in chat while its chat here still has it. -->
 <script lang="ts">
-  import { onDestroy, tick, type Snippet } from 'svelte';
+  import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 
   import { ClearUndo } from '../feeds/clearUndo.svelte';
   import FeedHeader from '../feeds/FeedHeader.svelte';
@@ -19,6 +19,8 @@
   import { accounts } from '../../lib/accounts.svelte';
   import EmoteCard from '../emotes/EmoteCard.svelte';
   import type { CardTarget } from '../emotes/emotes';
+  import { catalogs } from './catalog.svelte';
+  import { FeedCatalogs } from './feedCatalogs';
   import { FEED_CHAN, feedEvents } from './feedLines';
   import { lineTips } from './lineEvents';
   import FeedReply from './FeedReply.svelte';
@@ -67,6 +69,18 @@
   const shown = $derived(undo.hidden ? lines.filter((l) => undo.shows(lineKey(l))) : lines);
   const newest = $derived(newestFirst(name));
   const drawn = $derived(ordered(feedTail(shown, size), newest));
+
+  // V118-93 Sub, Bits and mod badges and cheers need Twitch's pictures; a window with only feeds has none.
+  void catalogs.loadGlobal();
+  const pictures = new FeedCatalogs(
+    (l) => catalogs.holdFeed(l),
+    (ls) => void catalogs.readFeed(ls),
+  );
+  $effect(() => {
+    const channels = drawn.map((l) => l.channel);
+    untrack(() => pictures.draw(channels));
+  });
+  onDestroy(() => pictures.draw([]));
 
   /** V114 Near the older end (the bottom when newest come first, else the top): draw more. Lines put
    *  in above stay out of the way: the row at the top keeps its place. */

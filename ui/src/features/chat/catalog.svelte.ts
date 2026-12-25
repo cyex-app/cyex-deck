@@ -5,6 +5,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 
 import { chatIpc } from '../../ipc/chat';
+import { chatxIpc } from '../../ipc/chatx';
 import type { BadgeInfo } from '../../ipc/bindings/BadgeInfo';
 import type { CatalogUpdate } from '../../ipc/bindings/CatalogUpdate';
 import type { Cheermote } from '../../ipc/bindings/Cheermote';
@@ -70,6 +71,32 @@ class Catalogs {
     }
     void this.fetchChannel(login);
     return release;
+  }
+
+  /** V118-93 Keeps a feed channel's place while the feed draws it, and lets pushes for it land. Asks
+   *  nothing itself (`readFeed`). Returns the release. */
+  holdFeed(login: string): () => void {
+    const release = this.recent.hold(login);
+    for (const old of this.recent.use(login)) {
+      this.channels.delete(old);
+      this.loading.delete(old);
+      this.asked.delete(old);
+    }
+    this.asked.add(login);
+    return release;
+  }
+
+  /** V118-93 What Rust has of these channels already; never a request to Twitch per channel. */
+  async readFeed(logins: string[]): Promise<void> {
+    const need = logins.filter((l) => !this.channels.has(l));
+    if (!need.length) return;
+    try {
+      for (const [login, c] of await chatxIpc.feedCatalogs(need)) {
+        if (this.asked.has(login) && !this.channels.has(login)) this.channels.set(login, index(c.badges, c.cheermotes));
+      }
+    } catch {
+      // Twitch's own badges show instead.
+    }
   }
 
   private async fetchChannel(login: string): Promise<void> {

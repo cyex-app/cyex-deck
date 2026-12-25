@@ -22,6 +22,7 @@ use cyex_chat::irc::Line;
 use cyex_chat::mentions::{self, MentionSet};
 use cyex_chat::model::{ChatMessage, Flag, Highlight, HighlightKind, ModRole, Sender};
 use cyex_chat::rules::{Outcome, Rules};
+use cyex_chat::tokenize::Emotes;
 use cyex_settings::Partition;
 use cyex_settings::schema::Highlights;
 use cyex_twitch::firehose::{self, Status};
@@ -117,6 +118,11 @@ struct Inner {
 }
 
 impl Global {
+    /// V118-93 Switched on, with something to find.
+    pub(super) fn is_active(&self) -> bool {
+        self.shared.active.load(Ordering::Acquire)
+    }
+
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|p| p.into_inner())
     }
@@ -306,16 +312,19 @@ fn outcome(set: &MentionSet, text: &str, scratch: &mut String) -> Option<(String
 /// A matched line as a message, marked as a mention in `color`, with its channel's id
 /// (`room-id`) when the line has one. None: not a chat message, your own (`own` sender id),
 /// or from someone it isn't for (`skip`: ignored highlights, hidden or blocked people).
+/// V118-93 `emotes`: those of its channel, as far as they are here; the rest comes after
+/// (`feed_looks`).
 fn mention_of(
     raw: &str,
     color: String,
     colors: &mut Colors,
+    emotes: &dyn Emotes,
     own: impl Fn(&str) -> bool,
     skip: impl Fn(&Sender) -> bool,
 ) -> Option<(ChatMessage, Option<String>)> {
     let line = Line::parse(raw)?;
     let room = line.tag_nonempty("room-id").map(str::to_owned);
-    let mut ctx = Ctx::new(None, colors, super::now_ms());
+    let mut ctx = Ctx { emotes, ..Ctx::new(None, colors, super::now_ms()) };
     let Some(Incoming::Message(mut m)) = build::build(&line, &mut ctx) else {
         return None;
     };
@@ -407,7 +416,9 @@ impl Reader {
         let accounts = crate::auth::accounts(&self.app);
         let rules = super::rules::current(&self.app);
         let own = |id: &str| accounts.get(id).is_some();
-        let Some((m, room)) = mention_of(raw, color, &mut self.colors, own, |s| skips(&rules, s, channel, || super::roles::best(&self.app, channel))) else {
+        let drawn = crate::emotes::is_joined(&self.app, channel) || crate::emotes::guest::known(&self.app, channel);
+        let emotes = crate::emotes::feed_room(&self.app, channel);
+        let Some((m, room)) = mention_of(raw, color, &mut self.colors, &emotes, own, |s| skips(&rules, s, channel, || super::roles::best(&self.app, channel))) else {
             return;
         };
         // V111-12 The first copy of a message counts: the firehose's, an open chat's or a role read's.
@@ -423,6 +434,7 @@ impl Reader {
         };
         out.routes = routes;
         super::feeds::route_global(&self.app, channel, &m, &out.routes);
+        let routed = !out.routes.is_empty();
         // C27 Silent chats stay silent here too; pings come at most every few seconds.
         // V117-04 A row going only to a feed without a tab pings nothing.
         if may_ping
@@ -436,11 +448,16 @@ impl Reader {
             let global = !super::is_open(&self.app, channel);
             super::mention::notify(&self.app, channel, &m, &out, global);
         }
+        // V118-93 Last, so nothing above waits for it.
+        if routed {
+            super::feed_looks::want(&self.app, channel, room.as_deref(), &m, drawn);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use cyex_chat::tokenize::NoEmotes;
     use cyex_settings::schema::{Alert, PhraseRule};
 
     use super::*;
@@ -511,7 +528,7 @@ mod tests {
         let set = MentionSet::new(&[row("seryxx", true, "")]);
         let peek = mentions::peek(raw)?;
         let (color, _) = outcome(&set, peek.text, &mut String::new())?;
-        mention_of(raw, color, &mut Colors::default(), |id| id == own, |s| s.login == never).map(|(m, _)| m)
+        mention_of(raw, color, &mut Colors::default(), &NoEmotes, |id| id == own, |s| s.login == never).map(|(m, _)| m)
     }
 
     // V111-12 A chat line matches like a firehose line; your own and never-highlight senders don't.
@@ -536,7 +553,7 @@ mod tests {
                 rules.set_blocked(["2".to_owned()].into());
             }
             let skip = |s: &Sender| skips(&rules, s, "somechan", || role);
-            mention_of(LINE, String::new(), &mut Colors::default(), |_| false, skip).is_some()
+            mention_of(LINE, String::new(), &mut Colors::default(), &NoEmotes, |_| false, skip).is_some()
         };
         let h = Highlights::default;
         assert!(lands(&h(), false, None));
@@ -594,15 +611,28 @@ mod tests {
         assert_eq!((r.len(), may_ping), (2, true));
     }
 
+    // V118-93 What is known of its channel's emotes is in the line from the start.
+    #[test]
+    fn v118_93_a_match_has_the_emotes_known_when_it_comes() {
+        use cyex_chat::model::{Fragment, Provider};
+        use cyex_emotes::{Emote, EmoteSet, Lookup, RoomEmotes, Scope};
+        let set = EmoteSet::new("s", Provider::Ffz, Scope::Channel, vec![Emote::new(Provider::Ffz, "9", "look")]);
+        let emotes = RoomEmotes { lookup: Arc::new(Lookup::build([&set])), ..RoomEmotes::default() };
+        let build = |e: &dyn Emotes| mention_of(LINE, String::new(), &mut Colors::default(), e, |_| false, |_| false).unwrap().0;
+        let has = |m: &ChatMessage| m.body.iter().any(|f| matches!(f, Fragment::Emote { provider: Provider::Ffz, .. }));
+        assert!(has(&build(&emotes)));
+        assert!(!has(&build(&NoEmotes)));
+    }
+
     // V116-11 The channel's id comes along for the open-chat check (V117-04 pings; a renamed channel keeps it).
     #[test]
     fn v116_11_a_match_knows_its_channel_id() {
         let set = MentionSet::new(&[row("seryxx", true, "")]);
         let (color, _) = outcome(&set, mentions::peek(LINE).unwrap().text, &mut String::new()).unwrap();
-        let (_, room) = mention_of(LINE, color.clone(), &mut Colors::default(), |_| false, |_| false).unwrap();
+        let (_, room) = mention_of(LINE, color.clone(), &mut Colors::default(), &NoEmotes, |_| false, |_| false).unwrap();
         assert_eq!(room.as_deref(), Some("1"));
         let bare = LINE.replace("room-id=1;", "");
-        let (_, room) = mention_of(&bare, color, &mut Colors::default(), |_| false, |_| false).unwrap();
+        let (_, room) = mention_of(&bare, color, &mut Colors::default(), &NoEmotes, |_| false, |_| false).unwrap();
         assert_eq!(room, None);
     }
 

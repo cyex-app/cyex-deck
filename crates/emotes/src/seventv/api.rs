@@ -9,6 +9,8 @@ use cyex_twitch::{Error, Http, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::account::query;
+use super::account::wearing::{Worn, read_worn};
 use crate::model::{Emote, EmoteSet, Scope, word, word_of};
 
 const GQL: &str = "https://api.7tv.app/v4/gql";
@@ -142,6 +144,22 @@ pub async fn user_id(http: &Http, twitch_id: &str, lane: Lane) -> Result<Option<
     let q = "query($id: String!) { users { userByConnection(platform: TWITCH, platformId: $id) { id } } }";
     let data: Data<RawUsers> = paced(http, lane, q, json!({ "id": twitch_id })).await?;
     Ok(data.data.users.user_by_connection.map(|u| u.id))
+}
+
+/// V118-93 What these Twitch users wear and which sets are theirs in every chat, in one paced read (at
+/// most [`MAX_WORN`]). No token.
+///
+/// [`MAX_WORN`]: super::account::query::MAX_WORN
+pub async fn worn(http: &Http, twitch_ids: &[String], lane: Lane) -> Result<Vec<(String, Worn)>> {
+    let ids = &twitch_ids[..twitch_ids.len().min(query::MAX_WORN)];
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let vars: serde_json::Map<String, Value> =
+        ids.iter().enumerate().map(|(i, id)| (format!("t{i}"), Value::from(id.as_str()))).collect();
+    let opts = Opts { lane, quick: true, ..Opts::default() };
+    let answer: Value = paced(http, opts, &query::worn(ids.len()), Value::Object(vars)).await?;
+    Ok(read_worn(ids, &answer))
 }
 
 /// Display names of 7TV users by id, for "added by" on emote cards. B8 Paced.

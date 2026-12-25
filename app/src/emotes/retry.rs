@@ -291,6 +291,8 @@ fn put_globals(app: &AppHandle, answered: Which, sets: Vec<Arc<EmoteSet>>, tell:
     for login in logins {
         let _ = app.emit("emotes:loaded", login);
     }
+    // V118-93 Feed lines that came before the global sets.
+    crate::chat::feeds::retokenize(app, crate::chat::feeds::Reread::All);
 }
 
 /// V111-14 Kept global sets in place of the providers' (none yet): drawn and ready, but not
@@ -308,6 +310,8 @@ fn put_kept_globals(app: &AppHandle, found: Which, sets: Vec<Arc<EmoteSet>>) {
     for login in logins {
         let _ = app.emit("emotes:loaded", login);
     }
+    // V118-93 Feed lines that came before the global sets.
+    crate::chat::feeds::retokenize(app, crate::chat::feeds::Reread::All);
 }
 
 /// Each answered provider's global sets (FFZ has a few) in place of its old ones.

@@ -3,21 +3,26 @@
 //! the firehose (V104-02) go to the one named "Mentions". A feed keeps its last lines while no tab shows
 //! it, and deletions and timeouts in the source chat apply to the copies too.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cyex_chat::model::{ChatMessage, Flag, Gone, RoomEvent};
+use cyex_chat::tokenize::retokenize as retokenize_body;
+use cyex_emotes::RoomEmotes;
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager};
 use ts_rs::TS;
 
 /// Lines a feed keeps.
-const LINES: usize = 500;
+pub(super) const LINES: usize = 500;
 /// What reaches a feed goes out together after this long, like chat's own batches.
 const BATCH: Duration = Duration::from_millis(50);
+/// V118-93 Someone's personal emotes reach their lines this old at most: they're looked up right
+/// after a global mention, a few people at a time.
+const PERSONAL: i64 = 120_000;
 
 #[derive(Clone, Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -38,7 +43,7 @@ pub enum FeedEvent {
     Line {
         line: FeedLine,
     },
-    /// A copy was deleted in its chat.
+    /// A copy was deleted in its chat, or emotes that weren't known when it came are (V118-93).
     Update {
         line: FeedLine,
     },
@@ -101,6 +106,23 @@ impl Feed {
                 None => self.gone.push(k),
             }
         }
+    }
+
+    /// V118-93 Lines `pick` gives emotes for are read again with them; the ones that gained any go out as
+    /// updates of the same line: not new, so nothing counts or pings.
+    fn reread<'a>(&mut self, pick: impl Fn(&FeedLine) -> Option<&'a RoomEmotes>) -> bool {
+        let before = self.pending.len();
+        for line in &mut self.lines {
+            let Some(emotes) = pick(line) else { continue };
+            let sender = line.message.sender_id().unwrap_or_default();
+            if let Some(body) = retokenize_body(&line.message.body, sender, emotes) {
+                let mut m = (*line.message).clone();
+                m.body = body;
+                line.message = Arc::new(m);
+                self.pending.push(FeedEvent::Update { line: line.clone() });
+            }
+        }
+        self.pending.len() > before
     }
 
     /// The news since the last batch, if any.
@@ -227,6 +249,52 @@ pub fn moderate(app: &AppHandle, channel: &str, events: &[RoomEvent]) {
     }
 }
 
+/// V118-93 Whose lines are read again.
+#[derive(Clone, Copy)]
+pub enum Reread<'a> {
+    /// A channel's emotes came.
+    Channel(&'a str),
+    /// These people's personal emotes came.
+    Users(&'a [String]),
+    /// The global emotes came.
+    All,
+}
+
+impl Reread<'_> {
+    fn wants(&self, l: &FeedLine, now: i64) -> bool {
+        match self {
+            Reread::Channel(c) => l.channel == *c,
+            Reread::Users(us) => {
+                l.message.ts >= now - PERSONAL && l.message.sender_id().is_some_and(|s| us.iter().any(|u| u == s))
+            }
+            Reread::All => true,
+        }
+    }
+}
+
+/// V118-93 Emotes arrived after lines that use them were routed here.
+pub fn retokenize(app: &AppHandle, who: Reread<'_>) {
+    let Some(feeds) = app.try_state::<Feeds>() else { return };
+    let now = super::now_ms();
+    let logins: HashSet<String> = {
+        let map = feeds.feeds.lock().unwrap_or_else(|p| p.into_inner());
+        map.values().flat_map(|f| &f.lines).filter(|l| who.wants(l, now)).map(|l| l.channel.clone()).collect()
+    };
+    if logins.is_empty() {
+        return;
+    }
+    // Read before the feeds' lock is taken again: this takes the emotes' own.
+    let emotes: HashMap<String, RoomEmotes> =
+        logins.into_iter().map(|l| (l.clone(), crate::emotes::feed_room(app, &l))).collect();
+    let mut any = false;
+    for feed in feeds.feeds.lock().unwrap_or_else(|p| p.into_inner()).values_mut() {
+        any |= feed.reread(|l| emotes.get(&l.channel).filter(|_| who.wants(l, now)));
+    }
+    if any {
+        soon(app, &feeds);
+    }
+}
+
 /// The key a tab knows a line by.
 fn line_key(l: &FeedLine) -> String {
     format!("{}/{}", l.channel, l.message.id)
@@ -258,7 +326,7 @@ pub fn viewed(app: &AppHandle, name: &str) -> bool {
 
 /// Removes the lines with these keys; returns the keys that were there.
 fn drop_keys(lines: &mut VecDeque<FeedLine>, keys: &[String]) -> Vec<String> {
-    let wanted: std::collections::HashSet<&str> = keys.iter().map(String::as_str).collect();
+    let wanted: HashSet<&str> = keys.iter().map(String::as_str).collect();
     let mut gone = Vec::new();
     lines.retain(|l| {
         let k = line_key(l);
@@ -413,6 +481,70 @@ mod tests {
         feed.add(firehose);
         assert_eq!(feed.lines.len(), 1);
         assert_eq!(feed.take_news("f").unwrap().added, ["c/m1"]);
+    }
+
+    fn said(id: &str, user: &str, text: &str, ts: i64) -> FeedLine {
+        let raw = format!(
+            "@id={id};room-id=1;user-id={user};display-name=A;tmi-sent-ts={ts} :a!a@a.tmi.twitch.tv PRIVMSG #c :{text}"
+        );
+        let mut colors = cyex_chat::build::Colors::default();
+        let mut ctx = cyex_chat::build::Ctx::new(None, &mut colors, 0);
+        let line = cyex_chat::irc::Line::parse(&raw).unwrap();
+        let Some(cyex_chat::build::Incoming::Message(m)) = cyex_chat::build::build(&line, &mut ctx) else { panic!() };
+        FeedLine { channel: "c".into(), message: Arc::new(m), global: true }
+    }
+
+    fn emotes(names: &[&str]) -> RoomEmotes {
+        use cyex_chat::model::Provider;
+        use cyex_emotes::{Emote, EmoteSet, Lookup, Scope};
+        let list = names.iter().map(|n| Emote::new(Provider::Bttv, *n, *n)).collect();
+        let set = EmoteSet::new("s", Provider::Bttv, Scope::Channel, list);
+        RoomEmotes { lookup: Arc::new(Lookup::build([&set])), ..RoomEmotes::default() }
+    }
+
+    /// The looks come as an update of the same line: same id and place, not counted again (a ping goes
+    /// out only where a line is routed), and a deletion in between stays.
+    #[test]
+    fn v118_93_late_emotes_update_the_line_and_are_no_news() {
+        use cyex_chat::model::Fragment;
+        let mut feed = Feed::default();
+        feed.add(said("m1", "7", "hey KEKW", 1));
+        let mut gone = said("m2", "7", "KEKW", 2);
+        Arc::make_mut(&mut gone.message).set(Flag::Deleted);
+        feed.add(gone);
+        feed.add(said("m3", "8", "nothing here", 3));
+        feed.pending.clear();
+        assert_eq!(feed.take_news("f").unwrap().added.len(), 3);
+        let found = emotes(&["KEKW"]);
+        assert!(feed.reread(|_| Some(&found)));
+        assert_eq!(feed.take_news("f"), None);
+        let updated: Vec<&FeedLine> = feed
+            .pending
+            .iter()
+            .map(|e| match e {
+                FeedEvent::Update { line } => line,
+                e => panic!("{e:?}"),
+            })
+            .collect();
+        assert_eq!(updated.iter().map(|l| l.message.id.as_str()).collect::<Vec<_>>(), ["m1", "m2"]);
+        assert!(updated[0].message.body.iter().any(|f| matches!(f, Fragment::Emote { name, .. } if &**name == "KEKW")));
+        assert!(updated[1].message.has(Flag::Deleted));
+        assert_eq!(feed.lines.iter().map(|l| l.message.id.as_str()).collect::<Vec<_>>(), ["m1", "m2", "m3"]);
+        // The same emotes again change nothing.
+        feed.pending.clear();
+        assert!(!feed.reread(|_| Some(&found)));
+        assert!(feed.pending.is_empty());
+    }
+
+    #[test]
+    fn v118_93_only_the_lines_meant_are_read_again() {
+        let l = said("m1", "7", "x", 1_000_000);
+        let now = 1_000_000 + PERSONAL;
+        assert!(Reread::Channel("c").wants(&l, now) && !Reread::Channel("d").wants(&l, now));
+        assert!(Reread::Users(&["7".into()]).wants(&l, now));
+        assert!(!Reread::Users(&["7".into()]).wants(&l, now + 1), "an old line keeps what it had");
+        assert!(!Reread::Users(&["8".into()]).wants(&l, now));
+        assert!(Reread::All.wants(&l, now + 1));
     }
 
     #[test]

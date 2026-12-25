@@ -10,6 +10,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 use ts_rs::TS;
 
+use crate::chat::catalog::ChannelCatalog;
 use crate::chat::cheer::{CheerInfo, CheerSent};
 use crate::chat::feeds::{self, FeedEvent, FeedLine};
 use crate::chat::powerups::{self, GifInfo, PowerUpBuy};
@@ -38,6 +39,12 @@ pub struct FeedOpened {
 pub fn feed_open(app: AppHandle, window: tauri::WebviewWindow, name: String, on_event: Channel<Vec<FeedEvent>>) -> FeedOpened {
     let (view, lines) = feeds::open(&app, &name, window.label(), on_event);
     FeedOpened { view, lines }
+}
+
+/// V118-93 Badge and cheer pictures of the channels a feed draws, as far as they were read.
+#[tauri::command]
+pub fn feed_catalogs(app: AppHandle, logins: Vec<String>) -> Vec<(String, ChannelCatalog)> {
+    chat::feed_looks::catalogs(&app, &logins)
 }
 
 /// V107-MF A rules feed's Clear: only the lines the tab hid.

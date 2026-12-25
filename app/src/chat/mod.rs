@@ -15,6 +15,7 @@ pub mod chat_mock;
 #[cfg(feature = "mocks")]
 mod mods_mock;
 mod creds;
+pub mod feed_looks;
 pub mod feed_reply;
 pub mod feeds;
 mod flush;
@@ -301,6 +302,7 @@ pub fn init(app: &AppHandle) {
     catalog::init(app);
     live::init(app);
     feeds::init(app);
+    feed_looks::init(app);
     rules::init(app);
     global::init(app);
     run::init(app);
@@ -1190,6 +1192,7 @@ pub fn retokenize_users(app: &AppHandle, users: &[String]) {
             }
         }
     }
+    feeds::retokenize(app, feeds::Reread::Users(users));
 }
 
 /// V111-15 A channel's emote sets landed after its first lines: the lines kept in its rooms
@@ -1206,6 +1209,7 @@ pub fn retokenize_channel(app: &AppHandle, login: &str) {
             queue(entry, events, &chat.wake);
         }
     }
+    feeds::retokenize(app, feeds::Reread::Channel(login));
 }
 
 /// The account reading a room, if any.

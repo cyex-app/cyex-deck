@@ -31,7 +31,7 @@ static KEPT_GATE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(KEP
 /// An account's Twitch emotes are fetched again after this.
 const MINE_FRESH: Duration = Duration::from_secs(300);
 
-fn http(app: &AppHandle) -> Http {
+pub(super) fn http(app: &AppHandle) -> Http {
     app.state::<Auth>().http.clone()
 }
 
