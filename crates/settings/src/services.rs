@@ -45,6 +45,7 @@ pub const GROUPS: [Group; 8] = [
         keys: &[
             (Chat, "cyextvEmotes"),
             (Chat, "cyextvCosmetics"),
+            (Chat, "cyextvFonts"),
             (Player, "offlineScreens"),
             (Chat, "badges.cyex"),
         ],
@@ -165,10 +166,29 @@ pub fn offline_screens_follow_cyextv(store: &mut Store, chosen: bool) -> Result<
 
 /// Whether the player file in `dir` holds a choice for offline screens.
 pub fn offline_screens_chosen(dir: &Path) -> bool {
-    std::fs::read(dir.join(Player.file_name()))
+    holds(dir, Player, "offlineScreens")
+}
+
+/// V118-97 Name fonts came after cyex.tv's paints and badges, and look people up as those do. Someone
+/// who had those off gets the fonts off too, until they choose (`chosen` as above). True when set.
+pub fn name_fonts_follow_cosmetics(store: &mut Store, chosen: bool) -> Result<bool> {
+    if chosen || read(store.get(Chat), "cyextvCosmetics") != Some(false) {
+        return Ok(false);
+    }
+    store.patch(Chat, &serde_json::json!({ "cyextvFonts": false }))?;
+    Ok(true)
+}
+
+/// Whether the chat file in `dir` holds a choice for name fonts.
+pub fn name_fonts_chosen(dir: &Path) -> bool {
+    holds(dir, Chat, "cyextvFonts")
+}
+
+fn holds(dir: &Path, p: Partition, key: &str) -> bool {
+    std::fs::read(dir.join(p.file_name()))
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-        .is_some_and(|v| v.get("offlineScreens").is_some())
+        .is_some_and(|v| v.get(key).is_some())
 }
 
 /// The groups a first-run file turns off. Lenient: a group goes off only on a clear `id=0`
@@ -296,6 +316,23 @@ mod tests {
             set(&mut s, g, true).unwrap();
             assert_eq!(state(&s, g), State::On, "{}", g.id);
         }
+    }
+
+    #[test]
+    fn v118_97_name_fonts_follow_older_paints_and_badges_off() {
+        let tmp = TempDir::new("services-fonts");
+        let mut s = store(tmp.path());
+        let fonts = |s: &Store| s.get(Chat)["cyextvFonts"].clone();
+        assert!(!name_fonts_chosen(tmp.path()));
+        assert!(!name_fonts_follow_cosmetics(&mut s, false).unwrap(), "paints and badges are on");
+        assert_eq!(fonts(&s), true);
+        s.patch(Chat, &serde_json::json!({"cyextvCosmetics": false})).unwrap();
+        assert!(!name_fonts_follow_cosmetics(&mut s, true).unwrap(), "already chosen");
+        assert_eq!(fonts(&s), true);
+        assert!(name_fonts_follow_cosmetics(&mut s, false).unwrap());
+        assert_eq!(fonts(&s), false);
+        s.flush().unwrap();
+        assert!(name_fonts_chosen(tmp.path()), "asked once: a later choice stays");
     }
 
     #[test]
