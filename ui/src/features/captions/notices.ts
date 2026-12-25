@@ -82,7 +82,7 @@ export const notices: Notice[] = [
   {
     id: 'app', use: 'Lets the speech models start on every PC', name: 'Visual C++ Runtime', author: 'Microsoft Corporation',
     licence: 'Microsoft licence terms', licenceUrl: 'https://visualstudio.microsoft.com/license-terms/', text: 'vc-runtime.txt',
-    source: 'https://learn.microsoft.com/visualstudio/releases/2022/redistribution', note: 'Windows only, unchanged.',
+    source: 'https://learn.microsoft.com/visualstudio/releases/2026/redistribution', note: 'Windows only, unchanged.',
   },
 ];
 

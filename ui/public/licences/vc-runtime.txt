@@ -1,4 +1,4 @@
-Microsoft Visual C++ Runtime 14.44
+Microsoft Visual C++ Runtime 14.51
 
 vcruntime140.dll
 vcruntime140_1.dll
@@ -11,11 +11,11 @@ These four files come with the Windows version of cyex deck, in the folder vc-ru
 beside the app. The programs that make the captions (sherpa-onnx and ONNX Runtime) need
 them, and not every PC has them. They are Microsoft's own files, unchanged and signed by
 Microsoft. They are not free software and not part of cyex deck's source code: Microsoft's
-licence terms for Visual Studio 2022 apply to them, not the GPL.
+licence terms for Visual Studio 2026 apply to them, not the GPL.
 
 They are on Microsoft's list of files that may be handed out with a program ("Visual C++
 Runtime Files", everything in the folder VC\redist except debug_nonredist):
-https://learn.microsoft.com/visualstudio/releases/2022/redistribution
+https://learn.microsoft.com/visualstudio/releases/2026/redistribution
 
 Licence terms:
 https://visualstudio.microsoft.com/license-terms/

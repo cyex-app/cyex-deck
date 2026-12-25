@@ -2,13 +2,18 @@
 V118-58 Puts the four Visual C++ runtime files that the captions' libraries need (sherpa-onnx, ONNX
 Runtime) into <Out>\vc-runtime, where app/installer/installer.nsi packs them from. They come from the
 installed Visual Studio's or Build Tools' own redist folder, the highest version there. Microsoft's list:
-https://learn.microsoft.com/visualstudio/releases/2022/redistribution.
+https://learn.microsoft.com/visualstudio/releases/2026/redistribution.
   powershell -File app/installer/vc-runtime.ps1 -Out <target>\release [-From <redist MSVC folder>...]
 #>
 param([Parameter(Mandatory)][string]$Out, [string[]]$From)
 $ErrorActionPreference = 'Stop'
 $names = 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll'
-if (-not $From) { $From = @("${env:ProgramFiles}", "${env:ProgramFiles(x86)}" | ForEach-Object { "$_\Microsoft Visual Studio\*\*\VC\Redist\MSVC" }) }
+if (-not $From) {
+  $From = @("${env:ProgramFiles}", "${env:ProgramFiles(x86)}" | ForEach-Object { "$_\Microsoft Visual Studio\*\*\VC\Redist\MSVC" })
+  # V118-91 Installed in another place, or on another drive: Visual Studio's own list knows where.
+  $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+  if (Test-Path $vswhere) { $From += @(& $vswhere -all -products '*' -property installationPath | Where-Object { $_ } | ForEach-Object { "$_\VC\Redist\MSVC" }) }
+}
 # <version>\x64\Microsoft.VC143.CRT; never debug_nonredist, which may not be handed out.
 $dir = Get-ChildItem ($From | ForEach-Object { "$_\*\x64\Microsoft.VC14*.CRT" }) -Directory -ErrorAction SilentlyContinue |
   Where-Object { $_.Parent.Parent.Name -match '^\d+(\.\d+)+$' } |

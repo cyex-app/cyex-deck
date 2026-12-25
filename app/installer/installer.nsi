@@ -189,13 +189,19 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !endif
 
 ; 2b. Privacy notice (SignPath's terms: shown during install). PRIVACY.md at the repo root, path
-; from hooks.nsh. A licence-style page with a Next button: information, nothing to accept.
+; from hooks.nsh. A licence-style page with a Next button. V118-91 With Microsoft's runtime files in
+; the installer it also says that installing means agreeing to their terms.
 ; Passive installs (the in-app update) skip it like every other page.
 !ifdef CYEX_PRIVACY
   !define MUI_PAGE_HEADER_TEXT "Privacy"
   !define MUI_PAGE_HEADER_SUBTEXT "What cyex deck sends, and where to turn it off."
-  !define MUI_LICENSEPAGE_TEXT_TOP "Nothing to accept here. Scroll to read it all."
-  !define MUI_LICENSEPAGE_TEXT_BOTTOM "You can change all of this later in Settings. This text is also in PRIVACY.md on GitHub."
+  !ifndef NOVCRUNTIME
+    !define MUI_LICENSEPAGE_TEXT_TOP "Scroll to read it all."
+    !define MUI_LICENSEPAGE_TEXT_BOTTOM "Captions use four Microsoft runtime files. By installing you agree to Microsoft's license terms for them (visualstudio.microsoft.com/license-terms)."
+  !else
+    !define MUI_LICENSEPAGE_TEXT_TOP "Nothing to accept here. Scroll to read it all."
+    !define MUI_LICENSEPAGE_TEXT_BOTTOM "You can change all of this later in Settings. This text is also in PRIVACY.md on GitHub."
+  !endif
   !define MUI_LICENSEPAGE_BUTTON "$(^NextBtn)"
   !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
   !insertmacro MUI_PAGE_LICENSE "${CYEX_PRIVACY}"

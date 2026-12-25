@@ -62,5 +62,5 @@ test('N3 the Visual C++ runtime files are the ones the installer packs', () => {
   const named = files(TEXTS + n.text);
   assert.equal(named.length, 4);
   for (const f of ['app/installer/vc-runtime.ps1', 'app/installer/hooks.nsh', 'crates/captions/src/sherpa/ffi.rs']) assert.deepEqual(files(f), named, f);
-  assert.match(readFileSync(TEXTS + n.text, 'utf8'), /learn\.microsoft\.com\/visualstudio\/releases\/2022\/redistribution/);
+  assert.match(readFileSync(TEXTS + n.text, 'utf8'), /learn\.microsoft\.com\/visualstudio\/releases\/2026\/redistribution/);
 });
