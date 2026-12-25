@@ -20,13 +20,21 @@ test('V110-E13 the group switch is on while any child is', () => {
 
 test('V110-E13 off turns all off; on restores what was on, or everything', () => {
   assert.ok(masterStates(seventv, false).every(([, on]) => !on));
-  const back = masterStates(seventv, true, { 'chat.seventvEmotes': true, 'chat.paints.seventv': true });
+  const back = masterStates(seventv, true, { 'chat.seventvEmotes': true, 'chat.badges.seventv': false, 'chat.paints.seventv': true });
   assert.deepEqual(
     back.map(([, on]) => on),
     [true, false, true],
   );
   assert.ok(masterStates(seventv, true, {}).every(([, on]) => on));
   assert.ok(masterStates(seventv, true).every(([, on]) => on));
+});
+
+test('V118-98 cyex.tv has a switch each for badges, paints and fonts, and older memories bring the new ones back', () => {
+  const g = GROUPS.find((x) => x.key === 'cyextv')!;
+  assert.deepEqual(g.children.map((c) => c.label), ['Emotes', 'Badges', 'Name paints', 'Name fonts', 'Emote modifiers']);
+  const old = { 'chat.cyextvEmotes': false, 'chat.cyextvCosmetics': true, 'chat.cyextvModifiers': true };
+  assert.deepEqual(masterStates(g, true, old).map(([, on]) => on), [false, true, true, true, true]);
+  assert.deepEqual(patchFor([[g.children[1], false]]), { chat: { cyextvBadges: false } });
 });
 
 test('JilTV needs its own opt-in before a group restore can enable it', () => {

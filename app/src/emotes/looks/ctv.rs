@@ -106,9 +106,9 @@ fn on(app: &AppHandle) -> bool {
         && wanted(&app.state::<Settings>().read::<ChatSettings>(Partition::Chat), cyex_core::CYEXTV_READY)
 }
 
-/// V112-23 The settings (V118-97: paints and badges, name fonts) count only while cyex.tv is ready: both off, nothing is looked up or followed.
+/// V112-23 The settings (V118-97, V118-98: paints, badges, name fonts) count only while cyex.tv is ready: all off, nothing is looked up or followed.
 fn wanted(c: &ChatSettings, cyextv_ready: bool) -> bool {
-    cyextv_ready && (c.cyextv_cosmetics || c.cyextv_fonts)
+    cyextv_ready && (c.cyextv_cosmetics || c.cyextv_badges || c.cyextv_fonts)
 }
 
 fn take(queue: &Queue) -> (Vec<String>, Option<Duration>) {
@@ -368,9 +368,10 @@ mod tests {
         assert!(c.cyextv_cosmetics, "the saved default stays on");
         assert!(!wanted(&c, false));
         assert!(wanted(&c, true));
-        assert!(wanted(&Chat { cyextv_cosmetics: false, ..Chat::default() }, true), "V118-97 fonts still on");
-        assert!(wanted(&Chat { cyextv_fonts: false, ..Chat::default() }, true));
-        assert!(!wanted(&Chat { cyextv_cosmetics: false, cyextv_fonts: false, ..Chat::default() }, true));
+        // V118-97, V118-98 Any one of the three is enough.
+        let set = |cyextv_cosmetics, cyextv_badges, cyextv_fonts| Chat { cyextv_cosmetics, cyextv_badges, cyextv_fonts, ..Chat::default() };
+        assert!(wanted(&set(true, false, false), true) && wanted(&set(false, true, false), true) && wanted(&set(false, false, true), true));
+        assert!(!wanted(&set(false, false, false), true));
         assert_eq!(wanted(&c, cyex_core::CYEXTV_READY), cyex_core::CYEXTV_READY);
     }
 }

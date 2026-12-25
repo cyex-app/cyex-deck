@@ -187,7 +187,7 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let presence_was = presence_pending(&dir.join(Partition::Chat.file_name()));
     // V118-34 Read before the store fills in defaults.
     let screens_chosen = services::offline_screens_chosen(&dir);
-    let fonts_chosen = services::name_fonts_chosen(&dir);
+    let parts_chosen = services::cyextv_parts_chosen(&dir);
     // A settings folder it can't open ends the start with a message box, not a bare panic.
     let (mut store, report) = Store::open(&dir, Arc::new(SystemClock)).unwrap_or_else(|e| {
         let reason = match &e {
@@ -239,8 +239,8 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         Ok(false) => {}
         Err(e) => eprintln!("settings: V118-34 {e}"),
     }
-    match services::name_fonts_follow_cosmetics(&mut store, fonts_chosen) {
-        Ok(true) => eprintln!("settings: V118-97 name fonts off, as cyex.tv's paints and badges are"),
+    match services::cyextv_parts_follow_cosmetics(&mut store, parts_chosen) {
+        Ok(true) => eprintln!("settings: V118-97 cyex.tv's badges and name fonts off, as its paints and badges were"),
         Ok(false) => {}
         Err(e) => eprintln!("settings: V118-97 {e}"),
     }

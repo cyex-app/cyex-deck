@@ -16,6 +16,7 @@ const values = () => ({
     sharePresence: true,
     cyextvEmotes: true,
     cyextvCosmetics: true,
+    cyextvBadges: true,
     cyextvFonts: true,
     history: true,
     historyFromLogs: true,

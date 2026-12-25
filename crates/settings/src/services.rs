@@ -45,6 +45,7 @@ pub const GROUPS: [Group; 8] = [
         keys: &[
             (Chat, "cyextvEmotes"),
             (Chat, "cyextvCosmetics"),
+            (Chat, "cyextvBadges"),
             (Chat, "cyextvFonts"),
             (Player, "offlineScreens"),
             (Chat, "badges.cyex"),
@@ -169,19 +170,27 @@ pub fn offline_screens_chosen(dir: &Path) -> bool {
     holds(dir, Player, "offlineScreens")
 }
 
-/// V118-97 Name fonts came after cyex.tv's paints and badges, and look people up as those do. Someone
-/// who had those off gets the fonts off too, until they choose (`chosen` as above). True when set.
-pub fn name_fonts_follow_cosmetics(store: &mut Store, chosen: bool) -> Result<bool> {
-    if chosen || read(store.get(Chat), "cyextvCosmetics") != Some(false) {
+/// V118-97, V118-98 cyex.tv's badges (once one switch with the paints) and name fonts came after
+/// `cyextvCosmetics`, and look people up as the paints do. Someone who had that off gets these off
+/// too, until they choose: `chosen` from [`cyextv_parts_chosen`]. True when any was set.
+pub fn cyextv_parts_follow_cosmetics(store: &mut Store, chosen: [bool; 2]) -> Result<bool> {
+    if read(store.get(Chat), "cyextvCosmetics") != Some(false) {
         return Ok(false);
     }
-    store.patch(Chat, &serde_json::json!({ "cyextvFonts": false }))?;
+    let patch: Map<String, Value> =
+        CYEXTV_PARTS.iter().zip(chosen).filter(|(_, c)| !c).map(|(k, _)| ((*k).to_owned(), Value::Bool(false))).collect();
+    if patch.is_empty() {
+        return Ok(false);
+    }
+    store.patch(Chat, &Value::Object(patch))?;
     Ok(true)
 }
 
-/// Whether the chat file in `dir` holds a choice for name fonts.
-pub fn name_fonts_chosen(dir: &Path) -> bool {
-    holds(dir, Chat, "cyextvFonts")
+const CYEXTV_PARTS: [&str; 2] = ["cyextvBadges", "cyextvFonts"];
+
+/// Which of [`CYEXTV_PARTS`] the chat file in `dir` holds a choice for.
+pub fn cyextv_parts_chosen(dir: &Path) -> [bool; 2] {
+    CYEXTV_PARTS.map(|k| holds(dir, Chat, k))
 }
 
 fn holds(dir: &Path, p: Partition, key: &str) -> bool {
@@ -319,20 +328,21 @@ mod tests {
     }
 
     #[test]
-    fn v118_97_name_fonts_follow_older_paints_and_badges_off() {
+    fn v118_97_98_badges_and_fonts_follow_an_older_off() {
         let tmp = TempDir::new("services-fonts");
         let mut s = store(tmp.path());
-        let fonts = |s: &Store| s.get(Chat)["cyextvFonts"].clone();
-        assert!(!name_fonts_chosen(tmp.path()));
-        assert!(!name_fonts_follow_cosmetics(&mut s, false).unwrap(), "paints and badges are on");
-        assert_eq!(fonts(&s), true);
+        let now = |s: &Store| (s.get(Chat)["cyextvBadges"].clone(), s.get(Chat)["cyextvFonts"].clone());
+        assert_eq!(cyextv_parts_chosen(tmp.path()), [false, false]);
+        assert!(!cyextv_parts_follow_cosmetics(&mut s, [false, false]).unwrap(), "paints and badges are on");
         s.patch(Chat, &serde_json::json!({"cyextvCosmetics": false})).unwrap();
-        assert!(!name_fonts_follow_cosmetics(&mut s, true).unwrap(), "already chosen");
-        assert_eq!(fonts(&s), true);
-        assert!(name_fonts_follow_cosmetics(&mut s, false).unwrap());
-        assert_eq!(fonts(&s), false);
+        assert!(!cyextv_parts_follow_cosmetics(&mut s, [true, true]).unwrap(), "already chosen");
+        assert_eq!(now(&s), (true.into(), true.into()));
+        assert!(cyextv_parts_follow_cosmetics(&mut s, [true, false]).unwrap());
+        assert_eq!(now(&s), (true.into(), false.into()), "a choice stays");
+        assert!(cyextv_parts_follow_cosmetics(&mut s, [false, false]).unwrap());
+        assert_eq!(now(&s), (false.into(), false.into()));
         s.flush().unwrap();
-        assert!(name_fonts_chosen(tmp.path()), "asked once: a later choice stays");
+        assert_eq!(cyextv_parts_chosen(tmp.path()), [true, true], "asked once: a later choice stays");
     }
 
     #[test]

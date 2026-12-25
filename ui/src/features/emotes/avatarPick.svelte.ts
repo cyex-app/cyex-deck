@@ -71,7 +71,7 @@ function probe(key: () => string, src: () => string | null) {
 export function profilePick(login: () => string | null | undefined, userId: () => string | null | undefined = () => null) {
   const tv = probe(
     () => (userId() ? `cyextv:${userId()}` : ''),
-    () => (cyextvOn(settings.v.chat.cyextvCosmetics) ? avatars.ofCyextv(userId()) : null),
+    () => (cyextvOn(settings.v.chat.cyextvCosmetics || settings.v.chat.cyextvBadges) ? avatars.ofCyextv(userId()) : null),
   );
   const stv = probe(
     () => login()?.toLowerCase() ?? '',

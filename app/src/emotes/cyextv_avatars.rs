@@ -45,7 +45,9 @@ pub fn init(app: &AppHandle) {
 }
 
 fn on(app: &AppHandle) -> bool {
-    cyex_core::CYEXTV_READY && app.state::<Settings>().read::<ChatSettings>(Partition::Chat).cyextv_cosmetics
+    // V118-98 With the paints or the badges on.
+    let c = app.state::<Settings>().read::<ChatSettings>(Partition::Chat);
+    cyex_core::CYEXTV_READY && (c.cyextv_cosmetics || c.cyextv_badges)
 }
 
 /// The user's cyex.tv picture, if they have one that shows now.

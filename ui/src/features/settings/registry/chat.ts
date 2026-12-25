@@ -421,13 +421,20 @@ export const CHAT: Entry[] = [
     description: tv('Emotes from cyex.tv channels and sets.'),
     keywords: ['third-party', 'cyex.tv', 'cyextv'],
   },
-  // V112-12 cyex.tv name paints and badges, one switch.
+  // V112-12 cyex.tv name paints and badges; V118-98 a switch each.
+  {
+    id: 'chat.cyextvBadges',
+    page: 'emotes',
+    label: 'cyex.tv badges',
+    description: tv('Badges from cyex.tv, before names in chat.'),
+    keywords: ['badge', 'badges', 'cosmetics', 'cyex.tv', 'cyextv'],
+  },
   {
     id: 'chat.cyextvCosmetics',
     page: 'emotes',
-    label: 'cyex.tv paints and badges',
-    description: tv('Colorful names and badges from cyex.tv. A name with a 7TV paint too shows the cyex.tv one.'),
-    keywords: ['paint', 'badge', 'name color', 'gradient', 'cosmetics', 'cyex.tv', 'cyextv'],
+    label: 'cyex.tv name paints',
+    description: tv('Colorful names from cyex.tv. A name with a 7TV paint too shows the cyex.tv one.'),
+    keywords: ['paint', 'name color', 'gradient', 'cosmetics', 'cyex.tv', 'cyextv'],
   },
   // V118-97 cyex.tv name fonts.
   {
@@ -491,7 +498,7 @@ export const CHAT: Entry[] = [
   {
     id: 'chat.badges.cyex',
     page: 'emotes',
-    label: 'cyex badges',
+    label: 'cyex deck badges',
     description: 'Founder, Prism and Plus badges from cyex deck.',
     keywords: ['badges', 'cyex', 'founder', 'supporter', 'prism', 'plus', 'cyex plus', 'cosmetics'],
   },

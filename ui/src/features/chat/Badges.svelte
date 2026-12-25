@@ -52,8 +52,8 @@
   const on = $derived(settings.v.chat.badges);
   /** V108-N06 FFZ:AP, Chatsen, DankChat, Homies and (V114-04) Satorino, each its own switch. */
   const sets = $derived(settings.v.emotes.badgeSets);
-  /** V112-12 cyex.tv's badges have their own switch (`chat.cyextvCosmetics`, with its paints). */
-  const cyextvOn = $derived(CYEXTV_READY && settings.v.chat.cyextvCosmetics);
+  /** V112-12 cyex.tv's badges have their own switch (V118-98 `chat.cyextvBadges`). */
+  const cyextvOn = $derived(CYEXTV_READY && settings.v.chat.cyextvBadges);
   let jilBadge = $state.raw<BadgeImage | null>(null);
   $effect(() => {
     jilBadge = null;

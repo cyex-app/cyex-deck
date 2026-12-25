@@ -107,7 +107,7 @@
   // V109-F78 7TV only pushes a paint and badge for chatters it met in a chat open here; a card from
   // Mentions, another channel or a pop-out reads that user's profile once, and the look arrives as a push.
   $effect(() => {
-    if ((settings.v.chat.paints.seventv || cyextvOn(settings.v.chat.cyextvCosmetics || settings.v.chat.cyextvFonts)) && profile.id) void emotesIpc.cardLook(profile.id).catch(() => {});
+    if ((settings.v.chat.paints.seventv || cyextvOn(settings.v.chat.cyextvCosmetics || settings.v.chat.cyextvBadges || settings.v.chat.cyextvFonts)) && profile.id) void emotesIpc.cardLook(profile.id).catch(() => {});
   });
   const paintId = $derived(wornPaint(looks.look(profile.id), settings.v.chat));
   const paint = $derived(looks.paintClass(paintId));

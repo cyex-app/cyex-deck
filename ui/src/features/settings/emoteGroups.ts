@@ -63,14 +63,15 @@ export const GROUPS: Group[] = [
     soon: !CYEXTV_READY,
     children: [
       chat('chat.cyextvEmotes', 'Emotes', ['cyextvEmotes'], 'Emotes from cyex.tv channels and sets.'),
-      chat('chat.cyextvCosmetics', 'Paints and badges', ['cyextvCosmetics'], 'Colorful names and badges from cyex.tv. Shown before 7TV paints.'),
+      chat('chat.cyextvBadges', 'Badges', ['cyextvBadges']),
+      chat('chat.cyextvCosmetics', 'Name paints', ['cyextvCosmetics'], 'Colorful names from cyex.tv. Shown before 7TV paints.'),
       chat('chat.cyextvFonts', 'Name fonts', ['cyextvFonts'], 'Some names in the font their owner picked on cyex.tv.'),
       chat('chat.cyextvModifiers', 'Emote modifiers', ['cyextvModifiers'], 'Emote+code words like KEKW+w change the emote instead of staying text.'),
     ],
   },
   {
     key: 'cyex',
-    label: 'cyex',
+    label: 'cyex deck',
     children: [chat('chat.badges.cyex', 'Badges', ['badges', 'cyex'], 'Founder, Prism and Plus badges from cyex deck.')],
   },
   {
@@ -123,9 +124,11 @@ export const masterOn = (v: Values, g: Group): boolean => g.children.some((c) =>
  * were on before (`before`), or all of them when none are remembered. */
 export function masterStates(g: Group, on: boolean, before?: Record<string, boolean>): [Child, boolean][] {
   if (!on) return g.children.map((c) => [c, false]);
-  const kept = g.children.filter((c) => before?.[c.id]);
   // Channel-scoped JilTV requests share logins. A blanket enable must not opt in.
-  const back = kept.length ? kept : g.children.filter((c) => c.id !== 'emotes.badgeSets.jiltv');
+  const blanket = (c: Child) => c.id !== 'emotes.badgeSets.jiltv';
+  const kept = g.children.filter((c) => before?.[c.id]);
+  // V118-98 A switch newer than what was remembered comes back with the rest.
+  const back = kept.length ? g.children.filter((c) => before?.[c.id] ?? blanket(c)) : g.children.filter(blanket);
   return g.children.map((c) => [c, back.includes(c)]);
 }
 
