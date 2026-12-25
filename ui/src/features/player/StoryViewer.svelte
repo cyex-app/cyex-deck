@@ -145,6 +145,7 @@
           <!-- Stories have no captions track; the caption text is shown below. -->
           <!-- svelte-ignore a11y_media_has_caption -->
           <video
+            disableremoteplayback
             bind:this={storyVideo}
             use:releaseMedia
             src={story.video}

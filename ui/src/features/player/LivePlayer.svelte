@@ -608,6 +608,7 @@
     <!-- V118-23 -->
     {#key `${graphLost.times} ${hung.fresh}`}
       <video
+        disableremoteplayback
         bind:this={video}
         playsinline
         data-live-stream

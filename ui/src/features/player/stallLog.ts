@@ -98,6 +98,11 @@ export class StallLog {
     return this.start !== null;
   }
 
+  /** V118-103 ms since it stopped; 0 when it plays. */
+  lasted(now: number): number {
+    return this.start ? now - this.start.at : 0;
+  }
+
   /** It plays again: the line to log, or null (short, none under way, or past STALL_LOG_MAX). */
   end(e: StallEnd, tasks: Task[]): string | null {
     const s = this.start;

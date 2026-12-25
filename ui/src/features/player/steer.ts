@@ -71,6 +71,8 @@ export class Steer {
   private calmLow = Infinity;
   /** V108-P10 Out of sight: AWAY_SPARE more spare. */
   away = false;
+  /** V118-103 s kept after long stops (reserve.ts). */
+  kept = 0;
   /** When it last went back to 1×. */
   private restAt = -Infinity;
 
@@ -101,7 +103,7 @@ export class Steer {
   /** s of spare kept above the base bands: the margin this stream earned (V108-LL6, V111-38) and
    *  out of sight (V108-P10). The Live press keeps the same (V111-32). */
   get extra(): number {
-    return this.margin + (this.away ? AWAY_SPARE : 0) + tune().spareExtra;
+    return Math.max(this.margin, this.kept) + (this.away ? AWAY_SPARE : 0) + tune().spareExtra;
   }
 
   /** V111-32, V111-38 Spare buffer a Live press's jump to the edge leaves: the middle of the 1×

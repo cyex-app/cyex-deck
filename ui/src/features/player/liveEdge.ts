@@ -102,9 +102,9 @@ export const NO_EDGE_PULL = 1e9;
 
 /** d-1 hls.js's max latency. Paused, it never pulls the video to the edge: it seeked the
  *  paused video forward every 6-8 s, so the button read -0:06, -0:02... instead of counting up. */
-export function maxLatency(lowLatency: boolean, paused: boolean): number {
+export function maxLatency(lowLatency: boolean, paused: boolean, hold = 0): number {
   if (paused) return NO_EDGE_PULL;
-  return lowLatency ? 12 : 20;
+  return lowLatency ? 12 + hold : 20;
 }
 
 /** d-1 Paused at live: how far behind, counting up from the pause, one second a second. */
@@ -112,15 +112,18 @@ export function pausedBehind(atPause: number | null, pausedMs: number): number |
   return atPause === null ? null : atPause + Math.max(0, pausedMs) / 1000;
 }
 
+/** s from the listed end hls.js syncs to. V118-103 `hold`: further back (reserve.ts). */
+export const syncDistance = (lowLatency: boolean, hold = 0): number => (lowLatency ? tune().syncLow + hold : 8);
+
 /** The live part of the hls.js config (today's values). */
-export function liveConfig(lowLatency: boolean, patience?: Patience): Partial<HlsConfig> {
+export function liveConfig(lowLatency: boolean, patience?: Patience, hold = 0): Partial<HlsConfig> {
   const c: Partial<HlsConfig> = {
     // Segments still being made sit at the end: start two from the end.
     // V108-LL5 hls.js never syncs closer than one EXT-X-TARGETDURATION from the listed end; with
     // low latency the stitched playlist lists 3 (stitch.rs), so 5 lands 5 to 3 s from it. 4 and
     // 4,5 landed inside the held part of an fMP4 segment and stalled after a Live press.
-    liveSyncDuration: lowLatency ? tune().syncLow : 8,
-    liveMaxLatencyDuration: maxLatency(lowLatency, false),
+    liveSyncDuration: syncDistance(lowLatency, hold),
+    liveMaxLatencyDuration: maxLatency(lowLatency, false, hold),
     backBufferLength: 10,
     maxBufferLength: 12,
     maxMaxBufferLength: 20,

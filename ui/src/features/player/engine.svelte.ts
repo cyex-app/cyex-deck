@@ -16,7 +16,8 @@ import { platform, steersSpeed } from '../../lib/platform';
 import { settings } from '../../lib/settings.svelte';
 import { Away, awayMs, outOfSight } from './away';
 import { GRAPH_EVENT, graphDelay } from './gain';
-import { behindLive, broadcastLatency, dvrConfig, addAhead, type Ahead, LIVE_FIRST_BYTE_MS, Patience, EDGE_SNAPS, EDGE_WINDOW_MS, edgeJump, liveConfig, liveGain, shiftAheads, liveState, maxLatency, needsLiveSeek, PAUSE_STOP_MS, pausedBehind, rangeEnd } from './liveEdge';
+import { behindLive, broadcastLatency, dvrConfig, addAhead, type Ahead, LIVE_FIRST_BYTE_MS, Patience, EDGE_SNAPS, EDGE_WINDOW_MS, edgeJump, liveConfig, liveGain, shiftAheads, liveState, maxLatency, needsLiveSeek, PAUSE_STOP_MS, pausedBehind, rangeEnd, syncDistance } from './liveEdge';
+import { Reserve } from './reserve';
 import { MANIFEST_POLICY } from './recheck';
 import { failReason, networkFailure } from './failReason';
 import {
@@ -153,6 +154,8 @@ export class Engine {
   private pauseTick: ReturnType<typeof setInterval> | undefined;
   /** V108-LL2 */
   private readonly steer = new Steer();
+  /** V118-103 How much further back this stream plays: its long pieces and long stops. */
+  private readonly reserve = new Reserve();
   /** V116-40 Stalls for `logs\player.log`; what it read before one. */
   private readonly stallLog = new StallLog();
   private lastAhead = Number.NaN;
@@ -791,6 +794,10 @@ export class Engine {
       if (this.hls === hls) this.endSn = d.details.endSN;
       // qd-3 The newest content the playlist has (program date time), for the stall check.
       const last = d.details.fragments.at(-1);
+      if (this.hls === hls && this.liveSrc && !this.replay) {
+        this.reserve.pieces(d.details.fragments.slice(-7).map((f) => f.duration));
+        this.aim();
+      }
       if (this.liveSrc && last?.programDateTime != null) this.edgeDate = last.programDateTime + last.duration * 1000;
       this.tick();
     });
@@ -870,7 +877,7 @@ export class Engine {
     if (this.dvr) return { ...common, lowLatencyMode: false, ...dvrConfig(this.startAt) };
     // V1061-01 No hls.js catch-up rate: it does nothing without low latency mode (Q14 a). V108-LL2
     // steers the speed itself (steer.ts).
-    return { ...common, lowLatencyMode: false, ...liveConfig(this.lowLatency, this.patience) };
+    return { ...common, lowLatencyMode: false, ...liveConfig(this.lowLatency, this.patience, this.reserve.hold(performance.now())) };
   }
 
   private apply(smooth: boolean): void {
@@ -1148,7 +1155,16 @@ export class Engine {
 
   /** d-1 Whether hls.js may pull a lagging live video to the edge. */
   private edgePull(on: boolean): void {
-    if (this.hls && this.liveSrc) this.hls.config.liveMaxLatencyDuration = maxLatency(this.lowLatency, !on || !this.pulling);
+    if (this.hls && this.liveSrc) this.hls.config.liveMaxLatencyDuration = maxLatency(this.lowLatency, !on || !this.pulling, this.reserve.hold(performance.now()));
+  }
+
+  /** V118-103 Where it plays from the listed end follows the reserve; paused, the pull stays off. */
+  private aim(): void {
+    if (!this.hls || !this.liveSrc || !this.lowLatency) return;
+    const now = performance.now();
+    this.steer.kept = this.reserve.spare(now);
+    this.hls.config.liveSyncDuration = syncDistance(true, this.reserve.hold(now));
+    if (this.behindAtPause === null) this.edgePull(true);
   }
 
   /** Plays that skip `resume()` (picture in picture, media session) still go where it decides. */
@@ -1237,6 +1253,11 @@ export class Engine {
   /** V116-40 It plays again: one line if the stall was long enough. */
   private endStall(): void {
     if (!this.stallLog.open) return;
+    // V118-103 Out of sight the page's own timers run late: no word on the stream.
+    if (!this.out && !this.pageHidden) {
+      this.reserve.stopped(this.stallLog.lasted(performance.now()), performance.now());
+      this.aim();
+    }
     const hls = this.hls;
     const lvl = hls?.levels[hls.currentLevel];
     const line = this.stallLog.end(
