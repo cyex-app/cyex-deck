@@ -31,6 +31,7 @@
   import { FREEZE_TEXT, freezeHold } from './freezeHold.svelte';
   import LiveButton from './LiveButton.svelte';
   import LatencyStat from './LatencyStat.svelte';
+  import { again, type Was } from './again';
   import { DVR_GAP } from './liveEdge';
   import { behindText } from './liveKeys';
   import { clipLiveAt, clipMaking, clipVideoAt } from './clipMake.svelte';
@@ -159,6 +160,8 @@
   // L153 Not on a Linux media stack that breaks on it (the AppImage's): plays as with it off.
   const lowLatency = $derived(settings.v.player.lowLatency && platform.lowLatency);
 
+  /** V118-105 */
+  let was: Was<Choice> | null = null;
   $effect(() => {
     const v = video;
     if (!v) return;
@@ -182,13 +185,18 @@
       // The setting is where new players start; a change doesn't restart this one.
       // L146 Right after a hang restart it starts held too, with its own note.
       frozeHeld = freezeHold.on && !held;
-      void start(e, settings.v.player.quality, l, a, held || freezeHold.on);
+      const key = `${l} ${a}`;
+      const old = again(was, key);
+      const hold = held || freezeHold.on;
+      e.landPaused = !hold && !!old?.paused;
+      void start(e, old?.choice ?? settings.v.player.quality, l, a, hold);
       const ro = new ResizeObserver(([entry]) => e.fit(entry.contentRect.height * devicePixelRatio));
       ro.observe(v);
       return () => {
         ro.disconnect();
         // A start still on its way must not attach to this engine, or leave its session open.
         starts.cancel();
+        was = { key, choice: e.choice, paused: e.leftPaused };
         e.destroy();
       };
     });

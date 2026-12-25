@@ -513,6 +513,7 @@ impl Store {
     }
 
     fn apply(&mut self, mut bundle: Bundle, local: bool) -> Result<(Vec<Partition>, Vec<String>)> {
+        crate::services::complete_old(&mut bundle.partitions);
         // V106-33 Old exports, share codes and backups: fold their mentions into Highlights.
         let old = bundle.partitions.remove(legacy::mentions::KEY);
         let raw = bundle.partitions.get(Partition::Highlights.key()).cloned();

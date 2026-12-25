@@ -13,11 +13,22 @@ pub struct Media {
     /// `EXT-X-MEDIA-SEQUENCE`: the first segment's number.
     pub sequence: u64,
     pub segments: Vec<Segment>,
-    /// Next segments' addresses, in order.
-    pub prefetch: Vec<String>,
+    /// The next segments, in order.
+    pub prefetch: Vec<Prefetch>,
     pub dateranges: Vec<DateRange>,
     /// `EXT-X-ENDLIST`: a VOD, or a stream that ended.
     pub ended: bool,
+}
+
+/// A segment still being made: no length or time yet, but what Twitch says before it counts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Prefetch {
+    pub uri: String,
+    /// V118-106 `EXT-X-DISCONTINUITY` before it: the stream restarts here (an encoder that came
+    /// back, the end of an ad).
+    pub discontinuity: bool,
+    /// `EXT-X-MAP` in effect: a restart may bring a new one.
+    pub map: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,7 +82,7 @@ pub fn parse(text: &str) -> Media {
         } else if let Some(v) = line.strip_prefix("#EXT-X-MAP:") {
             map = attr(v, "URI").map(str::to_owned);
         } else if let Some(v) = line.strip_prefix("#EXT-X-TWITCH-PREFETCH:") {
-            m.prefetch.push(v.to_owned());
+            m.prefetch.push(Prefetch { uri: v.to_owned(), discontinuity: std::mem::take(&mut discontinuity), map: map.clone() });
         } else if let Some(v) = line.strip_prefix("#EXT-X-DATERANGE:") {
             let mut d = DateRange {
                 attrs: v.to_owned(),

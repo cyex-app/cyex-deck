@@ -134,27 +134,48 @@ pub fn stream_into(app: &AppHandle, room: &mut cyex_chat::Room) {
 /// F2 Every signed-in account's block list, Helix first, else GQL.
 pub fn load_blocked(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        let mut lists = Vec::new();
+        let before = app.state::<RuleState>().blocked.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let mut read = Vec::new();
         for id in crate::auth::accounts(&app).list.iter().map(|a| a.user_id.clone()) {
-            match super::blocks::read(&app, &id).await {
-                Ok(list) => lists.push((id, list.into_iter().map(|u| u.id).collect())),
-                Err(Refused::NoSignIn) => {}
-                // V118-32 The list read before stays, so nobody blocked comes back for one failed read.
+            let list = match super::blocks::read(&app, &id).await {
+                Ok(list) => Some(list.into_iter().map(|u| u.id).collect()),
+                Err(Refused::NoSignIn) => None,
                 Err(Refused::Twitch(e)) => {
                     eprintln!("chat: no block list for {id}: {e}");
-                    let state = app.state::<RuleState>();
-                    let old = state.blocked.lock().unwrap_or_else(|p| p.into_inner());
-                    lists.extend(old.iter().find(|(a, _)| *a == id).cloned());
+                    None
                 }
-            }
+            };
+            read.push((id, list));
         }
-        *app.state::<RuleState>()
-            .blocked
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = lists;
+        {
+            let state = app.state::<RuleState>();
+            let mut now = state.blocked.lock().unwrap_or_else(|p| p.into_inner());
+            *now = merged(read, &before, &now);
+        }
         changed(&app);
         drop_blocked(&app);
     });
+}
+
+type Lists = Vec<(String, HashSet<String>)>;
+
+/// The lists after a read of every signed-in account. V118-32 An account that couldn't be read keeps
+/// the list it had, so nobody blocked comes back for one failed read; V118-105 nor for a sign-in
+/// that isn't there yet (its token ran out overnight, the keyring still locked). V118-105 What was
+/// blocked or unblocked in the app during the read (`before` to `now`) stays done.
+fn merged(read: Vec<(String, Option<HashSet<String>>)>, before: &Lists, now: &Lists) -> Lists {
+    let of = |lists: &Lists, id: &str| lists.iter().find(|(a, _)| a == id).map(|(_, ids)| ids.clone());
+    read.into_iter()
+        .filter_map(|(id, list)| {
+            let current = of(now, &id);
+            let Some(mut list) = list else { return current.map(|ids| (id, ids)) };
+            let was = of(before, &id).unwrap_or_default();
+            let is = current.unwrap_or_default();
+            list.extend(is.difference(&was).cloned());
+            list.retain(|u| is.contains(u) || !was.contains(u));
+            Some((id, list))
+        })
+        .collect()
 }
 
 /// V118-79 Chats that loaded their history before the lists came: blocked people's lines go,
@@ -217,6 +238,29 @@ pub fn is_blocked(app: &AppHandle, user_id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn set(ids: &[&str]) -> HashSet<String> {
+        ids.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn v118_105_an_account_that_cant_be_read_keeps_its_blocks() {
+        let had: Lists = vec![("1".into(), set(&["7", "8"])), ("2".into(), set(&["9"]))];
+        // 1 has no sign-in ready, 2 was read, 3 is new, and an account signed out since goes.
+        let now = merged(vec![("1".into(), None), ("2".into(), Some(set(&["5"])))], &had, &had);
+        assert_eq!(now, vec![("1".into(), set(&["7", "8"])), ("2".into(), set(&["5"]))], "9 was unblocked on Twitch");
+        assert_eq!(merged(vec![("3".into(), None), ("2".into(), None)], &had, &had), vec![("2".into(), set(&["9"]))]);
+    }
+
+    #[test]
+    fn v118_105_a_block_made_during_the_read_stays() {
+        let before: Lists = vec![("1".into(), set(&["7", "8"]))];
+        // Meanwhile 5 was blocked and 8 unblocked here; Twitch's answer is from before that.
+        let now: Lists = vec![("1".into(), set(&["7", "5"]))];
+        assert_eq!(merged(vec![("1".into(), Some(set(&["7", "8", "6"])))], &before, &now), vec![("1".into(), set(&["7", "5", "6"]))]);
+        let first: Lists = vec![("1".into(), set(&["5"]))];
+        assert_eq!(merged(vec![("1".into(), Some(set(&["7"])))], &vec![], &first), vec![("1".into(), set(&["5", "7"]))]);
+    }
 
     #[test]
     fn v118_s2_the_last_block_lists_are_there_at_the_next_start() {

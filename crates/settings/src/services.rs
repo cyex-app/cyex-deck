@@ -165,9 +165,30 @@ pub fn offline_screens_follow_cyextv(store: &mut Store, chosen: bool) -> Result<
     Ok(true)
 }
 
-/// Whether the player file in `dir` holds a choice for offline screens.
+/// Whether the player file in `dir` holds a choice for offline screens. V118-105 A chat file that
+/// knows cyex.tv's badges was written by a version that had the screens too: a player file without
+/// them then only means nothing in it was ever changed.
 pub fn offline_screens_chosen(dir: &Path) -> bool {
-    holds(dir, Player, "offlineScreens")
+    holds(dir, Player, "offlineScreens") || holds(dir, Chat, CYEXTV_PARTS[0])
+}
+
+/// V118-105 The same two rules for settings that come in as a whole (a backup, an export, a code)
+/// from a version without these switches: what is missing there follows what they belong to,
+/// before the defaults (on) fill it in.
+pub(crate) fn complete_old(parts: &mut std::collections::BTreeMap<String, Value>) {
+    let Some(chat) = parts.get_mut(Chat.key()).and_then(Value::as_object_mut) else { return };
+    let off = |chat: &Map<String, Value>, k: &str| chat.get(k) == Some(&Value::Bool(false));
+    if !off(chat, "cyextvCosmetics") {
+        return;
+    }
+    let old = !chat.contains_key(CYEXTV_PARTS[0]);
+    let all = off(chat, "cyextvEmotes");
+    for k in CYEXTV_PARTS {
+        chat.entry(k).or_insert(Value::Bool(false));
+    }
+    if let Some(player) = parts.get_mut(Player.key()).and_then(Value::as_object_mut).filter(|_| old && all) {
+        player.entry("offlineScreens").or_insert(Value::from(OFF));
+    }
 }
 
 /// V118-97, V118-98 cyex.tv's badges (once one switch with the paints) and name fonts came after
@@ -369,6 +390,37 @@ mod tests {
         assert_eq!(state(&s, g), State::On);
         set(&mut s, g, false).unwrap();
         assert_eq!((screens(&s), state(&s, g)), ("off".into(), State::Off));
+    }
+
+    #[test]
+    fn v118_105_screens_never_touched_arent_an_older_version() {
+        let tmp = TempDir::new("services-untouched");
+        let mut s = store(tmp.path());
+        // This version, cyex.tv's emotes and paints turned off one by one, no player setting changed.
+        s.patch(Chat, &serde_json::json!({"cyextvEmotes": false, "cyextvCosmetics": false})).unwrap();
+        s.flush().unwrap();
+        assert!(!tmp.path().join(Player.file_name()).exists());
+        assert!(offline_screens_chosen(tmp.path()), "they stay on");
+        fs::write(tmp.path().join(Chat.file_name()), r#"{"cyextvEmotes":false,"cyextvCosmetics":false}"#).unwrap();
+        assert!(!offline_screens_chosen(tmp.path()), "0.1.16 wrote this one");
+    }
+
+    #[test]
+    fn v118_105_an_old_backup_or_export_doesnt_turn_cyextv_back_on() {
+        let bring = |chat: Value| {
+            let tmp = TempDir::new("services-old");
+            let mut s = store(tmp.path());
+            let parts = [(Chat.key().to_owned(), chat), (Player.key().to_owned(), serde_json::json!({}))];
+            s.import(crate::Bundle::new(parts.into(), time::OffsetDateTime::UNIX_EPOCH)).unwrap();
+            let on = |p, k: &str| read(s.get(p), k).unwrap();
+            [on(Chat, "cyextvBadges"), on(Chat, "cyextvFonts"), on(Player, "offlineScreens")]
+        };
+        assert_eq!(bring(serde_json::json!({"cyextvCosmetics": false})), [false, false, true]);
+        assert_eq!(bring(serde_json::json!({"cyextvCosmetics": false, "cyextvEmotes": false})), [false; 3]);
+        assert_eq!(bring(serde_json::json!({"cyextvEmotes": false})), [true; 3]);
+        // From this version: what it says counts.
+        let own = serde_json::json!({"cyextvCosmetics": false, "cyextvEmotes": false, "cyextvBadges": true, "cyextvFonts": false});
+        assert_eq!(bring(own), [true, false, true]);
     }
 
     #[test]

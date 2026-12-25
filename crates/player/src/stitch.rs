@@ -9,7 +9,7 @@ use std::fmt::Write;
 use time::OffsetDateTime;
 use time::macros::format_description;
 
-use crate::hls::media::Segment;
+use crate::hls::media::{Prefetch, Segment};
 
 /// Segments kept, about Twitch's own window (14 × 2 s).
 const KEEP: usize = 15;
@@ -117,28 +117,31 @@ impl Stitcher {
     /// with the switch marked, so the list keeps growing instead of standing still until the
     /// new source finishes one more segment.
     ///
-    /// h4 A segment listed here can't take a discontinuity Twitch puts on it later (a
-    /// restart, a new timeline): hls.js refuses a listed segment whose discontinuity count
-    /// or address changes (`discontinuity sequence mismatch`), so the real one is dropped
-    /// as a repeat. The caller lists no prefetch when one is foreseeable (an ad at or past
-    /// the edge); the rest the player catches when it parses the fragment (ui torn.ts).
-    pub fn push_prefetch(&mut self, source: Source, after: Option<&Segment>, uris: &[String]) {
+    /// V118-106 Twitch marks a restart before the prefetch line already, with the new init segment
+    /// where there is one: both are listed with it. Left out, the player met a new timeline it
+    /// didn't expect and could stand still for 20 s.
+    ///
+    /// h4 A segment listed here can't take a discontinuity later: hls.js refuses a listed segment
+    /// whose discontinuity count or address changes (`discontinuity sequence mismatch`), so the
+    /// real one is dropped as a repeat. The caller lists no prefetch when one is foreseeable (an
+    /// ad at or past the edge); one that comes unmarked the player catches when it parses the
+    /// fragment (ui torn.ts).
+    pub fn push_prefetch(&mut self, source: Source, after: Option<&Segment>, coming: &[Prefetch]) {
         let (Some(_), Some(after)) = (&self.last, after) else { return };
         let (mut time, duration, mut seq) = (after.time, after.duration.max(1.0), after.seq);
-        let map = after.map.clone();
-        let next: Vec<Segment> = uris
+        let next: Vec<Segment> = coming
             .iter()
-            .map(|uri| {
+            .map(|p| {
                 time = time.map(|t| t + (duration * 1000.0) as i64);
                 seq += 1;
                 Segment {
                     seq,
                     duration,
                     title: "live".into(),
-                    uri: uri.clone(),
+                    uri: p.uri.clone(),
                     time,
-                    discontinuity: false,
-                    map: map.clone(),
+                    discontinuity: p.discontinuity,
+                    map: p.map.clone().or_else(|| after.map.clone()),
                 }
             })
             .collect();
@@ -268,6 +271,27 @@ mod tests {
     }
 
     #[test]
+    fn v118_106_a_restart_twitch_marks_before_the_prefetch_is_listed_with_it() {
+        // As on Twitch, 2026/12/25: the mark, the live sequence and the new init segment come before
+        // the prefetch line; one poll later the same piece is a normal one with the same mark.
+        let head = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-MAP:URI=\"old.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2026-10-09T12:00:00.000Z\n#EXTINF:2.000,live\na/7.mp4\n";
+        let mark = "#EXT-X-DISCONTINUITY\n#EXT-X-TWITCH-LIVE-SEQUENCE:8\n#EXT-X-MAP:URI=\"new.mp4\"\n";
+        let first = media::parse(&format!("{head}{mark}#EXT-X-TWITCH-PREFETCH:a/8.mp4\n#EXT-X-TWITCH-PREFETCH:a/9.mp4\n"));
+        assert_eq!(first.prefetch.iter().map(|p| p.discontinuity).collect::<Vec<_>>(), [true, false]);
+        let mut s = Stitcher::default();
+        s.push(0, 6, &first.segments);
+        s.push_prefetch(0, first.segments.last(), &first.prefetch);
+        let was = s.render(true);
+        assert!(was.contains("a/7.mp4\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"new.mp4\"\n"), "{was}");
+        assert_eq!(was.matches("DISCONTINUITY\n").count(), 1);
+        assert!(!was.split("a/8.mp4").nth(1).unwrap().contains("MAP"), "the next one stays on it");
+        // The finished one is a repeat: nothing listed changes.
+        let then = media::parse(&format!("{head}{mark}#EXT-X-PROGRAM-DATE-TIME:2026-10-09T12:00:09.000Z\n#EXTINF:2.000,live\na/8.mp4\n#EXT-X-TWITCH-PREFETCH:a/9.mp4\n"));
+        s.push(0, 6, &then.segments);
+        assert_eq!(s.render(true), was);
+    }
+
+    #[test]
     fn switching_sources_picks_up_where_it_left_off() {
         let mut s = Stitcher::default();
         s.push(0, 6, &segs("main", 10, 13, 0));
@@ -324,7 +348,7 @@ mod tests {
         let uri = |n: usize| all[n].uri.clone();
         for edge in 4..12 {
             s.push(0, 6, &all[edge - 4..=edge]);
-            s.push_prefetch(0, Some(&all[edge]), &[uri(edge + 1), uri(edge + 2)]);
+            s.push_prefetch(0, Some(&all[edge]), &[uri(edge + 1), uri(edge + 2)].map(|uri| Prefetch { uri, discontinuity: false, map: None }));
         }
         let times: Vec<i64> = s.window.iter().filter_map(|o| o.segment.time).collect();
         assert!(times.windows(2).all(|w| w[1] - w[0] == 2000), "{times:?}");

@@ -36,13 +36,14 @@
       hint: u.channel ? `Only in ${u.channel}’s chat` : 'In every chat',
     })),
   );
-  /** Undo puts the list back as it was. */
+  /** V118-105 Undo puts that one back: whoever was hidden meanwhile stays hidden. */
   const showAgain = (p: Person) => {
-    const before = $state.snapshot(h.hiddenUsers);
+    const entry = $state.snapshot(h.hiddenUsers).find((u) => hiddenKey(u) === p.key);
+    const others = () => $state.snapshot(h.hiddenUsers).filter((u) => hiddenKey(u) !== p.key);
     return withUndo(
       `${whoName(p.login, p.name)} shows again.`,
-      () => save({ hiddenUsers: before.filter((u) => hiddenKey(u) !== p.key) }),
-      () => save({ hiddenUsers: before }),
+      () => save({ hiddenUsers: others() }),
+      () => save({ hiddenUsers: entry ? [...others(), entry] : others() }),
     );
   };
 

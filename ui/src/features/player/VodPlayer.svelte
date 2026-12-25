@@ -36,6 +36,8 @@
   import Stats from './Stats.svelte';
   import { rememberStats, statsWanted } from './statsPref';
   import { clock, linkTime } from './time';
+  import { again, type Was } from './again';
+  import type { Choice } from './quality';
   import { type Seen, startOf } from './vodStart';
   import { chapterRows } from './chapters';
   import { ownVideo, vodClipOffset } from './vodClip';
@@ -107,6 +109,8 @@
   let saved = 0;
   /** V118-76 */
   let seen: Seen | null = null;
+  /** V118-105 */
+  let was: Was<Choice> | null = null;
   /** V107-Mv The engine is going: its reset to 0 must not overwrite the saved spot. */
   let gone = false;
 
@@ -126,6 +130,9 @@
     session = null;
     const current = starts.begin();
     const from = startOf(seen, id, at);
+    const key = `${id} ${account}`;
+    const old = again(was, key);
+    e.landPaused = !!old?.paused;
     void (async () => {
       try {
         const [s, last, meta] = await Promise.all([
@@ -147,7 +154,7 @@
           })
           .catch(() => {});
         // v1.07 No saved spot: the start. -1 put a VOD still recording at its live end.
-        await e.start(s, settings.v.player.quality, last ?? 0);
+        await e.start(s, old?.choice ?? settings.v.player.quality, last ?? 0);
       } catch {
         if (current()) e.failure = 'media';
       }
@@ -159,6 +166,7 @@
       starts.cancel();
       save();
       gone = true;
+      was = { key, choice: e.choice, paused: e.leftPaused };
       e.destroy();
     };
   });

@@ -107,6 +107,8 @@ export class Engine {
   failure = $state<Failure | null>(null);
   /** V103-07 Started paused: the levels are read, nothing loads until it plays. */
   holding = $state(false);
+  /** V118-105 The next start ends paused, as the player before it was. */
+  landPaused = false;
   /** V1061-03 The source is the broadcast's VOD (Stream Rewind), not the live playlist.
    *  V108-N24 Or the replay of what played here (`replay`): rewound all the same. */
   dvr = $state(false);
@@ -350,6 +352,8 @@ export class Engine {
     if (this.gone) return;
     const swap = !!this.hls;
     this.st = begin(this.st, swap, dvr);
+    if (this.landPaused) this.st = { ...this.st, pendingPause: true };
+    this.landPaused = false;
     if (swap) this.quietPause();
     this.dvr = dvr || !!replay;
     this.replay = !!replay;
@@ -381,6 +385,12 @@ export class Engine {
 
   get paused(): boolean {
     return this.video.paused;
+  }
+
+  /** V118-105 The user left it paused: not a load on its way, nor a video that only stands still. */
+  get leftPaused(): boolean {
+    if (this.waiting) return false;
+    return this.live ? isPaused(this.st) : this.video.paused && !this.video.ended && this.video.currentTime > 0;
   }
 
   /** V1061-03 Q14 a One source swaps for the other: no spinner unless it takes long. */

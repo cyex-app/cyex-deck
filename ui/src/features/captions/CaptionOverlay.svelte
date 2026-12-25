@@ -146,13 +146,16 @@
   });
   $effect(() => {
     const v=video, compact=mini;
-    let frame=0, active=true;
+    let frame=0, active=true, seen=false;
     function measure() {
       frame=0;
       const w=host.clientWidth, h=host.clientHeight;
       visible=!!w && !!h && !document.hidden;
       paused=v?.paused ?? true;
       if (!visible && start) finish(false);
+      // V118-105 Moving it ends when its tab goes out of sight: its layer held every shortcut back.
+      if (seen && (!w || !h) && adjusting) finish(false);
+      seen=!!w && !!h;
       if (!w || !h) return;
       const p=containRect(w,h,v?.videoWidth ?? w,v?.videoHeight ?? h);
       const inset=v ? (compact ? 40 : Math.min(38,h*.1)) : 6;
