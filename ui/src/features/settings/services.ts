@@ -50,9 +50,9 @@ export const SERVICE_GROUPS: readonly ServiceGroup[] = [
   {
     id: 'cyex',
     label: 'cyex.tv and cyex badges',
-    off: 'Off: no cyex.tv emotes, paints, badges or offline screens, and no cyex badges.',
+    off: 'Off: no cyex.tv emotes, paints, badges, name fonts or offline screens, and no cyex badges.',
     page: 'emotes',
-    keys: ['chat.cyextvEmotes', 'chat.cyextvCosmetics', 'player.offlineScreens', 'chat.badges.cyex'],
+    keys: ['chat.cyextvEmotes', 'chat.cyextvCosmetics', 'chat.cyextvFonts', 'player.offlineScreens', 'chat.badges.cyex'],
     keywords: ['cyex.tv', 'cyex badges', 'offline screens', 'founder', 'prism', 'plus'],
   },
   {

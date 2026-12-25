@@ -13,4 +13,8 @@ paint: string | null,
  * V112-12 cyex.tv paint id (the deck's, see `cyextv::cosmetics::deck_paint_id`). Kept apart
  * from the 7TV one so each switch decides on its own which of them draws.
  */
-cyextvPaint?: string, badges: Array<BadgeRef>, };
+cyextvPaint?: string, 
+/**
+ * V118-97 cyex.tv name font id, one of [`Looks::fonts`].
+ */
+cyextvFont?: string, badges: Array<BadgeRef>, };

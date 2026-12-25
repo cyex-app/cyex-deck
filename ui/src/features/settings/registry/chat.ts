@@ -429,6 +429,14 @@ export const CHAT: Entry[] = [
     description: tv('Colorful names and badges from cyex.tv. A name with a 7TV paint too shows the cyex.tv one.'),
     keywords: ['paint', 'badge', 'name color', 'gradient', 'cosmetics', 'cyex.tv', 'cyextv'],
   },
+  // V118-97 cyex.tv name fonts.
+  {
+    id: 'chat.cyextvFonts',
+    page: 'emotes',
+    label: 'cyex.tv name fonts',
+    description: tv('Some names in the font their owner picked on cyex.tv. Off: every name in the normal font.'),
+    keywords: ['font', 'name', 'typeface', 'cosmetics', 'cyex.tv', 'cyextv'],
+  },
   // V114-43 cyex.tv emote modifiers (KEKW+w).
   {
     id: 'chat.cyextvModifiers',

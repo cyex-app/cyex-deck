@@ -23,6 +23,7 @@
   import { coverKey, covered } from './streamerCover';
   import { profilePick } from '../emotes/avatarPick.svelte';
   import { looks } from '../emotes/looks.svelte';
+  import { wornFont } from '../emotes/nameFont';
   import { wornPaint } from '../emotes/wornPaint';
   import { toggleWatch, watched } from './watch';
   import { copy } from '../../lib/clipboard';
@@ -106,11 +107,12 @@
   // V109-F78 7TV only pushes a paint and badge for chatters it met in a chat open here; a card from
   // Mentions, another channel or a pop-out reads that user's profile once, and the look arrives as a push.
   $effect(() => {
-    if ((settings.v.chat.paints.seventv || cyextvOn(settings.v.chat.cyextvCosmetics)) && profile.id) void emotesIpc.cardLook(profile.id).catch(() => {});
+    if ((settings.v.chat.paints.seventv || cyextvOn(settings.v.chat.cyextvCosmetics || settings.v.chat.cyextvFonts)) && profile.id) void emotesIpc.cardLook(profile.id).catch(() => {});
   });
   const paintId = $derived(wornPaint(looks.look(profile.id), settings.v.chat));
   const paint = $derived(looks.paintClass(paintId));
   const paintName = $derived(paint ? looks.paintName(paintId) : null);
+  const font = $derived(looks.fontFamily(wornFont(looks.look(profile.id), profile.login, settings.v.chat)));
   const colorVars = $derived(color ? `--cd:${color.dark};--cl:${color.light}` : '');
   const bell = $derived(watched(settings.v.highlights.users, profile.login));
   const flag = $derived(suspendedFlag(profile.suspended));
@@ -162,7 +164,7 @@
         <span class="sr-only" aria-live="polite">{cp.said}</span>
         <!-- V108-C17 The login leads; the display name (or your nickname) sits under it in brackets. -->
         <span class="line no-drag">
-          <strong class={paint ?? ''} class:painted={!!paint} class:colored={!!color}>{profile.login}</strong>
+          <strong class={paint ?? ''} class:painted={!!paint} class:fonted={!!font} class:boxed={!!font} class:colored={!!color} style:--nf={font}>{profile.login}</strong>
           <button class="cp" aria-label="Copy name" use:tooltip={'Copy name'} onclick={() => cp.run(profile.login, 'Name', 'login')}
             ><Icon name={cp.is('login') ? 'check' : 'copy'} size={11} /></button
           >

@@ -58,11 +58,13 @@ pub enum Event {
     Personal { set_id: String },
     /// An emote's own data changed (renamed, taken down).
     EmoteUpdated { emote_id: String },
-    /// V112-13 A chatter's paint or badge changed (`user:twitch:<id>`); `None` = nothing worn.
+    /// V112-13 A chatter's paint, badge or name font changed (`user:twitch:<id>`); `None` = nothing worn.
     UserCosmetics {
         twitch_id: String,
         badge_id: Option<String>,
         paint_id: Option<String>,
+        /// V118-97 Name font.
+        font_id: Option<String>,
     },
     /// V112-13 The catalog of paints and badges changed (created, updated or deleted).
     Cosmetics,
@@ -140,6 +142,7 @@ fn event(kind: &str, data: &Value) -> Option<Event> {
             twitch_id: text("topic")?.strip_prefix("user:twitch:")?.to_owned(),
             badge_id: text("badge_id"),
             paint_id: text("paint_id"),
+            font_id: text("font_id"),
         }),
         "cosmetic.created" | "cosmetic.updated" | "cosmetic.deleted" => Some(Event::Cosmetics),
         "global.set_changed" => Some(Event::GlobalSet),
@@ -298,7 +301,7 @@ mod tests {
 
     #[test]
     fn cosmetics_events() {
-        let d = dispatch("5", "user.cosmetics_updated", r#"{"topic":"user:twitch:77","badge_id":"B","paint_id":null}"#);
+        let d = dispatch("5", "user.cosmetics_updated", r#"{"topic":"user:twitch:77","badge_id":"B","paint_id":null,"font_id":"pixel"}"#);
         assert_eq!(
             parse(&d),
             Frame::Dispatch {
@@ -306,7 +309,8 @@ mod tests {
                 event: Some(Event::UserCosmetics {
                     twitch_id: "77".into(),
                     badge_id: Some("B".into()),
-                    paint_id: None
+                    paint_id: None,
+                    font_id: Some("pixel".into())
                 })
             }
         );

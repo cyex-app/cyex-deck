@@ -96,6 +96,28 @@
     --pb: max(4px, round(0.25em, 4px));
   }
 }
+/* V118-97 A cyex.tv name font (`--nf`, nameFont.ts): the shape only, in its one weight. The files
+   are sized to match the text. Inline names add nothing to the line (line-height 0); `.boxed` ones
+   (a flex item) keep theirs. Its letters reach past their box: room for the paint and the ellipsis
+   clip, taken back by the margin. !important: over the weights of the places names sit in. */
+.fonted {
+  --pb: max(4px, 0.3em);
+  padding: var(--pb) 0.34em;
+  margin: calc(-1 * var(--pb)) -0.34em;
+  font-family: var(--nf), sans-serif !important;
+  font-weight: 400 !important;
+  font-style: normal;
+  font-synthesis: none;
+  letter-spacing: 0 !important;
+}
+.fonted:not(.boxed) {
+  line-height: 0;
+}
+@supports (width: round(1px, 1px)) {
+  .fonted {
+    --pb: max(4px, round(up, 0.3em, 4px));
+  }
+}
 /* V107-R35 Selected, a paint's see-through fill left an empty grey box: the text shows in
    the theme's text color on the selection instead. */
 .painted::selection,

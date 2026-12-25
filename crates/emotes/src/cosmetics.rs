@@ -69,12 +69,25 @@ pub struct Look {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub cyextv_paint: Option<String>,
+    /// V118-97 cyex.tv name font id, one of [`Looks::fonts`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub cyextv_font: Option<String>,
     pub badges: Vec<BadgeRef>,
+}
+
+/// V118-97 A cyex.tv name font: a WOFF2 file with `A-Z a-z 0-9 _`, loaded when a name first needs it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NameFont {
+    pub id: String,
+    pub url: String,
 }
 
 impl Look {
     pub fn is_empty(&self) -> bool {
-        self.paint.is_none() && self.cyextv_paint.is_none() && self.badges.is_empty()
+        self.paint.is_none() && self.cyextv_paint.is_none() && self.cyextv_font.is_none() && self.badges.is_empty()
     }
 }
 
@@ -87,13 +100,18 @@ pub struct Looks {
     pub users: HashMap<String, Option<Look>>,
     pub paints: Vec<PaintStyle>,
     pub badges: Vec<BadgeDef>,
+    /// V118-97 The name fonts these looks use.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<NameFont>>")]
+    pub fonts: Vec<NameFont>,
 }
 
-/// V112-11 What a chatter wears on cyex.tv: the deck's paint id and cyex.tv's badge id.
+/// V112-11 What a chatter wears on cyex.tv: the deck's paint id, cyex.tv's badge and font ids.
 #[derive(Default, PartialEq, Eq)]
 struct CyextvUser {
     paint: Option<String>,
     badge: Option<String>,
+    font: Option<String>,
 }
 
 /// V112-11 cyex.tv wearers kept at most, trimmed like the 7TV ones.
@@ -135,6 +153,8 @@ fn ctv_badge(id: &str) -> BadgeRef {
 pub struct Cosmetics {
     paints: HashMap<String, PaintStyle>,
     badges: HashMap<BadgeRef, BadgeDef>,
+    /// V118-97 cyex.tv's name fonts by id.
+    fonts: HashMap<String, NameFont>,
     /// Last event or draw first to stay (S7).
     seventv: Capped<String, SevenUser, MAX_SEVENTV_USERS>,
     /// FFZ badge ids with their users' Twitch ids, sorted (FFZ's global list is long).
@@ -250,12 +270,13 @@ impl Cosmetics {
 
     /// V112-11 What a user wears on cyex.tv, by catalog id (`None`: nothing of that kind).
     /// True when their look changed.
-    pub fn set_cyextv_user(&mut self, user: &str, badge: Option<&str>, paint: Option<&str>) -> bool {
+    pub fn set_cyextv_user(&mut self, user: &str, badge: Option<&str>, paint: Option<&str>, font: Option<&str>) -> bool {
         let next = CyextvUser {
             paint: paint.map(crate::cyextv::cosmetics::deck_paint_id),
             badge: badge.map(str::to_owned),
+            font: font.map(str::to_owned),
         };
-        if next.paint.is_none() && next.badge.is_none() {
+        if next == CyextvUser::default() {
             return self.cyextv.remove(user).is_some();
         }
         let u = self.cyextv.get_or_default(user.to_owned());
@@ -265,12 +286,13 @@ impl Cosmetics {
         changed
     }
 
-    /// V114-01 The user wears a cyex.tv badge or paint the catalog doesn't have (read it again).
+    /// V114-01 The user wears a cyex.tv badge, paint or font the catalog doesn't have (read it again).
     /// A known paint doesn't hide an unknown badge.
     pub fn cyextv_unknown(&self, user: &str) -> bool {
         self.cyextv.get(user).is_some_and(|u| {
             u.paint.as_ref().is_some_and(|p| !self.paints.contains_key(p))
                 || u.badge.as_ref().is_some_and(|b| !self.badges.contains_key(&ctv_badge(b)))
+                || u.font.as_ref().is_some_and(|f| !self.fonts.contains_key(f))
         })
     }
 
@@ -288,6 +310,11 @@ impl Cosmetics {
             {
                 ids.push(b.clone());
             }
+            if let Some(f) = &u.font
+                && !self.fonts.contains_key(f)
+            {
+                ids.push(f.clone());
+            }
         }
         ids.sort_unstable();
         ids.dedup();
@@ -302,7 +329,9 @@ impl Cosmetics {
 
     /// V112-11 The catalog read again: definitions in, those gone out. Returns the users who wear
     /// anything that came, changed or went (their lines are drawn again).
-    pub fn replace_cyextv_catalog(&mut self, paints: Vec<PaintStyle>, badges: Vec<BadgeDef>) -> Vec<String> {
+    pub fn replace_cyextv_catalog(&mut self, paints: Vec<PaintStyle>, badges: Vec<BadgeDef>, fonts: Vec<NameFont>) -> Vec<String> {
+        let fonts: HashMap<String, NameFont> = fonts.into_iter().map(|f| (f.id.clone(), f)).collect();
+        let old_fonts = std::mem::replace(&mut self.fonts, fonts);
         let mut touched_paints = HashSet::new();
         let mut touched_badges = HashSet::new();
         let is_ours = |id: &str| id.starts_with(crate::cyextv::cosmetics::PAINT_PREFIX);
@@ -333,6 +362,7 @@ impl Cosmetics {
             .filter(|(_, u)| {
                 u.paint.as_ref().is_some_and(|p| touched_paints.contains(p))
                     || u.badge.as_ref().is_some_and(|b| touched_badges.contains(b))
+                    || u.font.as_ref().is_some_and(|f| old_fonts.get(f) != self.fonts.get(f))
             })
             .map(|(k, _)| k.clone())
             .collect()
@@ -510,6 +540,7 @@ impl Cosmetics {
         // V112-12 Both providers' badges show; the paints stay apart for the switches to pick.
         if let Some(u) = self.cyextv.get(user) {
             look.cyextv_paint = u.paint.clone().filter(|p| self.paints.contains_key(p));
+            look.cyextv_font = u.font.clone().filter(|f| self.fonts.contains_key(f));
             if let Some(b) = &u.badge {
                 look.badges.push(BadgeRef {
                     provider: Provider::Cyextv,
@@ -591,6 +622,10 @@ impl Cosmetics {
         ctv.sort();
         ctv.dedup();
         out.paints.extend(ctv.into_iter().filter_map(|p| self.paints.get(p).cloned()));
+        let mut fonts: Vec<&String> = out.users.values().flatten().filter_map(|l| l.cyextv_font.as_ref()).collect();
+        fonts.sort();
+        fonts.dedup();
+        out.fonts = fonts.into_iter().filter_map(|f| self.fonts.get(f).cloned()).collect();
         out
     }
 }
@@ -890,8 +925,8 @@ mod tests {
         c.add_badge(badge(Provider::Cyextv, "B1"));
         c.set_seventv("1", SevenChange::Paint(Some("S1")));
         c.set_seventv("1", SevenChange::Badge(Some("sb")));
-        assert!(c.set_cyextv_user("1", Some("B1"), Some("P1")));
-        assert!(!c.set_cyextv_user("1", Some("B1"), Some("P1")), "same again");
+        assert!(c.set_cyextv_user("1", Some("B1"), Some("P1"), None));
+        assert!(!c.set_cyextv_user("1", Some("B1"), Some("P1"), None), "same again");
         let l = c.look("1").unwrap();
         assert_eq!(l.paint.as_deref(), Some("S1"));
         assert_eq!(l.cyextv_paint.as_deref(), Some("ctvP1"));
@@ -903,23 +938,45 @@ mod tests {
         assert_eq!(paints, ["S1", "ctvP1"]);
     }
 
+    // V118-97 A name font shows once the catalog has it, goes with it, and changes live.
+    #[test]
+    fn v118_97_name_fonts_follow_the_catalog_and_the_person() {
+        let font = |id: &str, url: &str| NameFont { id: id.into(), url: url.into() };
+        let mut c = Cosmetics::default();
+        assert!(c.set_cyextv_user("1", None, None, Some("pixel")));
+        assert!(c.look("1").is_none(), "unknown id: the normal font");
+        assert!(c.cyextv_unknown("1"));
+        assert_eq!(c.replace_cyextv_catalog(vec![], vec![], vec![font("pixel", "u1"), font("slab", "u2")]), ["1"]);
+        assert!(!c.cyextv_unknown("1"));
+        let l = c.looks(["1", "2"]);
+        assert_eq!(l.users["1"].as_ref().unwrap().cyextv_font.as_deref(), Some("pixel"));
+        assert_eq!(l.fonts, [font("pixel", "u1")], "only what they wear");
+        assert!(c.replace_cyextv_catalog(vec![], vec![], vec![font("pixel", "u1"), font("slab", "u2")]).is_empty());
+        assert!(c.set_cyextv_user("1", None, None, Some("slab")), "a live change");
+        assert_eq!(c.looks(["1"]).fonts, [font("slab", "u2")]);
+        assert_eq!(c.replace_cyextv_catalog(vec![], vec![], vec![]), ["1"]);
+        assert!(c.look("1").is_none());
+        assert!(c.set_cyextv_user("1", None, None, None));
+        assert_eq!(c.cyextv_users(), 0);
+    }
+
     // V112-11 A paint the catalog doesn't know yet is skipped until it comes.
     #[test]
     fn a_late_cyextv_catalog_finds_its_wearers() {
         let mut c = Cosmetics::default();
-        c.set_cyextv_user("1", None, Some("P1"));
-        c.set_cyextv_user("2", Some("B1"), None);
-        c.set_cyextv_user("3", None, Some("P2"));
+        c.set_cyextv_user("1", None, Some("P1"), None);
+        c.set_cyextv_user("2", Some("B1"), None, None);
+        c.set_cyextv_user("3", None, Some("P2"), None);
         assert!(c.look("1").is_none());
-        let mut users = c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![badge(Provider::Cyextv, "B1")]);
+        let mut users = c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![badge(Provider::Cyextv, "B1")], vec![]);
         users.sort();
         assert_eq!(users, ["1", "2"]);
         assert!(c.look("1").unwrap().cyextv_paint.is_some());
         // Nothing changed: nobody to redraw.
-        assert!(c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![badge(Provider::Cyextv, "B1")]).is_empty());
+        assert!(c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![badge(Provider::Cyextv, "B1")], vec![]).is_empty());
         // A changed definition redraws its wearers, a removed one too.
-        assert_eq!(c.replace_cyextv_catalog(vec![ctv_paint("P1", "b")], vec![badge(Provider::Cyextv, "B1")]), ["1"]);
-        assert_eq!(c.replace_cyextv_catalog(vec![], vec![badge(Provider::Cyextv, "B1")]), ["1"]);
+        assert_eq!(c.replace_cyextv_catalog(vec![ctv_paint("P1", "b")], vec![badge(Provider::Cyextv, "B1")], vec![]), ["1"]);
+        assert_eq!(c.replace_cyextv_catalog(vec![], vec![badge(Provider::Cyextv, "B1")], vec![]), ["1"]);
         assert!(c.look("1").is_none());
     }
 
@@ -927,13 +984,13 @@ mod tests {
     #[test]
     fn an_unknown_cyextv_badge_next_to_a_known_paint_asks_for_the_catalog() {
         let mut c = Cosmetics::default();
-        c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![]);
-        c.set_cyextv_user("1", Some("B1"), Some("P1"));
+        c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![], vec![]);
+        c.set_cyextv_user("1", Some("B1"), Some("P1"), None);
         assert!(c.look("1").is_some(), "the paint alone makes a look");
         assert!(c.cyextv_unknown("1"));
         assert_eq!(c.take_cyextv_unknown(), ["B1"]);
         assert!(c.take_cyextv_unknown().is_empty(), "logged once");
-        assert_eq!(c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![badge(Provider::Cyextv, "B1")]), ["1"]);
+        assert_eq!(c.replace_cyextv_catalog(vec![ctv_paint("P1", "a")], vec![badge(Provider::Cyextv, "B1")], vec![]), ["1"]);
         assert!(!c.cyextv_unknown("1"));
         let l = c.look("1").unwrap();
         assert_eq!(l.cyextv_paint.as_deref(), Some("ctvP1"));
@@ -944,11 +1001,11 @@ mod tests {
     #[test]
     fn taking_everything_off_forgets_the_user() {
         let mut c = Cosmetics::default();
-        c.set_cyextv_user("1", Some("B1"), None);
+        c.set_cyextv_user("1", Some("B1"), None, None);
         assert_eq!(c.cyextv_users(), 1);
-        assert!(c.set_cyextv_user("1", None, None));
+        assert!(c.set_cyextv_user("1", None, None, None));
         assert_eq!(c.cyextv_users(), 0);
-        assert!(!c.set_cyextv_user("1", None, None));
+        assert!(!c.set_cyextv_user("1", None, None, None));
     }
 
     #[test]
@@ -969,7 +1026,7 @@ mod tests {
     fn v114_m6_unknown_ids_seen_stay_bounded() {
         let mut c = Cosmetics::default();
         for i in 0..MAX_UNKNOWN_SEEN * 2 {
-            c.set_cyextv_user(&format!("u{i}"), Some(&format!("b{i}")), None);
+            c.set_cyextv_user(&format!("u{i}"), Some(&format!("b{i}")), None, None);
         }
         assert_eq!(c.take_cyextv_unknown().len(), MAX_UNKNOWN_SEEN);
         assert!(c.take_cyextv_unknown().is_empty());

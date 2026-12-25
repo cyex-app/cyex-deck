@@ -64,8 +64,11 @@ pub struct Chat {
     pub seventv_cdn: SevenTvCdn,
     /// V112-01 cyex.tv emotes, as `seventv_emotes`.
     pub cyextv_emotes: bool,
-    /// V112-12 cyex.tv paints and badges on other people's names. Off: they aren't looked up.
+    /// V112-12 cyex.tv paints and badges on other people's names. Off with
+    /// `cyextv_fonts` off too: they aren't looked up.
     pub cyextv_cosmetics: bool,
+    /// V118-97 cyex.tv name fonts. Off: names keep the normal font and no font is loaded.
+    pub cyextv_fonts: bool,
     /// V114-43 cyex.tv emote modifiers (`KEKW+w`). Off: such words stay plain text.
     pub cyextv_modifiers: bool,
     /// V110-E13 The one switch from before for all three: read once, then the three take over.
@@ -238,6 +241,7 @@ impl Default for Chat {
             ffz_emotes: true,
             cyextv_emotes: true,
             cyextv_cosmetics: true,
+            cyextv_fonts: true,
             cyextv_modifiers: true,
             old_third_party_emotes: None,
             unlisted_emotes: UnlistedEmotes::Blur,
@@ -870,6 +874,8 @@ mod tests {
         assert!(!off.cyextv_cosmetics);
         // V114-43 The modifiers switch starts on for old files.
         assert!(c.cyextv_modifiers);
+        // V118-97 So does the name fonts switch.
+        assert!(c.cyextv_fonts && off.cyextv_fonts);
     }
 
     #[test]

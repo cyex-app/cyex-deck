@@ -11,6 +11,7 @@ import type { Looks } from '../../ipc/bindings/Looks';
 import type { PaintStyle } from '../../ipc/bindings/PaintStyle';
 import { emotesIpc } from '../../ipc/emotes';
 import { applyAnswer, applyPushed } from './lookMap';
+import { FontLoader } from './nameFont';
 import { CappedMap } from '../../lib/capped';
 import { paintClassOf } from './paintGate';
 import { loadAll, loadPicture, paintOn, paintUrls } from './paintPics';
@@ -53,6 +54,12 @@ class LooksStore {
   private readyTick = $state(0);
   /** V101-36 Paint names by id, for the tip on a painted name. */
   private paintNames = new CappedMap<string, string>(MAX_PAINT_NAMES);
+  /** V118-97 Bumped when a name font is here. */
+  private fontTick = $state(0);
+  private fonts = new FontLoader(
+    async (family, url) => void document.fonts.add(await new FontFace(family, `url(${JSON.stringify(url)})`).load()),
+    () => this.fontTick++,
+  );
   private sheet: HTMLStyleElement | null = null;
   private started = false;
 
@@ -78,6 +85,13 @@ class LooksStore {
       this.insert([p]);
     }
     return paintClassOf(id, this.ready);
+  }
+
+  /** V118-97 The font family for a name font (`wornFont`), or null while it isn't here. */
+  fontFamily(id: string | null): string | null {
+    if (!id) return null;
+    void this.fontTick;
+    return this.fonts.family(id);
   }
 
   /** V101-36 What 7TV calls a paint. */
@@ -127,6 +141,7 @@ class LooksStore {
   /** `pushed`: a change from Rust. Only users already drawn here are kept (V107-M4). */
   private apply(l: Looks, pushed: boolean) {
     this.note(l.paints);
+    this.fonts.note(l.fonts);
     for (const b of l.badges) {
       const key = b.provider + ':' + b.id;
       const prev = this.badges.get(key);

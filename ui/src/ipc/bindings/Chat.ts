@@ -57,9 +57,14 @@ seventvCdn: SevenTvCdn,
  */
 cyextvEmotes: boolean, 
 /**
- * V112-12 cyex.tv paints and badges on other people's names. Off: they aren't looked up.
+ * V112-12 cyex.tv paints and badges on other people's names. Off with
+ * `cyextv_fonts` off too: they aren't looked up.
  */
 cyextvCosmetics: boolean, 
+/**
+ * V118-97 cyex.tv name fonts. Off: names keep the normal font and no font is loaded.
+ */
+cyextvFonts: boolean, 
 /**
  * V114-43 cyex.tv emote modifiers (`KEKW+w`). Off: such words stay plain text.
  */

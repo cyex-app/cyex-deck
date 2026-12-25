@@ -18,6 +18,7 @@
   import { emotesIpc } from '../../ipc/emotes';
   import { cyextvOn } from '../../lib/cyextv';
   import { looks } from '../emotes/looks.svelte';
+  import { wornFont } from '../emotes/nameFont';
   import { wornPaint } from '../emotes/wornPaint';
   import { hideTip, showTip, tooltip } from '../../components/tooltip.svelte';
   import { systemIpc } from '../../ipc/system';
@@ -272,11 +273,13 @@
   // chat open here, so 7TV may not have sent their look: it is asked for, as a usercard does.
   $effect(() => {
     const id = sender?.id;
-    if (id && (c.paints.seventv || cyextvOn(c.cyextvCosmetics))) void emotesIpc.cardLook(id).catch(() => {});
+    if (id && (c.paints.seventv || cyextvOn(c.cyextvCosmetics || c.cyextvFonts))) void emotesIpc.cardLook(id).catch(() => {});
   });
-  const paintId = $derived(sender ? wornPaint(looks.look(sender.id), c) : null);
+  const worn = $derived(sender ? looks.look(sender.id) : null);
+  const paintId = $derived(wornPaint(worn, c));
   const paint = $derived(looks.paintClass(paintId));
   const paintName = $derived(paint ? looks.paintName(paintId) : null);
+  const font = $derived(name ? looks.fontFamily(wornFont(worn, name.name, c)) : null);
   /** V107-P5 Who pinned it, for their usercard; older reads had only the display name. */
   const byLogin = $derived(pin.byLogin ?? (pin.by && /^\w+$/.test(pin.by) ? pin.by.toLowerCase() : null));
 
@@ -305,6 +308,8 @@
               <span
                 class="name {paint ?? ''}"
                 class:painted={!!paint}
+                class:fonted={!!font}
+                style:--nf={font}
                 data-tip={paintName}
                 data-tip-paint={paintName ? paint : null}
                 role="link"
@@ -417,6 +422,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* V118-97 A name font's tails reach past the line: cut a little further out. */
+  .who:has(:global(.fonted)) {
+    padding-block: 0.4em;
+    margin-block: -0.4em;
   }
   /* V107 The countdown: small, steady digits, quiet like the rest of the head. */
   .left {

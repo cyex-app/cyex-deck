@@ -10,7 +10,7 @@ export const MAX_USERS = 4000;
 function put(users: Map<string, Look | null>, id: string, next: Look | null) {
   const old = users.get(id);
   if (old === next) return;
-  if (old && next && old.paint === next.paint && old.cyextvPaint === next.cyextvPaint &&
+  if (old && next && old.paint === next.paint && old.cyextvPaint === next.cyextvPaint && old.cyextvFont === next.cyextvFont &&
       old.badges.length === next.badges.length &&
       old.badges.every((b, i) => b.id === next.badges[i].id && b.provider === next.badges[i].provider)) return;
   users.set(id, next);

@@ -17,6 +17,7 @@
   import { settings } from '../../lib/settings.svelte';
   import { streamer } from '../../lib/streamer.svelte';
   import { looks } from '../emotes/looks.svelte';
+  import { wornFont } from '../emotes/nameFont';
   import { wornPaint } from '../emotes/wornPaint';
   import Badges from './Badges.svelte';
   import Body from './Body.svelte';
@@ -82,9 +83,12 @@
   const nameColor = $derived(sender ? (ownNameColor(c.users[sender.id]?.color) ?? sender.color) : null);
   const colorVars = $derived(nameColor ? `--cd:${nameColor.dark};--cl:${nameColor.light}` : '');
   /** 1.37 The sender's 7TV paint, as a class, and its name for a tip (V101-36). */
-  const paintId = $derived(sender ? wornPaint(look !== undefined ? look : looks.look(sender.id), c) : null);
+  const worn = $derived(sender ? (look !== undefined ? look : looks.look(sender.id)) : null);
+  const paintId = $derived(wornPaint(worn, c));
   const paint = $derived(looks.paintClass(paintId));
   const paintName = $derived(paint ? looks.paintName(paintId) : null);
+  /** V118-97 Their cyex.tv name font, once it's loaded. */
+  const font = $derived(name ? looks.fontFamily(wornFont(worn, name.name, c)) : null);
   const recipients = $derived(notice?.recipients ?? []);
   let recipientsOpen = $state(false);
   const fold = $derived(foldRecipients(recipients, recipientsOpen));
@@ -257,6 +261,8 @@
       <span
         class="name {paint ?? ''}"
         class:painted={!!paint}
+        class:fonted={!!font}
+        style:--nf={font}
         role="link"
         tabindex="-1"
         data-user={sender.login}

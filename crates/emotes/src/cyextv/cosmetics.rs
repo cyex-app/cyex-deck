@@ -1,4 +1,4 @@
-//! cyex.tv cosmetics (V112-10..11): the catalog of paints and badges (`GET /v1/cosmetics`) and
+//! cyex.tv cosmetics (V112-10..11): the catalog of paints, badges and name fonts (`GET /v1/cosmetics`) and
 //! which of them chatters wear (`GET /v1/cosmetics/users`, at most 100 at a time). Only the fields
 //! the deck draws are read. Everything that reaches CSS or a picture address is checked first:
 //! colours are `#RRGGBB` or `#RRGGBBAA`, pictures come over https from cyex.tv's own hosts,
@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::api::{MAX_LOOKUP, base};
-use crate::cosmetics::BadgeDef;
+use crate::cosmetics::{BadgeDef, NameFont};
 use crate::seventv::paint::PaintStyle;
 
 /// A cyex.tv paint's id in the deck: the catalog id behind this, so it can't meet a 7TV id and
@@ -19,6 +19,9 @@ use crate::seventv::paint::PaintStyle;
 pub const PAINT_PREFIX: &str = "ctv";
 /// How often the catalog is read again.
 pub const REFRESH_SECS: u64 = 300;
+
+/// V118-97 Name fonts come from here only.
+const FONTS: &str = "https://cdn.cyex.tv/cosmetics/fonts/";
 
 const MAX_STOPS: usize = 10;
 /// The extension's caps (a cyex.tv paint may carry up to 4 shadows of up to 16 px).
@@ -46,11 +49,12 @@ pub async fn users_raw(http: &Http, user_ids: &[String], lane: Lane) -> Result<V
     .await
 }
 
-/// Every drawable paint and badge.
+/// Every drawable paint and badge, and the name fonts (V118-97).
 #[derive(Debug, Default, PartialEq)]
 pub struct Catalog {
     pub paints: Vec<PaintStyle>,
     pub badges: Vec<BadgeDef>,
+    pub fonts: Vec<NameFont>,
 }
 
 /// One chatter's pick, as catalog ids. `None`: nothing of that kind.
@@ -59,6 +63,7 @@ pub struct Wear {
     pub user: String,
     pub badge: Option<String>,
     pub paint: Option<String>,
+    pub font: Option<String>,
 }
 
 /// The deck's paint id for a cyex.tv paint id.
@@ -72,6 +77,14 @@ struct RawCatalog {
     badges: Vec<Value>,
     #[serde(default)]
     paints: Vec<Value>,
+    #[serde(default)]
+    fonts: Vec<Value>,
+}
+
+#[derive(Deserialize)]
+struct RawFont {
+    id: String,
+    url: String,
 }
 
 #[derive(Deserialize)]
@@ -157,6 +170,7 @@ struct RawWear {
     platform_user_id: String,
     badge_id: Option<String>,
     paint_id: Option<String>,
+    font_id: Option<String>,
 }
 
 /// V112-10 The catalog. One entry that can't be read or drawn is left out; a broken answer is an
@@ -175,7 +189,14 @@ pub fn parse_catalog(v: &Value) -> serde_json::Result<Catalog> {
         .filter_map(|b| RawBadge::deserialize(b).ok())
         .filter_map(|b| b.def())
         .collect();
-    Ok(Catalog { paints, badges })
+    let fonts = raw
+        .fonts
+        .into_iter()
+        .filter_map(|f| RawFont::deserialize(f).ok())
+        .filter(|f| safe_id(&f.id) && safe_url(&f.url) && f.url.starts_with(FONTS))
+        .map(|f| NameFont { id: f.id, url: f.url })
+        .collect();
+    Ok(Catalog { paints, badges, fonts })
 }
 
 /// V112-19 One paint object (the catalog's shape) as chat draws it; `None` when it can't be read
@@ -195,6 +216,7 @@ pub fn parse_users(v: &Value) -> serde_json::Result<Vec<Wear>> {
             user: u.platform_user_id,
             badge: u.badge_id.filter(|i| safe_id(i)),
             paint: u.paint_id.filter(|i| safe_id(i)),
+            font: u.font_id.filter(|i| safe_id(i)),
         })
         .collect())
 }
@@ -507,12 +529,35 @@ mod tests {
         assert_eq!(
             got,
             [
-                Wear { user: "4001".into(), badge: Some("01BADGE".into()), paint: Some("01LINEAR".into()) },
-                Wear { user: "4002".into(), badge: None, paint: Some("01IMAGE".into()) },
+                Wear { user: "4001".into(), badge: Some("01BADGE".into()), paint: Some("01LINEAR".into()), font: None },
+                Wear { user: "4002".into(), badge: None, paint: Some("01IMAGE".into()), font: None },
             ]
         );
         assert!(parse_users(&json!({})).unwrap().is_empty());
         assert!(parse_users(&json!([1])).is_err());
+    }
+
+    /// V118-97 Name fonts: from cyex.tv's font folder only; an older server sends none.
+    #[test]
+    fn v118_97_name_fonts() {
+        assert!(parse_catalog(&fixture("cosmetics.json")).unwrap().fonts.is_empty(), "missing: none");
+        let font = |id: &str, url: &str| json!({ "id": id, "name": "Pixel", "url": url, "license_url": "https://cdn.cyex.tv/l.txt" });
+        let good = "https://cdn.cyex.tv/cosmetics/fonts/ab12/pixel.woff2";
+        let c = parse_catalog(&json!({ "fonts": [
+            font("pixel", good),
+            font("a b", good),
+            font("far", "https://cdn.cyex.tv.evil.test/cosmetics/fonts/x.woff2"),
+            font("other", "https://cdn.cyex.tv/emotes/x.woff2"),
+            font("quote", "https://cdn.cyex.tv/cosmetics/fonts/x\")"),
+            { "id": "no-url" }
+        ] })).unwrap();
+        assert_eq!(c.fonts, [NameFont { id: "pixel".into(), url: good.into() }]);
+        let w = parse_users(&json!({ "users": [
+            { "platform_user_id": "1", "badge_id": null, "paint_id": null, "font_id": "pixel" },
+            { "platform_user_id": "2", "badge_id": null, "paint_id": null, "font_id": "a;b" },
+            { "platform_user_id": "3", "badge_id": null, "paint_id": null }
+        ] })).unwrap();
+        assert_eq!(w.iter().map(|w| w.font.as_deref()).collect::<Vec<_>>(), [Some("pixel"), None, None]);
     }
 
     #[test]

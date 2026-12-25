@@ -106,9 +106,9 @@ fn on(app: &AppHandle) -> bool {
         && wanted(&app.state::<Settings>().read::<ChatSettings>(Partition::Chat), cyex_core::CYEXTV_READY)
 }
 
-/// V112-23 The setting counts only while cyex.tv is ready: off, nothing is looked up or followed.
+/// V112-23 The settings (V118-97: paints and badges, name fonts) count only while cyex.tv is ready: both off, nothing is looked up or followed.
 fn wanted(c: &ChatSettings, cyextv_ready: bool) -> bool {
-    cyextv_ready && c.cyextv_cosmetics
+    cyextv_ready && (c.cyextv_cosmetics || c.cyextv_fonts)
 }
 
 fn take(queue: &Queue) -> (Vec<String>, Option<Duration>) {
@@ -263,7 +263,7 @@ async fn read_catalog(app: &AppHandle, queue: &Queue) {
             let (users, unknown) = {
                 let state = app.state::<Emotes>();
                 let mut inner = state.lock();
-                let users = inner.cosmetics.replace_cyextv_catalog(c.paints, c.badges);
+                let users = inner.cosmetics.replace_cyextv_catalog(c.paints, c.badges, c.fonts);
                 (users, inner.cosmetics.take_cyextv_unknown())
             };
             // V114-01 Worn but not in the catalog: cyex.tv sent an id it doesn't list.
@@ -307,12 +307,12 @@ fn put(app: &AppHandle, asked: &[String], wears: Vec<Wear>) {
         let mut inner = state.lock();
         let listed: HashSet<&str> = wears.iter().map(|w| w.user.as_str()).collect();
         for u in asked.iter().filter(|u| !listed.contains(u.as_str())) {
-            if inner.cosmetics.set_cyextv_user(u, None, None) {
+            if inner.cosmetics.set_cyextv_user(u, None, None, None) {
                 changed.push(u.clone());
             }
         }
         for w in &wears {
-            if inner.cosmetics.set_cyextv_user(&w.user, w.badge.as_deref(), w.paint.as_deref()) {
+            if inner.cosmetics.set_cyextv_user(&w.user, w.badge.as_deref(), w.paint.as_deref(), w.font.as_deref()) {
                 changed.push(w.user.clone());
             }
             missing_catalog |= inner.cosmetics.cyextv_unknown(&w.user);
@@ -329,14 +329,20 @@ fn put(app: &AppHandle, asked: &[String], wears: Vec<Wear>) {
 
 /// V112-11 A live change: what this Twitch user now wears (catalog ids; `None` takes it off).
 /// For the cyex.tv socket's `user.cosmetics_updated`.
-pub fn apply_user_cosmetics(app: &AppHandle, user_id: &str, badge_id: Option<&str>, paint_id: Option<&str>) {
+pub fn apply_user_cosmetics(
+    app: &AppHandle,
+    user_id: &str,
+    badge_id: Option<&str>,
+    paint_id: Option<&str>,
+    font_id: Option<&str>,
+) {
     if !on(app) {
         return;
     }
     let (changed, unknown) = {
         let state = app.state::<Emotes>();
         let mut inner = state.lock();
-        let changed = inner.cosmetics.set_cyextv_user(user_id, badge_id, paint_id);
+        let changed = inner.cosmetics.set_cyextv_user(user_id, badge_id, paint_id, font_id);
         let unknown = inner.cosmetics.cyextv_unknown(user_id);
         (changed, unknown)
     };
@@ -362,7 +368,9 @@ mod tests {
         assert!(c.cyextv_cosmetics, "the saved default stays on");
         assert!(!wanted(&c, false));
         assert!(wanted(&c, true));
-        assert!(!wanted(&Chat { cyextv_cosmetics: false, ..Chat::default() }, true));
+        assert!(wanted(&Chat { cyextv_cosmetics: false, ..Chat::default() }, true), "V118-97 fonts still on");
+        assert!(wanted(&Chat { cyextv_fonts: false, ..Chat::default() }, true));
+        assert!(!wanted(&Chat { cyextv_cosmetics: false, cyextv_fonts: false, ..Chat::default() }, true));
         assert_eq!(wanted(&c, cyex_core::CYEXTV_READY), cyex_core::CYEXTV_READY);
     }
 }
