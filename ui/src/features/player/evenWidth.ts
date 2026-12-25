@@ -5,6 +5,8 @@
 // takes the cut out before it appends: 288 and 864 wide, the same picture with a few px of padding on
 // the right (`shownWidth` says the true width). The bytes keep their length, so nothing else moves.
 
+import { keyTimes } from './keyTimes.ts';
+
 /** Reads and copies bits, most significant first. */
 class Bits {
   at = 0;
@@ -294,7 +296,7 @@ export function pictureWidth(video: HTMLVideoElement): number {
   return streams.get(video)?.width(video.videoWidth) ?? video.videoWidth;
 }
 
-/** Every video segment `hls` loads for `video` goes through `even` before it is appended. */
+/** Every video segment `hls` loads for `video` goes through `even` and `keyTimes` before it is appended. */
 export function evenVideo(video: object, hls: object, appending: string, even = new EvenWidth()): void {
   streams.set(video, even);
   const h = hls as Triggers;
@@ -302,7 +304,10 @@ export function evenVideo(video: object, hls: object, appending: string, even = 
   h.trigger = (event, data) => {
     if ((event as string) === appending) {
       const d = data as { type: string; data: Uint8Array };
-      if (d.type === 'video' || d.type === 'audiovideo') even.pass(d.data);
+      if (d.type === 'video' || d.type === 'audiovideo') {
+        even.pass(d.data);
+        keyTimes(d.data);
+      }
     }
     return trigger(event, data);
   };

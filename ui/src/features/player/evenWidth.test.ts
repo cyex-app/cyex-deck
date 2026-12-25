@@ -124,3 +124,14 @@ test('V118-71 touches video only, before it is appended', () => {
   assert.deepEqual(seen.map((s) => s.includes(SPS.p160main)), [true, true, false]);
   assert.equal(pictureWidth(video), 284);
 });
+
+test('V118-104 the player’s video goes through the key frame correction, its sound doesn’t', () => {
+  // moof > traf > trun with one key frame: 1440 ticks long, shown 2970 after decoding, so past the end.
+  const piece = () => hex('000000346d6f6f660000002c74726166000000247472756e01000f01000000010000003c000005a00000001e0200000000000b9a');
+  const lasts: number[] = [];
+  const hls = { trigger: (_: string, d: { data: Uint8Array }) => (lasts.push(new DataView(d.data.buffer).getUint32(36)), true) };
+  evenVideo({}, hls, 'a');
+  hls.trigger('a', { type: 'audio', data: piece() } as never);
+  hls.trigger('a', { type: 'video', data: piece() } as never);
+  assert.deepEqual(lasts, [1440, 3060]);
+});
