@@ -89,22 +89,22 @@ export function cardFacts(info: EmoteCard, provider: Provider): Fact[] {
   // V112-08 cyex.tv: made on, when no set says when it was added.
   const made = added ? null : addedDate(info.createdAt);
   if (made) out.push({ label: 'Created', ...made });
-  // V113-29 No tags and no channel count on the cyex.tv card; both providers list their set.
+  // V113-29 No tags and no channel count on the cyex.tv card; all four link the set.
   if (info.setUrl) out.push(web('Set', info.setName ?? setName(info.flags), info.setUrl));
   return out;
 }
 
 /** fb-4, fa-2 The facts a card usually gets, for the lines held while it loads: 7TV by,
- *  added by, added, set; cyex.tv by, added by, added, set; BTTV by; FFZ by, uploaded; a Twitch channel emote (a lowercase
+ *  added by, added, set; cyex.tv by, added by, added, set; BTTV by, set; FFZ by, uploaded, set; a Twitch channel emote (a lowercase
  *  prefix, `lirikH`) its channel and artist, a global (`LUL`) none. */
 export function expectedFacts(provider: Provider, name: string): number {
   switch (provider) {
     case 'seventv':
       return 4;
     case 'bttv':
-      return 1;
-    case 'ffz':
       return 2;
+    case 'ffz':
+      return 3;
     case 'cyextv':
       return 4;
     case 'twitch':
@@ -112,7 +112,7 @@ export function expectedFacts(provider: Provider, name: string): number {
   }
 }
 
-/** 7TV's set, named by what it's for. */
+/** A set without a name of its own here, named by what it's for. */
 function setName(flags: CardFlag[]): string {
   if (flags.includes('personal')) return 'Personal set';
   if (flags.includes('eventSet')) return 'Event set';

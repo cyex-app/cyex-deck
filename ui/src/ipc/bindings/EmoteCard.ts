@@ -48,11 +48,12 @@ channelAvatar: string | null,
  */
 artistLogin: string | null, 
 /**
- * 7TV: the page of the set it came from, when a loaded set has it.
+ * The page of the set it came from, when a loaded set has it. V118-96 BTTV and FFZ have no
+ * sets with pages: the channel's page there, for a channel's emote.
  */
 setUrl: string | null, 
 /**
- * V112-09 cyex.tv: the set's name, shown on its link.
+ * V112-09 V118-96 cyex.tv and 7TV: the set's name, shown on its link.
  */
 setName: string | null, 
 /**

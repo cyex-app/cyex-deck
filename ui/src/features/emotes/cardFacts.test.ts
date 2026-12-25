@@ -98,7 +98,16 @@ test('a broken owner url stays plain', () => {
   assert.equal(opensTip(null), null);
 });
 
-test('7TV set is named by its scope', () => {
+test('V118-96 the set link has the set’s own name; BTTV and FFZ have none', () => {
+  const set = (o: Partial<EmoteCard>, p: 'seventv' | 'bttv' | 'ffz') => cardFacts(card({ provider: p, flags: ['channel'], ...o }), p).find((f) => f.label === 'Set');
+  const named = set({ setUrl: 'https://7tv.app/emote-sets/S', setName: 'xQc’s Emotes' }, 'seventv');
+  assert.equal(named?.value, 'xQc’s Emotes');
+  assert.equal(named?.url, 'https://7tv.app/emote-sets/S');
+  assert.equal(set({ setUrl: 'https://betterttv.com/users/561c' }, 'bttv')?.value, 'Channel set');
+  assert.equal(set({ setUrl: 'https://www.frankerfacez.com/channel/xqc' }, 'ffz')?.url, 'https://www.frankerfacez.com/channel/xqc');
+});
+
+test('7TV set without a known name is named by its scope', () => {
   const set = (flags: EmoteCard['flags']) =>
     cardFacts(card({ provider: 'seventv', flags, setUrl: 'https://7tv.app/emote-sets/S' }), 'seventv')[0];
   assert.deepEqual(set(['channel']), {
@@ -180,8 +189,8 @@ test('Shared sits with the scope, before the warnings (fa-3)', () => {
 
 test('lines held while loading, by provider and kind (fb-4)', () => {
   assert.equal(expectedFacts('seventv', 'reckH'), 4);
-  assert.equal(expectedFacts('bttv', 'cvMask'), 1);
-  assert.equal(expectedFacts('ffz', 'Hmm'), 2);
+  assert.equal(expectedFacts('bttv', 'cvMask'), 2);
+  assert.equal(expectedFacts('ffz', 'Hmm'), 3);
   assert.equal(expectedFacts('cyextv', 'Hello'), 4);
   // Twitch: a channel prefix means a sub, follower or bits emote; else a global.
   for (const n of ['lirikSHUCKS', 'sodaPlead', 'lirik10K', 'elis0']) assert.equal(expectedFacts('twitch', n), 2, n);

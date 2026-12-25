@@ -53,9 +53,10 @@ pub struct EmoteCard {
     pub channel_avatar: Option<String>,
     /// Twitch: the artist's login, opened in the app.
     pub artist_login: Option<String>,
-    /// 7TV: the page of the set it came from, when a loaded set has it.
+    /// The page of the set it came from, when a loaded set has it. V118-96 BTTV and FFZ have no
+    /// sets with pages: the channel's page there, for a channel's emote.
     pub set_url: Option<String>,
-    /// V112-09 cyex.tv: the set's name, shown on its link.
+    /// V112-09 V118-96 cyex.tv and 7TV: the set's name, shown on its link.
     pub set_name: Option<String>,
     /// V112-08 cyex.tv: when the emote was made (ISO). `added_at` is when a set got it.
     pub created_at: Option<String>,
@@ -123,8 +124,9 @@ async fn third_party(
     let found = find(app, login, provider, id);
     let set_id = found.as_ref().map(|f| f.2.clone());
     let set_name = found.as_ref().and_then(|f| f.3.clone());
+    let channel_page = found.as_ref().and_then(|f| channel_page(provider, f.1, f.4.as_deref(), login));
     let (mut local, scope) = found
-        .map(|(e, s, _, _)| (e, Some(s)))
+        .map(|(e, s, ..)| (e, Some(s)))
         .unwrap_or_else(|| (Emote::new(provider, id, name), None));
     let mut extra = None;
     let mut set_url = None;
@@ -184,10 +186,12 @@ async fn third_party(
     if let Some(d) = extra {
         cyextv_fill(&mut card, &d);
     }
-    if provider == Provider::Cyextv {
-        card.set_url = set_url;
-        card.set_name = set_name.filter(|_| card.set_url.is_some());
+    match provider {
+        Provider::Cyextv => card.set_url = set_url,
+        Provider::Bttv | Provider::Ffz => card.set_url = channel_page,
+        _ => {}
     }
+    card.set_name = set_name.filter(|_| card.set_url.is_some());
     (card, complete)
 }
 
@@ -397,7 +401,7 @@ fn find(
     login: &str,
     provider: Provider,
     id: &str,
-) -> Option<(Emote, Scope, String, Option<String>)> {
+) -> Option<(Emote, Scope, String, Option<String>, Option<String>)> {
     let state = app.state::<Emotes>();
     let inner = state.lock();
     let channel = inner
@@ -414,7 +418,7 @@ fn find(
             s.emotes
                 .iter()
                 .find(|e| &*e.id == id)
-                .map(|e| ((**e).clone(), s.scope, s.id.clone(), s.name.clone()))
+                .map(|e| ((**e).clone(), s.scope, s.id.clone(), s.name.clone(), s.page.clone()))
         })
 }
 
@@ -446,6 +450,20 @@ fn owner_url(provider: Provider, e: &Emote) -> Option<String> {
         // V112-08 cyex.tv's user page, by account id.
         Provider::Cyextv => e.owner_id.as_deref().and_then(cyextv_user),
         Provider::Twitch => None,
+    }
+}
+
+/// V118-96 Where BTTV and FFZ list a channel's emotes. `page`: BTTV's, by its own user id.
+fn channel_page(provider: Provider, scope: Scope, page: Option<&str>, login: &str) -> Option<String> {
+    match provider {
+        _ if scope != Scope::Channel => None,
+        Provider::Bttv => page.map(str::to_owned),
+        Provider::Ffz if !login.is_empty() => {
+            let mut url = url::Url::parse("https://www.frankerfacez.com/channel/").ok()?;
+            url.path_segments_mut().ok()?.pop_if_empty().push(login);
+            Some(url.into())
+        }
+        _ => None,
     }
 }
 
@@ -570,6 +588,20 @@ mod tests {
             owner_url(Provider::Ffz, &Emote::new(Provider::Ffz, "1", "x")),
             None
         );
+    }
+
+    #[test]
+    fn v118_96_bttv_and_ffz_link_the_channels_page() {
+        let bttv = Some("https://betterttv.com/users/561c");
+        assert_eq!(channel_page(Provider::Bttv, Scope::Channel, bttv, "xqc").as_deref(), bttv);
+        assert_eq!(channel_page(Provider::Bttv, Scope::Channel, None, "xqc"), None);
+        assert_eq!(
+            channel_page(Provider::Ffz, Scope::Channel, None, "xqc").as_deref(),
+            Some("https://www.frankerfacez.com/channel/xqc")
+        );
+        assert_eq!(channel_page(Provider::Ffz, Scope::Global, None, "xqc"), None);
+        assert_eq!(channel_page(Provider::Bttv, Scope::Global, bttv, "xqc"), None);
+        assert_eq!(channel_page(Provider::Ffz, Scope::Channel, None, ""), None);
     }
 
     #[test]

@@ -65,7 +65,7 @@ pub async fn channel(http: &Http, twitch_id: &str, lane: Lane) -> Result<Option<
 /// V111-14 [`channel`]'s answer as 7TV sent it, for the app's disk copy; [`parse_channel`] reads it.
 pub async fn channel_raw(http: &Http, twitch_id: &str, lane: Lane) -> Result<Value> {
     let q = format!(
-        "query($id: String!) {{ users {{ userByConnection(platform: TWITCH, platformId: $id) {{ id          style {{ activeEmoteSet {{ id emotes {{ {ITEM} }} }} }} }} }} }}"
+        "query($id: String!) {{ users {{ userByConnection(platform: TWITCH, platformId: $id) {{ id          style {{ activeEmoteSet {{ id name emotes {{ {ITEM} }} }} }} }} }} }}"
     );
     let opts = Opts {
         lane,
@@ -93,7 +93,7 @@ pub async fn global(http: &Http) -> Result<EmoteSet> {
 
 /// V111-14 [`global`]'s answer as 7TV sent it; [`parse_global`] reads it.
 pub async fn global_raw(http: &Http) -> Result<Value> {
-    let q = format!("query {{ emoteSets {{ global {{ id emotes {{ {ITEM} }} }} }} }}");
+    let q = format!("query {{ emoteSets {{ global {{ id name emotes {{ {ITEM} }} }} }} }}");
     paced(http, Lane::Front, &q, json!({})).await
 }
 

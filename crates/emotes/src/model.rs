@@ -172,6 +172,8 @@ pub struct EmoteSet {
     pub emotes: Vec<Arc<Emote>>,
     /// V108-C31 7TV's name for the set, when it was asked for.
     pub name: Option<String>,
+    /// V118-96 BTTV: the channel's page there, which lists its emotes.
+    pub page: Option<String>,
 }
 
 impl EmoteSet {
@@ -182,6 +184,7 @@ impl EmoteSet {
             scope,
             emotes: emotes.into_iter().map(shared).collect(),
             name: None,
+            page: None,
         }
     }
 

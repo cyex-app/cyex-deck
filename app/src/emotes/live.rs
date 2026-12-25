@@ -425,6 +425,7 @@ fn apply(set: &EmoteSet, c: &SetChange, ours: &[(String, String)]) -> EmoteSet {
         scope: set.scope,
         emotes,
         name: c.set_renamed.as_ref().map(|(_, n)| n.clone()).or_else(|| set.name.clone()),
+        page: set.page.clone(),
     }
 }
 

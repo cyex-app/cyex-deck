@@ -230,6 +230,7 @@ fn with_scope(set: &EmoteSet, scope: Scope) -> EmoteSet {
         scope,
         emotes: set.emotes.clone(),
         name: set.name.clone(),
+        page: set.page.clone(),
     }
 }
 

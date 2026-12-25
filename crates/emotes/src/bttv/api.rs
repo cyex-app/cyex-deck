@@ -81,12 +81,16 @@ pub fn parse_channel(twitch_id: &str, v: &Value) -> serde_json::Result<Option<Em
         .map(RawEmote::emote)
         .chain(user.shared_emotes.into_iter().map(RawEmote::shared))
         .collect();
-    Ok(Some(EmoteSet::new(
+    let mut set = EmoteSet::new(
         format!("bttv-{twitch_id}"),
         Provider::Bttv,
         Scope::Channel,
         emotes,
-    )))
+    );
+    // V118-96 For the emote card's link.
+    let known = !user.id.is_empty() && user.id.bytes().all(|b| b.is_ascii_alphanumeric());
+    set.page = known.then(|| format!("https://betterttv.com/users/{}", user.id));
+    Ok(Some(set))
 }
 
 /// BTTV's staff and helper badges, and who has which (Twitch user ids).
@@ -241,6 +245,8 @@ impl RawEmote {
 #[serde(rename_all = "camelCase")]
 struct RawUser {
     #[serde(default)]
+    id: String,
+    #[serde(default)]
     channel_emotes: Vec<RawEmote>,
     #[serde(default)]
     shared_emotes: Vec<RawEmote>,
@@ -312,7 +318,9 @@ mod tests {
         let g: Value = fixture("global_emotes.json");
         assert!(!parse_global(&g).unwrap().emotes.is_empty());
         let u: Value = fixture("user.json");
-        assert_eq!(parse_channel("1", &u).unwrap().unwrap().id, "bttv-1");
+        let set = parse_channel("1", &u).unwrap().unwrap();
+        assert_eq!(set.id, "bttv-1");
+        assert_eq!(set.page.as_deref(), u["id"].as_str().map(|i| format!("https://betterttv.com/users/{i}")).as_deref());
         assert_eq!(parse_channel("1", &Value::Null).unwrap(), None);
         assert!(parse_channel("1", &serde_json::json!([1])).is_err());
     }
