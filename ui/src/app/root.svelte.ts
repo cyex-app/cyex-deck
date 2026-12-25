@@ -12,6 +12,7 @@ import { useMediaSession } from '../features/player/media.svelte';
 import { emotesIpc } from '../ipc/emotes';
 import { systemIpc } from '../ipc/system';
 import { plugins } from '../features/plugins/plugins.svelte';
+import { watchFirstTab } from '../features/tabs/focusChat';
 import { density } from '../lib/density.svelte';
 import { redrawLines } from '../lib/redrawLines';
 import { focus } from '../lib/focus.svelte';
@@ -42,6 +43,9 @@ export function useRootEffects(): void {
     style.setProperty('--pinned-step', `${pinnedSizeStep}px`);
   });
 
+
+  // V118-94 The first Tab after a click goes to the chat box.
+  $effect(() => watchFirstTab());
 
   $effect(() => {
     document.documentElement.style.setProperty('--emote-scale', String(settings.v.chat.emoteSize / 100));

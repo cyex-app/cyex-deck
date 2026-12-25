@@ -211,8 +211,8 @@ pub struct Chat {
     pub mention_comma: bool,
     /// A send button inside the message box. Setting, on.
     pub send_button: bool,
-    /// V108-N09 `:` suggestions as a list above the box, or as a row.
-    pub suggest_style: SuggestStyle,
+    /// V118-92 What Tab shows while it goes through the matches of a word typed without a colon.
+    pub tab_style: TabStyle,
     /// V108-N20 Phrases one click from the message box; a click puts one in the box.
     pub quick_replies: Vec<String>,
     /// V107-Bn Cheers from this many Bits up ask first. 1: every cheer asks.
@@ -304,7 +304,7 @@ impl Default for Chat {
             spell_check: false,
             mention_comma: false,
             send_button: true,
-            suggest_style: SuggestStyle::List,
+            tab_style: TabStyle::Carousel,
             quick_replies: Vec::new(),
             cheer_confirm_bits: 1000,
             effects: true,
@@ -712,14 +712,14 @@ pub enum GiftSubs {
     Names,
 }
 
-/// V108-N09 How `:` suggestions are laid out.
+/// V118-92 How Tab's matches show: a few pictures around the pick, or the list `:` has.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub enum SuggestStyle {
+pub enum TabStyle {
     #[default]
+    Carousel,
     List,
-    Row,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -893,7 +893,7 @@ mod tests {
         assert_eq!(c.quick_replies.len(), MAX_QUICK_REPLIES);
         assert_eq!(c.quick_replies[0], "gg");
         assert_eq!(c.quick_replies[1].chars().count(), MAX_QUICK_REPLY_CHARS);
-        assert_eq!(c.suggest_style, SuggestStyle::List);
+        assert_eq!(c.tab_style, TabStyle::Carousel);
     }
 
     #[test]

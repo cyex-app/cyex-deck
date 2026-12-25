@@ -17,7 +17,7 @@ import type { PaintToggles } from "./PaintToggles";
 import type { PauseKey } from "./PauseKey";
 import type { SevenTvCdn } from "./SevenTvCdn";
 import type { ShortenLinks } from "./ShortenLinks";
-import type { SuggestStyle } from "./SuggestStyle";
+import type { TabStyle } from "./TabStyle";
 import type { Timestamps } from "./Timestamps";
 import type { UnlistedEmotes } from "./UnlistedEmotes";
 import type { UserNote } from "./UserNote";
@@ -321,9 +321,9 @@ mentionComma: boolean,
  */
 sendButton: boolean, 
 /**
- * V108-N09 `:` suggestions as a list above the box, or as a row.
+ * V118-92 What Tab shows while it goes through the matches of a word typed without a colon.
  */
-suggestStyle: SuggestStyle, 
+tabStyle: TabStyle, 
 /**
  * V108-N20 Phrases one click from the message box; a click puts one in the box.
  */

@@ -15,7 +15,7 @@
   import type { NameClicks } from '../../../ipc/bindings/NameClicks';
   import type { NameStyle } from '../../../ipc/bindings/NameStyle';
   import type { PauseKey } from '../../../ipc/bindings/PauseKey';
-  import type { SuggestStyle } from '../../../ipc/bindings/SuggestStyle';
+  import type { TabStyle } from '../../../ipc/bindings/TabStyle';
   import { formatNumber, formatTime } from '../../../lib/format';
   import { settings } from '../../../lib/settings.svelte';
   import { scrollbackHint } from '../scrollbackHint';
@@ -79,9 +79,9 @@
     { value: 'alt', label: 'Alt' },
     { value: 'shift', label: 'Shift' },
   ];
-  const SUGGEST: { value: SuggestStyle; label: string }[] = [
+  const TAB_STYLES: { value: TabStyle; label: string }[] = [
+    { value: 'carousel', label: 'Carousel' },
     { value: 'list', label: 'List' },
-    { value: 'row', label: 'Row' },
   ];
   const SAMPLE_TIME = new Date(2026, 0, 1, 14, 3, 27);
   const SIMILAR: { value: number; label: string }[] = [
@@ -415,8 +415,8 @@
 <Row setting="chat.sendButton" label="Send button" hint="A button in the message box. Enter still sends.">
   <Toggle label="Send button" checked={c.sendButton} onchange={(v) => settings.patch('chat', { sendButton: v })} />
 </Row>
-<Row setting="chat.suggestStyle" label="Suggestions" hint="Emote suggestions after a colon. A row sits above the box; Tab and the arrow keys move, Enter picks.">
-  <Segmented label="Suggestions" options={SUGGEST} value={c.suggestStyle} onchange={(v) => settings.patch('chat', { suggestStyle: v })} />
+<Row setting="chat.tabStyle" label="Tab completion" hint="What shows while Tab goes through emotes. After a colon it’s always the list.">
+  <Segmented label="Tab completion" options={TAB_STYLES} value={c.tabStyle} onchange={(v) => settings.patch('chat', { tabStyle: v })} />
 </Row>
 <Row setting="chat.quickReplies" label="Quick replies" hint="Up to 20 phrases, in a menu next to the message box. A click puts one in the box; it never sends.">
   <div class="replies">

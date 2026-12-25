@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { inOtherField, mayFocusChat } from './focusChat.ts';
+import { inOtherField, mayFocusChat, takesTab } from './focusChat.ts';
 
 /** Just enough of an element for the rules. */
 function el(opts: { tag?: string; type?: string; field?: boolean; chat?: boolean; switcher?: boolean }): Element {
@@ -26,4 +26,14 @@ test('which focused elements count as typing elsewhere', () => {
   assert.equal(inOtherField(el({ type: 'checkbox' })), false);
   assert.equal(inOtherField(el({ tag: 'TEXTAREA', chat: true })), false, 'a chat input hands over');
   assert.equal(inOtherField(el({ switcher: true })), false, 'the switcher\'s own search');
+});
+
+test('V118-94 only the first plain Tab after a click or switch goes to the chat box', () => {
+  const at = { otherField: false, layerOpen: false, armed: true, inChatBox: false, modifier: false };
+  assert.equal(takesTab(at), true);
+  assert.equal(takesTab({ ...at, armed: false }), false, 'the second Tab');
+  assert.equal(takesTab({ ...at, inChatBox: true }), false, 'Tab completes there');
+  assert.equal(takesTab({ ...at, modifier: true }), false, 'Shift+Tab');
+  assert.equal(takesTab({ ...at, otherField: true }), false, 'typing in a search box');
+  assert.equal(takesTab({ ...at, layerOpen: true }), false, 'a dialog or menu is open');
 });

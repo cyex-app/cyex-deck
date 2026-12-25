@@ -51,9 +51,11 @@
   import SuggestList from './SuggestList.svelte';
   import UploadConfirm from './UploadConfirm.svelte';
   import { useUploads } from './upload.svelte';
-  import type { Item } from './suggestions';
+  import { SHOWN, type EmoteName, type Item } from './suggestions';
   import { draftKey, dropLoneHigh, loadDraft, pasteCut, saveDraft, syncRecall, upRecalls } from './inputState';
   import { tabNames } from './people';
+  import { TAB_LIMIT, wrap } from './tabStrip';
+  import TabStrip from './TabStrip.svelte';
   import { pinText } from './pinSend';
   import { plainText } from './text';
   import { errorText, rawError } from '../../lib/errors';
@@ -111,16 +113,22 @@
     index: number;
     /** V1051-05 A `/combo`, `/paint` or `/badge` argument: Enter sends, Tab or a click fills. */
     arg?: boolean;
-    /** V110-A-idea Matches the list doesn't show. */
-    more?: number;
   }
   let suggest = $state<Suggest | null>(null);
-  /** V108-N09 */
-  const suggestStyle = $derived(settings.v.chat.suggestStyle);
-  /** Commands and their arguments stay a list: Tab fills them and Enter sends. */
-  const styleNow = $derived(suggest?.arg ? 'list' : suggestStyle);
-  /** Tab cycling through matches for one word. */
-  let cycle: { word: Word; items: string[]; index: number; comma?: CommaPlan } | null = null;
+  /** Tab cycling through matches for one word. V118-92 What shows meanwhile: `emotes`, the emotes
+   *  among them, as the carousel; `list`, the same matches as rows. */
+  interface Cycle {
+    word: Word;
+    items: string[];
+    index: number;
+    comma?: CommaPlan;
+    emotes?: Map<string, EmoteName>;
+    list?: Item[];
+  }
+  let cycle = $state<Cycle | null>(null);
+  /** V118-92 Whether the list shows all its rows, not only the first ones. */
+  let listOpen = $state(false);
+  const listing = $derived(suggest ?? (cycle?.list ? { items: cycle.list, index: cycle.index, arg: false } : null));
   /** S5 Plugins are being asked for matches. */
   let asking = false;
   /** V105-11 Images pasted or dropped, and the first-upload question. */
@@ -323,6 +331,7 @@
   function updateSuggest() {
     // V107-N1b Typing, pasting or a click ends a Tab cycle: its word range is out of date.
     cycle = null;
+    listOpen = false;
     const caret = box?.selectionStart ?? text.length;
     const seq = ++argSeq;
     const arg = argAt(text, caret);
@@ -330,8 +339,8 @@
     const word = wordAt(text, caret);
     const command = commandAt(text, word);
     if (command !== null) return void suggestCommand(word, command, seq);
-    const { items, more, arg: plus } = sources.list(word);
-    suggest = items.length ? { word, items, index: 0, more, ...(plus && { arg: true }) } : null;
+    const { items, arg: plus } = sources.list(word);
+    suggest = items.length ? { word, items, index: 0, ...(plus && { arg: true }) } : null;
   }
 
   /** The commands this chat can run, asked once and kept (unless it failed or came back empty). */
@@ -436,7 +445,11 @@
   }
 
   function accept(i = suggest?.index ?? 0) {
-    if (!suggest) return;
+    if (!suggest) {
+      cycleTo(i);
+      cycle = null;
+      return;
+    }
     void put(suggest.word, suggest.items[i].value);
     suggest = null;
   }
@@ -459,6 +472,37 @@
     return true;
   }
 
+  /** V118-92 What shows while Tab goes through these: the carousel or the list, or nothing when no
+   *  emote is among them. */
+  function preview(items: readonly string[]): Pick<Cycle, 'emotes' | 'list'> {
+    const all = new Map(sources.emotes().map((e) => [e.name, e]));
+    const emotes = new Map(items.flatMap((v) => (all.has(v) ? [[v, all.get(v)!] as const] : [])));
+    if (!emotes.size) return {};
+    if (settings.v.chat.tabStyle === 'carousel') return { emotes };
+    return { list: items.map((v) => ({ value: v, label: v, emote: emotes.get(v) })) };
+  }
+
+  /** V118-92 Tab in the open list: this one goes in the box, and the list stays for the next Tab. */
+  function fill(index: number) {
+    if (!suggest) return;
+    const { word, items } = suggest;
+    const list = $state.snapshot(items);
+    suggest = null;
+    cycle = { word, items: list.map((i) => i.value), index, list };
+    cycleTo(index);
+  }
+
+  /** Another match of the running Tab cycle takes the word's place. */
+  function cycleTo(index: number) {
+    if (!cycle) return;
+    const value = cycle.items[index];
+    const word = cycle.word;
+    void put(word, value);
+    cycle.index = index;
+    if (cycle.list && index >= SHOWN) listOpen = true;
+    cycle.word = { start: word.start, end: word.start + value.length, text: value };
+  }
+
   /** C6 Tab: complete the word, Tab again for the next match. Plugins' matches (S5) go first.
    * V1041-01 The first word after `/` completes to the commands this chat can use. */
   async function tabComplete(back: boolean) {
@@ -471,15 +515,7 @@
       cycle.word = { start: word.start, end: word.start + value.length, text: value };
       return;
     }
-    if (cycle) {
-      const n = cycle.items.length;
-      cycle.index = (cycle.index + (back ? n - 1 : 1)) % n;
-      const value = cycle.items[cycle.index];
-      const word = cycle.word;
-      void put(word, value);
-      cycle.word = { start: word.start, end: word.start + value.length, text: value };
-      return;
-    }
+    if (cycle) return cycleTo(wrap(cycle.index, back ? -1 : 1, cycle.items.length));
     const before = text;
     const caret = box?.selectionStart ?? text.length;
     const word = wordAt(text, caret);
@@ -497,7 +533,7 @@
       }
       if (!bare) return [];
       // V110-U71 Closest match first, the rest A-Z. V110-F86 After `@` only people.
-      return tabNames(word.text, sources.emotes().map((e) => e.name), sources.people(), 30, sources.mentioned());
+      return tabNames(word.text, sources.emotes().map((e) => e.name), sources.people(), TAB_LIMIT, sources.mentioned());
     };
     const all = async () => {
       if (arg) {
@@ -532,7 +568,8 @@
     if (!items.length) return;
     const first = comma ? commaValue(comma) : items[0];
     void put(target, first);
-    cycle = { word: { start: target.start, end: target.start + first.length, text: first }, items, index: 0, comma };
+    cycle = { word: { start: target.start, end: target.start + first.length, text: first }, items, index: 0, comma, ...(!comma && !arg && command === null && preview(items)) };
+    listOpen = false;
   }
 
   // P-01 The send path (plain, cheer, ask, Bits off) lives in cheerSend.ts.
@@ -676,18 +713,30 @@
     // other key the IME is using (Tab, Escape, arrows).
     if (composing(e)) return;
     recall = syncRecall(recall, text, sent);
+    // V118-92 In the list the arrows go on from Tab's pick; Escape closes only what shows.
+    if (cycle?.list && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      return cycleTo(wrap(cycle.index, e.key === 'ArrowDown' ? 1 : -1, cycle.items.length));
+    }
+    const showing = !!(cycle?.emotes || cycle?.list);
     if (e.key !== 'Tab' && e.key !== 'Shift') cycle = null;
+    if (e.key === 'Escape' && showing) return e.preventDefault();
     if (suggest) {
-      // V108-N09 One rule set for the list and the row (suggestKeys.ts).
-      const k = suggestKey(styleNow, { key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey }, suggest.index, suggest.items.length, suggest.arg);
+      const k = suggestKey({ key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey }, suggest.index, suggest.items.length, suggest.arg);
       if (k?.do === 'move') {
         e.preventDefault();
         suggest.index = k.index;
+        if (k.index >= SHOWN) listOpen = true;
+        return;
+      }
+      if (k?.do === 'fill') {
+        e.preventDefault();
+        if (!commaPick()) fill(k.index);
         return;
       }
       if (k?.do === 'pick') {
         e.preventDefault();
-        if (e.key !== 'Tab' || !commaPick()) accept();
+        accept();
         return;
       }
       if (k?.do === 'close') {
@@ -732,8 +781,10 @@
       <button aria-label="Cancel reply" onclick={() => (replyTo = null)}><Icon name="x" size={13} /></button>
     </div>
   {/if}
-  {#if suggest}
-    <SuggestList id={listId} items={suggest.items} more={suggest.more ?? 0} index={suggest.index} onpick={accept} anchor={row} style={styleNow} />
+  {#if listing}
+    <SuggestList id={listId} items={listing.items} index={listing.index} open={listOpen || !!listing.arg} onopen={() => (listOpen = true)} onpick={accept} anchor={row} />
+  {:else if cycle?.emotes}
+    <TabStrip items={cycle.items} index={cycle.index} emotes={cycle.emotes} anchor={row} onpick={cycleTo} />
   {/if}
   <span class="sr-only" role="status">{unlockNote}</span>
   <div class="row" class:locked={!!lock} bind:this={row}>
@@ -782,9 +833,9 @@
         dir="auto"
         role="combobox"
         aria-autocomplete="list"
-        aria-expanded={!!suggest}
-        aria-controls={suggest ? listId : undefined}
-        aria-activedescendant={suggest ? `${listId}-${suggest.index}` : undefined}
+        aria-expanded={!!listing}
+        aria-controls={listing ? listId : undefined}
+        aria-activedescendant={listing ? `${listId}-${listing.index}` : undefined}
         {oninput}
         {onkeyup}
         onselect={moved}
@@ -793,6 +844,7 @@
         {onpaste}
         onblur={() => {
           suggest = null;
+          cycle = null;
           hold.stop();
         }}
         {onkeydown}

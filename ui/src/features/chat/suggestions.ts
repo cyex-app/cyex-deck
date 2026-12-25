@@ -7,6 +7,9 @@ import type { Provider } from '../../ipc/bindings/Provider';
 import { orderHits } from '../emotes/ranking.ts';
 import { RANK } from './completion.ts';
 
+/** V118-92 Rows a list shows before "+N more". */
+export const SHOWN = 8;
+
 export interface Item {
   /** What goes in the box. */
   value: string;
@@ -42,17 +45,6 @@ export function emoteItems(
   limit = 8,
   provider: (p: Provider) => number = () => 0,
 ): Item[] {
-  return emoteList(prefix, emotes, emoji, limit, provider).items;
-}
-
-/** V110-A-idea `emoteItems` plus how many more matched than the list shows (the "+N more"). */
-export function emoteList(
-  prefix: string,
-  emotes: EmoteName[],
-  emoji: EmojiName[],
-  limit = 8,
-  provider: (p: Provider) => number = () => 0,
-): { items: Item[]; more: number } {
   const byName = new Map<string, EmoteName>();
   for (const e of emotes) {
     const have = byName.get(e.name);
@@ -74,7 +66,7 @@ export function emoteList(
     if (items.length >= limit) break;
     if (!items.some((i) => i.glyph === e.char)) items.push({ value: e.char, label: `:${e.name}:`, glyph: e.char });
   }
-  return { items, more: Math.max(0, all.length - ranked.length) };
+  return items;
 }
 
 /** V114 The emotes seen in chat lines, each once, in the order first seen. Completion used to list

@@ -2,6 +2,7 @@
      messages, message box. The header carries the tile's buttons and drag handle. -->
 <script module lang="ts">
   import { isVisible } from '../../lib/visible';
+  import { setChats } from '../tabs/focusChat';
 
   const views = new Set<HTMLElement>();
   let lastUsed: HTMLElement | null = null;
@@ -12,6 +13,10 @@
     const focused = shown.find((v) => v.contains(document.activeElement));
     return focused ?? (lastUsed && shown.includes(lastUsed) ? lastUsed : (shown[0] ?? null));
   }
+  setChats(() => {
+    const first = hotkeyTarget();
+    return first ? [first, ...[...views].filter((v) => v !== first && isVisible(v))] : [];
+  });
 </script>
 
 <script lang="ts">

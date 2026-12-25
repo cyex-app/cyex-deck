@@ -15,9 +15,12 @@ import type { Word } from './completion';
 import { settings } from '../../lib/settings.svelte';
 import { matchPeople, mentionName, mentionRank, type Person } from './people';
 import type { ChatRoom } from './room.svelte';
-import { commandItems, emoteList, seenEmotes, type EmoteName, type Item, viewerLevel } from './suggestions';
+import { commandItems, emoteItems, seenEmotes, type EmoteName, type Item, viewerLevel } from './suggestions';
 import type { ChatMessage } from '../../ipc/bindings/ChatMessage';
 import { plusCompletions } from '../emotes/plus';
+
+/** V118-92 Matches the `:` list holds; all of them can be scrolled to. */
+const LIST_LIMIT = 300;
 
 export class Sources {
   /** V113-33 Emotes removed live; a chat line that used one doesn't bring it back. */
@@ -104,15 +107,15 @@ export class Sources {
     return this.list(word).items;
   }
 
-  /** V110-A-idea The suggestions and how many more matched than they show. */
-  list(word: Word): { items: Item[]; more: number; arg?: boolean } {
+  /** The suggestions. `arg`: Enter sends what is typed, Tab or a click fills. */
+  list(word: Word): { items: Item[]; arg?: boolean } {
     if (word.text.startsWith('@') && word.text.length >= 2) {
-      return { items: matchPeople(word.text.slice(1), this.people(), 8, this.mentioned()).map((n) => ({ value: `@${n}`, label: `@${n}` })), more: 0 };
+      return { items: matchPeople(word.text.slice(1), this.people(), 8, this.mentioned()).map((n) => ({ value: `@${n}`, label: `@${n}` })) };
     }
     if (word.text.startsWith(':') && word.text.length >= 3) {
       const q = word.text.slice(1).replace(/:$/, '');
-      const found = this.emoji ? findEmoji(this.emoji, q, 8).map((e) => ({ char: e.char, name: e.names[0] })) : [];
-      return emoteList(q, this.emotes(), found, 8, providerRank());
+      const found = this.emoji ? findEmoji(this.emoji, q, LIST_LIMIT).map((e) => ({ char: e.char, name: e.names[0] })) : [];
+      return { items: emoteItems(q, this.emotes(), found, LIST_LIMIT, providerRank()) };
     }
     // V114-43 After `Name+`: cyex.tv's modifier codes, with their names. Enter still sends, Tab
     // or a click fills (`arg`), so a finished `KEKW+w` goes out as typed.
@@ -125,13 +128,13 @@ export class Sources {
         hint: c.name,
         ...(base && { emote: { provider: base.provider, id: base.id, animated: base.animated } }),
       }));
-      return { items, more: 0, arg: true };
+      return { items, arg: true };
     }
     if (word.start === 0 && word.text.startsWith('!') && word.text.length >= 2 && this.commands) {
       const own = this.room.state.own;
       const sub = own?.badges.some((b) => b.set === 'subscriber' || b.set === 'founder') ?? false;
-      return { items: commandItems(word.text, this.commands, viewerLevel(own ? { ...own, sub } : null)), more: 0 };
+      return { items: commandItems(word.text, this.commands, viewerLevel(own ? { ...own, sub } : null)) };
     }
-    return { items: [], more: 0 };
+    return { items: [] };
   }
 }

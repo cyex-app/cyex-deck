@@ -298,11 +298,11 @@ export const CHAT: Entry[] = [
     keywords: ['submit', 'enter', 'message box', 'input'],
   },
   {
-    id: 'chat.suggestStyle',
+    id: 'chat.tabStyle',
     page: 'chat',
-    label: 'Suggestions',
-    description: 'Emote suggestions as a list above the box, or as one row. In a row, Tab and the arrow keys move.',
-    keywords: ['autocomplete', 'emote', 'colon', 'row', 'list', 'completion'],
+    label: 'Tab completion',
+    description: 'What shows while Tab goes through emotes: a carousel or a list. After a colon it’s always the list.',
+    keywords: ['autocomplete', 'suggestions', 'emote', 'colon', 'carousel', 'preview', 'list'],
   },
   {
     id: 'chat.quickReplies',
