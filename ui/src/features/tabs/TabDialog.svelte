@@ -22,7 +22,7 @@
   import { closeTabDialog, type TabDialogMode } from './dialog.svelte';
   import ShowPicker from './ShowPicker.svelte';
   import { addChannels, keeper } from './arrange';
-  import { addedList, tooMany } from './addSeveral';
+  import { addedList, canAdd, tooMany } from './addSeveral';
   import IconButton from '../../components/IconButton.svelte';
   import { whoName } from '../../lib/who.svelte';
   import { newcomers } from './multiLayout';
@@ -109,8 +109,7 @@
       ? !busy
       : feedMode
         ? !haveFeed && !busy && (feedKind !== 'custom' || !!feedName.trim())
-        
-        : (into ? all.length > 0 && !over && there.length < all.length : !!picked) && (show.player || show.chat) && !busy,
+        : (into ? canAdd(all.length, there.length, over, text, !!picked) : !!picked) && (show.player || show.chat) && !busy,
   );
 
   /** V110-N12 A tab added with Enter: focus goes to its chat box, not back to the + button (a ring there). */
