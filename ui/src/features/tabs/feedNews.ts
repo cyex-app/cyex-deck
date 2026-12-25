@@ -5,7 +5,8 @@
 
 import type { FeedNews } from '../../ipc/bindings/FeedNews';
 import type { Tab } from '../../ipc/bindings/Tab';
-import { isMentionsFeed } from '../chat/mentionsTab.ts';
+import { isMentionsFeed, MENTIONS_FEED } from '../chat/mentionsTab.ts';
+import { without } from '../chat/readMentions.ts';
 
 /** Unseen line keys (`channel/id`) per feed. */
 export type FeedCounts = Record<string, readonly string[]>;
@@ -48,6 +49,23 @@ export function cleared(counts: FeedCounts, tab: Tab): FeedCounts {
   const next = { ...counts };
   for (const f of feeds) delete next[f];
   return next;
+}
+
+/** V118-95 `counts` without the Mentions lines seen in Global mentions. */
+export function readElsewhere(counts: FeedCounts, read: ReadonlySet<string>): FeedCounts {
+  const key = feedKey(MENTIONS_FEED);
+  const prev = counts[key] ?? [];
+  const left = without(prev, read);
+  if (left === prev) return counts;
+  const next = { ...counts };
+  if (left.length) next[key] = left;
+  else delete next[key];
+  return next;
+}
+
+/** V118-95 The Mentions lines waiting in `tab`: seen once it's shown. */
+export function waiting(counts: FeedCounts, tab: Tab): readonly string[] {
+  return feedsOf(tab).some((f) => isMentionsFeed(f)) ? (counts[feedKey(MENTIONS_FEED)] ?? []) : [];
 }
 
 /** Unseen lines in the Mentions feed shown by `tab`. Other feeds stay quiet. */

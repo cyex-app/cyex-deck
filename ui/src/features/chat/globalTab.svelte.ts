@@ -2,9 +2,12 @@
 // wasn't shown. V116-02 Counted by line, by the same rule as feed tabs (feedNews.ts `unseen`):
 // a line that leaves the list leaves the count (V117-16: Mentions having it no longer takes it out).
 
+import { untrack } from 'svelte';
+
 import { tabsIpc } from '../../ipc/tabs';
 import { unseen } from '../tabs/feedNews';
 import { feedKey, GLOBAL_FEED } from './mentionsTab';
+import { readMentions, without } from './readMentions';
 
 class GlobalTab {
   /** Unseen lines by `channel/id` key. */
@@ -21,13 +24,22 @@ class GlobalTab {
     if (this.started) return;
     this.started = true;
     void tabsIpc.onFeedNews((n) => {
-      if (n.feed === feedKey(GLOBAL_FEED)) this.keys = unseen(this.keys, n, this.shown);
+      if (n.feed !== feedKey(GLOBAL_FEED)) return;
+      this.keys = unseen(this.keys, { ...n, added: readMentions.fresh(n.added) }, this.shown);
+      if (this.shown) readMentions.read(n.added);
     });
+    // V118-95 Seen in the Mentions tab.
+    readMentions.onRead((keys) => (this.keys = without(this.keys, keys)));
   }
 
   show(on: boolean): void {
     this.shown = on;
-    if (on) this.keys = [];
+    // Called from an effect, which must not depend on the count.
+    if (on)
+      untrack(() => {
+        readMentions.read(this.keys);
+        this.keys = [];
+      });
   }
 }
 

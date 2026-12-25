@@ -20,7 +20,9 @@ import { styledText } from '../../lib/nameStyle.ts';
 import { toast } from '../../lib/toast.svelte';
 import { audioFocus } from './audioFocus.svelte';
 import { hiddenTabs } from './barLayout';
-import { bumped, cleared, mentionNews, type FeedCounts } from './feedNews';
+import { bumped, cleared, feedsOf, mentionNews, readElsewhere, waiting, type FeedCounts } from './feedNews';
+import { isMentionsFeed } from '../chat/mentionsTab';
+import { readMentions } from '../chat/readMentions';
 import { markColor } from './markColor';
 import { muter } from './muter';
 import { dockRaid } from './raidTabs';
@@ -169,6 +171,8 @@ class TabsStore {
     await windowsIpc.onPanels((p) => this.setPopped(p));
     await tabsIpc.onUnread((u) => this.setUnread(u, false));
     await tabsIpc.onFeedNews((f) => this.feedLine(f));
+    // V118-95 Seen in Global mentions.
+    readMentions.onRead((keys) => (this.feedNews = readElsewhere(this.feedNews, keys)));
     await tabsIpc.onReopenable((r) => (this.reopenable = r));
     await tabsIpc.onMuted((ids) => (this.muted = new Set(ids)));
   }
@@ -255,14 +259,23 @@ class TabsStore {
 
   activate(id: string | null): void {
     const tab = this.tab(id);
-    if (tab) this.feedNews = cleared(this.feedNews, tab);
+    if (tab) {
+      const seen = waiting(this.feedNews, tab);
+      this.feedNews = cleared(this.feedNews, tab);
+      readMentions.read(seen);
+    }
     if (id !== this.active) void this.apply({ op: 'activate', tab: id });
   }
 
   /** V107-H15 Lines landed in a feed (counted unless its tab is on screen or in a window) or left it. */
   private feedLine(news: FeedNews): void {
     const shown = [this.tab(this.active), ...[...this.popped].map((id) => this.tab(id))].filter((t) => !!t);
-    this.feedNews = bumped(this.feedNews, news, shown);
+    if (!isMentionsFeed(news.feed)) {
+      this.feedNews = bumped(this.feedNews, news, shown);
+      return;
+    }
+    this.feedNews = bumped(this.feedNews, { ...news, added: readMentions.fresh(news.added) }, shown);
+    if (shown.some((t) => feedsOf(t).includes(news.feed))) readMentions.read(news.added);
   }
 
   close(ids: string[]): void {

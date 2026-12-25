@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { FeedNews } from '../../ipc/bindings/FeedNews';
 import type { Tab } from '../../ipc/bindings/Tab';
-import { bumped, cleared, mentionNews, unseen } from './feedNews.ts';
+import { bumped, cleared, mentionNews, readElsewhere, unseen, waiting } from './feedNews.ts';
 
 const feedTab = (feed: string) => ({ columns: [{ tiles: [{ feed }] }] }) as unknown as Tab;
 const chatTab = { columns: [{ tiles: [{ feed: null }] }] } as unknown as Tab;
@@ -47,4 +47,13 @@ test('a line that leaves the list leaves the count', () => {
   const c = bumped({ mentions: ['c/1'] }, news('mentions', [], ['c/1']), [chatTab]);
   assert.deepEqual(c, {}, 'an empty count goes');
   assert.equal(mentionNews(c, feedTab('Mentions')), 0);
+});
+
+test('V118-95 lines seen in Global mentions leave the Mentions count, other feeds stay', () => {
+  const c = { mentions: ['a/1', 'a/2'], pings: ['a/1'] };
+  assert.deepEqual(readElsewhere(c, new Set(['a/1'])), { mentions: ['a/2'], pings: ['a/1'] });
+  assert.deepEqual(readElsewhere(c, new Set(['a/1', 'a/2'])), { pings: ['a/1'] });
+  assert.equal(readElsewhere(c, new Set(['z/1'])), c, 'unchanged: the same object');
+  assert.deepEqual(waiting(c, feedTab('Mentions')), ['a/1', 'a/2']);
+  assert.deepEqual(waiting(c, feedTab('Pings')), []);
 });
