@@ -20,6 +20,8 @@ export const menu = $state({
   stack: [] as { title: string; items: MenuEntry[]; from: number; anchor: Rect | null }[],
   /** V110-U69 Submenus open beside their row. False in a window too narrow for two menus. */
   flyout: false,
+  /** V118-111 A list that can get long: it stops at a dropdown's height and scrolls, its first row stays. */
+  long: false,
   /** V107-P5 The `confirm` item waiting for its second pick. */
   armed: null as MenuItem | null,
 });
@@ -63,6 +65,7 @@ export function openMenu(
   at: { clientX: number; clientY: number } | Element,
   items: MenuEntry[],
   align: Align = 'start',
+  long = false,
 ): void {
   if (at instanceof Element && menu.open && trigger.isOpenFor(at)) {
     shut();
@@ -72,6 +75,7 @@ export function openMenu(
   opener = at instanceof Element ? at : null;
   menu.anchor = at instanceof Element ? at.getBoundingClientRect() : point(at.clientX, at.clientY);
   menu.align = align;
+  menu.long = long;
   confirming.cancel();
   menu.stack = [{ title: '', items: tidy(items), from: -1, anchor: null }];
   menu.flyout = typeof innerWidth === 'number' && innerWidth >= FLYOUT_MIN_WIDTH;

@@ -248,6 +248,11 @@
     border-bottom: 1px solid var(--border);
     container-type: inline-size;
   }
+  /* V118-111 As high as the fields and filters beside them. */
+  header :global(.icon-btn) {
+    width: 28px;
+    height: 28px;
+  }
   .grow {
     flex: 1;
   }
@@ -259,7 +264,7 @@
     padding: 0 8px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-surface);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.8rem;
     white-space: nowrap;

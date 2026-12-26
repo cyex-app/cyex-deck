@@ -287,6 +287,7 @@
         class="menu cx-menu"
         class:float-in={!keyed && !fly}
         class:fly={fly && !byKeyboard()}
+        class:long={menu.long && d === 0}
         data-shared-menu
         role="menu"
         aria-label={list.title || 'Menu'}
