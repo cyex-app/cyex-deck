@@ -25,6 +25,9 @@ use super::sign::NO_MATCH;
 
 const DOWNLOAD_FAILED: &str = "Download failed. Try again later.";
 const NO_START: &str = "Couldn’t start the installer.";
+/// V119-02 The new AppImage failed its trial start.
+#[cfg(target_os = "linux")]
+const WONT_RUN: &str = "The new version doesn’t start on this system, so this one stays.";
 
 #[derive(Clone, Serialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -134,6 +137,17 @@ pub async fn run(app: AppHandle, on: Channel<UpdateProgress>) -> Result<(), Stri
         &path,
         tauri::async_runtime::spawn_blocking(move || super::sign::verify(&sig_path, &name, Some(&sig))).await,
     )?;
+    // V119-02 It has to start here before it replaces the one that does.
+    #[cfg(target_os = "linux")]
+    if appimage.is_some() {
+        let part = path.clone();
+        let tried = tauri::async_runtime::spawn_blocking(move || linux::try_start(&part)).await;
+        if let Err(e) = tried.unwrap_or_else(|e| Err(e.to_string())) {
+            crate::sys::diag::note(&format!("update {}: the new AppImage doesn't start, kept {}: {e}", update.version, env!("CARGO_PKG_VERSION")));
+            let _ = fs::remove_file(&path);
+            return Err(WONT_RUN.into());
+        }
+    }
     crate::settings::flush_now(&app);
     let _ = on.send(UpdateProgress::Restarting);
     #[cfg(target_os = "linux")]
@@ -200,39 +214,107 @@ fn hash_file(path: &Path) -> std::io::Result<String> {
     Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// L30 Linux only, std only, never compiled on Windows. The new file is made runnable, then
-/// renamed over the AppImage (atomic; the running copy keeps its open file) and started once
-/// this process is gone (L39: waits for the PID, at most 10 s), so the single-instance check
-/// doesn't meet the old process.
+/// L30 Linux only, std only, never compiled on Windows. The new file is made runnable and tried
+/// with `--version` (V119-02); one that starts is renamed over the AppImage (atomic; the running
+/// copy keeps its open file) and started once this process is gone (L39: waits for the PID, at
+/// most 10 s), so the single-instance check doesn't meet the old process.
 #[cfg(target_os = "linux")]
 mod linux {
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
     use std::process::{Command, Stdio};
+    use std::time::Duration;
 
     /// The script gets the target as $0 and the PID as $1; nothing is interpolated into it.
     const RESTART: &str = "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; exec \"$0\"";
 
-    pub fn replace_and_restart(part: &Path, target: &Path) -> std::io::Result<()> {
-        // Only a plain file we made ourselves is chmodded and moved into place.
+    /// V119-02 How long the trial start may take: a slow disk reads the whole start cold.
+    const TRIAL: Duration = Duration::from_secs(30);
+
+    /// V119-02 Makes the downloaded file runnable and starts it once, as the restart would.
+    pub fn try_start(part: &Path) -> Result<(), String> {
+        runnable(part).map_err(|e| e.to_string())?;
+        let mut cmd = Command::new(part);
+        as_from_a_launcher(&mut cmd);
+        crate::sys::trial::starts(cmd, TRIAL)
+    }
+
+    /// The environment the app itself was started with, without what its AppImage runtime set.
+    /// Where that runs unpacked (no FUSE), the new one has to as well.
+    fn as_from_a_launcher(cmd: &mut Command) -> &mut Command {
+        // L52 The new run sets its own PULSE_PROP; ours would read as the user's there.
+        crate::sys::audio::without_stream_name(cmd);
+        for key in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
+            cmd.env_remove(key);
+        }
+        if unpacked(std::env::var("APPDIR").ok().as_deref()) {
+            cmd.env("APPIMAGE_EXTRACT_AND_RUN", "1");
+        }
+        cmd
+    }
+
+    /// Whether `appdir` is a folder the AppImage runtime unpacked itself into, not its mount.
+    fn unpacked(appdir: Option<&str>) -> bool {
+        appdir.and_then(|d| Path::new(d).file_name()?.to_str()).is_some_and(|n| n.starts_with("appimage_extracted_"))
+    }
+
+    /// Only a plain file we made ourselves is chmodded.
+    fn runnable(part: &Path) -> std::io::Result<()> {
         if !std::fs::symlink_metadata(part)?.file_type().is_file() {
             return Err(std::io::Error::other("partial is not a regular file"));
         }
-        std::fs::set_permissions(part, std::fs::Permissions::from_mode(0o755))?;
+        std::fs::set_permissions(part, std::fs::Permissions::from_mode(0o755))
+    }
+
+    pub fn replace_and_restart(part: &Path, target: &Path) -> std::io::Result<()> {
+        // Only a plain file we made ourselves is moved into place.
+        runnable(part)?;
         std::fs::rename(part, target)?;
         let pid = std::process::id().to_string();
-        // L52 The new run sets its own PULSE_PROP; ours would read as the user's there.
-        crate::sys::audio::without_stream_name(&mut Command::new("sh"))
+        as_from_a_launcher(&mut Command::new("sh"))
             .args(["-c", RESTART, &target.to_string_lossy(), &pid])
-            .env_remove("APPIMAGE")
-            .env_remove("APPDIR")
-            .env_remove("ARGV0")
-            .env_remove("OWD")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
             .map(|_| ())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn file(name: &str, text: &str) -> std::path::PathBuf {
+            let p = std::env::temp_dir().join(format!("cyex-{name}-{}", std::process::id()));
+            std::fs::write(&p, text).unwrap();
+            p
+        }
+
+        #[test]
+        fn v119_02_a_download_is_tried_without_the_running_appimages_marks() {
+            let good = file("try-good", "#!/bin/sh\n[ \"$1\" = --version ] && [ -z \"$APPIMAGE$APPDIR$ARGV0$OWD\" ]\n");
+            assert_eq!(try_start(&good), Ok(()));
+            let bad = file("try-bad", "#!/bin/sh\nexit 1\n");
+            assert!(try_start(&bad).is_err());
+            // An empty or cut file, and a link in its place.
+            let empty = file("try-empty", "\u{7f}ELF");
+            assert!(try_start(&empty).is_err());
+            let link = std::env::temp_dir().join(format!("cyex-try-link-{}", std::process::id()));
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(&good, &link).unwrap();
+            assert!(try_start(&link).is_err());
+            for p in [good, bad, empty, link] {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+
+        #[test]
+        fn v119_02_an_unpacked_appimage_is_told_by_its_folder() {
+            assert!(unpacked(Some("/tmp/appimage_extracted_0a1b2c")));
+            assert!(!unpacked(Some("/tmp/.mount_cyex-dAbCdE")));
+            assert!(!unpacked(Some("")));
+            assert!(!unpacked(None));
+        }
     }
 }
 

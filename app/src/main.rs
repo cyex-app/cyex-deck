@@ -108,6 +108,11 @@ fn main() {
     if sys::media::scanned() {
         return;
     }
+    // V119-02 Linux: `--version`, before anything is set or opened.
+    if sys::diag::version_asked() {
+        println!("cyex deck {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     // V118-15 First of all: programs the app starts get the user's environment, not ours.
     sys::child_env::remember();
     // L45 Before any thread: the web processes inherit the name their audio shows in the mixer.

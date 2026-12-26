@@ -342,6 +342,12 @@ fn restart(p: &mut Page, now: Instant) {
     }
 }
 
+/// V119-03 The session is locked or the system asleep.
+#[cfg(not(windows))]
+pub fn session_away(app: &AppHandle) -> bool {
+    app.try_state::<Paint>().is_some_and(|s| s.locked.load(Ordering::Relaxed) || s.asleep.load(Ordering::Relaxed))
+}
+
 fn on_notice(app: &AppHandle, n: Notice) {
     let Some(state) = app.try_state::<Paint>() else { return };
     let set = |flag: &AtomicBool, on: bool| flag.store(on, Ordering::Relaxed);

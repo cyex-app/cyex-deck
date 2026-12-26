@@ -39,7 +39,7 @@ pub fn logs_dir() -> Option<PathBuf> {
 }
 
 /// One line to stderr and `logs/start.log` (the old half moves to `start.old.log`).
-fn note(line: &str) {
+pub fn note(line: &str) {
     eprintln!("{line}");
     let Some(dir) = logs_dir() else { return };
     let _ = std::fs::create_dir_all(&dir);
