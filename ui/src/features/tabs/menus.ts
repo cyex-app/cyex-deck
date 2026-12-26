@@ -67,7 +67,7 @@ export function tabCtx(tab: Tab, targets: Tab[]): TabCtx {
     hideChat: show?.hideChat ?? null,
     hideStream: show?.hideStream ?? null,
     // A popped-out tab's panels move in its own window, from the chat's menu.
-    layout: one && !popped ? layoutPart(tab) : null,
+    layout: one && !popped ? tabLayoutPart(tab, list.length) : null,
     look: one && !feed ? lookEntry(tab) : null,
     mineFirst: one && !feed ? mineFirstEntry(list.map((t) => t.channel)) : null,
     stats: one && !feed && first && settings.v.stats?.enabled ? { run: () => statsPlace.openChannel(first.channel.id, first.channel.name) } : null,
@@ -150,6 +150,12 @@ export function layoutPart(tab: Tab): LayoutPart | null {
     reset: dragged(tab) ? () => layout.reset(tab) : null,
     panels: { on, run: () => layout.setUnlocked(tab.id, !on) },
   };
+}
+
+/** V119-15 In multi-view the tab's menu has Move panels alone: Reset layout is in the bar it opens. */
+function tabLayoutPart(tab: Tab, count: number): LayoutPart | null {
+  const part = layoutPart(tab);
+  return part && count > 1 ? { ...part, reset: null } : part;
 }
 
 /** V108-N19 Text and emote size for this tab's chats, over Settings. */

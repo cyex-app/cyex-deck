@@ -1,3 +1,4 @@
+import type { TabCtx } from './tab.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -242,6 +243,16 @@ test('V111-10 Tab group of the chat header: only in a tab, rows of the tile menu
   assert.deepEqual(withTab && withTab !== 'separator' && flat(withTab.items ?? []), ['Theatre', 'Sound here', 'Edit', 'Move to its own tab', 'Hide chat', 'Hide stream', 'Move panels', 'Reset layout', 'Chat look', 'Text size']);
   const none = top(resolveMenu(m.def, undefined, { ...m.sample('viewer'), tile: null }));
   assert.ok(!none.includes('Tab') && !none.includes('Close'));
+});
+
+test('V119-15 the tab menu: no chat look, and Move panels by itself in multi-view', () => {
+  const m = MENUS.find((x) => x.def.id === 'tabs.tab')!;
+  const one = m.sample('viewer') as TabCtx;
+  const view = resolveMenu(m.def, undefined, one).find((e) => e !== 'separator' && e.label === 'View');
+  assert.deepEqual(view && view !== 'separator' && flat(view.items ?? []), ['Hide chat', 'Hide stream', 'Move panels', 'Reset layout']);
+  const several = resolveMenu(m.def, undefined, { ...one, hideChat: null, hideStream: null, layout: { ...one.layout!, reset: null } });
+  assert.ok(top(several).includes('Move panels') && !top(several).includes('View'));
+  assert.ok(m.def.items.some((i) => i.id === 'look'), 'still there for a menu of your own');
 });
 
 test('V110-B8 two rows of one menu never share a name', () => {
