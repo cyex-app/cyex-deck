@@ -141,7 +141,7 @@
       <Avatar src={picture} name={profile.displayName} size={60} />
     {/if}
     {#if pick.failed && profile.avatar}
-      <span class="which" aria-label="Twitch picture"><Icon name="twitch" size={11} /></span>
+      <span class="which" aria-label="Twitch picture"><Icon name="twitch" size={12} /></span>
     {:else if custom && profile.avatar}
       <!-- V102-12 The logo of the picture shown; a click shows the other one. -->
       <button
@@ -152,7 +152,7 @@
           revealed = '';
         }}
         use:tooltip={twitchPic ? `Show the ${customName} picture` : 'Show the Twitch picture'}
-        ><Icon name={twitchPic ? 'twitch' : pick.source === 'cyextv' ? 'cyex' : 'seventv'} size={11} /></button
+        ><Icon name={twitchPic ? 'twitch' : pick.source === 'cyextv' ? 'cyex' : 'seventv'} size={12} /></button
       >
     {/if}
   </div>
@@ -183,7 +183,7 @@
           icon="pencil"
           label="Nickname and note"
           hint="Only you see them."
-          size={15}
+          size={16}
           active={editing}
           toggle
           onclick={() => (editing = !editing)}
@@ -192,13 +192,13 @@
           icon="bell"
           label={bell ? 'Stop highlighting' : 'Highlight their messages'}
           hint="In every chat. Color and sound in Settings → Highlights."
-          size={15}
+          size={16}
           active={bell}
           toggle
           onclick={flipBell}
         />
         {#if logsUrl}
-          <IconButton icon="scroll" label="All logs" hint="logs.cyex.app" size={15} onclick={() => systemIpc.openLink(logsUrl)} />
+          <IconButton icon="scroll" label="All logs" hint="logs.cyex.app" size={16} onclick={() => systemIpc.openLink(logsUrl)} />
         {/if}
         {#if show.follow && !isSelf && followAs && followAs !== profile.id}
           <FollowButton channelId={profile.id} name={profile.displayName} account={followAs} />
@@ -207,7 +207,7 @@
           <IconButton
             icon="seventv"
             label="7TV profile"
-            size={15}
+            size={16}
             onclick={() => systemIpc.openLink(`https://7tv.app/users/${seventvId}`)}
           />
         {/if}
@@ -215,7 +215,7 @@
           <IconButton
             icon="twitch"
             label="Open on Twitch"
-            size={15}
+            size={16}
             onclick={() => systemIpc.openLink(`https://www.twitch.tv/${profile.login}`)}
           />
         {/if}
