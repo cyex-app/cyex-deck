@@ -149,6 +149,7 @@ impl Running {
 fn spawn(tx: &SyncSender<Msg>) -> Option<Running> {
     let (exe, assets) = (exe()?, store::root()?.path);
     let mut cmd = Command::new(exe);
+    crate::sys::arenas::leave_alone(&mut cmd);
     cmd.arg("--assets").arg(assets).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {

@@ -124,6 +124,8 @@ fn main() {
     // L123 And whether WebKit draws through its DMABUF renderer (off without a GPU). L137 The
     // NVIDIA driver's workarounds.
     sys::render::tune_renderer();
+    // V119-09 Linux: and how many pools their memory is kept in.
+    sys::arenas::limit();
     // L143 And the open-files limit.
     sys::limits::raise_open_files();
     // L158 Linux: `--diagnose` prints what playback and start-up depend on, then quits (after

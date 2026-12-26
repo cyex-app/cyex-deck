@@ -441,6 +441,7 @@ pub fn text() -> String {
         "GST_REGISTRY_1_0",
         "GST_PLUGIN_SYSTEM_PATH_1_0",
         "GTK_MODULES",
+        "MALLOC_ARENA_MAX",
     ] {
         if let Ok(v) = std::env::var(k) {
             let v = if v.chars().count() > 160 { format!("{}…", v.chars().take(160).collect::<String>()) } else { v };

@@ -11,6 +11,7 @@
 //! The only module in the app allowed to use `unsafe`; every call is small and checked here. Callers never write `cfg`.
 #![allow(unsafe_code)]
 
+pub mod arenas;
 pub mod audio;
 pub mod browsers;
 pub mod cache;
