@@ -54,6 +54,7 @@ import { type Bus, freeAppended } from './spent';
 import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } from './replayClock';
 import { hlsAnchor } from './hlsAnchor';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
+import { VOD_AHEAD_S, VodStall } from './vodStall';
 import { loaderFacts, rung, stallLine, stallReason, type Rung } from './stallLadder';
 import { playerIpc } from '../../ipc/player';
 import { type Owed, owePlay, oweToggle } from './soundGate';
@@ -186,6 +187,8 @@ export class Engine {
   private lastErr = '';
   /** V116-17 What the clock and the picture did between checks, from the media events. */
   private readonly watch = new StallWatch();
+  /** V119-07 */
+  private readonly vodStall = new VodStall();
   /** V116-17 (c, e) This load (or media recovery) has media in: the stall clock may run. */
   private loaded = false;
   /** V116-17 Frames shown (decoded minus dropped) at the last check, null when not counted. */
@@ -322,7 +325,10 @@ export class Engine {
       leavepictureinpicture: () => this.sight(),
     };
     for (const [name, f] of Object.entries(set)) on(name, f);
-    if (live) this.stallTimer = setInterval(() => this.checkStall(), 1000);
+    this.stallTimer = setInterval(() => {
+      if (live) this.checkStall();
+      this.checkVod();
+    }, 1000);
     (video as unknown as { cyexStall?: unknown }).cyexStall = this.diag;
     const unShown = onShown((h) => {
       this.pageHidden = h;
@@ -698,7 +704,8 @@ export class Engine {
     else if (o.play === false && !this.video.paused) this.userPause();
   }
 
-  private async load(): Promise<void> {
+  /** `again`: a media error's reload, which keeps counting against its budget. */
+  private async load(again = false): Promise<void> {
     const session = this.session;
     if (!session || this.gone) return;
     // L165 Not on a guess: the first source waits for Rust's first word on the sound server.
@@ -720,7 +727,7 @@ export class Engine {
     this.dropHls();
     this.failure = null;
     this.waiting = true;
-    this.recovered = [];
+    if (!again) this.recovered = [];
     this.erred = false;
     this.loaded = false;
     this.playCc = null;
@@ -1008,6 +1015,18 @@ export class Engine {
     const next = recoverMedia(this.recovered, Date.now());
     if (!next) return false;
     this.recovered = next;
+    // V119-08 hls.js's own recovery empties the video, which pauses it: that looked like the
+    // user's pause, nothing loaded and every watch kept still, so the player stayed black. A
+    // whole reload plays on (live at its edge, a recording where it was); paused, play reopens.
+    if (this.live && isPaused(this.st)) {
+      this.st = brokeWhilePaused(this.st);
+      this.dropHls();
+      return true;
+    }
+    if (!this.video.paused) {
+      this.reloadHere(true);
+      return true;
+    }
     // V116-17 (e) The recovery reattaches and reloads: it owns the player until media is in
     // again, then the stall clock runs (no reopen on top of it).
     this.loaded = false;
@@ -1312,6 +1331,24 @@ export class Engine {
   }
 
   /** d-4 Once a second while live. */
+  /** V119-07 A recording (or the rewind) that stands still with its video loaded. */
+  private checkVod(): void {
+    const v = this.video;
+    const wants = !!this.session && !this.liveSrc && !isPaused(this.st) && !this.st.pendingPause && !this.holding && !this.failure && !this.adBreak && !this.outputHangs;
+    const free = !this.held && !this.owed.load && !v.paused && !v.ended;
+    const ahead = (rangeEnd(v.buffered, v.currentTime) ?? 0) - v.currentTime;
+    if (!this.vodStall.look(v.currentTime, wants && free && ahead >= VOD_AHEAD_S)) return;
+    rec('vod-still', { at: Math.round(v.currentTime), ready: v.readyState, seeking: v.seeking });
+    this.reloadHere();
+  }
+
+  /** V119-07/08 A new source at the play head. */
+  private reloadHere(again = false): void {
+    if (!this.liveSrc) this.startAt = this.video.currentTime;
+    this.quietPause();
+    void this.load(again);
+  }
+
   private checkStall(): void {
     const v = this.video;
     const active = !!this.session && this.liveSrc && !isPaused(this.st) && !this.st.pendingPause && !this.holding && !this.failure && !this.adBreak && !this.outputHangs;
