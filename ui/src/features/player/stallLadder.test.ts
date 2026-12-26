@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { GIVE_UP_TRIES, GREW_MS, loaderFacts, rung, stallLine, stallReason, type StallFacts } from './stallLadder.ts';
+import { GIVE_UP_TRIES, GREW_MS, isStuck, loaderFacts, rung, STUCK_AGAIN_MS, STUCK_AHEAD_S, STUCK_MS, stallLine, stallReason, type StallFacts } from './stallLadder.ts';
 
 test('L159 a jump to live first, then reopens', () => {
   assert.equal(rung(0, null), 'seek');
@@ -17,6 +17,15 @@ test('L159 gives up only while the stream goes on without the player', () => {
   assert.equal(rung(20, GREW_MS), 'reopen');
   // Unknown: never gives up (the old behaviour).
   assert.equal(rung(50, null), 'reopen');
+});
+
+test('V118-112 a picture that stands with seconds loaded is stuck, one that waits for them is not', () => {
+  assert.equal(isStuck(STUCK_MS, 8.6, null), true);
+  assert.equal(isStuck(STUCK_MS - 1, 8.6, null), false);
+  assert.equal(isStuck(9000, STUCK_AHEAD_S - 0.1, null), false);
+  // Not over and over: the watchdog's own steps go on.
+  assert.equal(isStuck(STUCK_MS, 8.6, STUCK_AGAIN_MS - 1), false);
+  assert.equal(isStuck(STUCK_MS, 8.6, STUCK_AGAIN_MS), true);
 });
 
 const facts: StallFacts = {

@@ -231,7 +231,10 @@ impl<F: Fetch> Live<F> {
         // Segments still being made could turn out to be ads: none while one plays at the
         // edge or one is announced past it (h4). Older ads in the window don't count, so
         // the stream picks up at once after a break.
-        if self.options.low_latency && !ads::in_break(&from) && !ads::ahead(&from) {
+        // V118-112 Nor, on Linux, while the stream keeps losing segments: WebKitGTK can hang on the
+        // hole such a segment leaves, Chromium steps over it.
+        let holds = cfg!(target_os = "linux") && out.ragged();
+        if self.options.low_latency && !holds && !ads::in_break(&from) && !ads::ahead(&from) {
             out.push_prefetch(source, from.segments.last(), &from.prefetch);
         }
         if let Some(ring) = &self.replay {
@@ -655,6 +658,30 @@ mod tests {
         s.asked.lock().unwrap().clear();
         live.media(0).await.unwrap();
         assert_eq!(*s.asked.lock().unwrap(), ["https://popout/1080.m3u8"]);
+    }
+
+    /// The playlist without segment `n`: it never came, the stream goes on after it.
+    fn without(text: &str, n: u64) -> String {
+        let entry = format!("https://main/{n}.ts\n");
+        let before = text.split(&entry).next().unwrap();
+        let start = before.rfind("#EXT-X-PROGRAM-DATE-TIME").unwrap();
+        format!("{}{}", &text[..start], &text[before.len() + entry.len()..])
+    }
+
+    #[tokio::test]
+    async fn on_linux_a_stream_that_loses_segments_isnt_listed_ahead() {
+        // V118-112 4 never comes: 5 was listed ahead without the mark. From then on only what is there.
+        let s = script();
+        let live = Live::new(&s, "xqc", OPTIONS);
+        let first = playlist("main", 0, 4, 0).replace("main/4.ts", "main/5.ts");
+        set(&s, "https://popout/1080.m3u8", first);
+        let (text, _) = live.media(0).await.unwrap();
+        assert_eq!(uris(&text).last(), Some(&"https://main/5.ts"));
+        set(&s, "https://popout/1080.m3u8", without(&playlist("main", 1, 7, 0), 4));
+        let (text, _) = live.media(0).await.unwrap();
+        let last = if cfg!(target_os = "linux") { "https://main/6.ts" } else { "https://main/7.ts" };
+        assert_eq!(uris(&text).last(), Some(&last), "{text}");
+        assert!(text.contains("#EXT-X-DISCONTINUITY\n#EXT-X-PROGRAM-DATE-TIME:2026-10-09T12:00:12.000Z\n"), "{text}");
     }
 
     #[tokio::test]
