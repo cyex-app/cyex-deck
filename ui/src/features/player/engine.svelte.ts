@@ -278,6 +278,7 @@ export class Engine {
         }
         this.played = true;
         this.playing = true;
+        this.leftPaused = false;
         this.waiting = false;
         this.loaded = true;
         this.st = landed(this.st);
@@ -352,7 +353,10 @@ export class Engine {
     if (this.gone) return;
     const swap = !!this.hls;
     this.st = begin(this.st, swap, dvr);
-    if (this.landPaused) this.st = { ...this.st, pendingPause: true };
+    if (this.landPaused) {
+      this.st = { ...this.st, pendingPause: true };
+      this.leftPaused = true;
+    }
     this.landPaused = false;
     if (swap) this.quietPause();
     this.dvr = dvr || !!replay;
@@ -387,11 +391,9 @@ export class Engine {
     return this.video.paused;
   }
 
-  /** V118-105 The user left it paused: not a load on its way, nor a video that only stands still. */
-  get leftPaused(): boolean {
-    if (this.waiting) return false;
-    return this.live ? isPaused(this.st) : this.video.paused && !this.video.ended && this.video.currentTime > 0;
-  }
+  /** V118-105 The user paused it and it hasn't played since. Not read from the video or the state:
+   *  the reload when the sound comes back leaves both looking like a start on its way. */
+  leftPaused = false;
 
   /** V1061-03 Q14 a One source swaps for the other: no spinner unless it takes long. */
   get swapping(): boolean {
@@ -1131,6 +1133,7 @@ export class Engine {
   /** V1061-01 Q16 a Paused live: only the playlists keep loading, 10 min later nothing. */
   private onPause(): void {
     this.playing = false;
+    if (!this.st.ownPause && this.video.paused && !this.video.ended && !this.waiting) this.leftPaused = true;
     const r = userPause(this.st, { videoPaused: this.video.paused, live: this.live, holding: this.holding });
     this.st = r.s;
     // The user paused between a swap's play and its first frame: the swap ends paused. Left

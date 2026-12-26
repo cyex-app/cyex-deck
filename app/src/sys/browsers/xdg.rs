@@ -159,22 +159,24 @@ fn is_main(argv: &[String]) -> bool {
     !argv.iter().any(|a| a.starts_with("--type=") || a == "-contentproc")
 }
 
-/// The browser process started last, helpers aside. `installed`: normalised stems.
+/// The browser process started last, helpers aside. `installed`: normalised stems. V118-107 One
+/// that ended but wasn't collected yet has no command line: not a browser in use.
 pub fn newest_browser<'a>(procs: &'a [Proc], installed: &[String]) -> Option<&'a Proc> {
     procs
         .iter()
-        .filter(|p| is_main(&p.argv) && is_browser(&normalize(&p.exe), installed))
+        .filter(|p| !p.argv.is_empty() && is_main(&p.argv) && is_browser(&normalize(&p.exe), installed))
         .max_by_key(|p| p.start)
 }
 
 /// What to start for the running browser `p`: its own exe if that is a file on this system
-/// (not a Flatpak's `/app/…`); else the installed entry of that name with its fixed flags
+/// (not a Flatpak's `/app/…`, nor a snap's `/snap/…`: started past `/snap/bin` it opens another,
+/// empty profile, V118-107); else the installed entry of that name with its fixed flags
 /// (`flatpak run … org.mozilla.firefox`); else the bare name, found on PATH. The profile
 /// flags from its command line come last.
 pub fn launch_for(p: &Proc, exe_link: Option<&Path>, installed: &[Entry], exists: impl Fn(&Path) -> bool) -> Launch {
     let name = normalize(&p.exe);
     let profile = profile_args(family(&name), &p.argv);
-    let own = exe_link.filter(|l| !l.starts_with("/app") && exists(l)).map(Path::to_path_buf);
+    let own = exe_link.filter(|l| !l.starts_with("/app") && !l.starts_with("/snap") && exists(l)).map(Path::to_path_buf);
     let (exe, mut args) = match own {
         Some(path) => (path, Vec::new()),
         None => match installed.iter().find(|e| e.stem == name) {
@@ -304,6 +306,24 @@ mod tests {
         assert_eq!(newest_browser(&list, &[]).map(|x| x.pid), Some(3));
         assert!(newest_browser(&list[4..], &[]).is_none());
         assert!(newest_browser(&[], &[]).is_none());
+    }
+
+    #[test]
+    fn v118_107_an_ended_browser_isnt_the_one_in_use() {
+        let list = [p(1, "chrome", &["/opt/google/chrome/chrome"], 5), p(9, "firefox", &[], 999)];
+        assert_eq!(newest_browser(&list, &[]).map(|x| x.pid), Some(1));
+    }
+
+    #[test]
+    fn v118_107_a_snap_starts_through_its_own_entry() {
+        let entry = parse_desktop(
+            "[Desktop Entry]\nName=Firefox\nExec=env BAMF_DESKTOP_FILE_HINT=/var/lib/snapd/desktop/applications/firefox_firefox.desktop /snap/bin/firefox %u\nCategories=WebBrowser;\n",
+        )
+        .unwrap();
+        let exe = "/snap/firefox/5091/usr/lib/firefox/firefox";
+        let l = launch_for(&p(1, "firefox", &[exe, "-P", "x"], 1), Some(Path::new(exe)), &[entry], |_| true);
+        assert_eq!(l.exe, PathBuf::from("env"));
+        assert_eq!(l.args[1..], s(&["/snap/bin/firefox", "-P", "x"]));
     }
 
     #[test]

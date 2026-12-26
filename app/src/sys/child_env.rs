@@ -9,6 +9,10 @@ use std::ffi::{OsStr, OsString};
 /// One variable to change for the child: `None` takes it out.
 type Change = (OsString, Option<OsString>);
 
+/// V118-107 What the AppImage's start script sets without a folder in it: its light or dark theme
+/// would show in a browser or file manager started here.
+const SCRIPT_SETS: [&str; 2] = ["GTK_THEME", "GST_REGISTRY_REUSE_PLUGIN_SCANNER"];
+
 /// What to change of `now` (the app's environment) given `start` (the one it was started with).
 /// `appdir` is the AppImage's mount: entries under it leave a list, and a variable that held
 /// nothing else goes.
@@ -18,6 +22,7 @@ fn changes(now: &[(OsString, OsString)], start: &[(OsString, OsString)], appdir:
     for (key, value) in now {
         let theirs = start.iter().find(|(k, _)| k == key).map(|(_, v)| v);
         let wanted = theirs.and_then(|v| match appdir {
+            Some(_) if SCRIPT_SETS.iter().any(|s| key == s) => None,
             Some(dir) => without_dir(v, dir),
             None => Some(v.clone()),
         });
@@ -63,6 +68,12 @@ pub fn restore(cmd: &mut std::process::Command) {
             None => cmd.env_remove(key),
         };
     }
+    // V118-107 Our working folder is inside the AppImage: a browser would keep the mount in use.
+    if appdir.is_some()
+        && let Some(home) = start.iter().find(|(k, _)| k == "HOME").map(|(_, v)| std::path::Path::new(v)).filter(|h| h.is_dir())
+    {
+        cmd.current_dir(home);
+    }
 }
 
 #[cfg(test)]
@@ -95,6 +106,7 @@ mod tests {
             ("APPDIR", "/tmp/.mount_cyexAB"),
             ("APPIMAGE", "/home/a/cyex.AppImage"),
             ("GTK_PATH", "/tmp/.mount_cyexAB//usr/lib/gtk-3.0"),
+            ("GTK_THEME", "Adwaita:light"),
             ("PATH", "/tmp/.mount_cyexAB/usr/bin:/usr/bin:/bin"),
             ("XDG_DATA_DIRS", "/tmp/.mount_cyexAB/usr/share:/usr/share:"),
             ("OTHER", "/tmp/.mount_cyexABC/x"),
@@ -105,6 +117,7 @@ mod tests {
             [
                 change("APPDIR", None),
                 change("GTK_PATH", None),
+                change("GTK_THEME", None),
                 change("PATH", Some("/usr/bin:/bin")),
                 change("XDG_DATA_DIRS", Some("/usr/share")),
             ]
@@ -113,7 +126,7 @@ mod tests {
 
     #[test]
     fn v118_15_nothing_changes_without_an_appimage_or_switches() {
-        let start = env(&[("PATH", "/usr/bin"), ("EMPTY", "")]);
+        let start = env(&[("PATH", "/usr/bin"), ("EMPTY", ""), ("GTK_THEME", "Mint-Y")]);
         assert!(changes(&start.clone(), &start, None).is_empty());
     }
 }

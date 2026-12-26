@@ -25,7 +25,23 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 struct Bus {
     conn: Connection,
     pending: Pending,
-    actions: bool,
+    /// Whether the server takes buttons and clicks; V118-107 empty until it answered once.
+    actions: OnceLock<bool>,
+}
+
+impl Bus {
+    /// V118-107 A server that wasn't up yet (sway, Hyprland) is asked again at the next toast.
+    fn actions(&self) -> bool {
+        if let Some(known) = self.actions.get() {
+            return *known;
+        }
+        let caps = self
+            .conn
+            .call_method(Some(DEST), PATH, Some(DEST), "GetCapabilities", &())
+            .ok()
+            .and_then(|m| m.body().deserialize::<Vec<String>>().ok());
+        caps.is_some_and(|c| *self.actions.get_or_init(|| c.iter().any(|c| c == "actions")))
+    }
 }
 
 static BUS: OnceLock<Result<Bus, String>> = OnceLock::new();
@@ -38,12 +54,6 @@ fn connect() -> Result<Bus, String> {
     let conn = zbus::blocking::connection::Builder::session()
         .and_then(|b| b.method_timeout(CALL_TIMEOUT).build())
         .map_err(|e| e.to_string())?;
-    // Asked once; servers that lack "actions" show the text only.
-    let actions = conn
-        .call_method(Some(DEST), PATH, Some(DEST), "GetCapabilities", &())
-        .ok()
-        .and_then(|m| m.body().deserialize::<Vec<String>>().ok())
-        .is_some_and(|caps| caps.iter().any(|c| c == "actions"));
     let pending: Pending = Arc::new(Mutex::new(Waiting::new()));
     let signals = MessageIterator::for_match_rule(
         "type='signal',interface='org.freedesktop.Notifications'",
@@ -57,7 +67,7 @@ fn connect() -> Result<Bus, String> {
         .name("notify-signals".into())
         .spawn(move || listen(signals, &map, &conn2))
         .map_err(|e| e.to_string())?;
-    Ok(Bus { conn, pending, actions })
+    Ok(Bus { conn, pending, actions: OnceLock::new() })
 }
 
 /// L8 The unique bus name that owns a well-known one now.
@@ -148,12 +158,12 @@ pub(crate) fn daemon_name() -> Option<String> {
 }
 
 pub fn buttons_supported() -> bool {
-    bus().is_ok_and(|b| b.actions)
+    bus().is_ok_and(Bus::actions)
 }
 
 pub fn show(toast: &Toast<'_>, on_click: impl Fn(Click) + Send + 'static) -> Result<(), String> {
     let bus = bus()?;
-    let spec = build_spec(toast, bus.actions);
+    let spec = build_spec(toast, bus.actions());
     let actions: Vec<&str> = spec.actions.iter().map(String::as_str).collect();
     let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
     // L71 The installed desktop file (`app.cyex.deck.desktop`) gives the server our name and

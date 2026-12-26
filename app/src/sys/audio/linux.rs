@@ -21,7 +21,7 @@ const MAX_AT_ONCE: usize = 4;
 static PLAYING: AtomicUsize = AtomicUsize::new(0);
 static FILE_ID: AtomicUsize = AtomicUsize::new(0);
 /// The player that last worked. Only a found one is kept, so a later try can still find one (L39).
-static PLAYER: Mutex<Option<&'static str>> = Mutex::new(None);
+static PLAYER: Mutex<wav::Players> = Mutex::new(wav::Players::new());
 
 /// L52 Set once `name_streams` put `PULSE_PROP` in place (not when it is the user's own).
 static OURS: AtomicBool = AtomicBool::new(false);
@@ -153,29 +153,17 @@ pub fn outputs() -> (Vec<OutputDevice>, String) {
     (Vec::new(), String::new())
 }
 
-/// The first player that starts; kept once found.
+/// The first player that starts and hasn't failed; kept once found.
 fn player() -> Option<&'static str> {
-    let mut cached = PLAYER.lock().unwrap_or_else(|e| e.into_inner());
-    if cached.is_none() {
-        *cached = wav::PLAYERS.into_iter().find(|p| {
-            without_stream_name(&mut Command::new(p))
-                .arg("--version")
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .is_ok()
-        });
-    }
-    *cached
-}
-
-/// A cached player that no longer starts is forgotten, so the next sound looks again.
-fn forget(player: &str) {
-    let mut cached = PLAYER.lock().unwrap_or_else(|e| e.into_inner());
-    if *cached == Some(player) {
-        *cached = None;
-    }
+    PLAYER.lock().unwrap_or_else(|e| e.into_inner()).pick(|p| {
+        without_stream_name(&mut Command::new(p))
+            .arg("--version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok()
+    })
 }
 
 /// Plays stereo [`RATE`] sound; returns at once.
@@ -202,10 +190,16 @@ pub fn prime() {
     });
 }
 
+/// V118-107 How a player got on with a sound.
+enum Played {
+    Done,
+    /// It ended at once with an error, or never started: the next player can still play it.
+    Failed,
+    /// It hung: too late for this sound.
+    Hung,
+}
+
 fn run(pcm: &[f32]) -> std::io::Result<()> {
-    let Some(player) = player() else {
-        return Err(std::io::Error::other("no pw-play, paplay or aplay"));
-    };
     let file: PathBuf = wav::sound_dir(std::env::var_os("XDG_RUNTIME_DIR").as_deref(), std::env::temp_dir()).join(format!(
         "cyex-deck-sound-{}-{}.wav",
         std::process::id(),
@@ -215,30 +209,52 @@ fn run(pcm: &[f32]) -> std::io::Result<()> {
     let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&file).and_then(|mut f| {
         std::io::Write::write_all(&mut f, &wav::encode(pcm, RATE, 2))
     });
+    let length = Duration::from_secs((pcm.len() / 2 / RATE as usize) as u64 + 5);
     let result = written.and_then(|()| {
-        let mut child = without_stream_name(&mut Command::new(player))
-            .args(wav::args(player, &file))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .inspect_err(|_| forget(player))?;
-        // A player that hangs can't hold the thread forever.
-        let deadline = Instant::now() + Duration::from_secs((pcm.len() / 2 / RATE as usize) as u64 + 5);
-        loop {
-            if child.try_wait()?.is_some() {
-                return Ok(());
+        // V118-107 Each player once: one that can't play it makes way for the next.
+        for _ in 0..wav::PLAYERS.len() {
+            let Some(player) = player() else { break };
+            match play_with(player, &file, length) {
+                Played::Done => return Ok(()),
+                how => {
+                    eprintln!("sound: {player} {}", if matches!(how, Played::Hung) { "hung" } else { "failed" });
+                    PLAYER.lock().unwrap_or_else(|e| e.into_inner()).failed(player);
+                    if matches!(how, Played::Hung) {
+                        return Ok(());
+                    }
+                }
             }
-            if Instant::now() >= deadline {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Ok(());
-            }
-            std::thread::sleep(Duration::from_millis(20));
         }
+        Err(std::io::Error::other("no pw-play, paplay or aplay that plays"))
     });
     let _ = std::fs::remove_file(&file);
     result
+}
+
+fn play_with(player: &'static str, file: &std::path::Path, length: Duration) -> Played {
+    let Ok(mut child) = without_stream_name(&mut Command::new(player))
+        .args(wav::args(player, file))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return Played::Failed;
+    };
+    // A player that hangs can't hold the thread forever.
+    let deadline = Instant::now() + length;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Played::Done,
+            Ok(Some(_)) => return Played::Failed,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Played::Hung;
+            }
+        }
+    }
 }
 
 /// L148 The sound server is probed while pages have players (`sound::server`).

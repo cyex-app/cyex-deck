@@ -26,6 +26,10 @@ static BEARER: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\b(oauth|bearer)(:|\s
 static NAME_KV: LazyLock<Regex> = LazyLock::new(|| {
     re(r#"(?i)\b(login|user|username|user_login|user_name|channel|channel_login|display_name|displayname|account|nick)("?\s*[:=]\s*"?#?)([A-Za-z0-9_]{1,25})\b"#)
 });
+/// V118-107 Names in a window's label (`panel-room_<login>`, `panel-thread_<login>_<id>`): all after
+/// the kind is coded, a login may hold `_` itself. And in subs.log (`shop <login>: …`).
+static PLACE: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\b(panel-(?:room|modview|modpanel|whispers|roles|rolesmgr|thread|usercard|chatters|rewards)_)([A-Za-z0-9_-]+)"));
+static SHOP: LazyLock<Regex> = LazyLock::new(|| re(r"\b(shop )([A-Za-z0-9_]{1,25}):"));
 static IRC: LazyLock<Regex> = LazyLock::new(|| re(r"\b(PRIVMSG|WHISPER|NOTICE|USERNOTICE)\s+#?([A-Za-z0-9_]+)\s*:[^\r\n]*"));
 static HOME: LazyLock<Regex> = LazyLock::new(|| {
     re(r#"(?i)\b[A-Z]:(?:\\\\|\\|/)+Users(?:\\\\|\\|/)+[^\\/\s"']+|/home/[^/\s"']+|/Users/[^/\s"']+"#)
@@ -92,6 +96,8 @@ impl Redactor {
         let s = BEARER.replace_all(&s, "$1 [hidden]");
         let s = IRC.replace_all(&s, |c: &Captures| format!("{} {} :[message]", &c[1], self.code(&c[2])));
         let s = NAME_KV.replace_all(&s, |c: &Captures| format!("{}{}{}", &c[1], &c[2], self.code(&c[3])));
+        let s = PLACE.replace_all(&s, |c: &Captures| format!("{}{}", &c[1], self.code(&c[2])));
+        let s = SHOP.replace_all(&s, |c: &Captures| format!("{}{}:", &c[1], self.code(&c[2])));
         let s = HOME.replace_all(&s, "~");
         let mut s = s.into_owned();
         for n in &self.names {
@@ -231,6 +237,9 @@ mod tests {
         "mychannel",
         "hello there friend",
         "secretquery",
+        "plantedone",
+        "plantedtwo",
+        "planted_three",
     ];
 
     fn sample() -> String {
@@ -252,6 +261,13 @@ mod tests {
             "@badges= :a!a@a.tmi.twitch.tv PRIVMSG #mychannel :hello there friend",
             "GET https://usher.ttvnw.net/api/channel/hls/streamerlogin.m3u8?sig=secretquery&token=abcdefghijklmnopqrstuvwxyz0123",
             "account Seryx signed in as Streamerlogin",
+            "shop plantedone: read signed out",
+            "panel-room_plantedtwo: reload",
+            r#"{"win":"panel-modview_plantedone"}"#,
+            "panel-whispers_planted_three: process failed",
+            "panel-thread_planted_three_0a1b-22: reload",
+            "panel-roles_plantedone_mod_: reload",
+            "panel-room_Planted_Three_12345678901234567890: reload",
         ]
         .join("\n")
     }

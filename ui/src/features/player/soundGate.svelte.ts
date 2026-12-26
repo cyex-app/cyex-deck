@@ -16,6 +16,11 @@ export interface GateChange {
   readonly lost: boolean;
 }
 
+/** V118-108 A server that was gone counts as back this long after it answers: it answers before it
+ *  has its speakers, and a player built then could wait on it for good (about every fourth restart
+ *  froze the page). Until then videos play on without sound, as while it's gone. */
+const SETTLE_MS = 2000;
+
 class SoundGate {
   private s = $state<GateState>({ state: 'ok', lost: false });
   /** L165 Elements with no sink on the server (none yet, or built without one). */
@@ -144,7 +149,18 @@ class SoundGate {
       .finally(() => on && this.heard());
   }
 
+  private settling: ReturnType<typeof setTimeout> | undefined;
+
   private set(next: ServerState): void {
+    clearTimeout(this.settling);
+    if (next === 'ok' && this.s.state === 'gone') {
+      this.settling = setTimeout(() => this.take(next), SETTLE_MS);
+      return;
+    }
+    this.take(next);
+  }
+
+  private take(next: ServerState): void {
     if (next === this.s.state) return;
     const r = gateStep(this.s, next);
     this.s = r.s;

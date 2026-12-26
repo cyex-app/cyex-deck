@@ -144,11 +144,18 @@ pub fn open_in_last_browser(url: &str) -> bool {
 /// profile flags if it won't start with them.
 fn launch(l: &Launch, url: &str) -> bool {
     let start = |args: &[String]| {
-        crate::sys::audio::without_stream_name(&mut std::process::Command::new(&l.exe))
+        let started = crate::sys::audio::without_stream_name(&mut std::process::Command::new(&l.exe))
             .args(args)
             .arg(url)
-            .spawn()
-            .is_ok()
+            .spawn();
+        // V118-107 A running browser takes the link over and this process ends: collected, or it
+        // stays in the process list as the browser started last.
+        #[cfg(not(windows))]
+        if let Ok(mut child) = started {
+            let _ = std::thread::Builder::new().name("open-wait".into()).spawn(move || child.wait());
+            return true;
+        }
+        started.is_ok()
     };
     start(&l.args) || (!l.args.is_empty() && start(&[]))
 }

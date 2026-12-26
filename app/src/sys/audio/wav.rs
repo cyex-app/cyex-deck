@@ -7,6 +7,39 @@ use std::path::{Path, PathBuf};
 /// Players tried in order: PipeWire, PulseAudio, ALSA.
 pub const PLAYERS: [&str; 3] = ["pw-play", "paplay", "aplay"];
 
+/// V118-107 The player in use. One that starts but can't play (`pw-play` where PulseAudio has the
+/// speakers) is passed over for the next; once all failed, the next sound looks from the top.
+pub struct Players {
+    good: Option<&'static str>,
+    bad: Vec<&'static str>,
+}
+
+impl Players {
+    pub const fn new() -> Self {
+        Self { good: None, bad: Vec::new() }
+    }
+
+    /// The player to use: the one kept, else the first that `starts` and hasn't failed.
+    pub fn pick(&mut self, starts: impl Fn(&str) -> bool) -> Option<&'static str> {
+        if self.good.is_none() {
+            self.good = PLAYERS.into_iter().find(|p| !self.bad.contains(p) && starts(p));
+            if self.good.is_none() {
+                self.bad.clear();
+            }
+        }
+        self.good
+    }
+
+    pub fn failed(&mut self, player: &'static str) {
+        if self.good == Some(player) {
+            self.good = None;
+        }
+        if !self.bad.contains(&player) {
+            self.bad.push(player);
+        }
+    }
+}
+
 /// Interleaved f32 (-1..1) as a 16-bit PCM WAV; samples outside the range are clamped.
 pub fn encode(pcm: &[f32], rate: u32, channels: u16) -> Vec<u8> {
     let data = (pcm.len() * 2) as u32;
@@ -84,6 +117,20 @@ pub fn sound_dir(runtime: Option<&OsStr>, fallback: PathBuf) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v118_107_a_player_that_fails_makes_way_for_the_next() {
+        let mut p = Players::new();
+        let all = |_: &str| true;
+        assert_eq!(p.pick(all), Some("pw-play"));
+        p.failed("pw-play");
+        assert_eq!(p.pick(all), Some("paplay"));
+        assert_eq!(p.pick(|_| false), Some("paplay"), "kept once it's picked");
+        p.failed("paplay");
+        assert_eq!(p.pick(|p| p != "aplay"), None);
+        // The sound server was away: the next sound tries from the top again.
+        assert_eq!(p.pick(all), Some("pw-play"));
+    }
 
     #[test]
     fn header_and_length() {

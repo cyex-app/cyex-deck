@@ -197,7 +197,16 @@
     retrying = false;
     if (!video || kicked === video.currentSrc) return;
     kicked = video.currentSrc;
-    if (video.paused && !video.ended) void video.play().catch(() => {});
+    if (!video.paused || video.ended) return;
+    const file = kicked;
+    // V118-107 Refused: not the user's pause, so the next canplay (or another file) tries again.
+    // An AbortError is a pause or a new file that came in between.
+    video.play().catch((e: unknown) => {
+      const why = e instanceof Error ? e.name : 'unknown';
+      if (kicked !== file || !video?.paused || why === 'AbortError') return;
+      kicked = '';
+      void playerIpc.log(`clip: play refused: ${why}`).catch(() => {});
+    });
   }
   const name = (q: { height: number; frameRate: number }) => `${q.height}p${q.frameRate > 31 ? Math.round(q.frameRate) : ''}`;
 
