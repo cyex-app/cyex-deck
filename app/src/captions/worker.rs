@@ -9,7 +9,9 @@ use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufReader, BufWriter, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker, Translation};
@@ -61,8 +63,43 @@ pub fn backoff(n: usize) -> Duration {
     Duration::from_secs(1 << n.saturating_sub(1).min(4))
 }
 
+/// V119-05 A worker that hangs stops reading, and the write to it would wait for good: after this
+/// many looks at the same write it's ended, which counts as a crash. Looks, not time: the PC may
+/// have slept. A model that loads from a slow disk takes far less.
+const STUCK_LOOKS: u32 = 60;
+const LOOK: Duration = Duration::from_secs(1);
+
+type Shared = Arc<Mutex<Child>>;
+
+fn own(child: &Shared) -> MutexGuard<'_, Child> {
+    child.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// V119-05 Ends `child` once one write (`writes` is odd during it) took `looks` looks. Ends itself
+/// with the worker's `Running`.
+fn guard(child: &Shared, writes: &Arc<AtomicU64>, look: Duration, looks: u32) -> std::io::Result<()> {
+    let (child, writes) = (Arc::downgrade(child), Arc::clone(writes));
+    let run = move || {
+        let (mut last, mut same) = (0, 0);
+        loop {
+            std::thread::sleep(look);
+            let Some(child) = child.upgrade() else { return };
+            let now = writes.load(Ordering::Relaxed);
+            same = if now % 2 == 1 && now == last { same + 1 } else { 0 };
+            last = now;
+            if same >= looks {
+                let _ = own(&child).kill();
+                return;
+            }
+        }
+    };
+    std::thread::Builder::new().name("captions-guard".into()).spawn(run).map(|_| ())
+}
+
 struct Running {
-    child: Child,
+    child: Shared,
+    /// V119-05 Counted up before and after every write.
+    writes: Arc<AtomicU64>,
     stdin: BufWriter<ChildStdin>,
     /// Sessions the worker has open: the pack it was opened with, and whether translated.
     open: BTreeMap<u32, (&'static str, bool)>,
@@ -75,29 +112,37 @@ impl Running {
             return;
         }
         buf.clear();
-        if m.encode(buf).is_err() || self.stdin.write_all(buf).is_err() {
+        if m.encode(buf).is_err() {
             self.broken = true;
+            return;
         }
+        self.writes.fetch_add(1, Ordering::Relaxed);
+        self.broken = self.stdin.write_all(buf).is_err();
+        self.writes.fetch_add(1, Ordering::Relaxed);
     }
 
     fn flush(&mut self) {
-        if !self.broken && self.stdin.flush().is_err() {
-            self.broken = true;
+        if self.broken {
+            return;
         }
+        self.writes.fetch_add(1, Ordering::Relaxed);
+        self.broken = self.stdin.flush().is_err();
+        self.writes.fetch_add(1, Ordering::Relaxed);
     }
 
-    fn end(mut self) {
+    fn end(self) {
         // Closing stdin makes it exit at once; kill in case it hangs.
         drop(self.stdin);
         let deadline = Instant::now() + Duration::from_secs(2);
         while Instant::now() < deadline {
-            if matches!(self.child.try_wait(), Ok(Some(_))) {
+            if matches!(own(&self.child).try_wait(), Ok(Some(_))) {
                 return;
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        let mut child = own(&self.child);
+        let _ = child.kill();
+        let _ = child.wait();
     }
 }
 
@@ -131,7 +176,10 @@ fn spawn(tx: &SyncSender<Msg>) -> Option<Running> {
         let _ = child.wait();
         return None;
     }
-    Some(Running { child, stdin: BufWriter::new(stdin), open: BTreeMap::new(), broken: false })
+    let (child, writes) = (Arc::new(Mutex::new(child)), Arc::default());
+    // Without the guard the worker still works, as before.
+    let _ = guard(&child, &writes, LOOK, STUCK_LOOKS);
+    Some(Running { child, writes, stdin: BufWriter::new(stdin), open: BTreeMap::new(), broken: false })
 }
 
 /// Replies from the worker, until its stdout ends. Never blocks on the manager. Anything
@@ -215,7 +263,7 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
 
         // A worker that exited or stopped reading counts as a crash.
         if let Some(r) = run.as_mut()
-            && (r.broken || !matches!(r.child.try_wait(), Ok(None)))
+            && (r.broken || !matches!(own(&r.child).try_wait(), Ok(None)))
         {
             let r = run.take().expect("checked");
             let sessions: Vec<u32> = r.open.keys().copied().collect();
@@ -384,6 +432,40 @@ mod tests {
         const { assert!(QUEUE * 2_400 * 2 < 1 << 20) };
         drop(rx);
         assert!(!offer(&tx, frame()), "manager gone: dropped");
+    }
+
+    /// A process that never reads its stdin, like a hung worker.
+    fn deaf() -> Running {
+        let mut cmd = if cfg!(windows) { Command::new("ping") } else { Command::new("sleep") };
+        if cfg!(windows) { cmd.args(["-n", "60", "127.0.0.1"]) } else { cmd.arg("60") };
+        let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("starts");
+        let stdin = BufWriter::new(child.stdin.take().expect("piped"));
+        Running { child: Arc::new(Mutex::new(child)), writes: Arc::default(), stdin, open: BTreeMap::new(), broken: false }
+    }
+
+    #[test]
+    fn v119_05_a_worker_that_stops_reading_is_ended() {
+        let mut r = deaf();
+        guard(&r.child, &r.writes, Duration::from_millis(20), 10).expect("starts");
+        let sound = ToWorker::Audio { session: SessionId(1), generation: Generation(1), media_time: 0.0, samples: vec![0; 2_400] };
+        let (t, mut buf) = (Instant::now(), Vec::new());
+        // The pipe takes the first ones; then a write waits until the guard ends the process.
+        while !r.broken && t.elapsed() < Duration::from_secs(20) {
+            r.write(&sound, &mut buf);
+        }
+        assert!(r.broken, "the write came back with an error");
+        assert!(t.elapsed() < Duration::from_secs(20), "and in time");
+        r.end();
+    }
+
+    #[test]
+    fn v119_05_a_worker_with_nothing_to_read_stays() {
+        let r = deaf();
+        guard(&r.child, &r.writes, Duration::from_millis(5), 3).expect("starts");
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(matches!(own(&r.child).try_wait(), Ok(None)), "still runs");
+        let _ = own(&r.child).kill();
+        r.end();
     }
 
     #[test]
