@@ -127,7 +127,9 @@ export const TAB_DEF: MenuDef<TabCtx> = {
     item('stats'),
     item('discord'),
     SEP,
-    group('view', 'View', [item('hideChat'), item('hideStream'), item('panels'), item('reset'), item('look')], 'layout'),
+    // V119-15 No Chat look here (still an entry of Settings › Menus). In multi-view only Move panels is
+    // left, which then stands in View's place by itself.
+    group('view', 'View', [item('hideChat'), item('hideStream'), item('panels'), item('reset')], 'layout'),
     item('group'),
     item('pin'),
     item('colour'),
