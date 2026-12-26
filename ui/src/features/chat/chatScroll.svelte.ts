@@ -136,6 +136,8 @@ export class ChatScroll<T extends Item = Item> {
   #top = 0;
   /** Where the mouse last was, to tell a real move from one Chromium sends after a scroll. */
   #at: string | undefined;
+  /** V118-109 The mouse was over the list when the window was hidden. */
+  #wasOver = false;
   /** What `#settle` last saw, to act on changes only. */
   #seen = { following: true, paused: false, from: null as From };
 
@@ -245,6 +247,9 @@ export class ChatScroll<T extends Item = Item> {
       const at = `${x},${y}`;
       if (at === this.#at) return;
       this.#at = at;
+      // V118-109 The first move after the window was hidden: the browser never saw it leave.
+      if (this.#wasOver) this.#hovering = true;
+      this.#wasOver = false;
     }
     this.#still = false;
     this.#clock.clearTimeout(this.#stillTimer);
@@ -259,8 +264,19 @@ export class ChatScroll<T extends Item = Item> {
 
   exit(): void {
     this.#hovering = false;
+    this.#wasOver = false;
     this.#at = undefined;
     this.#still = false;
+    this.#clock.clearTimeout(this.#stillTimer);
+    this.#settle();
+  }
+
+  /** V118-109 The window is minimized or in the tray: a mouse over the list doesn't count, or chat
+   *  would stay paused and draw every line up to CAP. Shown again, it counts once it moves. */
+  hidden(): void {
+    this.#wasOver ||= this.#hovering;
+    this.#hovering = false;
+    this.#keyHeld = false;
     this.#clock.clearTimeout(this.#stillTimer);
     this.#settle();
   }

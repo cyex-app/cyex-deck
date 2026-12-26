@@ -161,8 +161,8 @@
   onMount(() => {
     let frame = 0;
     const stop = onShown((hidden) => {
-      if (hidden) return;
       cancelAnimationFrame(frame);
+      if (hidden) return scroll.hidden();
       frame = requestAnimationFrame(() => scroll.shown());
     });
     return () => {

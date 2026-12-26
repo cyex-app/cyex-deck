@@ -177,9 +177,11 @@ pub fn launch_for(p: &Proc, exe_link: Option<&Path>, installed: &[Entry], exists
     let name = normalize(&p.exe);
     let profile = profile_args(family(&name), &p.argv);
     let own = exe_link.filter(|l| !l.starts_with("/app") && !l.starts_with("/snap") && exists(l)).map(Path::to_path_buf);
+    // A snap's program may be called otherwise than its entry (Chromium's is `chrome`).
+    let snap = exe_link.and_then(|l| l.strip_prefix("/snap").ok()?.iter().next()).map(|n| normalize(&n.to_string_lossy()));
     let (exe, mut args) = match own {
         Some(path) => (path, Vec::new()),
-        None => match installed.iter().find(|e| e.stem == name) {
+        None => match installed.iter().find(|e| e.stem == name || Some(&e.stem) == snap.as_ref()) {
             Some(e) => (PathBuf::from(&e.exec[0]), e.exec[1..].to_vec()),
             None => (PathBuf::from(&p.exe), Vec::new()),
         },
@@ -324,6 +326,11 @@ mod tests {
         let l = launch_for(&p(1, "firefox", &[exe, "-P", "x"], 1), Some(Path::new(exe)), &[entry], |_| true);
         assert_eq!(l.exe, PathBuf::from("env"));
         assert_eq!(l.args[1..], s(&["/snap/bin/firefox", "-P", "x"]));
+
+        let entry = parse_desktop("[Desktop Entry]\nName=Chromium\nExec=/snap/bin/chromium %U\nCategories=WebBrowser;\n").unwrap();
+        let exe = "/snap/chromium/3012/usr/lib/chromium-browser/chrome";
+        let l = launch_for(&p(1, "chrome", &[exe], 1), Some(Path::new(exe)), &[entry], |_| true);
+        assert_eq!(l.exe, PathBuf::from("/snap/bin/chromium"));
     }
 
     #[test]

@@ -37,6 +37,10 @@ impl Players {
         if !self.bad.contains(&player) {
             self.bad.push(player);
         }
+        // All of them: the sound server is away, not the players.
+        if self.bad.len() == PLAYERS.len() {
+            self.bad.clear();
+        }
     }
 }
 
@@ -130,6 +134,11 @@ mod tests {
         assert_eq!(p.pick(|p| p != "aplay"), None);
         // The sound server was away: the next sound tries from the top again.
         assert_eq!(p.pick(all), Some("pw-play"));
+        for name in PLAYERS {
+            assert_eq!(p.pick(all), Some(name));
+            p.failed(name);
+        }
+        assert_eq!(p.pick(all), Some("pw-play"), "the very next sound plays");
     }
 
     #[test]

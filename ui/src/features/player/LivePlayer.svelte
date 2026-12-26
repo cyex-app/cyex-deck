@@ -196,7 +196,7 @@
         ro.disconnect();
         // A start still on its way must not attach to this engine, or leave its session open.
         starts.cancel();
-        was = { key, choice: e.choice, paused: e.leftPaused };
+        if (e.started) was = { key, choice: e.choice, paused: e.leftPaused };
         e.destroy();
       };
     });

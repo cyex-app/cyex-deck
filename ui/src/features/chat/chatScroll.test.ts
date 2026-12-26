@@ -258,6 +258,30 @@ test('pause on hover until the mouse rests, and the pill', () => {
   assert.equal(s.paused, false);
 });
 
+test('V118-109 a window hidden with the mouse over chat: no pause until the mouse moves again', () => {
+  const { s, clock, add } = setup(400);
+  s.landed();
+  s.enter(640, 300);
+  assert.equal(s.paused, true);
+  s.hidden();
+  assert.equal(s.paused, false);
+  assert.equal(s.sticks, true);
+  add(900);
+  clock.advance(2000);
+  assert.equal(s.drawn.length, WINDOW, 'only the window is drawn while hidden');
+  // Shown: the browser repeats the move where the mouse was.
+  s.move(640, 300);
+  assert.equal(s.paused, false);
+  s.move(641, 300);
+  assert.equal(s.paused, true);
+  s.exit();
+  assert.equal(s.paused, false);
+  // Never over it: a move elsewhere doesn't pause.
+  s.hidden();
+  s.move(5, 5);
+  assert.equal(s.paused, false);
+});
+
 test('hover does not pause when the setting is off', () => {
   const { s } = setup(400, { pauseOnHover: false, pauseStillTenths: 0 });
   s.enter();

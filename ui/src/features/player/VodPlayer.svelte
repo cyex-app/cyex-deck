@@ -132,7 +132,6 @@
     const from = startOf(seen, id, at);
     const key = `${id} ${account}`;
     const old = again(was, key);
-    e.landPaused = !!old?.paused;
     void (async () => {
       try {
         const [s, last, meta] = await Promise.all([
@@ -166,7 +165,8 @@
       starts.cancel();
       save();
       gone = true;
-      was = { key, choice: e.choice, paused: e.leftPaused };
+      // Not from an engine that never started: it knows nothing of the choice yet.
+      if (e.started) was = { key, choice: e.choice, paused: e.leftPaused };
       e.destroy();
     };
   });

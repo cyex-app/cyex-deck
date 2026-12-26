@@ -353,6 +353,7 @@ export class Engine {
     if (this.gone) return;
     const swap = !!this.hls;
     this.st = begin(this.st, swap, dvr);
+    this.started = true;
     if (this.landPaused) {
       this.st = { ...this.st, pendingPause: true };
       this.leftPaused = true;
@@ -394,6 +395,8 @@ export class Engine {
   /** V118-105 The user paused it and it hasn't played since. Not read from the video or the state:
    *  the reload when the sound comes back leaves both looking like a start on its way. */
   leftPaused = false;
+  /** V118-105 `start` ran: `choice` and `leftPaused` say something. */
+  started = false;
 
   /** V1061-03 Q14 a One source swaps for the other: no spinner unless it takes long. */
   get swapping(): boolean {
@@ -432,6 +435,9 @@ export class Engine {
     // Played again mid-jump after a pause: the jump plays when it lands.
     if (r.step === 'wait') return;
     if (r.step === 'direct') {
+      // V118-105 Play pressed while it was still to land paused.
+      this.landPaused = false;
+      this.st = { ...this.st, pendingPause: false };
       void this.playNow();
       return;
     }

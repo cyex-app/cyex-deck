@@ -11,11 +11,12 @@ test('V118-105 a player starting over keeps its pause and quality, another chann
   assert.equal(again(null, 'a null'), null);
 });
 
-test('V118-105 both players hand it over before the engine goes', () => {
+test('V118-105 both players hand it over before the engine goes, once it had started', () => {
   for (const f of ['LivePlayer', 'VodPlayer']) {
     const src = readFileSync(new URL(`./${f}.svelte`, import.meta.url), 'utf8');
-    assert.match(src, /was = \{ key, choice: e\.choice, paused: e\.leftPaused \};\s+e\.destroy\(\);/, f);
+    assert.match(src, /if \(e\.started\) was = \{ key, choice: e\.choice, paused: e\.leftPaused \};\s+e\.destroy\(\);/, f);
     assert.match(src, /old\?\.choice \?\? settings\.v\.player\.quality/, f);
-    assert.match(src, /e\.landPaused = [^\n]*old\?\.paused/, f);
+    // A recording lands playing: only a live player's Play knows how to start one that landed paused.
+    assert.equal(/e\.landPaused = [^\n]*old\?\.paused/.test(src), f === 'LivePlayer', f);
   }
 });

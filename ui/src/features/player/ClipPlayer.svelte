@@ -299,7 +299,10 @@
         {src}
         autoplay
         playsinline
-        onplay={() => (playing = true)}
+        onplay={() => {
+          playing = true;
+          if (video) kicked = video.currentSrc;
+        }}
         onpause={() => (playing = false)}
         {onloadedmetadata}
         {oncanplay}
