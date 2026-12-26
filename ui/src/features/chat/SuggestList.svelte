@@ -90,7 +90,8 @@
     max-height: 274px;
     overflow-y: auto;
     padding: 4px;
-    background: var(--elevated);
+    background: var(--menu-bg);
+    backdrop-filter: var(--menu-blur);
     border: 1px solid var(--border-strong);
     border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);

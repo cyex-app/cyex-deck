@@ -213,6 +213,13 @@ export const APP: Entry[] = [
     keywords: ['rounded', 'round', 'sharp', 'square', 'corners', 'radius', 'edges', 'shape', 'style'],
   },
   {
+    id: 'appearance.glass',
+    page: 'appearance',
+    label: 'Glass menus',
+    description: 'A little of what’s behind a menu shows through, blurred.',
+    keywords: ['transparent', 'transparency', 'blur', 'see through', 'translucent', 'acrylic', 'frosted', 'dropdown', 'popup'],
+  },
+  {
     id: 'appearance.zoom',
     page: 'appearance',
     label: 'Zoom',

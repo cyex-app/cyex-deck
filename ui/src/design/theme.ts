@@ -101,6 +101,8 @@ function write(look: ThemeLook): void {
   const overlay = root.classList.contains('overlay');
   root.dataset.corners = look.corners ?? 'sharp';
   corners.rounded = look.corners === 'rounded';
+  // V119-12 An older cache without it: solid until the settings are here.
+  root.dataset.glass = look.glass ? 'on' : 'off';
   root.dataset.theme = overlay ? 'dark' : look.theme;
   for (const key of customKeys) root.style.removeProperty(`--${key}`);
   customKeys = [];

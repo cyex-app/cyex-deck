@@ -462,6 +462,30 @@ h2 {
   }
 }
 
+/* V119-12 The ground of menus, dropdowns and popovers. Glass keeps 90 %, so muted text still has
+   4.5 : 1 over a white picture (dark) or a black one (light). Set per theme scope, as each has its
+   own --elevated. */
+:root,
+.theme-dark,
+.theme-light {
+  --menu-bg: var(--elevated);
+  --menu-blur: none;
+}
+:root[data-glass='on'],
+:root[data-glass='on'] .theme-dark,
+:root[data-glass='on'] .theme-light {
+  --menu-bg: color-mix(in srgb, var(--elevated) 90%, transparent);
+  --menu-blur: blur(14px) saturate(1.2);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-glass='on'],
+  :root[data-glass='on'] .theme-dark,
+  :root[data-glass='on'] .theme-light {
+    --menu-bg: var(--elevated);
+    --menu-blur: none;
+  }
+}
+
 /* Forced colours (Windows contrast themes): the browser swaps every colour for the system
    palette. Tokens map to it so borders and focus stay; picks use Highlight; a swatch that has
    to show its own colour opts out (forced-color-adjust: none). */

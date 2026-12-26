@@ -159,10 +159,20 @@
     flex-direction: column;
     min-width: 220px;
     padding: 4px;
-    background: var(--elevated);
     border: 1px solid var(--border-strong);
     border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
+  }
+  /* V119-12 The ground is a layer of its own: a blur on the box itself would make it the frame of the
+     dropdowns inside (position: fixed), and they'd open in the wrong place. */
+  .popover::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--menu-bg);
+    backdrop-filter: var(--menu-blur);
+    border-radius: inherit;
   }
   .flush {
     padding: 0;

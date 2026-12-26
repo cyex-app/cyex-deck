@@ -8,7 +8,7 @@ import type { WallpaperLook } from "./WallpaperLook";
 /**
  * Everything a window needs to paint the theme.
  */
-export type ThemeLook = { corners: Corners, theme: Theme, 
+export type ThemeLook = { corners: Corners, glass: boolean, theme: Theme, 
 /**
  * Set for built-in and custom themes; plain dark and light use `tokens.css` as is.
  */

@@ -1632,3 +1632,18 @@ fn corners_preserve_old_files_and_reset_to_the_install_default() {
     store.patch(p, &json!({"corners": "sharp"})).unwrap();
     assert_eq!(store.reset(p)["corners"], "rounded");
 }
+
+/// V119-12 On for older files too, except on Linux; the user's choice is kept.
+#[test]
+fn v119_12_glass_menus_are_on_unless_linux_and_can_be_turned_off() {
+    let tmp = TempDir::new("store-glass");
+    let clock = Arc::new(FakeClock::at(day(9)));
+    let (mut store, _) = open(tmp.path(), &clock);
+    let (p, on) = (Partition::Appearance, !cfg!(target_os = "linux"));
+    assert_eq!(serde_json::from_str::<Appearance>("{}").unwrap().glass, on);
+    assert_eq!(store.read::<Appearance>(p).glass, on);
+    store.patch(p, &json!({"glass": !on})).unwrap();
+    assert_eq!(store.read::<Appearance>(p).glass, !on);
+    store.patch(p, &json!({"glass": null})).unwrap();
+    assert_eq!(store.read::<Appearance>(p).glass, on);
+}

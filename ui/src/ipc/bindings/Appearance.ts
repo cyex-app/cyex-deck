@@ -9,6 +9,10 @@ import type { Theme } from "./Theme";
 
 export type Appearance = { corners: Corners, 
 /**
+ * V119-12 Menus and dropdowns let a little of what's behind them through, blurred.
+ */
+glass: boolean, 
+/**
  * 3.3
  */
 theme: Theme, 
