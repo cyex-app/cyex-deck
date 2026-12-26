@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use cyex_chat::model::{ChatMessage, Flag, Gone, RoomEvent};
+use cyex_chat::model::{ChatMessage, Flag, Gone, ModRole, RoomEvent};
+use cyex_chat::rules::Rules;
+use cyex_chat::rules::when::Ctx;
 use cyex_chat::tokenize::retokenize as retokenize_body;
 use cyex_emotes::RoomEmotes;
 use serde::Serialize;
@@ -123,6 +125,26 @@ impl Feed {
             }
         }
         self.pending.len() > before
+    }
+
+    /// V119-10 Lines of people `rules` hide go (their keys are returned); a quote of one is hushed, or
+    /// comes back once they show again, and goes out as an update of its line.
+    fn drop_hidden(&mut self, rules: &Rules, role: impl Fn(&str) -> Option<ModRole>) -> Vec<String> {
+        let hidden = |l: &FeedLine| {
+            l.message.sender_id().is_some_and(|id| rules.hides_person(id, &l.channel, || role(&l.channel)))
+        };
+        let keys: Vec<String> = self.lines.iter().filter(|l| hidden(l)).map(line_key).collect();
+        let gone = if keys.is_empty() { keys } else { self.take_out(&keys) };
+        for line in self.lines.iter_mut().filter(|l| l.message.reply.is_some()) {
+            let ctx = Ctx { channel: &line.channel, role: role(&line.channel), ..Ctx::default() };
+            let mut m = rules.unhush_quote(&line.message, &ctx).unwrap_or_else(|| (*line.message).clone());
+            rules.hush_quote(&mut m, &ctx);
+            if m.reply != line.message.reply {
+                line.message = Arc::new(m);
+                self.pending.push(FeedEvent::Update { line: line.clone() });
+            }
+        }
+        gone
     }
 
     /// The news since the last batch, if any.
@@ -317,6 +339,33 @@ pub fn remove(app: &AppHandle, name: &str, keys: &[String]) {
     soon(app, &feeds);
 }
 
+/// V119-10 Someone was hidden or blocked: their lines leave Mentions and the other feeds, and quotes
+/// of them are hushed, as in the chats.
+pub fn drop_hidden(app: &AppHandle, rules: &Rules) {
+    let Some(feeds) = app.try_state::<Feeds>() else { return };
+    let logins: HashSet<String> = {
+        let map = feeds.feeds.lock().unwrap_or_else(|p| p.into_inner());
+        map.values().flat_map(|f| &f.lines).map(|l| l.channel.clone()).collect()
+    };
+    // Read before the feeds' lock is taken again: this takes the roles' own.
+    let roles: HashMap<String, Option<ModRole>> =
+        logins.into_iter().map(|l| (l.clone(), super::roles::best(app, &l))).collect();
+    let alive = |w: &str| app.get_webview_window(w).is_some();
+    let mut any = false;
+    for feed in feeds.feeds.lock().unwrap_or_else(|p| p.into_inner()).values_mut() {
+        let gone = feed.drop_hidden(rules, |c| roles.get(c).copied().flatten());
+        any |= !gone.is_empty() || !feed.pending.is_empty();
+        if !gone.is_empty() {
+            // Queued lines go first, as in `remove`.
+            send_pending(feed, &alive);
+            send(feed, vec![FeedEvent::Remove { keys: gone }], &alive);
+        }
+    }
+    if any {
+        soon(app, &feeds);
+    }
+}
+
 /// V117-04 Whether a window shows feed `name` now (a pop-out or a tab's view).
 pub fn viewed(app: &AppHandle, name: &str) -> bool {
     app.try_state::<Feeds>().is_some_and(|f| {
@@ -469,6 +518,50 @@ mod tests {
         let n = feed.take_news("f").unwrap();
         assert_eq!((n.added.len(), n.removed.len()), (LINES, 0), "the oldest left before it was told");
         assert_eq!(n.added[0], "c/x1");
+    }
+
+    /// V119-10 Hiding someone takes what they said out of the feed and out of the count; in one chat
+    /// only there. A reply to them stays, without their words.
+    #[test]
+    fn v119_10_hiding_someone_empties_the_feed_of_them() {
+        use cyex_settings::schema::{HiddenUser, Highlights};
+        let hide = |channel: &str| {
+            let hidden_users = vec![HiddenUser { id: "7".into(), login: "a".into(), channel: channel.into() }];
+            Rules::new(&Highlights { hidden_users, ..Highlights::default() })
+        };
+        let full = || {
+            let mut feed = Feed::default();
+            feed.add(said("m1", "7", "hi", 1));
+            let mut answer = said("m2", "8", "no", 2);
+            Arc::make_mut(&mut answer.message).reply = Some(Box::new(cyex_chat::model::Reply {
+                parent_id: "m1".into(),
+                parent_login: "a".into(),
+                parent_user: "7".into(),
+                parent_display: "A".into(),
+                parent_body: "hi".into(),
+                parent_was: None,
+                thread_id: "m1".into(),
+            }));
+            feed.add(answer);
+            feed.take_news("f");
+            feed.pending.clear();
+            feed
+        };
+        let mut feed = full();
+        assert!(feed.drop_hidden(&hide("other"), |_| None).is_empty() && feed.pending.is_empty(), "hidden elsewhere");
+        assert_eq!(feed.drop_hidden(&hide("c"), |_| None), ["c/m1"]);
+        assert_eq!(feed.take_news("f").unwrap().removed, ["c/m1"]);
+        assert_eq!(feed.pending.len(), 1);
+        assert_eq!(feed.lines[0].message.reply.as_ref().unwrap().parent_body, "Message hidden");
+        assert!(feed.drop_hidden(&hide("c"), |_| None).is_empty() && feed.pending.len() == 1, "told once");
+        assert!(feed.drop_hidden(&hide("other"), |_| None).is_empty());
+        assert_eq!(feed.lines[0].message.reply.as_ref().unwrap().parent_body, "hi", "shown again: the quote is back");
+        // Blocked on Twitch, but shown where we moderate.
+        let show = cyex_settings::schema::Blocked { enabled: true, show: cyex_settings::schema::BlockedShow::Moderator };
+        let mut rules = Rules::new(&Highlights { blocked: show, ..Highlights::default() });
+        rules.set_blocked(HashSet::from(["7".to_owned()]));
+        assert!(full().drop_hidden(&rules, |_| Some(ModRole::Moderator)).is_empty());
+        assert_eq!(full().drop_hidden(&rules, |_| None), ["c/m1"]);
     }
 
     // V116-11 One message from two sources (an open chat, the firehose) is one line and one count.

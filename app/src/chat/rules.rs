@@ -112,6 +112,9 @@ pub fn rebuild(app: &AppHandle) {
             }
         }
     }
+    if !old.same_people(&rules) {
+        drop_hidden(app, &rules);
+    }
 }
 
 /// V110-C59 Live state and category for rule conditions, after each live check.
@@ -153,7 +156,6 @@ pub fn load_blocked(app: AppHandle) {
             *now = merged(read, &before, &now);
         }
         changed(&app);
-        drop_blocked(&app);
     });
 }
 
@@ -178,21 +180,22 @@ fn merged(read: Vec<(String, Option<HashSet<String>>)>, before: &Lists, now: &Li
         .collect()
 }
 
-/// V118-79 Chats that loaded their history before the lists came: blocked people's lines go,
-/// from closed (parked) chats too.
-fn drop_blocked(app: &AppHandle) {
-    let rules = current(app);
-    let Some(chat) = app.try_state::<Chat>() else { return };
-    let mut inner = chat.lock();
-    for entry in inner.rooms.values_mut() {
-        let gone = entry.room.drop_blocked(&rules);
-        if !gone.is_empty() {
-            super::queue(entry, gone, &chat.wake);
+/// V118-79, V119-10 Who is hidden or blocked changed (by hand, or the lists came after the history):
+/// their lines go from every chat, closed (parked) ones too, and from the feeds.
+fn drop_hidden(app: &AppHandle, rules: &Rules) {
+    if let Some(chat) = app.try_state::<Chat>() {
+        let mut inner = chat.lock();
+        for entry in inner.rooms.values_mut() {
+            let gone = entry.room.drop_hidden(rules);
+            if !gone.is_empty() {
+                super::queue(entry, gone, &chat.wake);
+            }
+        }
+        for room in inner.parked.rooms_mut() {
+            room.drop_hidden(rules);
         }
     }
-    for room in inner.parked.rooms_mut() {
-        room.drop_blocked(&rules);
-    }
+    super::feeds::drop_hidden(app, rules);
 }
 
 /// V118-32 The list Settings just read, for the rules too (blocked on twitch.tv meanwhile).

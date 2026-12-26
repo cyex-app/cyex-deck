@@ -258,6 +258,14 @@ impl Rules {
         self.hidden_users == other.hidden_users
     }
 
+    /// V119-10 The same people are hidden in the same places: nothing shown has to go.
+    pub fn same_people(&self, other: &Self) -> bool {
+        self.hidden_users == other.hidden_users
+            && self.hidden_here == other.hidden_here
+            && self.blocked == other.blocked
+            && self.blocked_ids == other.blocked_ids
+    }
+
     /// V118-31 `id` is hidden for you in every chat.
     pub fn hides_everywhere(&self, id: &str) -> bool {
         self.hidden_users.contains(id)

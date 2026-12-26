@@ -36,20 +36,17 @@ impl Room {
             .collect()
     }
 
-    /// V118-79 A block list arrived after the history did: history lines of blocked people go,
-    /// and quotes of them are hushed. Live lines stay. Nothing to hide: no events.
-    pub fn drop_blocked(&mut self, rules: &Rules) -> Vec<RoomEvent> {
+    /// V118-79, V119-10 Someone was hidden or blocked, or the block list came after the history: all
+    /// their lines go, as if the rules had been there first, and quotes of them are hushed. Nothing
+    /// to hide: no events.
+    pub fn drop_hidden(&mut self, rules: &Rules) -> Vec<RoomEvent> {
         let changes: Vec<(usize, Option<ChatMessage>)> = self
             .buffer
             .iter()
             .enumerate()
-            .filter(|(_, m)| m.has(Flag::History))
             .filter_map(|(i, m)| {
                 let ctx = self.ctx(m, None);
-                let blocked = m.sender.as_ref().is_some_and(|s| {
-                    !rules.hides_user(&s.id, ctx.channel) && rules.hides_person(&s.id, ctx.channel, || ctx.role)
-                });
-                if blocked {
+                if m.sender.as_ref().is_some_and(|s| rules.hides_person(&s.id, ctx.channel, || ctx.role)) {
                     return Some((i, None));
                 }
                 let mut quiet = (**m).clone();

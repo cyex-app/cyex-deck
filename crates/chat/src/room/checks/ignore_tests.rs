@@ -239,7 +239,7 @@ fn v118_s2_a_quote_comes_back_with_the_person() {
 }
 
 // V118-79 The block list came after the history: what a blocked person said there goes, a quote of
-// them is hushed. Live lines and a chat without blocked people stay as they are.
+// them is hushed. V119-10 Live lines go too; a chat without blocked people stays as it is.
 #[test]
 fn v118_79_a_late_block_list_takes_their_history() {
     let line = |id: &str, user: &str, tags: &str| format!("@id={id};user-id={user};tmi-sent-ts=1000{tags} :u{user}!u@x PRIVMSG #chan :hi");
@@ -247,9 +247,9 @@ fn v118_79_a_late_block_list_takes_their_history() {
     let mut r = Room::new("chan", None);
     r.history(&[line("h7", "7", ""), line("h8", "8", quoting), line("h9", "9", "")], 1_000, &NoEmotes);
     say(&mut r, &line("m7", "7", ""));
-    assert!(r.drop_blocked(&Rules::default()).is_empty(), "nobody blocked: nothing to redraw");
+    assert!(r.drop_hidden(&Rules::default()).is_empty(), "nobody blocked: nothing to redraw");
     let got: Vec<String> = r
-        .drop_blocked(&blocks_seven(BlockedShow::Never, true))
+        .drop_hidden(&blocks_seven(BlockedShow::Never, true))
         .into_iter()
         .map(|e| match e {
             RoomEvent::Remove { id } => format!("gone {id}"),
@@ -257,8 +257,16 @@ fn v118_79_a_late_block_list_takes_their_history() {
             e => panic!("{e:?}"),
         })
         .collect();
-    assert_eq!(got, ["gone h7", "h8 Message hidden"]);
+    assert_eq!(got, ["gone h7", "h8 Message hidden", "gone m7"]);
     let ids: Vec<&str> = r.buffer.iter().map(|m| m.id.as_str()).collect();
-    assert_eq!(ids, ["h8", "h9", "m7"], "a line read live stays");
-    assert!(r.drop_blocked(&blocks_seven(BlockedShow::Never, true)).is_empty(), "told once");
+    assert_eq!(ids, ["h8", "h9"]);
+    assert!(r.drop_hidden(&blocks_seven(BlockedShow::Never, true)).is_empty(), "told once");
+    // V119-10 Hidden by hand: here, and not when it was for another chat.
+    let hide = |channel: &str| {
+        let hidden_users = vec![HiddenUser { id: "9".into(), login: "u9".into(), channel: channel.into() }];
+        Rules::new(&Highlights { hidden_users, ..Highlights::default() })
+    };
+    assert!(r.drop_hidden(&hide("other")).is_empty());
+    assert_eq!(r.drop_hidden(&hide("chan")).len(), 1);
+    assert!(hide("chan").same_people(&hide("chan")) && !hide("chan").same_people(&hide("")));
 }
