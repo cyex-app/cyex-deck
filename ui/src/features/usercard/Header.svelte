@@ -268,12 +268,12 @@
   /* At the picture's corner, also with the reveal line under it. */
   .which {
     position: absolute;
-    top: 47px;
+    top: 46px;
     right: -6px;
     display: grid;
     place-items: center;
-    width: 19px;
-    height: 17px;
+    width: 18px;
+    height: 18px;
     padding: 0;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
