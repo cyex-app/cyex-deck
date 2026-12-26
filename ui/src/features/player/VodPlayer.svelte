@@ -2,7 +2,7 @@
      tells its tile where it is so the chat can replay (P8). V107-Mv Small in a corner while
      the channel's About or Clips shows, paused while a clip plays. -->
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
 
   import ConfirmCallout from '../../components/ConfirmCallout.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -120,55 +120,60 @@
 
   $effect(() => {
     if (!video) return;
-    gone = false;
-    const e = new Engine(video, false, false);
-    engine = e;
-    info = null;
-    chapters = [];
-    muted = [];
-    if (session) void playerIpc.close(session.id);
-    session = null;
-    const current = starts.begin();
-    const from = startOf(seen, id, at);
-    const key = `${id} ${account}`;
-    const old = again(was, key);
-    void (async () => {
-      try {
-        const [s, last, meta] = await Promise.all([
-          playerIpc.vod(id, account),
-          from !== null ? Promise.resolve(from) : playerIpc.position(id).catch(() => null),
-          playerIpc.video(id).catch(() => null),
-        ]);
-        // Another video, or this one closed, while the session was made.
-        if (!current()) return void playerIpc.close(s.id);
-        session = s;
-        info = meta;
-        // V114-25 V117-06 After the video starts loading; a failure just leaves the bar plain.
-        void playerIpc
-          .marks(id)
-          .then((m) => {
-            if (!current()) return;
-            chapters = m.chapters;
-            muted = m.muted;
-          })
-          .catch(() => {});
-        // v1.07 No saved spot: the start. -1 put a VOD still recording at its live end.
-        await e.start(s, old?.choice ?? settings.v.player.quality, last ?? 0);
-      } catch {
-        if (current()) e.failure = 'media';
-      }
-    })();
-    const ro = new ResizeObserver(([entry]) => e.fit(entry.contentRect.height * devicePixelRatio));
-    ro.observe(video);
-    return () => {
-      ro.disconnect();
-      starts.cancel();
-      save();
-      gone = true;
-      // Not from an engine that never started: it knows nothing of the choice yet.
-      if (e.started) was = { key, choice: e.choice, paused: e.leftPaused };
-      e.destroy();
-    };
+    const [v, vod, from0, who] = [video, id, at, account];
+    // V119-04 Only these four start it again. On Linux the engine also reads and marks the sound
+    // gate on its way, which opened every recording twice.
+    return untrack(() => {
+      gone = false;
+      const e = new Engine(v, false, false);
+      engine = e;
+      info = null;
+      chapters = [];
+      muted = [];
+      if (session) void playerIpc.close(session.id);
+      session = null;
+      const current = starts.begin();
+      const from = startOf(seen, vod, from0);
+      const key = `${vod} ${who}`;
+      const old = again(was, key);
+      void (async () => {
+        try {
+          const [s, last, meta] = await Promise.all([
+            playerIpc.vod(vod, who),
+            from !== null ? Promise.resolve(from) : playerIpc.position(vod).catch(() => null),
+            playerIpc.video(vod).catch(() => null),
+          ]);
+          // Another video, or this one closed, while the session was made.
+          if (!current()) return void playerIpc.close(s.id);
+          session = s;
+          info = meta;
+          // V114-25 V117-06 After the video starts loading; a failure just leaves the bar plain.
+          void playerIpc
+            .marks(vod)
+            .then((m) => {
+              if (!current()) return;
+              chapters = m.chapters;
+              muted = m.muted;
+            })
+            .catch(() => {});
+          // v1.07 No saved spot: the start. -1 put a VOD still recording at its live end.
+          await e.start(s, old?.choice ?? settings.v.player.quality, last ?? 0);
+        } catch {
+          if (current()) e.failure = 'media';
+        }
+      })();
+      const ro = new ResizeObserver(([entry]) => e.fit(entry.contentRect.height * devicePixelRatio));
+      ro.observe(v);
+      return () => {
+        ro.disconnect();
+        starts.cancel();
+        save();
+        gone = true;
+        // Not from an engine that never started: it knows nothing of the choice yet.
+        if (e.started) was = { key, choice: e.choice, paused: e.leftPaused };
+        e.destroy();
+      };
+    });
   });
 
   $effect(() => {
