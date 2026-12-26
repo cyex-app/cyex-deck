@@ -141,7 +141,7 @@
       <Avatar src={picture} name={profile.displayName} size={60} />
     {/if}
     {#if pick.failed && profile.avatar}
-      <span class="which" aria-label="Twitch picture"><Icon name="twitch" size={11} /></span>
+      <span class="which" aria-label="Twitch picture"><Icon name="twitch" size={12} /></span>
     {:else if custom && profile.avatar}
       <!-- V102-12 The logo of the picture shown; a click shows the other one. -->
       <button
@@ -152,7 +152,7 @@
           revealed = '';
         }}
         use:tooltip={twitchPic ? `Show the ${customName} picture` : 'Show the Twitch picture'}
-        ><Icon name={twitchPic ? 'twitch' : pick.source === 'cyextv' ? 'cyex' : 'seventv'} size={11} /></button
+        ><Icon name={twitchPic ? 'twitch' : pick.source === 'cyextv' ? 'cyex' : 'seventv'} size={12} /></button
       >
     {/if}
   </div>
@@ -183,7 +183,7 @@
           icon="pencil"
           label="Nickname and note"
           hint="Only you see them."
-          size={14}
+          size={16}
           active={editing}
           toggle
           onclick={() => (editing = !editing)}
@@ -192,13 +192,13 @@
           icon="bell"
           label={bell ? 'Stop highlighting' : 'Highlight their messages'}
           hint="In every chat. Color and sound in Settings → Highlights."
-          size={14}
+          size={16}
           active={bell}
           toggle
           onclick={flipBell}
         />
         {#if logsUrl}
-          <IconButton icon="scroll" label="All logs" hint="logs.cyex.app" size={14} onclick={() => systemIpc.openLink(logsUrl)} />
+          <IconButton icon="scroll" label="All logs" hint="logs.cyex.app" size={16} onclick={() => systemIpc.openLink(logsUrl)} />
         {/if}
         {#if show.follow && !isSelf && followAs && followAs !== profile.id}
           <FollowButton channelId={profile.id} name={profile.displayName} account={followAs} />
@@ -207,7 +207,7 @@
           <IconButton
             icon="seventv"
             label="7TV profile"
-            size={14}
+            size={16}
             onclick={() => systemIpc.openLink(`https://7tv.app/users/${seventvId}`)}
           />
         {/if}
@@ -215,7 +215,7 @@
           <IconButton
             icon="twitch"
             label="Open on Twitch"
-            size={14}
+            size={16}
             onclick={() => systemIpc.openLink(`https://www.twitch.tv/${profile.login}`)}
           />
         {/if}
@@ -265,15 +265,16 @@
     flex: none;
     align-self: flex-start;
   }
-  /* At the picture's corner, also with the reveal line under it. */
+  /* At the picture's corner, also with the reveal line under it. 20 around a 12 px logo: 4 px a side
+     stay whole pixels at 100, 125, 150 and 200 %. */
   .which {
     position: absolute;
-    top: 47px;
+    top: 46px;
     right: -6px;
     display: grid;
     place-items: center;
-    width: 19px;
-    height: 17px;
+    width: 20px;
+    height: 20px;
     padding: 0;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
@@ -531,5 +532,14 @@
     align-self: flex-start;
     gap: 2px;
     margin: -6px -8px -6px auto;
+  }
+  /* V118-114 All as big as the follow button between them, the focus ring inside: outside it the
+     button looked twice the size of the others. */
+  .tools :global(.icon-btn) {
+    width: 28px;
+    height: 28px;
+  }
+  .tools :global(button:focus-visible) {
+    outline-offset: -2px;
   }
 </style>

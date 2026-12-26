@@ -58,7 +58,7 @@
       {#if picked.list.length}Open {picked.list.length === 1 ? whoText(picked.list[0].login, picked.list[0].name) : `${picked.list.length} channels`} as{:else}<span class="count">Click the channels you want</span>{/if}
     </span>
     {#if targets.length}
-      <button class="pick" aria-haspopup="menu" aria-label="Where: {where}" use:tooltip={'Where they open'} onclick={(e) => openMenu(e.currentTarget, whereMenu())}>
+      <button class="pick" aria-haspopup="menu" aria-label="Where: {where}" use:tooltip={'Where they open'} onclick={(e) => openMenu(e.currentTarget, whereMenu(), 'start', true)}>
         <span class="where">{where}</span><Icon name="chevronDown" size={12} />
       </button>
     {/if}

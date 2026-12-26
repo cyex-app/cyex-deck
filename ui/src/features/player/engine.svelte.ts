@@ -55,7 +55,7 @@ import { dateAt, goneDue, isGone, nextAfter, type Piece, posAt, replayStart } fr
 import { hlsAnchor } from './hlsAnchor';
 import { BUFFER_NOTE_MS, stallStart, stallStep } from './stall';
 import { VOD_AHEAD_S, VodStall } from './vodStall';
-import { loaderFacts, rung, stallLine, stallReason, type Rung } from './stallLadder';
+import { isStuck, loaderFacts, rung, stallLine, stallReason, type Rung } from './stallLadder';
 import { playerIpc } from '../../ipc/player';
 import { type Owed, owePlay, oweToggle } from './soundGate';
 import { type GateChange, soundGate } from './soundGate.svelte';
@@ -202,6 +202,8 @@ export class Engine {
     lastRefusal: null,
   };
   private lastUpdate = 0;
+  /** V118-112 When a hanging player last got a new instance (`isStuck`), null never. */
+  private stuckAt: number | null = null;
   /** qd-2 Discontinuity (cc) of the fragment playing, null before one plays. */
   private playCc: number | null = null;
   /** qd-3 The live playlist's newest content (program date time, ms). */
@@ -1400,6 +1402,16 @@ export class Engine {
       if (this.stallTries > 0 && active) this.logStall('cleared');
       this.stallTries = 0;
     }
+    // V118-112 Hangs with seconds loaded (Linux): a new instance on this session, live like a fresh open.
+    if (platform.os === 'linux' && active && this.loaded && !this.stalled && r.action === 'none' && !this.held) {
+      const ahead = (rangeEnd(v.buffered, v.currentTime) ?? v.currentTime) - v.currentTime;
+      if (isStuck(now - r.s.at, ahead, this.stuckAt === null ? null : now - this.stuckAt)) {
+        this.stuckAt = now;
+        this.logStall('again');
+        this.quietPause();
+        return void this.load();
+      }
+    }
     if (r.action !== 'retry') return;
     this.stalled = true;
     // L159 A jump to live first, then reopens; gives up once the stream plainly goes on without it.
@@ -1417,7 +1429,7 @@ export class Engine {
   }
 
   /** L159 The stall's step and the player's state, to logs/player.log through Rust. */
-  private logStall(step: Rung | 'cleared'): void {
+  private logStall(step: Rung | 'cleared' | 'again'): void {
     const v = this.video;
     const hls = this.hls;
     const lv = hls && this.level >= 0 ? hls.levels[this.level] : undefined;

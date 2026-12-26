@@ -44,7 +44,7 @@
     padding: 0 8px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-inner-3);
+    border-radius: var(--r-control);
     color: var(--muted);
     font-size: 0.8rem;
     white-space: nowrap;

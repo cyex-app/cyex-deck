@@ -19,6 +19,11 @@ const KEEP: usize = 15;
 /// landed 6 s back and caught up at 1,05×; with 3 (liveSyncDuration 5, liveEdge.ts) 3 to 5 s.
 const LOW_LATENCY_TARGET: u32 = 3;
 
+/// V118-112 A stream that lost a segment isn't listed ahead for this many more (5 min).
+const RAGGED: u64 = 150;
+/// V118-112 The longest gap (ms) that counts as lost segments; a cut-out break is longer.
+const LOST_MAX: i64 = 12_000;
+
 /// Where segments came from: 0 is the stream, others are backups.
 pub type Source = u8;
 
@@ -33,6 +38,8 @@ pub struct Stitcher {
     /// V118-61 The quality the stream's segments come from, and whether it just became another.
     encode: String,
     changed: bool,
+    /// V118-112 `next_seq` when the stream last skipped a moment without a word.
+    lost_at: Option<u64>,
 }
 
 #[derive(Debug)]
@@ -64,6 +71,9 @@ impl Stitcher {
     pub fn push<'a>(&mut self, source: Source, target: u32, segments: impl IntoIterator<Item = &'a Segment>) {
         self.target = self.target.max(target);
         for s in segments {
+            if self.lost_before(source, s) {
+                self.lost_at = Some(self.next_seq);
+            }
             if !self.is_new(source, s) {
                 continue;
             }
@@ -91,6 +101,23 @@ impl Stitcher {
                 }
             }
         }
+    }
+
+    /// V118-112 The stream skipped a moment right before `s`: a listed prefetch turns out to be later
+    /// than it was timed, or the next segment starts late.
+    fn lost_before(&self, source: Source, s: &Segment) -> bool {
+        let Some(t) = s.time else { return false };
+        let due = match self.window.iter().find(|o| o.segment.uri == s.uri) {
+            Some(o) => o.segment.time,
+            None => self.last.as_ref().filter(|l| l.source == source).and_then(|l| l.time.map(|lt| lt + (l.duration * 1000.0) as i64)),
+        };
+        due.is_some_and(|due| (1000..=LOST_MAX).contains(&(t - due)))
+    }
+
+    /// V118-112 The stream lost a segment lately, and may again: one listed ahead would come without
+    /// its mark (the loss only shows afterwards), which the player meets as a hole.
+    pub fn ragged(&self) -> bool {
+        self.lost_at.is_some_and(|at| self.next_seq - at < RAGGED)
     }
 
     /// Later than the last segment added, by time when both have one.
@@ -238,6 +265,42 @@ mod tests {
 
     fn uris(s: &Stitcher) -> Vec<&str> {
         s.window.iter().map(|o| o.segment.uri.as_str()).collect()
+    }
+
+    #[test]
+    fn a_lost_segment_is_noticed_and_forgotten() {
+        // V118-112 Segment 13 never came; 14 was listed ahead at 13's time.
+        let mut s = Stitcher::default();
+        let all = segs("a", 10, 400, 0);
+        s.push(0, 6, &all[..3]);
+        let ahead = [Prefetch { uri: all[4].uri.clone(), discontinuity: false, map: None }];
+        s.push_prefetch(0, Some(&all[2]), &ahead);
+        assert!(!s.ragged());
+        s.push(0, 6, &all[4..5]);
+        assert!(s.ragged(), "14 came 2 s later than listed");
+        // The one after gets its mark, and the stream is trusted again after RAGGED segments.
+        s.push(0, 6, &all[5..6]);
+        assert!(s.window.back().unwrap().discontinuity);
+        s.push(0, 6, &all[6..154]);
+        assert!(s.ragged());
+        s.push(0, 6, &all[154..160]);
+        assert!(!s.ragged());
+    }
+
+    #[test]
+    fn only_the_streams_own_short_gaps_count_as_lost() {
+        // V118-112 Not listed ahead: the next segment starts late.
+        let mut s = Stitcher::default();
+        s.push(0, 6, &segs("a", 10, 13, 0));
+        s.push(0, 6, &segs("a", 14, 15, 0));
+        assert!(s.ragged());
+        // A break cut out, a backup off by a second and a half, small drift: not lost.
+        let mut s = Stitcher::default();
+        s.push(0, 6, &segs("a", 10, 13, 0));
+        s.push(0, 6, &segs("a", 28, 30, 0));
+        s.push(1, 6, &segs("b", 30, 32, 1500));
+        s.push(1, 6, &segs("b", 32, 34, 2000));
+        assert!(!s.ragged());
     }
 
     #[test]

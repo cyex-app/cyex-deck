@@ -91,12 +91,12 @@
             : 'Following'
           : 'Follow'}
   >
-    <Icon name="heart" size={15} />
+    <Icon name="heart" size={16} />
     {#if confirming}<span>Unfollow?</span>{/if}
   </button>
 {:else if account && !can}
   <!-- V102-20 Greyed out until the account has a GQL sign-in. -->
-  <IconButton icon="heart" label="Follow" size={15} lock="gql" {account} />
+  <IconButton icon="heart" label="Follow" size={16} lock="gql" {account} />
 {/if}
 
 <style>

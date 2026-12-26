@@ -267,6 +267,11 @@
   .account:not(:disabled):hover {
     background: var(--surface-hover);
   }
+  /* V118-111 As high as the fields and filters beside them. */
+  header :global(.icon-btn) {
+    width: 28px;
+    height: 28px;
+  }
   .grow {
     flex: 1;
   }

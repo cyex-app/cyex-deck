@@ -22,8 +22,24 @@ export function rung(tries: number, ahead: number | null): Rung {
   return 'reopen';
 }
 
+/** V118-112 Linux: the picture stands still though the next seconds are loaded. It isn't the network,
+ *  the player hangs (WebKitGTK now and then, on the hole a lost segment leaves; Mint tester,
+ *  2026/12/26: 23 s twice with 8 to 17 s loaded). The 10 s wait is for loading; here a new hls.js
+ *  instance on the same session takes over after this. */
+export const STUCK_MS = 4000;
+/** V118-112 Loaded past the play head (s) for it to count: more than a stream catching up has. */
+export const STUCK_AHEAD_S = 2.5;
+/** V118-112 Once per this: if it doesn't help, the steps above go on as before. */
+export const STUCK_AGAIN_MS = 15_000;
+
+/** `still`: ms the play head stands; `ahead`: s loaded in one piece from it; `last`: ms since the
+ *  last time this ran, null never. */
+export function isStuck(still: number, ahead: number, last: number | null): boolean {
+  return still >= STUCK_MS && ahead >= STUCK_AHEAD_S && (last === null || last >= STUCK_AGAIN_MS);
+}
+
 export interface StallFacts {
-  step: Rung | 'cleared';
+  step: Rung | 'cleared' | 'again';
   tries: number;
   readyState: number;
   networkState: number;
