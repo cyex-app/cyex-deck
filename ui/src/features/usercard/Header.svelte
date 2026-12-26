@@ -183,7 +183,7 @@
           icon="pencil"
           label="Nickname and note"
           hint="Only you see them."
-          size={14}
+          size={15}
           active={editing}
           toggle
           onclick={() => (editing = !editing)}
@@ -192,13 +192,13 @@
           icon="bell"
           label={bell ? 'Stop highlighting' : 'Highlight their messages'}
           hint="In every chat. Color and sound in Settings → Highlights."
-          size={14}
+          size={15}
           active={bell}
           toggle
           onclick={flipBell}
         />
         {#if logsUrl}
-          <IconButton icon="scroll" label="All logs" hint="logs.cyex.app" size={14} onclick={() => systemIpc.openLink(logsUrl)} />
+          <IconButton icon="scroll" label="All logs" hint="logs.cyex.app" size={15} onclick={() => systemIpc.openLink(logsUrl)} />
         {/if}
         {#if show.follow && !isSelf && followAs && followAs !== profile.id}
           <FollowButton channelId={profile.id} name={profile.displayName} account={followAs} />
@@ -207,7 +207,7 @@
           <IconButton
             icon="seventv"
             label="7TV profile"
-            size={14}
+            size={15}
             onclick={() => systemIpc.openLink(`https://7tv.app/users/${seventvId}`)}
           />
         {/if}
@@ -215,7 +215,7 @@
           <IconButton
             icon="twitch"
             label="Open on Twitch"
-            size={14}
+            size={15}
             onclick={() => systemIpc.openLink(`https://www.twitch.tv/${profile.login}`)}
           />
         {/if}
@@ -531,5 +531,14 @@
     align-self: flex-start;
     gap: 2px;
     margin: -6px -8px -6px auto;
+  }
+  /* V118-114 All as big as the follow button between them, the focus ring inside: outside it the
+     button looked twice the size of the others. */
+  .tools :global(.icon-btn) {
+    width: 28px;
+    height: 28px;
+  }
+  .tools :global(button:focus-visible) {
+    outline-offset: -2px;
   }
 </style>
