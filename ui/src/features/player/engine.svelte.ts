@@ -360,6 +360,7 @@ export class Engine {
     const swap = !!this.hls;
     this.st = begin(this.st, swap, dvr);
     this.started = true;
+    this.vodStall.reset();
     if (this.landPaused) {
       this.st = { ...this.st, pendingPause: true };
       this.leftPaused = true;
@@ -1019,11 +1020,14 @@ export class Engine {
     // user's pause, nothing loaded and every watch kept still, so the player stayed black. A
     // whole reload plays on (live at its edge, a recording where it was); paused, play reopens.
     if (this.live && isPaused(this.st)) {
-      this.st = brokeWhilePaused(this.st);
+      // The replay counts from the stream's start, not in its playlist.
+      const at = this.replay ? this.time : this.st.pausedPos;
+      this.st = { ...brokeWhilePaused(this.st), pausedPos: at };
       this.dropHls();
       return true;
     }
-    if (!this.video.paused) {
+    // Not asked of the video: hls.js may have emptied it already. A jump pauses it on purpose.
+    if (!this.leftPaused && !this.st.pendingPause && !this.holding && !(this.st.ownPause && this.video.paused)) {
       this.reloadHere(true);
       return true;
     }
@@ -1056,6 +1060,11 @@ export class Engine {
 
   private onError(Hls: typeof HlsType, d: ErrorData): void {
     if (this.skipGone(Hls, d)) return;
+    // V119-08 hls.js resets the video itself after the first decode errors and calls them not fatal.
+    if (!d.fatal && d.details === Hls.ErrorDetails.MEDIA_SOURCE_REQUIRES_RESET) {
+      if (!this.recoverMedia()) this.fail('media');
+      return;
+    }
     if (!d.fatal) return;
     const code = d.response?.code ?? 0;
     if (d.type === Hls.ErrorTypes.NETWORK_ERROR && this.live && isPaused(this.st)) {
@@ -1344,8 +1353,13 @@ export class Engine {
 
   /** V119-07/08 A new source at the play head. */
   private reloadHere(again = false): void {
-    if (!this.liveSrc) this.startAt = this.video.currentTime;
-    this.quietPause();
+    // Before its first picture the video stands at 0, not where it was asked to start.
+    if (!this.liveSrc && this.played) this.startAt = this.video.currentTime;
+    // Ours in any case: when hls.js emptied the video itself, its pause event is still to come.
+    if (!this.held) {
+      this.st = ownPaused(this.st);
+      this.video.pause();
+    }
     void this.load(again);
   }
 

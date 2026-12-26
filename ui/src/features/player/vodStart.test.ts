@@ -21,6 +21,7 @@ test('V118-76 a first start, another video or another time asked for: that one',
 
 test('V118-76 the VOD player starts through it', () => {
   const src = readFileSync(new URL('./VodPlayer.svelte', import.meta.url), 'utf8');
-  assert.match(src, /startOf\(seen, id, at\)/);
+  assert.match(src, /const \[v, vod, from0, who\] = \[video, id, at, account\];/);
+  assert.match(src, /startOf\(seen, vod, from0\)/);
   assert.match(src, /seen = \{ id, at, time \}/);
 });

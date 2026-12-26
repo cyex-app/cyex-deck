@@ -28,4 +28,7 @@ test('V119-07 three tries, and new ones after it has played', () => {
   looks(w, 12, (i) => 5 + i);
   w.look(50, true);
   assert.equal(looks(w, 100, () => 50).filter(Boolean).length, VOD_TRIES);
+  w.reset();
+  w.look(50, true);
+  assert.equal(looks(w, 100, () => 50).filter(Boolean).length, VOD_TRIES, 'a new start');
 });

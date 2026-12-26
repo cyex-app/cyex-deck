@@ -16,6 +16,12 @@ export class VodStall {
   private plays = 0;
   private tries = 0;
 
+  /** A new start (the user's reload, another recording): fresh tries. */
+  reset(): void {
+    this.pos = -1;
+    this.still = this.plays = this.tries = 0;
+  }
+
   /** One look. `on`: it should be playing and has video ahead. True: load it again. */
   look(pos: number, on: boolean): boolean {
     const moved = Math.abs(pos - this.pos) > 0.01;

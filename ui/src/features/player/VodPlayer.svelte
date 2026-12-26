@@ -179,6 +179,10 @@
   $effect(() => {
     if (video) sound.apply(video);
   });
+  // V119-07 A hung sound output holds the clock: loading again wouldn't help.
+  $effect(() => {
+    if (engine) engine.outputHangs = hung.on;
+  });
 
   // V115-ST3 Watch stats: nothing runs while they're off.
   trackPlayer(() => {
