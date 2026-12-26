@@ -23,7 +23,7 @@ test('V118-97 the switch, no font, nobody', () => {
 test('V118-97 a font loads once, when a name first wears it', async () => {
   const loads: string[] = [];
   let redraws = 0;
-  const f = new FontLoader((fam, url) => (loads.push(`${fam} ${url}`), Promise.resolve()), () => redraws++);
+  const f = new FontLoader((fam, url) => (loads.push(`${fam} ${url}`), Promise.resolve(() => {})), () => redraws++);
   f.note([{ id: 'pixel', url: 'u1' }, { id: 'slab', url: 'u2' }]);
   assert.equal(loads.length, 0, 'known, not worn: nothing loads');
   assert.equal(f.family('pixel'), null);
@@ -35,7 +35,7 @@ test('V118-97 a font loads once, when a name first wears it', async () => {
 });
 
 test('V118-97 no fonts from the server, or an unknown id: the normal font', () => {
-  const f = new FontLoader(() => assert.fail('nothing to load'), () => {});
+  const f = new FontLoader(() => assert.fail('nothing to load') as never, () => {});
   f.note(undefined);
   assert.equal(f.family('pixel'), null);
   assert.equal(f.family(null), null);
@@ -43,7 +43,7 @@ test('V118-97 no fonts from the server, or an unknown id: the normal font', () =
 
 test('V118-97 a failed font keeps the normal one and is asked for again a minute later', async () => {
   let t = 0, n = 0;
-  const f = new FontLoader(() => (++n === 1 ? Promise.reject(new Error('offline')) : Promise.resolve()), () => {}, () => t);
+  const f = new FontLoader(() => (++n === 1 ? Promise.reject(new Error('offline')) : Promise.resolve(() => {})), () => {}, () => t);
   f.note([{ id: 'pixel', url: 'u1' }]);
   f.family('pixel');
   await tick();
@@ -56,4 +56,45 @@ test('V118-97 a failed font keeps the normal one and is asked for again a minute
   await tick();
   assert.equal(n, 2);
   assert.equal(f.family('pixel'), 'cyex-name-pixel');
+});
+
+test('V119-11 a changed address: the new file takes over and the old one leaves the page', async () => {
+  const page = new Set<string>();
+  const waiting = new Map<string, (ok: boolean) => void>();
+  let t = 0;
+  const f = new FontLoader(
+    (_, url) =>
+      new Promise((done, fail) =>
+        waiting.set(url, (ok) => {
+          if (!ok) return fail(new Error('offline'));
+          page.add(url);
+          done(() => page.delete(url));
+        }),
+      ),
+    () => {},
+    () => t,
+  );
+  const wear = (url: string) => (f.note([{ id: 'slab', url }]), f.family('slab'));
+  const here = async (url: string, ok = true) => (waiting.get(url)!(ok), await tick());
+  wear('u1');
+  await here('u1');
+  assert.equal(wear('u2'), 'cyex-name-slab', 'the old shape stays while the new one loads');
+  assert.deepEqual([...page], ['u1']);
+  await here('u2');
+  assert.deepEqual([...page], ['u2']);
+  // Changed twice in a row, and the older file comes last.
+  wear('u3');
+  wear('u4');
+  await here('u4');
+  await here('u3');
+  assert.deepEqual([...page], ['u4']);
+  // A new file that can't be had: the one on the page stays.
+  wear('u5');
+  await here('u5', false);
+  assert.equal(wear('u5'), 'cyex-name-slab');
+  assert.deepEqual([...page], ['u4']);
+  t = RETRY_MS;
+  wear('u5');
+  await here('u5');
+  assert.deepEqual([...page], ['u5']);
 });

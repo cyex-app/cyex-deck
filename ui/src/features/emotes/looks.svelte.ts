@@ -57,7 +57,11 @@ class LooksStore {
   /** V118-97 Bumped when a name font is here. */
   private fontTick = $state(0);
   private fonts = new FontLoader(
-    async (family, url) => void document.fonts.add(await new FontFace(family, `url(${JSON.stringify(url)})`).load()),
+    async (family, url) => {
+      const face = await new FontFace(family, `url(${JSON.stringify(url)})`).load();
+      document.fonts.add(face);
+      return () => void document.fonts.delete(face);
+    },
     () => this.fontTick++,
   );
   private sheet: HTMLStyleElement | null = null;

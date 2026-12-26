@@ -19,18 +19,22 @@ export function wornFont(look: Look | null | undefined, name: string, c: { cyext
   return id && cyextvOn(c.cyextvFonts, ready) && LETTERS.test(name) ? id : null;
 }
 
+/** Puts a font on the page; resolves to what takes it off again. */
+type Load = (family: string, url: string) => Promise<() => void>;
+
 /** Loads each font once. `load` puts it on the page, `onReady` redraws the names waiting for it. */
 export class FontLoader {
   private urls = new Map<string, string>();
   /** Id → the address being loaded or loaded. */
   private asked = new Map<string, string>();
   private failed = new Map<string, number>();
-  private ready = new Set<string>();
-  private load: (family: string, url: string) => Promise<unknown>;
+  /** The fonts on the page, each with what takes it off. */
+  private ready = new Map<string, () => void>();
+  private load: Load;
   private onReady: () => void;
   private now: () => number;
 
-  constructor(load: (family: string, url: string) => Promise<unknown>, onReady: () => void, now: () => number = Date.now) {
+  constructor(load: Load, onReady: () => void, now: () => number = Date.now) {
     this.load = load;
     this.onReady = onReady;
     this.now = now;
@@ -52,12 +56,17 @@ export class FontLoader {
   private fetch(id: string, url: string) {
     this.asked.set(id, url);
     this.load(familyOf(id), url).then(
-      () => {
+      (drop) => {
+        // V119-11 The address changed again while this one loaded: the newer file is the one.
+        if (this.asked.get(id) !== url) return drop();
         this.failed.delete(id);
-        this.ready.add(id);
+        // V119-11 The file before it goes only now, so no name loses its shape in between.
+        this.ready.get(id)?.();
+        this.ready.set(id, drop);
         this.onReady();
       },
       () => {
+        if (this.asked.get(id) !== url) return;
         this.asked.delete(id);
         this.failed.set(id, this.now());
       },
