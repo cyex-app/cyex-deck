@@ -265,15 +265,16 @@
     flex: none;
     align-self: flex-start;
   }
-  /* At the picture's corner, also with the reveal line under it. */
+  /* At the picture's corner, also with the reveal line under it. 20 around a 12 px logo: 4 px a side
+     stay whole pixels at 100, 125, 150 and 200 %. */
   .which {
     position: absolute;
     top: 46px;
     right: -6px;
     display: grid;
     place-items: center;
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     padding: 0;
     background: var(--elevated);
     border: 1px solid var(--border-strong);
