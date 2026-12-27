@@ -15,7 +15,8 @@ use super::theme_link::ThemeLink;
 pub struct Appearance {
     #[serde(default = "legacy_corners")]
     pub corners: Corners,
-    /// V119-12 Menus and dropdowns let a little of what's behind them through, blurred.
+    /// V119-12 Menus and windows let a little of what's behind them through, blurred. Off until
+    /// it's turned on.
     pub glass: bool,
     /// 3.3
     pub theme: Theme,
@@ -80,8 +81,7 @@ impl Default for Appearance {
             tab_unread: TabUnread::All,
             themes: Vec::new(),
             corners: Corners::Rounded,
-            // Linux often draws the page by the CPU, where a blur over a video costs too much.
-            glass: !cfg!(target_os = "linux"),
+            glass: false,
             theme_id: MONO_DARK.into(),
             zoom: DEFAULT_ZOOM,
             accents: BTreeMap::new(),

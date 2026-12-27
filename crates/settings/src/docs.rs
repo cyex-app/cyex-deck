@@ -106,10 +106,6 @@ fn render() -> String {
         let mut d = p.default_value();
         walk(p, &d, &mut Vec::new(), &mut limits);
         tidy(&mut d);
-        // V119-12 The one default that differs on Linux (off there): the file has the Windows one.
-        if p == Partition::Appearance {
-            d["glass"] = json!(true);
-        }
         defaults.insert(p.key().into(), d);
     }
     // Fonts-fixed: strings the schema maps onto its list; empty is the app font.
