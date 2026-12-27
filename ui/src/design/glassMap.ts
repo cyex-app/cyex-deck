@@ -135,6 +135,8 @@ export interface Frost {
   /** The dimming between the pane and the page. */
   veil?: { rgb: readonly number[]; alpha: number };
   light: boolean;
+  /** The app's own ground. On a dark one the curve starts just under it, so what little chat shows stands out. */
+  page: readonly number[];
 }
 const AA = 4.5;
 /** How strong the large panes are, all in one place; the dimming behind them is --veil in glass.css. The
@@ -147,19 +149,20 @@ export const STRENGTH = {
   colourLight: 1.6,
   edgeColour: 1.5,
   /** Dark: the curve. A stream is mostly dim, and dimmed again behind a dialog. 1 is none. */
-  lift: 0.6,
-  /** White from the top of a pane, gone after a third. */
-  shine: 0.04,
+  lift: 0.4,
   /** The bent edge: a white picture there (dark), a black one (light), as far as the texts allow; and how
    *  much of its width it's seen on (the rest only bends). */
   edgeDark: 165,
   edgeLight: 150,
   edgeReach: 0.7,
+  /** White on the outermost px, so the edge is lit over a dark page too. */
+  glow: 0.22,
+  glowLight: 0.4,
   /** Per kind: blur, width of the bent edge, how far in the first text or what scrolls may stand (px). */
-  small: { blur: 8, band: 13, text: 10 },
-  panel: { blur: 11, band: 13, text: 10 },
-  veil: { blur: 11, band: 24, text: 14 },
-  page: { blur: 14, band: 28, text: 16 },
+  small: { blur: 5, band: 13, text: 10 },
+  panel: { blur: 6, band: 13, text: 10 },
+  veil: { blur: 6, band: 24, text: 14 },
+  page: { blur: 6, band: 28, text: 16 },
 };
 /** Share of the bent edge left `inside` px from the outline. */
 export function ringAt(inside: number, band: number): number {
@@ -179,16 +182,17 @@ export function contrast(a: readonly number[], b: readonly number[]): number {
 const over = (c: readonly number[], v: number, a: number) => c.map((x) => x * (1 - a) + v * a);
 const clip = (v: number) => Math.min(255, Math.max(0, v));
 
-/** feFunc of type gamma: `amplitude * v ^ exponent + offset`, the veiled black at 0 and white at 1. */
+/** feFunc of type gamma: `amplitude * v ^ exponent + offset`, black at 0 or under it, the veiled white at 1. */
 export interface Curve {
   amplitude: number;
   exponent: number;
   offset: number;
 }
-export function curve(o: Pick<Frost, 'veil' | 'light'>): Curve {
+export function curve(o: Pick<Frost, 'veil' | 'light' | 'page'>): Curve {
   const exponent = o.light ? 1 : STRENGTH.lift;
-  const under = o.veil ? (grey(o.veil.rgb) * o.veil.alpha) / 255 : 0;
-  const top = o.veil ? under + 1 - o.veil.alpha : 1;
+  const [dim, clear] = o.veil ? [(grey(o.veil.rgb) * o.veil.alpha) / 255, 1 - o.veil.alpha] : [0, 1];
+  const top = dim + clear;
+  const under = o.light ? dim : 0.8 * (dim + (grey(o.page) / 255) * clear);
   const amplitude = 1 / (top ** exponent - under ** exponent);
   return { amplitude, exponent, offset: -amplitude * under ** exponent };
 }
@@ -204,7 +208,7 @@ function press(lo: number, hi: number, pane: readonly number[], colour: number):
 const through = (m: readonly number[], p: readonly number[]) => [0, 1, 2].map((r) => clip(m[r * 5] * p[0] + m[r * 5 + 1] * p[1] + m[r * 5 + 2] * p[2] + m[r * 5 + 4] * 255));
 
 /** The colour a picture's `rgb` has once it's through the veil and the pane. */
-export function seen(o: Pick<Frost, 'veil' | 'light'>, m: readonly number[], rgb: readonly number[]): number[] {
+export function seen(o: Pick<Frost, 'veil' | 'light' | 'page'>, m: readonly number[], rgb: readonly number[]): number[] {
   const { veil } = o;
   const c = curve(o);
   return through(m, rgb.map((v, i) => clip(255 * (c.amplitude * ((veil ? v * (1 - veil.alpha) + veil.rgb[i] * veil.alpha : v) / 255) ** c.exponent + c.offset))));
@@ -219,7 +223,7 @@ export function frost(o: Frost): number[] {
   // A text that can't be read on the solid pane either isn't held to more than it has there.
   const need = texts.map((t) => Math.min(AA, contrast(t.rgb, pane)));
   const reads = (m: number[]) => PICTURES.every((p) => {
-    const c = light ? through(m, p) : over(through(m, p), 255, STRENGTH.shine);
+    const c = through(m, p);
     return texts.every((t, i) => contrast(t.rgb, over(c, light ? 0 : 255, t.fill)) >= need[i]);
   });
   const own = grey(pane);
@@ -242,7 +246,7 @@ export function frostEdge(o: Frost, inner: readonly number[], ring: number): num
     const m = light ? press(STRENGTH.edgeLight + step, 255, pane, STRENGTH.edgeColour) : press(Math.max(0, grey(pane) - 12), STRENGTH.edgeDark - step, pane, STRENGTH.edgeColour);
     const reads = PICTURES.every((p) => {
       const [e, i] = [through(m, p), through(inner, p)];
-      const c = e.map((v, q) => v * ring + (light ? i[q] : over(i, 255, STRENGTH.shine)[q]) * (1 - ring));
+      const c = e.map((v, q) => v * ring + i[q] * (1 - ring));
       return texts.every((t, q) => contrast(t.rgb, c) >= need[q]);
     });
     if (reads || step > 75) return m;

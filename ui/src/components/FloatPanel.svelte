@@ -141,6 +141,8 @@
 
 <style>
   .float {
+    /* V119-30 No border of its own for the pane to reach over. */
+    --out: 0px;
     position: fixed;
     z-index: var(--z-popover);
     display: flex;
@@ -167,6 +169,8 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .float {
+    /* V119-30 No border of its own for the pane to reach over. */
+    --out: 0px;
       animation: none;
     }
   }

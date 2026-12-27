@@ -79,7 +79,7 @@
       <h2>{title}</h2>
       <IconButton icon="x" label="Close" size={15} disabled={locked} onclick={dismiss} />
     </header>
-    <div class="body">{@render children()}</div>
+    <div class="body" class:end={!footer}>{@render children()}</div>
     {#if footer}<footer>{@render footer()}</footer>{/if}
   </div>
 </div>
@@ -146,7 +146,7 @@
     overflow-y: auto;
   }
   /* V119-30 Without a footer the text scrolls clear of the pane's bent edge. */
-  :global(:root[data-panes]) .body:last-child {
+  :global(:root[data-panes]) .body.end {
     margin-bottom: 14px;
     padding-bottom: 2px;
   }

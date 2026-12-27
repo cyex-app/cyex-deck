@@ -64,6 +64,9 @@
 :root[data-panes][data-theme='light'] {
   --veil: rgb(20 22 30 / 0.16);
 }
+[data-frost] {
+  --out: -1px;
+}
 :root[data-panes] [data-frost] {
   isolation: isolate;
   background: none;
@@ -79,15 +82,10 @@
 :root[data-panes] [data-frost]:not([data-frost='self'], [data-lens])::after {
   content: '';
   position: absolute;
-  inset: -1px;
+  inset: var(--out);
   z-index: -1;
   border-radius: inherit;
   pointer-events: none;
-}
-/* A floating panel has no border of its own to reach over. */
-:root[data-panes] [data-frost='panel']::before,
-:root[data-panes] [data-frost='panel']::after {
-  inset: 0 !important;
 }
 :root[data-panes='frost'] [data-frost]:not([data-frost='self'], [data-lens])::before {
   backdrop-filter: var(--frost);
@@ -111,6 +109,50 @@
   border-color: var(--border-strong);
   background: var(--menu-bg);
   backdrop-filter: blur(20px) saturate(1.2);
+}
+
+/* The bent edge: four strips under the pane, which fades out over them (its inner half is theirs alone to
+   bend, and cut off). The curve is `ringAt` in glassMap.ts. */
+:root[data-panes='frost'] [data-ring]:not([data-lens])::before {
+  --fade: transparent, rgb(0 0 0 / 0.156) calc(var(--ring) * 0.25), rgb(0 0 0 / 0.5) calc(var(--ring) * 0.5), rgb(0 0 0 / 0.844) calc(var(--ring) * 0.75), #000 var(--ring),
+    #000 calc(100% - var(--ring)), rgb(0 0 0 / 0.844) calc(100% - var(--ring) * 0.75), rgb(0 0 0 / 0.5) calc(100% - var(--ring) * 0.5), rgb(0 0 0 / 0.156) calc(100% - var(--ring) * 0.25), transparent;
+  mask:
+    linear-gradient(to right, var(--fade)) intersect,
+    linear-gradient(var(--fade));
+}
+.frost-edge {
+  --cut: calc(var(--deep) - 32px);
+  position: absolute;
+  z-index: -2;
+  pointer-events: none;
+}
+.frost-edge:is([data-side='top'], [data-side='bottom']) {
+  inset-inline: var(--out);
+  height: var(--deep);
+}
+.frost-edge:is([data-side='left'], [data-side='right']) {
+  inset-block: calc(var(--out) + 32px);
+  width: var(--deep);
+}
+.frost-edge[data-side='top'] {
+  top: var(--out);
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+  clip-path: inset(0 0 var(--cut));
+}
+.frost-edge[data-side='bottom'] {
+  bottom: var(--out);
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+  clip-path: inset(var(--cut) 0 0);
+}
+.frost-edge[data-side='left'] {
+  left: var(--out);
+  clip-path: inset(0 var(--cut) 0 0);
+}
+.frost-edge[data-side='right'] {
+  right: var(--out);
+  clip-path: inset(0 0 0 var(--cut));
 }
 
 /* Fills and lines inside a pane let it through as well, so none looks like a patch. Whole steps of
@@ -187,7 +229,8 @@
   --pane-in: 0;
   --pane-self: 1;
 }
-:where([data-frost='veil'], [data-frost='page'], [data-frost='panel']) > *,
+:root[data-panes] :where([data-frost='veil'], [data-frost='panel']) > *,
+:where([data-frost='page']) > *,
 :root[data-panes] [data-frost]:is([data-frost='veil'], [data-frost='page'], [data-frost='panel'])::before {
   animation: frost-in var(--fast) ease-out;
 }

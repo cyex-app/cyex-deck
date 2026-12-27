@@ -66,6 +66,7 @@ const THEMES = [
 /** As in glass.css and tokens.css: --veil, --g-muted, --g-dim, --g-red; a fill inside is a 15th of white or black. */
 const look = ({ light, c }: (typeof THEMES)[number], kind: 'small' | 'panel' | 'veil' | 'page') => ({
   light,
+  page: c.bg,
   pane: kind === 'page' ? c.bg : c.elevated,
   veil: kind === 'page' || kind === 'veil' ? (light ? { rgb: [20, 22, 30], alpha: 0.16 } : { rgb: [14, 15, 18], alpha: 0.34 }) : undefined,
   texts: [
@@ -85,8 +86,8 @@ test('V119-30 every text on a frosted pane reads over any picture, in every them
     const ring = ringAt(STRENGTH[kind].text, STRENGTH[kind].band);
     const m = frost(o);
     const e = frostEdge(o, m, ring);
-    // With `ring` of the bent edge left there, and the light from the top at its strongest.
-    const at = (p: number[], ring = 0) => mix(seen(o, e, p), seen(o, m, p).map((x) => x + (255 - x) * STRENGTH.shine), ring);
+    // With `ring` of the bent edge left there.
+    const at = (p: number[], ring = 0) => mix(seen(o, e, p), seen(o, m, p), ring);
     for (const p of PICTURES) for (const t of o.texts) {
       const inside = contrast(t.rgb, at(p).map((x) => x * (1 - t.fill) + (o.light ? 0 : 255) * t.fill));
       assert.ok(inside >= 4.49, `${kind} ${o.pane} over ${p}: ${inside}`);

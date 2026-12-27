@@ -11,7 +11,7 @@
   import { openMenu } from '../../components/menu.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import { hideTip, showTip, tooltip } from '../../components/tooltip.svelte';
-  import { glass } from '../../design/glass';
+  import { frosted } from '../../design/glass';
   import type { EmoteKey } from '../../ipc/bindings/EmoteKey';
   import type { EmoteMenu } from '../../ipc/bindings/EmoteMenu';
   import type { MenuEmote } from '../../ipc/bindings/MenuEmote';
@@ -332,7 +332,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="menu" data-frost use:glass={{ blur: 10 }} role="dialog" aria-label="Emotes" tabindex="-1" {onkeydown}>
+<div class="menu" data-frost="panel" use:frosted={'panel'} role="dialog" aria-label="Emotes" tabindex="-1" {onkeydown}>
   <div class="top">
     <SearchField bind:value={query} placeholder={current === 'gifs' ? 'Search GIPHY' : 'Find an emote'} small autofocus onkeydown={pickFirst} />
   </div>

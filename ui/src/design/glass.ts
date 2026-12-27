@@ -26,8 +26,6 @@ interface Pane {
 const panes = new Map<string, Promise<Pane>>();
 let defs: SVGSVGElement | null = null;
 let made = 0;
-/** White from the top, to nothing. */
-const SHINE_PICTURE = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${NS}" width="8" height="64"><linearGradient id="g" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="${STRENGTH.shine}"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><rect width="8" height="64" fill="url(#g)"/></svg>`)}`;
 
 const node = (name: string, attrs: Record<string, string | number>) => {
   const e = document.createElementNS(NS, name);
@@ -100,7 +98,7 @@ export function frostPanes(on: boolean): void {
   for (const draw of live) draw();
 }
 
-type Tint = { lift: ReturnType<typeof curve>; inside: string; edge: string };
+type Tint = { lift: ReturnType<typeof curve>; inside: string; edge: string; glow: number };
 const tints = new Map<FrostKind, Tint>();
 const values = (m: number[]) => m.map((v) => +v.toFixed(5)).join(' ');
 function tintOf(kind: FrostKind): Tint {
@@ -113,13 +111,14 @@ function tintOf(kind: FrostKind): Tint {
   const veil = read('--veil');
   const look: Frost = {
     pane: read(of).slice(0, 3),
+    page: read('--bg').slice(0, 3),
     light: root.dataset.theme === 'light',
     veil: veiled ? { rgb: veil.slice(0, 3), alpha: veil[3] } : undefined,
     texts: [['--text', 2], ['--g-muted', 2], ['--g-dim', 1], ['--g-accent-text', 0], ['--g-red', 0]].map(([name, fills]) => ({ rgb: read(name as string).slice(0, 3), fill: (fills as number) * FILL })),
   };
   const inside = frost(look);
   const { band, text } = STRENGTH[kind];
-  const t = { lift: curve(look), inside: values(inside), edge: values(frostEdge(look, inside, ringAt(text, band))) };
+  const t = { lift: curve(look), inside: values(inside), edge: values(frostEdge(look, inside, ringAt(text, band))), glow: look.light ? STRENGTH.glowLight : STRENGTH.glow };
   tints.set(kind, t);
   return t;
 }
@@ -136,68 +135,117 @@ function rings(rounded: boolean, band: number) {
   return set;
 }
 
-/** V119-30 `use:frosted` on a larger pane that has `data-frost` (glass.css): its filter, kept at its size.
- *  Blur and tint are there at once, the bent edge as soon as its pictures are (they're kept). */
+type Side = 'top' | 'bottom' | 'left' | 'right';
+const SIDES: Record<Side, string[]> = { top: ['00', '10', '20'], bottom: ['02', '12', '22'], left: ['01'], right: ['21'] };
+/** How deep a strip reaches into the pane: what it bends lies that far in. */
+const DEEP = 56;
+type Fit = (w: number, h: number) => void;
+
+/** V119-30 `use:frosted` on a larger pane that has `data-frost` (glass.css). Inside it, blur and tint: one
+ *  filter for any size. The bent edge costs by its area (a whole Settings window of it took 3 points of the
+ *  CPU), so it's only worked out in four strips along the border, under the pane, which fades out over them.
+ *  A list that scrolls (`self`) or a `small` pane has it all in one filter instead. */
 export function frosted(el: HTMLElement, kind: FrostKind = 'small'): { destroy(): void } {
   if (platform.os === 'linux') return { destroy() {} };
   const id = `frost-${++made}`;
-  let f: Element | null = null;
+  const { blur, band } = STRENGTH[kind];
+  let parts: Element[] = [];
   let turn = 0;
-  let sized: ((w: number, h: number) => void) | null = null;
-  const fit = () => sized?.(el.offsetWidth, el.offsetHeight);
+  let sized: Fit[] = [];
+  const fit = () => {
+    for (const f of sized) f(el.offsetWidth, el.offsetHeight);
+  };
+  const filter = (name: string) => {
+    const f = node('filter', { id: name, x: 0, y: 0, width: 1, height: 1, 'color-interpolation-filters': 'sRGB' });
+    filters().append(f);
+    parts.push(f);
+    return f;
+  };
   const drawn = () => {
     const mine = ++turn;
-    f?.remove();
-    f = null;
-    sized = null;
-    if (document.documentElement.dataset.panes !== 'frost') return void el.style.removeProperty('--frost');
+    for (const p of parts) p.remove();
+    parts = [];
+    sized = [];
+    el.style.removeProperty('--frost');
+    delete el.dataset.ring;
+    if (document.documentElement.dataset.panes !== 'frost') return;
     const t = tintOf(kind);
-    const lift = (from: string, result: string) => {
-      const c = node('feComponentTransfer', { in: from, result });
+    const lift = (attrs: Record<string, string>) => {
+      const c = node('feComponentTransfer', attrs);
       for (const q of ['R', 'G', 'B']) c.append(node(`feFunc${q}`, { type: 'gamma', ...t.lift }));
       return c;
     };
-    f = node('filter', { id, x: 0, y: 0, width: 1, height: 1, 'color-interpolation-filters': 'sRGB' });
+    const f = filter(id);
     // The matrix makes it opaque, so the blur doesn't fade towards the pane's edge.
-    f.append(node('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: STRENGTH[kind].blur }), lift('', 'soft'), node('feColorMatrix', { in: 'soft', values: t.inside, result: 'pane' }));
-    f.querySelector('feComponentTransfer')!.removeAttribute('in');
-    filters().append(f);
+    f.append(node('feGaussianBlur', { stdDeviation: blur }), lift({}), node('feColorMatrix', { values: t.inside, result: 'pane' }));
     el.style.setProperty('--frost', `url(#${id})`);
     const rounded = corners.rounded;
-    void rings(rounded, STRENGTH[kind].band).then((pieces) => {
-      if (mine !== turn || !f) return;
-      const images = pieces.map((p) => ({ ...p, img: node('feImage', { href: p.href, preserveAspectRatio: 'none', result: `p${p.col}${p.row}` }) }));
-      const map = node('feMerge', { result: 'm' });
-      map.append(node('feMergeNode', { in: 'flat' }), ...images.map((p) => node('feMergeNode', { in: `p${p.col}${p.row}` })));
-      const shine = node('feImage', { href: SHINE_PICTURE, x: 0, y: 0, preserveAspectRatio: 'none', result: 'shine' });
-      const all = node('feMerge', {});
-      all.append(...['pane', 'shine', 'ring'].map((q) => node('feMergeNode', { in: q })));
-      sized = (w, h) => {
-        // Too small for two corners: no bent edge.
-        const on = w >= 2 * PIECE && h >= 2 * PIECE;
-        const at = (k: number, len: number) => (k === 0 ? [0, PIECE] : k === 1 ? [PIECE, Math.max(1, len - 2 * PIECE)] : [len - PIECE, PIECE]);
-        for (const { col, row, img } of images) {
-          const [x, width] = on ? at(col, w) : [-9, 1];
-          const [y, height] = on ? at(row, h) : [-9, 1];
-          for (const [k, v] of Object.entries({ x, y, width, height })) img.setAttribute(k, String(v));
-        }
-        shine.setAttribute('width', String(w));
-        shine.setAttribute('height', String(Math.max(1, Math.round(h * 0.34))));
+    void rings(rounded, band).then((pieces) => {
+      if (mine !== turn) return;
+      /** The page bent by the pieces `names` of the map, each put in its place by `at`. */
+      const bent = (into: Element, names: string[], at: (col: number, row: number, w: number, h: number) => number[]) => {
+        const images = pieces.filter((p) => names.includes(`${p.col}${p.row}`)).map((p) => ({ ...p, name: `p${p.col}${p.row}`, img: node('feImage', { href: p.href, preserveAspectRatio: 'none' }) }));
+        for (const p of images) p.img.setAttribute('result', p.name);
+        const map = node('feMerge', { result: 'm' });
+        map.append(...['flat', ...images.map((p) => p.name)].map((q) => node('feMergeNode', { in: q })));
+        const light = node('feComponentTransfer', { result: 'glow' });
+        const lit = node('feMerge', { result: 'edge' });
+        into.append(
+          node('feFlood', { 'flood-color': 'rgb(128 128 0)', result: 'flat' }),
+          ...images.map((p) => p.img),
+          map,
+          node('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: 2.2, result: 'near' }),
+          node('feDisplacementMap', { in: 'near', in2: 'm', scale: band * 3.2, xChannelSelector: 'R', yChannelSelector: 'G' }),
+          lift({}),
+          node('feColorMatrix', { values: t.edge, result: 'dull' }),
+          // How much of the ring there is (the map's blue), as white: its light, and where it is.
+          node('feColorMatrix', { in: 'm', values: '0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 1 0 0', result: 'where' }),
+          light,
+          lit,
+        );
+        light.append(node('feFuncA', { type: 'gamma', amplitude: t.glow, exponent: 4, offset: 0 }));
+        lit.append(node('feMergeNode', { in: 'dull' }), node('feMergeNode', { in: 'glow' }));
+        sized.push((w, h) => {
+          for (const { col, row, img } of images) {
+            const [x, y, width, height] = at(col, row, w, h);
+            for (const [k, v] of Object.entries({ x, y, width: Math.max(1, width), height: Math.max(1, height) })) img.setAttribute(k, String(v));
+          }
+        });
       };
+      const place = (k: number, len: number) => (k === 0 ? [0, PIECE] : k === 1 ? [PIECE, len - 2 * PIECE] : [len - PIECE, PIECE]);
+      if (kind === 'small') {
+        bent(f, Object.values(SIDES).flat(), (col, row, w, h) => {
+          if (w < 2 * PIECE || h < 2 * PIECE) return [-9, -9, 1, 1];
+          const [[x, width], [y, height]] = [place(col, w), place(row, h)];
+          return [x, y, width, height];
+        });
+        const all = node('feMerge', {});
+        all.append(node('feMergeNode', { in: 'pane' }), node('feMergeNode', { in: 'ring' }));
+        f.append(node('feComposite', { in: 'edge', in2: 'where', operator: 'in', result: 'ring' }), all);
+      } else {
+        for (const [side, names] of Object.entries(SIDES) as [Side, string[]][]) {
+          const flat = side === 'top' || side === 'bottom';
+          const g = filter(`${id}-${side}`);
+          const strip = document.createElement('i');
+          strip.className = 'frost-edge';
+          strip.dataset.side = side;
+          strip.setAttribute('aria-hidden', 'true');
+          strip.style.backdropFilter = `url(#${id}-${side})`;
+          let deep = DEEP;
+          bent(g, names, (col, _row, w, h) => (flat ? [place(col, w)[0], side === 'top' ? 0 : deep - PIECE, place(col, w)[1], PIECE] : [side === 'left' ? 0 : deep - PIECE, 0, PIECE, h - 2 * PIECE]));
+          sized.push((w, h) => {
+            strip.style.display = w < 2 * PIECE || h < 2 * PIECE ? 'none' : '';
+            strip.style.setProperty('--deep', `${deep}px`);
+          });
+          // How deep first, then the map in it.
+          sized.splice(-2, 0, (w, h) => (deep = Math.max(PIECE, Math.min(DEEP, Math.floor((flat ? h : w) / 2)))));
+          el.append(strip);
+          parts.push(strip);
+        }
+        el.style.setProperty('--ring', `${Math.round(band * STRENGTH.edgeReach)}px`);
+        el.dataset.ring = '';
+      }
       fit();
-      f.append(
-        node('feFlood', { 'flood-color': 'rgb(128 128 0)', result: 'flat' }),
-        ...images.map((p) => p.img),
-        map,
-        node('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: 2.2, result: 'near' }),
-        node('feDisplacementMap', { in: 'near', in2: 'm', scale: STRENGTH[kind].band * 3.2, xChannelSelector: 'R', yChannelSelector: 'G', result: 'bent' }),
-        lift('bent', 'lit'),
-        node('feColorMatrix', { in: 'lit', values: t.edge, result: 'edge' }),
-        node('feColorMatrix', { in: 'm', values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0', result: 'where' }),
-        node('feComposite', { in: 'edge', in2: 'where', operator: 'in', result: 'ring' }),
-        shine,
-        all,
-      );
     }, () => {});
   };
   drawn();
@@ -209,7 +257,7 @@ export function frosted(el: HTMLElement, kind: FrostKind = 'small'): { destroy()
       turn++;
       live.delete(drawn);
       size.disconnect();
-      f?.remove();
+      for (const p of parts) if (p instanceof SVGElement) p.remove();
     },
   };
 }
