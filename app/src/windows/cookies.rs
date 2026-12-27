@@ -19,10 +19,11 @@ use crate::sys::webview::merge;
 /// L52 What `all` reads off Windows: WebKit answers per address, and these are the Twitch pages
 /// whose cookies a login is made of. Every `.twitch.tv` cookie shows on the first one.
 #[cfg(not(windows))]
-const TWITCH_PAGES: [&str; 6] = [
+const TWITCH_PAGES: [&str; 7] = [
     "https://www.twitch.tv/",
     "https://twitch.tv/",
     "https://id.twitch.tv/",
+    "https://auth.twitch.tv/",
     "https://passport.twitch.tv/",
     "https://m.twitch.tv/",
     "https://gql.twitch.tv/",

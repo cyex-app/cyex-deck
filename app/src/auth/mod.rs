@@ -2,6 +2,7 @@
 //! event, the token keeper. Logic lives in `cyex_auth`.
 
 mod as_account;
+pub mod confirm;
 mod keeper;
 pub mod open;
 mod sign_in;
@@ -128,6 +129,22 @@ impl Auth {
         }
     }
 
+    /// V119-26 `cancel_sign_in`, but only the sign-in `mine` belongs to: never one started since.
+    pub(crate) fn cancel_attempt(&self, mine: &watch::Receiver<bool>) {
+        let mut slot = lock(&self.sign_in);
+        if is_mine(slot.as_ref(), mine)
+            && let Some(tx) = slot.take()
+        {
+            let _ = tx.send(true);
+        }
+    }
+
+    /// V119-26 Runs `f` while `mine` is still the running sign-in; none can start meanwhile.
+    fn while_mine<T>(&self, mine: &watch::Receiver<bool>, f: impl FnOnce() -> T) -> Option<T> {
+        let slot = lock(&self.sign_in);
+        is_mine(slot.as_ref(), mine).then(f)
+    }
+
     fn set_page(&self, page: open::Page) {
         *lock(&self.page) = Some(page);
         self.again.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -159,6 +176,11 @@ impl Auth {
             .as_ref()
             .is_some_and(|tx| !tx.subscribe().same_channel(mine))
     }
+}
+
+/// Whether the running sign-in is the one `mine` belongs to.
+fn is_mine(running: Option<&watch::Sender<bool>>, mine: &watch::Receiver<bool>) -> bool {
+    running.is_some_and(|tx| tx.subscribe().same_channel(mine))
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -279,6 +301,14 @@ pub fn unix_now() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v119_26_only_its_own_attempt_is_touched() {
+        let ((old, mine), (new, theirs)) = (watch::channel(false), watch::channel(false));
+        assert!(is_mine(Some(&old), &mine) && is_mine(Some(&new), &theirs));
+        assert!(!is_mine(Some(&new), &mine), "a sign-in started since");
+        assert!(!is_mine(None, &mine), "none runs");
+    }
 
     #[test]
     fn v116_29_a_token_past_its_end_isnt_sent() {

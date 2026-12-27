@@ -2,11 +2,36 @@
 
 use tauri::AppHandle;
 
+use crate::cyex::check::{self, Stage};
 use crate::cyex::{self, CyexEquipped, CyexHistory, CyexView};
 
 #[tauri::command]
-pub async fn cyex_view(app: AppHandle, account: String) -> CyexView {
-    cyex::view(&app, &account).await
+pub async fn cyex_view(app: AppHandle, account: String, browser: Option<bool>) -> CyexView {
+    cyex::view(&app, &account, browser.unwrap_or(false)).await
+}
+
+/// V119-26 Where the account's Twitch check waits for the user, if it does.
+#[tauri::command]
+pub fn cyex_check_stage(account: String) -> Option<Stage> {
+    check::stage(&account)
+}
+
+/// V119-26 Shows Twitch's window (or its page in the browser) again.
+#[tauri::command]
+pub async fn cyex_check_show(app: AppHandle, account: String) -> Result<(), String> {
+    check::show(&app, &account)
+}
+
+/// V119-26 "Use your browser instead": the running check goes on there.
+#[tauri::command]
+pub fn cyex_check_browser(account: String) {
+    check::to_browser(&account);
+}
+
+/// V119-26 Ends a check that waits in the browser.
+#[tauri::command]
+pub fn cyex_check_cancel(app: AppHandle, account: String) {
+    check::cancel(&app, &account);
 }
 
 /// Rejects with the message to show.

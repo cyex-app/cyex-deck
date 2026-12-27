@@ -6,6 +6,12 @@
 //! login (`silent`: shown once only for a login page, a consent page that stays, or 10 s without
 //! an answer), else a private window the user sees, whose login the profile keeps once Twitch
 //! confirms the account. Only ever opened by the user in cyex cosmetics.
+//! V119-26 It loads what the sign-in window loads, by the same functions (`sign_in`): its own list of
+//! four hosts refused auth.twitch.tv, where Twitch goes after the login, and on Linux the pages' frames.
+//! A shown window whose page doesn't come up is loaded again once, then the check ends (`watch`);
+//! cyex cosmetics can send the check to the browser meanwhile (`cyex::check`).
+
+mod watch;
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -17,19 +23,20 @@ use cyex_core::color::Theme;
 use cyex_twitch::clients;
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewWindow};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WindowEvent};
-use tauri_plugin_opener::OpenerExt;
 use tokio::sync::mpsc::{self, error::TryRecvError};
 
-use super::seventv::silent::{Seen, Silent};
+use super::seventv::silent::{Seen, Silent, is_authorize};
+use super::sign_in::window_allows;
 use super::session::{Keep, Runs, Step, clears_on_other_user, keep, runs};
 use super::twitch;
+use watch::{AfterLogin, Next, Watch};
+use crate::cyex::check::{Run, Stage};
 use crate::theme;
 
 const PREFIX: &str = "cyexcheck-";
 const SIZE: (f64, f64) = (480.0, 720.0);
 /// A shown window waits this long for the user.
 const GIVE_UP: Duration = Duration::from_secs(5 * 60);
-const HOSTS: [&str; 4] = ["id.twitch.tv", "www.twitch.tv", "twitch.tv", "passport.twitch.tv"];
 
 /// Why there's no ID token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,12 +45,27 @@ pub enum Check {
     Cancelled,
     /// Twitch answered for another Twitch user.
     OtherUser,
-    Failed,
+    /// V119-26 Not an answer to this request: no ID token, another `state` or nonce, an error.
+    BadAnswer,
+    /// V119-26 Nobody confirmed in `GIVE_UP`.
+    TimedOut,
+    /// V119-26 Twitch's page didn't come up (twice in the window), or no browser would open.
+    NoPage,
+    /// V119-26 Twitch sent the window to a page that doesn't open in it.
+    #[cfg_attr(windows, allow(dead_code, reason = "Windows stops there and stays on Twitch's page"))]
+    Elsewhere,
+    /// V119-26 The user wants the browser instead.
+    ToBrowser,
 }
 
 enum Event {
     Went(Url),
     Loaded(Url),
+    /// V119-26 A page the window doesn't show (`sign_in::may_leave` noted its host).
+    Refused,
+    /// V119-26 Linux: the window itself goes to a page it doesn't show.
+    #[cfg(not(windows))]
+    Left,
     /// The redirect's fragment, caught before it loads.
     Answer(String),
     Closed,
@@ -54,24 +76,20 @@ fn label_of(account: &str) -> String {
     format!("{PREFIX}{safe}")
 }
 
-/// `Some(fragment)` for the sign-in's redirect (`browser::REDIRECT`), `""` when it has none.
+/// `Some(fragment)` for the sign-in's redirect (`browser::REDIRECT`), `""` when it has none
+/// (that is no answer: `judge` says so).
+/// V119-26 Twitch puts a refusal in the query instead (`?error=access_denied&…`).
 fn answer_of(u: &Url) -> Option<String> {
     let ours = u.scheme() == "http"
         && matches!(u.host_str(), Some("localhost" | "127.0.0.1"))
         && u.port() == Some(browser::PORT)
         && u.path() == "/auth";
-    ours.then(|| u.fragment().unwrap_or_default().to_owned())
-}
-
-/// Twitch's pages, or the login mock's (mocks builds).
-fn allowed(u: &Url, mock: Option<&str>) -> bool {
-    u.scheme() == "about"
-        || twitch::on_mock(u, mock)
-        || (u.scheme() == "https" && u.host_str().is_some_and(|h| HOSTS.contains(&h)))
+    let error = || u.query().filter(|q| q.contains("error=")).unwrap_or_default();
+    ours.then(|| u.fragment().filter(|f| !f.is_empty()).unwrap_or_else(error).to_owned())
 }
 
 /// Twitch's authorize page for the check, or the login mock's (`host:port`).
-fn authorize_url(state: &str, nonce: &str, mock: Option<&str>) -> String {
+pub(crate) fn authorize_url(state: &str, nonce: &str, mock: Option<&str>) -> String {
     let url = browser::id_token_url(clients::SIGN_IN, state, nonce);
     match mock {
         Some(host) => url.replacen("https://id.twitch.tv", &format!("http://{host}"), 1),
@@ -81,15 +99,22 @@ fn authorize_url(state: &str, nonce: &str, mock: Option<&str>) -> String {
 
 /// What the redirect says: `account`'s ID token for this request (`state`, `nonce`), or why not.
 fn judge(fragment: &str, state: &str, nonce: &str, account: &str) -> Result<String, Check> {
-    let id_token = match browser::parse_fragment(fragment) {
+    judge_parsed(browser::parse_fragment(fragment), state, nonce, account)
+}
+
+/// `judge` for a fragment already read (V119-26: the browser's listener reads it).
+pub(crate) fn judge_parsed(fragment: Option<Fragment>, state: &str, nonce: &str, account: &str) -> Result<String, Check> {
+    let id_token = match fragment {
         Some(Fragment::IdToken { id_token, state: s } | Fragment::Token { id_token: Some(id_token), state: s, .. }) if s == state => id_token,
-        Some(Fragment::Error { state: s, .. }) if s == state => return Err(Check::Cancelled),
-        _ => return Err(Check::Failed),
+        Some(Fragment::Error { state: s, error }) if s == state => {
+            return Err(if error == "access_denied" { Check::Cancelled } else { Check::BadAnswer });
+        }
+        _ => return Err(Check::BadAnswer),
     };
     match oidc::check(&id_token, nonce, account) {
         Ok(()) => Ok(id_token),
         Err(Mismatch::OtherUser) => Err(Check::OtherUser),
-        Err(Mismatch::Malformed | Mismatch::Nonce) => Err(Check::Failed),
+        Err(Mismatch::Malformed | Mismatch::Nonce) => Err(Check::BadAnswer),
     }
 }
 
@@ -117,16 +142,32 @@ pub fn in_profile(app: &AppHandle, account: &str) -> Option<WebviewWindow> {
     here.then(|| app.get_webview_window(&label_of(account))).flatten()
 }
 
+/// V119-26 Closes the check's window like its X (the account was removed).
+pub fn close(app: &AppHandle, account: &str) {
+    if let Some(w) = app.get_webview_window(&label_of(account)) {
+        let _ = w.close();
+    }
+}
+
+/// V119-26 The check's open window comes to the front.
+pub fn bring_forward(app: &AppHandle, account: &str) {
+    if let Some(w) = app.get_webview_window(&label_of(account)) {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
 /// `account`'s ID token for `nonce`, from Twitch. One window per account; a second call while
-/// it's open brings it forward and ends as cancelled.
-pub async fn id_token(app: &AppHandle, account: &str, nonce: &str) -> Result<String, Check> {
+/// it's open brings it forward and ends as cancelled. V119-26 `run`: told when the window shows,
+/// asked whether the user wants the browser instead.
+pub(crate) async fn id_token(app: &AppHandle, account: &str, nonce: &str, run: &Run) -> Result<String, Check> {
     let label = label_of(account);
     if super::private::is_closing(&label) {
         super::private::wait_gone(app, &label).await;
     }
-    if let Some(w) = app.get_webview_window(&label) {
-        let _ = w.show();
-        let _ = w.set_focus();
+    if app.get_webview_window(&label).is_some() {
+        bring_forward(app, account);
         return Err(Check::Cancelled);
     }
     let known = crate::auth::accounts(app).get(account).is_some() && twitch::profile_dir(app, account).is_some();
@@ -135,14 +176,17 @@ pub async fn id_token(app: &AppHandle, account: &str, nonce: &str) -> Result<Str
     let profile = if place == Runs::Profile { twitch::profile_dir(app, account) } else { None };
     let mock = twitch::site(app).mock;
     let state = browser::new_state();
-    let url = Url::parse(&authorize_url(&state, nonce, mock.as_deref())).map_err(|_| Check::Failed)?;
+    let url = Url::parse(&authorize_url(&state, nonce, mock.as_deref())).map_err(|_| Check::NoPage)?;
     eprintln!("cyex: Twitch check: {}", if profile.is_some() { "Twitch pages profile" } else { "private" });
 
     let (tx, mut rx) = mpsc::unbounded_channel::<Event>();
-    let (nav_tx, load_tx) = (tx.clone(), tx.clone());
+    let (nav_tx, load_tx, pop_tx) = (tx.clone(), tx.clone(), tx.clone());
     let nav_mock = mock.clone();
-    let pop_app = app.clone();
+    #[cfg(not(windows))]
+    let load_mock = mock.clone();
+    let (nav_app, pop_app, pop_mocked) = (app.clone(), app.clone(), mock.is_some());
     let look = theme::look(app);
+    let page = url.clone();
     let builder = match &profile {
         // Same flags as the Twitch window (none), so both can share its folder at once.
         Some(dir) => tauri::WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url)).data_directory(dir.clone()),
@@ -161,35 +205,52 @@ pub async fn id_token(app: &AppHandle, account: &str, nonce: &str) -> Result<Str
         .background_color(theme::background(app))
         .visible(profile.is_none())
         .on_navigation(move |u| {
+            // V119-26 Never loaded: nothing of ours listens on that port here, whoever does would get
+            // the answer. One without a fragment is no answer (both engines hand it over).
             if let Some(fragment) = answer_of(u) {
-                // Without a fragment it loads, and the page's `location.hash` is read instead.
-                if fragment.is_empty() {
-                    return true;
-                }
                 let _ = nav_tx.send(Event::Answer(fragment));
                 return false;
             }
-            let ok = allowed(u, nav_mock.as_deref());
-            if ok {
-                let _ = nav_tx.send(Event::Went(u.clone()));
+            if u.scheme() == "http" && !twitch::on_mock(u, nav_mock.as_deref()) {
+                return false;
             }
-            ok
+            if !window_allows(u, nav_mock.as_deref()) {
+                let pass = super::sign_in::may_leave(&nav_app, u, nav_mock.as_deref());
+                // On Linux it may be a frame; the top page is checked as it starts to load.
+                if !pass && cfg!(windows) {
+                    let _ = nav_tx.send(Event::Refused);
+                }
+                return pass;
+            }
+            let _ = nav_tx.send(Event::Went(u.clone()));
+            true
         })
         .on_page_load(move |_, p| {
+            // V119-26 L52 Linux: the window itself is leaving Twitch. The check ends here; going back,
+            // as the other windows do, ends on a blank page when none had come up yet.
+            #[cfg(not(windows))]
+            if !window_allows(p.url(), load_mock.as_deref()) {
+                let _ = load_tx.send(Event::Left);
+                return;
+            }
             if p.event() == PageLoadEvent::Finished {
                 let _ = load_tx.send(Event::Loaded(p.url().clone()));
             }
         })
         .on_new_window(move |u, _| {
-            if u.scheme() == "https" {
-                let _ = pop_app.opener().open_url(u.as_str(), None::<&str>);
+            // V119-26 An answer sent to a new window counts too. Nothing else opens in the app from
+            // here (the checkout's pop-ups may go to any bank): links go to the browser.
+            if let Some(answer) = answer_of(&u).filter(|a| !a.is_empty()) {
+                let _ = pop_tx.send(Event::Answer(answer));
+            } else if u.scheme() == "https" && !pop_mocked {
+                let _ = crate::sys::browsers::open_url(&pop_app, u.as_str());
             }
             NewWindowResponse::Deny
         })
         .build()
         .map_err(|e| {
             eprintln!("cyex: Twitch check window: {e}");
-            Check::Failed
+            Check::NoPage
         })?;
     let closing = tx.clone();
     crate::sys::on_page_close(&window, move || {
@@ -210,16 +271,32 @@ pub async fn id_token(app: &AppHandle, account: &str, nonce: &str) -> Result<Str
     }
     let hidden = profile.is_some().then(|| Silent::new(mock.clone()));
     super::login::follow(app, label.clone(), SIZE, GIVE_UP);
-    let result = wait(&window, &mut rx, hidden, &state, nonce, account).await;
-    // A login typed in the private window stays with the account once Twitch confirmed it.
-    if result.is_ok()
+    if hidden.is_none() {
+        run.tell(Stage::Window);
+    }
+    let ask = Asked { page, state: &state, nonce, account, mock: mock.as_deref() };
+    let result = wait(&window, &mut rx, hidden, &ask, run).await;
+    let _ = window.hide();
+    // A login typed in the private window stays with the account once Twitch confirmed it. V119-26
+    // Also when the check ended without an answer, if the login is the account's: the next try
+    // doesn't ask for it again.
+    let theirs = match &result {
+        Ok(_) => true,
+        Err(Check::OtherUser) => false,
+        Err(_) => profile.is_none() && twitch::signed_in(&window).await && twitch::is_login_of(&window, account).await == Some(true),
+    };
+    if theirs
         && keep(place, Step::Cyex) == Keep::Adopt
         && let Some(all) = twitch::login_cookies(&window).await
         && !twitch::adopt(app, account, &all).await
     {
         eprintln!("cyex: Twitch check: login not kept");
     }
-    let _ = window.hide();
+    // V119-26 Private windows share one session while any of them lives: another user's login must
+    // not answer the next try by itself.
+    if result == Err(Check::OtherUser) && profile.is_none() {
+        twitch::clear_login(&window).await;
+    }
     if profile.is_some() {
         let _ = twitch::keeper(app, account);
     }
@@ -234,16 +311,31 @@ pub async fn id_token(app: &AppHandle, account: &str, nonce: &str) -> Result<Str
     result
 }
 
+/// The check's one request.
+struct Asked<'a> {
+    page: Url,
+    state: &'a str,
+    nonce: &'a str,
+    account: &'a str,
+    /// The login mock's `host:port` (mocks builds).
+    mock: Option<&'a str>,
+}
+
+/// V119-26 Whether the window shows a page (`watch::is_there`).
+async fn is_there(window: &WebviewWindow, finished: bool) -> bool {
+    watch::is_there(crate::sys::run_script(window, watch::EMPTY_JS).await.as_deref(), finished)
+}
+
 /// Waits for Twitch's redirect. Closing the window is a cancel. `hidden`: shown when it must be.
 async fn wait(
     window: &WebviewWindow,
     rx: &mut mpsc::UnboundedReceiver<Event>,
     mut hidden: Option<Silent>,
-    state: &str,
-    nonce: &str,
-    account: &str,
+    ask: &Asked<'_>,
+    run: &Run,
 ) -> Result<String, Check> {
     let start = Instant::now();
+    let judged = |fragment: &str| judge(fragment, ask.state, ask.nonce, ask.account);
     let show = |s: &mut Silent, seen: Option<Seen<'_>>| {
         let t = start.elapsed();
         let now = match seen {
@@ -254,41 +346,89 @@ async fn wait(
             eprintln!("cyex: the Twitch check needs the user; showing it");
             let _ = window.show();
             let _ = window.set_focus();
+            run.tell(Stage::Window);
         }
+        now
     };
+    let mut shown = hidden.is_none();
+    let mut loaded = false;
+    let mut watch = Watch::default();
+    let mut after = AfterLogin::default();
+    let mut refused = false;
+    let mut looked = start;
     loop {
         loop {
             match rx.try_recv() {
-                Ok(Event::Answer(fragment)) => return judge(&fragment, state, nonce, account),
-                Ok(Event::Loaded(u)) if answer_of(&u).is_some() => {
-                    let fragment = match answer_of(&u).filter(|f| !f.is_empty()) {
-                        Some(f) => f,
-                        None => crate::sys::run_script(window, "location.hash")
-                            .await
-                            .and_then(|raw| serde_json::from_str::<String>(&raw).ok())
-                            .unwrap_or_default(),
-                    };
-                    return judge(&fragment, state, nonce, account);
-                }
+                Ok(Event::Answer(fragment)) => return judged(&fragment),
                 Ok(Event::Went(u)) => {
                     if let Some(s) = hidden.as_mut() {
-                        show(s, Some(Seen::Went(&u)));
+                        shown |= show(s, Some(Seen::Went(&u)));
                     }
                 }
+                // V119-26 The pop-up offers the browser.
+                Ok(Event::Refused) => refused = true,
+                #[cfg(not(windows))]
+                Ok(Event::Left) => return Err(Check::Elsewhere),
                 Ok(Event::Loaded(u)) => {
+                    if u.scheme() != "about" {
+                        loaded = true;
+                        // Something to see already: never loaded again under the user's hands.
+                        if shown && watch.waits() && is_there(window, true).await {
+                            watch.step(true, start.elapsed());
+                        }
+                    }
                     if let Some(s) = hidden.as_mut() {
-                        show(s, Some(Seen::Loaded(&u)));
+                        shown |= show(s, Some(Seen::Loaded(&u)));
                     }
                 }
                 Ok(Event::Closed) | Err(TryRecvError::Disconnected) => return Err(Check::Cancelled),
                 Err(TryRecvError::Empty) => break,
             }
         }
+        if run.wants_browser() {
+            return Err(Check::ToBrowser);
+        }
         if let Some(s) = hidden.as_mut() {
-            show(s, None);
+            shown |= show(s, None);
+        }
+        if shown && watch.due(start.elapsed()) {
+            let there = is_there(window, loaded).await;
+            match watch.step(there, start.elapsed()) {
+                Next::Stay => {}
+                Next::Again => {
+                    eprintln!("cyex: Twitch's page didn't come up in the check window (finished: {loaded}); loading it again");
+                    loaded = false;
+                    let _ = window.navigate(ask.page.clone());
+                }
+                Next::End => {
+                    eprintln!("cyex: Twitch's page didn't come up in the check window (finished: {loaded}); giving up");
+                    return Err(Check::NoPage);
+                }
+            }
+        }
+        if shown && (refused || looked.elapsed() >= Duration::from_secs(1)) {
+            looked = Instant::now();
+            let held = twitch::signed_in(window).await;
+            let asks = !refused && window.url().is_ok_and(|u| is_authorize(&u, ask.mock));
+            match after.step(held, asks, refused, start.elapsed()) {
+                Next::Again => {
+                    eprintln!("cyex: signed in, but Twitch's page doesn't go on; asking Twitch again");
+                    let _ = window.navigate(ask.page.clone());
+                }
+                Next::End => {
+                    if twitch::is_login_of(window, ask.account).await == Some(false) {
+                        return Err(Check::OtherUser);
+                    }
+                    eprintln!("cyex: signed in, but Twitch's page doesn't go on; the pop-up says so");
+                    run.tell(if refused { Stage::Blocked } else { Stage::Stuck });
+                }
+                Next::Stay if refused && !held => run.tell(Stage::Blocked),
+                Next::Stay => {}
+            }
+            refused = false;
         }
         if start.elapsed() >= GIVE_UP {
-            return Err(Check::Failed);
+            return Err(Check::TimedOut);
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
@@ -309,6 +449,11 @@ mod tests {
     fn the_redirect_is_caught_with_its_answer() {
         assert_eq!(answer_of(&u("http://localhost:17563/auth#id_token=a.b.c&state=s")).as_deref(), Some("id_token=a.b.c&state=s"));
         assert_eq!(answer_of(&u("http://127.0.0.1:17563/auth")).as_deref(), Some(""));
+        assert_eq!(
+            answer_of(&u("http://localhost:17563/auth?error=access_denied&state=s")).as_deref(),
+            Some("error=access_denied&state=s"),
+            "V119-26 a refusal comes in the query"
+        );
         assert_eq!(answer_of(&u("http://localhost:17563/token#x")), None);
         assert_eq!(answer_of(&u("http://localhost:17564/auth#x")), None);
         assert_eq!(answer_of(&u("https://localhost:17563/auth#x")), None);
@@ -316,15 +461,23 @@ mod tests {
     }
 
     #[test]
+    fn v119_26_every_twitch_page_loads_like_in_the_sign_in_window() {
+        // auth.twitch.tv comes after the login; it was refused, and Twitch's button spun for good.
+        for page in ["https://auth.twitch.tv/authorize?x", "https://m.twitch.tv/login", "https://passport.twitch.tv/x"] {
+            assert!(window_allows(&u(page), None), "{page}");
+        }
+    }
+
+    #[test]
     fn only_twitch_loads() {
-        assert!(allowed(&u("https://id.twitch.tv/oauth2/authorize?x"), None));
-        assert!(allowed(&u("https://www.twitch.tv/login"), None));
-        assert!(allowed(&u("about:blank"), None));
-        assert!(!allowed(&u("http://id.twitch.tv/oauth2/authorize"), None));
-        assert!(!allowed(&u("https://api.cyex.app/"), None));
-        assert!(!allowed(&u("https://id.twitch.tv.evil.example/"), None));
-        assert!(!allowed(&u("http://127.0.0.1:5310/login"), None));
-        assert!(allowed(&u("http://127.0.0.1:5310/login"), Some("127.0.0.1:5310")));
+        assert!(window_allows(&u("https://id.twitch.tv/oauth2/authorize?x"), None));
+        assert!(window_allows(&u("https://www.twitch.tv/login"), None));
+        assert!(window_allows(&u("about:blank"), None));
+        assert!(!window_allows(&u("http://id.twitch.tv/oauth2/authorize"), None));
+        assert!(!window_allows(&u("https://api.cyex.app/"), None));
+        assert!(!window_allows(&u("https://id.twitch.tv.evil.example/"), None));
+        assert!(!window_allows(&u("http://127.0.0.1:5310/login"), None));
+        assert!(window_allows(&u("http://127.0.0.1:5310/login"), Some("127.0.0.1:5310")));
     }
 
     #[test]
@@ -343,11 +496,12 @@ mod tests {
         assert_eq!(judge(&format!("id_token={t}&state=s"), "s", "n0nce", "111"), Ok(t.clone()));
         assert_eq!(judge(&format!("access_token=x&id_token={t}&state=s"), "s", "n0nce", "111"), Ok(t.clone()));
         assert_eq!(judge(&format!("id_token={t}&state=s"), "s", "n0nce", "222"), Err(Check::OtherUser));
-        assert_eq!(judge(&format!("id_token={t}&state=s"), "s", "other", "111"), Err(Check::Failed), "nonce");
-        assert_eq!(judge(&format!("id_token={t}&state=old"), "s", "n0nce", "111"), Err(Check::Failed), "state");
+        assert_eq!(judge(&format!("id_token={t}&state=s"), "s", "other", "111"), Err(Check::BadAnswer), "nonce");
+        assert_eq!(judge(&format!("id_token={t}&state=old"), "s", "n0nce", "111"), Err(Check::BadAnswer), "state");
         assert_eq!(judge("error=access_denied&state=s", "s", "n0nce", "111"), Err(Check::Cancelled));
-        assert_eq!(judge("access_token=x&state=s", "s", "n0nce", "111"), Err(Check::Failed), "no ID token");
-        assert_eq!(judge("", "s", "n0nce", "111"), Err(Check::Failed));
+        assert_eq!(judge("access_token=x&state=s", "s", "n0nce", "111"), Err(Check::BadAnswer), "no ID token");
+        assert_eq!(judge("", "s", "n0nce", "111"), Err(Check::BadAnswer), "the redirect without a fragment: an end, not a page");
+        assert_eq!(judge("error=server_error&state=s", "s", "n0nce", "111"), Err(Check::BadAnswer), "V119-26 not the user's doing");
     }
 
     #[test]

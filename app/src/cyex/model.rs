@@ -161,6 +161,16 @@ pub enum CyexView {
     Offline,
     /// V117-25 Twitch's check wasn't finished (window closed, declined).
     Unconfirmed,
+    /// V119-26 Twitch's page didn't come up.
+    NoPage,
+    /// V119-26 Twitch sent the window to a page that doesn't open in it.
+    Elsewhere,
+    /// V119-26 Nobody confirmed within the 5 minutes.
+    NoAnswer,
+    /// V119-26 Twitch's answer couldn't be used.
+    BadAnswer,
+    /// V119-26 The server takes no more requests right now (429); minutes to wait if it said so.
+    Busy { minutes: Option<u32> },
     /// V117-25 Twitch answered for another Twitch user than the account.
     OtherUser,
     /// V117-25 The server didn't take Twitch's answer.

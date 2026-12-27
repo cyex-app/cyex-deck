@@ -105,14 +105,11 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
         .background_color(theme::background(app))
         .on_navigation(move |u| {
             let ok = window_allows(u, mock.as_deref());
-            if super::frame_nav(u) {
-                return true;
-            }
-            if !ok && u.scheme() == "https" {
-                let _ = crate::sys::browsers::open_url(&nav_app, u.as_str());
+            if !ok {
+                return may_leave(&nav_app, u, mock.as_deref());
             }
             // V113-13 Twitch's login drops the code from the activate page: show it with the code.
-            if ok && let Some(again) = nav_app.state::<crate::auth::Auth>().activate_again(u.as_str()) {
+            if let Some(again) = nav_app.state::<crate::auth::Auth>().activate_again(u.as_str()) {
                 // Off the navigation callback: the page is only swapped once this one is refused.
                 let (app, label) = (nav_app.clone(), nav_label.clone());
                 tauri::async_runtime::spawn(async move {
@@ -122,14 +119,14 @@ pub fn open(app: &AppHandle, url: &str, account: Option<&str>) -> Result<(), Str
                 });
                 return false;
             }
-            ok
+            true
         })
         .on_new_window(move |u, features| super::twitch::popup(&pop_app, u, features));
     // L52 The top frame stays on Twitch and the redirect (`frame_nav` lets iframes through).
     // V116-26 The same rule as `on_navigation`: under the login mock its http pages stay too.
     #[cfg(not(windows))]
     let builder = {
-        let top = super::TopGuard::new(move |u: &Url| window_allows(u, top_mock.as_deref()), true);
+        let top = top_guard(top_mock);
         builder.on_page_load(move |w, p| top.seen(&w, &p))
     };
     let window = builder.build().map_err(|e| e.to_string())?;
@@ -226,14 +223,35 @@ fn forget(label: &str) {
 
 /// What the sign-in window loads: `allowed`, and in a mocks build with the Twitch login mock
 /// (`mock`: its `127.0.0.1:<port>`) the mock's pages, V116-26's stand-in sign-in. One rule for
-/// `on_navigation` and Linux's top-frame guard (L52).
-fn window_allows(u: &Url, mock: Option<&str>) -> bool {
+/// `on_navigation` and Linux's top-frame guard (L52), here and in cyex cosmetics' check
+/// (`twitch_check`, V119-26).
+pub(super) fn window_allows(u: &Url, mock: Option<&str>) -> bool {
     allowed(u) || super::twitch::on_mock(u, mock)
 }
 
+/// V119-26 A page `window_allows` doesn't take, for both windows: on Linux an https one passes here,
+/// it may be a frame of the page (`frame_nav`; the top frame is `top_guard`'s). Else it doesn't load,
+/// and an https page opens in the browser: never refused without a word. Only the host is noted.
+pub(super) fn may_leave(app: &AppHandle, u: &Url, mock: Option<&str>) -> bool {
+    if super::frame_nav(u) {
+        return true;
+    }
+    eprintln!("sign-in: a page on {} doesn't open in Twitch's window", u.host_str().unwrap_or("no host"));
+    // A test run with the login mock never opens a browser.
+    if u.scheme() == "https" && mock.is_none() {
+        let _ = crate::sys::browsers::open_url(app, u.as_str());
+    }
+    false
+}
+
+/// L52 The guard that goes with `may_leave`.
+#[cfg(not(windows))]
+fn top_guard(mock: Option<String>) -> super::TopGuard<impl Fn(&Url) -> bool> {
+    super::TopGuard::new(move |u: &Url| window_allows(u, mock.as_deref()), true)
+}
+
 fn allowed(u: &Url) -> bool {
-    let twitch = u.scheme() == "https" && u.host_str().is_some_and(|h| h == "twitch.tv" || h.ends_with(".twitch.tv"));
-    twitch || is_redirect(u) || u.scheme() == "about"
+    super::twitch::is_twitch(u) || is_redirect(u) || u.scheme() == "about"
 }
 
 /// The sign-in's redirect: `http://localhost:17563/…` or `http://127.0.0.1:17563/…`.
@@ -265,6 +283,7 @@ mod tests {
     #[test]
     fn twitch_and_the_redirect_only() {
         assert!(allowed(&u("https://id.twitch.tv/oauth2/authorize?x")));
+        assert!(allowed(&u("https://auth.twitch.tv/authorize?x")), "V119-26 where id.twitch.tv sends a login on");
         assert!(allowed(&u("https://www.twitch.tv/activate?device-code=A")));
         assert!(allowed(&u("http://localhost:17563/auth#access_token=a")));
         assert!(allowed(&u("http://127.0.0.1:17563/token")));

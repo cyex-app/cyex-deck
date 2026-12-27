@@ -1,4 +1,4 @@
-//! V109-B02 One plain call to a JSON service of cyex's own (api.cyex.app): any verb, an
+//! V109-B02 One plain call to a JSON service of cyex's own (api.cyex.app, api.cyex.tv): any verb, an
 //! optional bearer, JSON body and `If-None-Match`. The answer comes back whole (status, ETag,
 //! body), so the caller reads its own error shape. Errors never carry the URL.
 
@@ -18,6 +18,8 @@ pub struct Reply {
     pub status: u16,
     pub etag: Option<String>,
     pub body: Vec<u8>,
+    /// `Retry-After` in seconds (V119-27).
+    pub retry_after: Option<u64>,
 }
 
 /// One call's parts.
@@ -54,6 +56,7 @@ impl Http {
             .get("etag")
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned);
+        let retry_after = res.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok());
         let mut body = Vec::new();
         while let Some(chunk) = res.chunk().await.map_err(|e| Error::Network(e.without_url()))? {
             body.extend_from_slice(&chunk);
@@ -64,6 +67,6 @@ impl Http {
                 });
             }
         }
-        Ok(Reply { status, etag, body })
+        Ok(Reply { status, etag, body, retry_after })
     }
 }

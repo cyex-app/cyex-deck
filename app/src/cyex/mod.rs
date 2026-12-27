@@ -4,8 +4,10 @@
 //! V117-25 The session is made from Twitch's ID token (signed proof of the Twitch user ID), never
 //! from a Twitch token: Sign in with Twitch brings one along (`from_sign_in`); any other account
 //! gets one from Twitch's check window the first time cyex cosmetics need it (`make`).
+//! V119-26 The check can run in the browser instead (`check`).
 
 mod api;
+pub(crate) mod check;
 mod model;
 mod words;
 
@@ -34,6 +36,12 @@ pub struct Cyex {
     me: Mutex<HashMap<String, CyexMe>>,
     /// One session made at a time.
     making: tokio::sync::Mutex<()>,
+    /// V119-26 Twitch's ID tokens the server couldn't take just now (busy, down, no answer): sent
+    /// again while they last, so nobody confirms on Twitch twice. In memory only.
+    unspent: Mutex<HashMap<String, String>>,
+    /// V119-26 How often each account was removed: what a check or a request brings back for an
+    /// account removed meanwhile (also when it is here again) isn't kept.
+    removed: Mutex<HashMap<String, u32>>,
     /// V117-25 When each account's last Twitch check ended unfinished.
     unconfirmed: Mutex<HashMap<String, std::time::Instant>>,
 }
@@ -54,6 +62,8 @@ pub fn init(app: &AppHandle) {
         sessions: CyexSessions::new(store),
         me: Mutex::default(),
         making: tokio::sync::Mutex::new(()),
+        unspent: Mutex::default(),
+        removed: Mutex::default(),
         unconfirmed: Mutex::default(),
     });
 }
@@ -68,6 +78,16 @@ pub fn base(app: &AppHandle) -> String {
     }
     let _ = app;
     badges::BASE.to_owned()
+}
+
+/// V119-27 Where the public badge lists are: cyex.tv's API and, when that fails, api.cyex.app. The
+/// cyex API mock plays both; a cyex.tv mock alone takes cyex.tv's part, so a run with a mock never
+/// asks the real one.
+pub fn badge_bases(app: &AppHandle) -> badges::Bases {
+    let first = base(app);
+    let mocked = first != badges::BASE;
+    let deck = if mocked { first.clone() } else { crate::cyextv::mocked_host(app).unwrap_or_else(|| badges::deck::BASE.to_owned()) };
+    badges::Bases { deck, first }
 }
 
 fn http(app: &AppHandle) -> Http {
@@ -107,15 +127,19 @@ fn local_id_token(_: &str, _: &str) -> Option<String> {
 
 /// The account's ID token, from Twitch's check (only ever from the user's action in cyex
 /// cosmetics).
-async fn id_token(app: &AppHandle, account: &str, api_mocked: bool) -> Result<String, Fail> {
+async fn id_token(app: &AppHandle, account: &str, api_mocked: bool, browser: bool) -> Result<String, Fail> {
     let nonce = cyex_auth::oidc::new_nonce();
     let login_mocked = crate::windows::twitch::site(app).mock.is_some();
     match proof_for(api_mocked, login_mocked) {
         Proof::Local => local_id_token(account, &nonce).ok_or(Fail::Unconfirmed),
         Proof::Nowhere => Err(Fail::Unconfirmed),
-        Proof::Window => crate::windows::twitch_check::id_token(app, account, &nonce).await.map_err(|c| match c {
+        Proof::Window => check::id_token(app, account, &nonce, browser).await.map_err(|c| match c {
             Check::OtherUser => Fail::OtherUser,
-            Check::Cancelled | Check::Failed => Fail::Unconfirmed,
+            Check::NoPage => Fail::NoPage,
+            Check::Elsewhere => Fail::Elsewhere,
+            Check::TimedOut => Fail::NoAnswer,
+            Check::BadAnswer => Fail::BadAnswer,
+            Check::Cancelled | Check::ToBrowser => Fail::Unconfirmed,
         }),
     }
 }
@@ -141,6 +165,18 @@ enum Out {
 enum Fail {
     /// V117-25 Twitch's check wasn't finished (closed, declined, couldn't run).
     Unconfirmed,
+    /// V119-26 Twitch's page didn't come up.
+    NoPage,
+    /// V119-26 Twitch sent the window to a page that doesn't open in it.
+    Elsewhere,
+    /// V119-26 Nobody confirmed in time.
+    NoAnswer,
+    /// V119-26 Twitch's answer couldn't be used.
+    BadAnswer,
+    /// V119-26 The server had this ID token already.
+    Used,
+    /// V119-26 No session now: too many asked (429), seconds to wait.
+    Busy(Option<u64>),
     /// V117-25 Twitch answered for another user.
     OtherUser,
     /// V117-25 The server didn't take the ID token.
@@ -159,26 +195,80 @@ async fn run(http: &Http, base: &str, token: &str, op: &Op<'_>) -> Result<Out, A
     }
 }
 
-/// Turns Twitch's ID token into a kept session.
-async fn open_session(app: &AppHandle, account: &str, http: &Http, base: &str, id_token: &str) -> Result<String, Fail> {
-    match api::session(http, base, id_token).await {
+/// V119-26 The account's life so far: another number once it was removed.
+fn life(st: &Cyex, account: &str) -> u32 {
+    lock(&st.removed).get(account).copied().unwrap_or(0)
+}
+
+/// Turns Twitch's ID token into a kept session. `born`: the account's `life` when this was asked
+/// for; nothing is sent or kept once it was removed, and a session made meanwhile is ended.
+async fn open_session(app: &AppHandle, account: &str, born: u32, http: &Http, base: &str, id_token: &str) -> Result<String, Fail> {
+    let st = app.state::<Cyex>();
+    if !known(app, account) || life(&st, account) != born {
+        return Err(Fail::Unconfirmed);
+    }
+    let got = api::session(http, base, id_token).await;
+    let made = got.as_ref().ok().map(|s| s.session_token.clone());
+    if let Some(kept) = keep_answer(&st, account, born, id_token, got) {
+        return kept;
+    }
+    if let Some(token) = made {
+        api::end(http, base, &token).await;
+    }
+    Err(Fail::Unconfirmed)
+}
+
+/// Keeps what the server said about `id_token`; `None` when the account was removed meanwhile.
+fn keep_answer(st: &Cyex, account: &str, born: u32, id_token: &str, got: Result<api::Session, ApiError>) -> Option<Result<String, Fail>> {
+    // Held while the answer is kept: `forget_account` waits, or came first.
+    let removed = lock(&st.removed);
+    if removed.get(account).copied().unwrap_or(0) != born {
+        return None;
+    }
+    Some(match got {
         Ok(s) => {
+            lock(&st.unspent).remove(account);
             let Some(session) = CyexSession::new(&s.session_token, &s.expires_at) else {
-                return Err(Fail::Api(ApiError::Offline));
+                return Some(Err(Fail::Api(ApiError::Offline)));
             };
-            if let Err(e) = app.state::<Cyex>().sessions.put(account, &session) {
+            if let Err(e) = st.sessions.put(account, &session) {
                 eprintln!("cyex: couldn't keep a session: {e}");
             }
             Ok(session.token)
         }
-        Err(e) if matches!(e.code(), "bad_token" | "used_token" | "wrong_client") => Err(Fail::Refused),
-        Err(e) => Err(Fail::Api(e)),
+        Err(e) => {
+            let again = e == ApiError::Offline || e.busy().is_some();
+            eprintln!("cyex: no session: {}", if again { "the server is busy or can't be reached" } else { e.code() });
+            if again {
+                lock(&st.unspent).insert(account.to_owned(), id_token.to_owned());
+            } else {
+                lock(&st.unspent).remove(account);
+            }
+            Err(match (e.busy(), e.code()) {
+                (Some(retry), _) => Fail::Busy(retry),
+                (None, "used_token") => Fail::Used,
+                (None, "bad_token" | "wrong_client") => Fail::Refused,
+                _ => Fail::Api(e),
+            })
+        }
+    })
+}
+
+/// V119-26 The account's ID token the server couldn't take before, while it lasts.
+fn unspent(st: &Cyex, account: &str) -> Option<String> {
+    let mut all = lock(&st.unspent);
+    let token = all.get(account).cloned()?;
+    if cyex_auth::oidc::still_valid(&token, crate::auth::unix_now()) {
+        return Some(token);
     }
+    all.remove(account);
+    None
 }
 
 /// A new session from Twitch's check. One at a time: one waiting behind another finds its
-/// session, or ends with it when that one was cancelled (no second window).
-async fn make(app: &AppHandle, account: &str, http: &Http, base: &str) -> Result<String, Fail> {
+/// session, or ends with it when that one was cancelled (no second window). `browser`: V119-26
+/// the check runs in the user's browser.
+async fn make(app: &AppHandle, account: &str, http: &Http, base: &str, browser: bool) -> Result<String, Fail> {
     let st = app.state::<Cyex>();
     let asked = std::time::Instant::now();
     let _one = st.making.lock().await;
@@ -188,11 +278,21 @@ async fn make(app: &AppHandle, account: &str, http: &Http, base: &str) -> Result
     if lock(&st.unconfirmed).get(account).is_some_and(|at| *at >= asked) {
         return Err(Fail::Unconfirmed);
     }
-    let got = match id_token(app, account, base != badges::BASE).await {
-        Ok(t) => open_session(app, account, http, base, &t).await,
-        Err(f) => Err(f),
+    let born = life(&st, account);
+    let kept = unspent(&st, account);
+    let first = match kept {
+        Some(t) => Some(open_session(app, account, born, http, base, &t).await),
+        None => None,
     };
-    if matches!(got, Err(Fail::Unconfirmed)) {
+    let got = match first {
+        // Spent after all (its answer got lost): Twitch is asked anew.
+        None | Some(Err(Fail::Used)) => match id_token(app, account, base != badges::BASE, browser).await {
+            Ok(t) => open_session(app, account, born, http, base, &t).await,
+            Err(f) => Err(f),
+        },
+        Some(r) => r,
+    };
+    if matches!(got, Err(Fail::Unconfirmed | Fail::NoPage | Fail::Elsewhere | Fail::NoAnswer)) {
         lock(&st.unconfirmed).insert(account.to_owned(), std::time::Instant::now());
     }
     got
@@ -206,6 +306,7 @@ pub fn from_sign_in(app: &AppHandle, account: &str, id_token: String) {
         return;
     }
     let (app, account) = (app.clone(), account.to_owned());
+    let born = life(&app.state::<Cyex>(), &account);
     tauri::async_runtime::spawn(async move {
         let st = app.state::<Cyex>();
         let _one = st.making.lock().await;
@@ -213,7 +314,7 @@ pub fn from_sign_in(app: &AppHandle, account: &str, id_token: String) {
             return;
         }
         let (http, base) = (http(&app), base(&app));
-        if open_session(&app, &account, &http, &base, &id_token).await.is_err() {
+        if open_session(&app, &account, born, &http, &base, &id_token).await.is_err() {
             eprintln!("cyex: no session from the sign-in; cyex cosmetics ask Twitch later");
         }
     });
@@ -222,17 +323,22 @@ pub fn from_sign_in(app: &AppHandle, account: &str, id_token: String) {
 /// Runs `op` with the account's session; a session the server forgot is made again once, then
 /// it gives up quietly.
 async fn with_session(app: &AppHandle, account: &str, op: Op<'_>) -> Result<Out, Fail> {
+    with_session_by(app, account, op, false).await
+}
+
+/// `with_session`; a check it needs runs in the browser with `browser` (V119-26).
+async fn with_session_by(app: &AppHandle, account: &str, op: Op<'_>, browser: bool) -> Result<Out, Fail> {
     let (http, base) = (http(app), base(app));
     let kept = app.state::<Cyex>().sessions.get(account).map(|s| s.token);
     let fresh = kept.is_none();
     let token = match kept {
         Some(t) => t,
-        None => make(app, account, &http, &base).await?,
+        None => make(app, account, &http, &base, browser).await?,
     };
     match run(&http, &base, &token, &op).await {
         Err(e) if e.signed_out() && !fresh => {
             let _ = app.state::<Cyex>().sessions.forget(account);
-            let token = make(app, account, &http, &base).await?;
+            let token = make(app, account, &http, &base, browser).await?;
             run(&http, &base, &token, &op).await.map_err(Fail::Api)
         }
         r => r.map_err(Fail::Api),
@@ -272,16 +378,21 @@ pub(crate) fn own_list(me: &CyexMe) -> Vec<Held> {
 }
 
 fn keep_me(app: &AppHandle, account: &str, me: &CyexMe) {
+    // V119-26 Removed while the answer was on its way.
+    if !known(app, account) {
+        return;
+    }
     lock(&app.state::<Cyex>().me).insert(account.to_owned(), me.clone());
     // The account's own chat shows the change at once, not after the next snapshot.
     crate::emotes::cyex::set_own(app, account, Some(own_list(me)));
 }
 
-pub async fn view(app: &AppHandle, account: &str) -> CyexView {
+/// `browser`: V119-26 a check it needs runs in the browser, not in Twitch's window.
+pub async fn view(app: &AppHandle, account: &str, browser: bool) -> CyexView {
     if !known(app, account) {
         return CyexView::Unconfirmed;
     }
-    match with_session(app, account, Op::Me).await {
+    match with_session_by(app, account, Op::Me, browser).await {
         Ok(Out::Me(me)) => {
             keep_me(app, account, &me);
             let held: Vec<String> = me.badges.iter().map(|b| b.id.clone()).collect();
@@ -312,8 +423,14 @@ pub async fn view(app: &AppHandle, account: &str) -> CyexView {
 fn failed_view(f: &Fail) -> CyexView {
     match f {
         Fail::Unconfirmed => CyexView::Unconfirmed,
+        Fail::NoPage => CyexView::NoPage,
+        Fail::Elsewhere => CyexView::Elsewhere,
+        Fail::NoAnswer => CyexView::NoAnswer,
+        Fail::BadAnswer => CyexView::BadAnswer,
+        Fail::Busy(retry) => CyexView::Busy { minutes: words::minutes(*retry) },
         Fail::OtherUser => CyexView::OtherUser,
-        Fail::Refused => CyexView::Refused,
+        Fail::Refused | Fail::Used => CyexView::Refused,
+        Fail::Api(e) if e.busy().is_some() => CyexView::Busy { minutes: words::minutes(e.busy().flatten()) },
         Fail::Api(e) if e.signed_out() || matches!(e.code(), "bad_token" | "used_token" | "wrong_client") => CyexView::Refused,
         Fail::Api(_) => CyexView::Offline,
     }
@@ -322,8 +439,13 @@ fn failed_view(f: &Fail) -> CyexView {
 fn fail_text(f: Fail) -> String {
     match f {
         Fail::Unconfirmed => words::UNCONFIRMED.to_owned(),
+        Fail::NoPage => words::NO_PAGE.to_owned(),
+        Fail::Elsewhere => words::ELSEWHERE.to_owned(),
+        Fail::NoAnswer => words::NO_ANSWER.to_owned(),
+        Fail::BadAnswer => words::BAD_ANSWER.to_owned(),
+        Fail::Busy(retry) => words::busy(retry),
         Fail::OtherUser => words::OTHER_USER.to_owned(),
-        Fail::Refused => words::REFUSED.to_owned(),
+        Fail::Refused | Fail::Used => words::REFUSED.to_owned(),
         Fail::Api(e) => words::error(&e),
     }
 }
@@ -416,9 +538,16 @@ pub fn forget_account(app: &AppHandle, account: &str) {
     let Some(st) = app.try_state::<Cyex>() else {
         return;
     };
-    let token = st.sessions.get(account).map(|s| s.token);
-    let _ = st.sessions.forget(account);
-    lock(&st.me).remove(account);
+    check::end(app, account);
+    let token = {
+        let mut removed = lock(&st.removed);
+        *removed.entry(account.to_owned()).or_default() += 1;
+        let token = st.sessions.get(account).map(|s| s.token);
+        let _ = st.sessions.forget(account);
+        lock(&st.me).remove(account);
+        lock(&st.unspent).remove(account);
+        token
+    };
     crate::emotes::cyex::set_own(app, account, None);
     if let Some(token) = token {
         let (http, base) = (http(app), base(app));
@@ -456,13 +585,42 @@ mod tests {
     }
 
     #[test]
+    fn v119_26_an_answer_for_a_removed_account_isnt_kept() {
+        let st = Cyex {
+            sessions: CyexSessions::new(Arc::new(MemoryStore::default())),
+            me: Mutex::default(),
+            making: tokio::sync::Mutex::new(()),
+            unspent: Mutex::default(),
+            removed: Mutex::default(),
+            unconfirmed: Mutex::default(),
+        };
+        let made = || Ok(api::Session { session_token: "tok".into(), expires_at: String::new() });
+        let born = life(&st, "1");
+        lock(&st.removed).insert("1".into(), 1);
+        assert!(keep_answer(&st, "1", born, "a.b.c", made()).is_none(), "also when it is here again");
+        assert!(keep_answer(&st, "1", born, "a.b.c", Err(ApiError::Offline)).is_none());
+        assert!(st.sessions.get("1").is_none() && lock(&st.unspent).is_empty());
+        assert!(matches!(keep_answer(&st, "1", life(&st, "1"), "a.b.c", made()), Some(Ok(t)) if t == "tok"));
+        assert!(matches!(keep_answer(&st, "2", 0, "a.b.c", Err(ApiError::Offline)), Some(Err(Fail::Api(_)))));
+        assert_eq!(lock(&st.unspent).get("2").map(String::as_str), Some("a.b.c"), "sent again later");
+    }
+
+    #[test]
     fn check_states_tell_unfinished_other_user_and_refused_apart() {
         assert_eq!(failed_view(&Fail::Unconfirmed), CyexView::Unconfirmed);
         assert_eq!(failed_view(&Fail::OtherUser), CyexView::OtherUser);
+        assert_eq!(failed_view(&Fail::NoPage), CyexView::NoPage, "V119-26");
+        assert_eq!(failed_view(&Fail::Elsewhere), CyexView::Elsewhere, "V119-26");
+        assert_eq!(fail_text(Fail::NoPage), "Twitch’s page didn’t open.");
         assert_eq!(failed_view(&Fail::Refused), CyexView::Refused);
         assert_eq!(failed_view(&Fail::Api(ApiError::Offline)), CyexView::Offline);
-        let used = ApiError::Said { status: 401, code: "used_token".into(), message: String::new() };
+        let used = ApiError::Said { status: 401, code: "used_token".into(), message: String::new(), retry: None };
         assert_eq!(failed_view(&Fail::Api(used)), CyexView::Refused);
+        // V119-26 "Too many" is no "can't reach", for the session and for `/me`.
+        let many = ApiError::Said { status: 429, code: "too_many".into(), message: String::new(), retry: Some(600) };
+        assert_eq!(failed_view(&Fail::Api(many)), CyexView::Busy { minutes: Some(10) });
+        assert_eq!(failed_view(&Fail::Busy(None)), CyexView::Busy { minutes: None });
+        assert_eq!(fail_text(Fail::Busy(Some(600))), "Too many sign-ins right now. Try again in 10 minutes.");
         assert_eq!(fail_text(Fail::OtherUser), "That’s a different Twitch account.");
     }
 

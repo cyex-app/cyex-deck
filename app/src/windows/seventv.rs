@@ -31,16 +31,11 @@ use super::twitch;
 use crate::theme::{self, ThemeLook};
 
 const PREFIX: &str = "seventv-";
-const HOSTS: [&str; 6] = [
-    "api.7tv.app",
-    "7tv.app",
-    "id.twitch.tv",
-    "www.twitch.tv",
-    "twitch.tv",
-    "passport.twitch.tv",
-];
+const HOSTS: [&str; 2] = ["api.7tv.app", "7tv.app"];
 /// How long we look for the session after 7TV's callback.
 const POLL_FOR: Duration = Duration::from_secs(15);
+/// V119-26 How long the user (or a hung page) has until 7TV's callback, like Twitch's check.
+const CALLBACK_WITHIN: Duration = Duration::from_secs(5 * 60);
 const POLL_EVERY: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Serialize, TS, PartialEq, Eq)]
@@ -126,10 +121,12 @@ fn on_mock(url: &Url, mock: Option<&str>) -> bool {
         && url.port().is_some_and(|p| format!("127.0.0.1:{p}") == mock)
 }
 
-/// Whether the window may show `url`.
+/// Whether the window may show `url`: 7TV's pages and every Twitch page. V119-26 Twitch sends a
+/// login on through auth.twitch.tv, which a list of its hosts here refused.
 fn allowed(url: &Url, mock: Option<&str>) -> bool {
     url.scheme() == "about"
         || on_mock(url, mock)
+        || twitch::is_twitch(url)
         || (url.scheme() == "https" && url.host_str().is_some_and(|h| HOSTS.contains(&h)))
 }
 
@@ -397,6 +394,11 @@ pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: 
     result.map(|token| Captured { token, twitch: login })
 }
 
+/// V119-26 No callback in `CALLBACK_WITHIN`: the sign-in ends instead of staying open for good.
+fn gave_up(called_back: bool, t: Duration) -> bool {
+    !called_back && t >= CALLBACK_WITHIN
+}
+
 /// Waits for 7TV's callback, then looks for the session for up to `POLL_FOR`. Closing the
 /// window, or the page closing itself, is a cancel. `hidden`: V108-7S shown when it must be.
 async fn wait(
@@ -448,6 +450,9 @@ async fn wait(
         }
         if let Some(s) = hidden.as_mut() {
             show(s, None);
+        }
+        if gave_up(until.is_some(), start.elapsed()) {
+            return Err(SignIn::Failed);
         }
         if let Some(until) = until {
             if tokio::time::Instant::now() >= until {
@@ -558,6 +563,13 @@ mod tests {
     }
 
     #[test]
+    fn v119_26_a_sign_in_without_a_callback_ends_after_five_minutes() {
+        assert!(!gave_up(false, Duration::from_secs(299)));
+        assert!(gave_up(false, Duration::from_secs(300)));
+        assert!(!gave_up(true, Duration::from_secs(900)), "after it `POLL_FOR` counts");
+    }
+
+    #[test]
     fn callback_with_code_or_error() {
         assert_eq!(
             callback(&u("https://7tv.app/login/callback?platform=twitch&code=x"), None),
@@ -614,6 +626,8 @@ mod tests {
             &u("https://id.twitch.tv/oauth2/authorize?client_id=a"),
             None
         ));
+        assert!(allowed(&u("https://auth.twitch.tv/authorize?client_id=a"), None), "V119-26");
+        assert!(!allowed(&u("https://auth.twitch.tv.evil.example/authorize"), None));
         assert!(allowed(&u("about:blank"), None));
         assert!(!allowed(&u("http://7tv.app/login/callback"), None));
         assert!(!allowed(&u("https://evil.example/"), None));

@@ -87,6 +87,18 @@ fn base(app: &AppHandle) -> String {
     flow::API.to_owned()
 }
 
+/// V119-27 The mock's `http://127.0.0.1:<port>` when one is set (nowhere when refused); `None`
+/// outside mocks builds.
+pub(crate) fn mocked_host(app: &AppHandle) -> Option<String> {
+    #[cfg(feature = "mocks")]
+    return crate::mock_url::gated(app, &[URL_VAR], "cyex.tv").unwrap_or_else(|_| Some("http://127.0.0.1:0".into()));
+    #[cfg(not(feature = "mocks"))]
+    {
+        let _ = app;
+        None
+    }
+}
+
 fn state(app: &AppHandle) -> tauri::State<'_, Cyextv> {
     app.state::<Cyextv>()
 }
