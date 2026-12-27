@@ -128,7 +128,7 @@
     padding: 9px 26px 9px 10px;
     background: none;
     border: 0;
-    border-radius: calc(var(--r-surface) - 1px);
+    border-radius: inherit;
     text-align: left;
   }
   .body:hover {
@@ -164,7 +164,7 @@
     position: absolute;
     inset: 0;
     overflow: hidden;
-    border-radius: calc(var(--r-surface) - 1px);
+    border-radius: inherit;
     pointer-events: none;
   }
   .left {
