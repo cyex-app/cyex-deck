@@ -1,0 +1,11 @@
+Live captions in cyex deck run on your computer with this component.
+The original authors do not endorse the app or the changes. No warranty.
+
+French and German captions
+  TinyASR fr-de, by Telegram.
+  GNU GPL, version 3 or later, https://www.gnu.org/licenses/gpl-3.0.html (full text: GPL-3.0.txt)
+  https://huggingface.co/TelegramMessenger/TinyASR
+  Changed: Unpacked. The program that runs it is part of the app’s source, with small changes.
+  Trained mainly on YODAS v3: YouTube videos under Creative Commons Attribution.
+  Its program: https://github.com/dkaraush/tinyasr
+  Silero VAD, its speech detector (MIT): silero-vad.txt

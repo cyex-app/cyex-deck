@@ -84,7 +84,7 @@ fn router(fail: &'static [&'static str]) -> (Router<Fake>, Rc<RefCell<Log>>) {
             Ok(Fake { pack: pack.id, log: l.clone() })
         });
         (cfg, loader)
-    }));
+    }), Box::new(|_| panic!("not here")));
     (r, log)
 }
 

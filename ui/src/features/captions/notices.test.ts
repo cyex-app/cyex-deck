@@ -25,13 +25,13 @@ test('M9 every model has a notice that says who made it and what we changed', ()
 test('only what a build offers is listed', () => {
   const cleared = models.filter((m) => m.shippable).map((m) => m.id);
   const names = noticesFor(cleared).map((n) => n.name);
-  assert.equal(names.length, cleared.length + 3);
+  assert.equal(names.length, cleared.length);
+  assert.ok(!names.includes('sherpa-onnx') && noticesFor(['nemotron-3.5-560']).length === 4, 'V119-23 the runtime only with what runs in it');
   // V118-58 Only where Microsoft's runtime came with the app.
   assert.ok(!names.includes('Visual C++ Runtime') && noticesFor(['app']).some((n) => n.name === 'Visual C++ Runtime'));
   assert.ok(!names.some((n) => /480 ms/.test(n)));
-  // The translation is one switch (SHIPPED in crates/translate): both or none.
   const translated = names.filter((n) => /OPUS/.test(n)).length;
-  assert.equal(translated, manifest.translations[0].shippable ? 2 : 0);
+  assert.equal(translated, models.filter((m) => m.shippable && /-eng$/.test(m.id)).length);
 });
 
 test('N1 what we hand out comes with its full licence text and a note of the changes', () => {

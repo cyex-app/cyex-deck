@@ -20,37 +20,40 @@ fn put(root: &Path, f: &FileSpec, size: u64) {
     std::fs::File::create(p).unwrap().set_len(size).unwrap();
 }
 
-/// D1 the runtime, the VAD and one pack's lean files.
+/// D1 V119-23 one model and its speech detector; the runtime, the VAD and four files for Nemotron.
 #[test]
 fn d1_files_per_language() {
     let base = if cfg!(windows) { 4 } else { 3 };
     assert_eq!(shared().len(), base);
-    for (lang, id, own) in [("en", "en-fastconformer-multi-480", 7), ("es", "es-fastconformer-1424", 8), ("fr", "fr-zipformer-2023-04-14", 7)] {
+    let of = [("en", "tiny-en-es-it-pt"), ("es", "tiny-en-es-it-pt"), ("it", "tiny-en-es-it-pt"), ("fr", "tiny-fr-de"), ("de", "tiny-fr-de"), ("ko", "tiny-ko")];
+    for (lang, id) in of {
         let p = plan(lang, Tier::Light, false, true).unwrap();
-        assert_eq!((p.pack.id, p.key().as_str(), p.files.len()), (id, id, base + own));
+        assert_eq!((p.pack.id, p.key().as_str(), p.files.len()), (id, id, 2));
         assert!(p.translation.is_none());
-        assert!(p.files[base..].iter().all(|f| f.rel.contains("-lean/")), "{lang}: the lean files ship");
+        assert!(bytes(&p.files) < 45_000_000, "{lang}: one small download");
     }
-    for lang in packs::LANGUAGES {
+    for lang in ["en", "es", "fr"] {
         let p = plan(lang, Tier::Accurate, false, true).unwrap();
         assert_eq!((p.pack.id, p.files.len()), ("nemotron-3.5-560", base + 4));
         for f in &p.files {
             assert!(f.size > 0 && f.sha256.len() == 64, "{}", f.rel);
         }
     }
-    assert!(plan("ko", Tier::Light, false, true).is_none());
+    assert!(plan("ja", Tier::Light, false, true).is_none());
 }
 
 /// D2 the translation comes only when English is asked for.
 #[test]
 fn d2_english() {
-    for (lang, file) in [("es", "translate/spa-eng.pack"), ("fr", "translate/fra-eng.pack")] {
+    for (lang, file) in [("es", "translate/spa-eng.pack"), ("fr", "translate/fra-eng.pack"), ("de", "translate/deu-eng.pack"), ("it", "translate/ita-eng.pack")] {
         let (without, with) = (plan(lang, Tier::Light, false, true).unwrap(), plan(lang, Tier::Light, true, true).unwrap());
         assert_eq!(with.files.len(), without.files.len() + 1);
         assert_eq!(with.files.last().unwrap().rel, file);
         assert_ne!(with.key(), without.key());
     }
-    assert!(plan("en", Tier::Light, true, true).unwrap().translation.is_none());
+    for lang in ["en", "ko"] {
+        assert!(plan(lang, Tier::Light, true, true).unwrap().translation.is_none());
+    }
 }
 
 /// D3 what is there isn't fetched again; a cut-off file isn't there.
@@ -59,11 +62,11 @@ fn d3_missing() {
     let d = tmp("d3");
     let p = plan("es", Tier::Light, true, true).unwrap();
     assert_eq!(bytes(&p.missing(&d)), bytes(&p.files));
-    for f in shared() {
-        put(&d, &f, f.size);
-    }
+    // The speech detector came with another language.
+    let detector = plan("fr", Tier::Light, false, true).unwrap().files.pop().unwrap();
+    put(&d, &detector, detector.size);
     let left = p.missing(&d);
-    assert_eq!(left.len(), p.files.len() - shared().len());
+    assert_eq!(left.len(), p.files.len() - 1);
     for f in &left {
         put(&d, f, f.size);
     }
@@ -92,7 +95,7 @@ fn d5_only_cleared_packs_in_a_release() {
     assert!(offered(false).all(|p| p.shippable && p.listed));
     for lang in packs::LANGUAGES {
         // One switch for both directions.
-        assert_eq!(translation(lang, false).is_some(), cyex_translate::SHIPPED && lang != "en", "{lang}");
+        assert_eq!(translation(lang, false).is_some(), cyex_translate::SHIPPED && matches!(lang, "es" | "fr"), "{lang}");
         for tier in [Tier::Light, Tier::Accurate] {
             if let Some(p) = plan(lang, tier, true, false) {
                 assert!(p.pack.shippable && p.translation.is_none_or(|t| t.shippable), "{lang}");
@@ -122,7 +125,7 @@ fn n1_shipped_packs_have_their_texts() {
         assert!(dir.join(&name).metadata().is_ok_and(|m| m.len() > 200), "{name}");
     }
     for p in PACKS.iter().filter(|p| p.shippable) {
-        assert_eq!(pack_texts(p).len(), 2, "{}: no text for {}", p.id, p.licence);
+        assert_eq!(pack_texts(p).len(), if p.setup == Setup::Live { 3 } else { 2 }, "{}: no text for {}", p.id, p.licence);
     }
 }
 
@@ -144,7 +147,7 @@ fn manifest() -> Value {
         "sharedTexts": SHARED_TEXTS,
         "packs": listed.map(|p| json!({
             "id": p.id, "languages": p.languages, "accurate": p.tier == Tier::Accurate,
-            "licence": p.licence, "shippable": p.shippable, "files": list(pack_files(p)), "texts": pack_texts(p),
+            "licence": p.licence, "shippable": p.shippable, "runtime": !packs::base(p).is_empty(), "files": list(pack_files(p)), "texts": pack_texts(p),
         })).collect::<Vec<_>>(),
         "translations": cyex_translate::PACKS.iter().map(|t| json!({
             "id": t.pair, "from": t.source, "shippable": t.shippable, "files": [t.sha256], "texts": translation_texts(t),

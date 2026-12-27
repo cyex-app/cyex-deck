@@ -6,8 +6,8 @@ export const REST = .7;
 /** V118-50 The same for lines that are rewritten as a whole every 2,25 s: they only get calm if a rest
  *  is longer than that. And the most such a line stands still while news comes. */
 export const LONG_REST = 2.5, STANDS = 4;
-/** Translations, and Spanish: its model hears the whole line again each time. */
-export const rewritten = (e: { spoken?: string; shown?: string }) => (!!e.shown && !!e.spoken && e.shown !== e.spoken) || e.spoken === 'es';
+/** Translations. V119-23 Spanish isn't any more: its new model adds words like the others. */
+export const rewritten = (e: { spoken?: string; shown?: string }) => !!e.shown && !!e.spoken && e.shown !== e.spoken;
 
 const words = (s: string) => s.match(/\S+/gu) ?? [];
 function common(a: string[], b: string[]) {

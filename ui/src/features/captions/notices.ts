@@ -27,7 +27,13 @@ export interface Notice {
 const APACHE = { licence: 'Apache License 2.0', licenceUrl: 'https://www.apache.org/licenses/LICENSE-2.0', text: 'Apache-2.0.txt' };
 const CC_BY = { licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/', text: 'CC-BY-4.0.txt' };
 const MIT = 'MIT License';
-const LEAN = 'ONNX export by k2-fsa, int8, re-packed by us, position tables shortened.';
+const TINY = {
+  author: 'Telegram', licence: 'GNU GPL, version 3 or later', licenceUrl: 'https://www.gnu.org/licenses/gpl-3.0.html', text: 'GPL-3.0.txt',
+  source: 'https://huggingface.co/TelegramMessenger/TinyASR', changed: 'Unpacked. The program that runs it is part of the app’s source, with small changes.',
+  also: { label: 'Its program', url: 'https://github.com/dkaraush/tinyasr' },
+  more: { label: 'Silero VAD, its speech detector (MIT)', text: 'silero-vad.txt' },
+  note: 'Trained mainly on YODAS v3: YouTube videos under Creative Commons Attribution.',
+};
 const OPUS = 'Converted to a compact format and re-ordered for this app.';
 const teacher = (family: string, name: string) => ({
   note: `Learned from the ${family} model ${name} by Helsinki-NLP, CC BY 4.0.`,
@@ -36,20 +42,9 @@ const teacher = (family: string, name: string) => ({
 });
 
 export const notices: Notice[] = [
-  {
-    id: 'en-fastconformer-multi-480', use: 'English captions', name: 'STT En FastConformer Hybrid Large Streaming Multi', author: 'NVIDIA', ...CC_BY,
-    source: 'https://huggingface.co/nvidia/stt_en_fastconformer_hybrid_large_streaming_multi',
-    changed: 'Exported to ONNX at 480 ms, int8 and re-packed by us, position table shortened.',
-  },
-  {
-    id: 'es-fastconformer-1424', use: 'Spanish captions', name: 'STT Es FastConformer Hybrid Large P&C', author: 'NVIDIA', ...CC_BY,
-    source: 'https://huggingface.co/nvidia/stt_es_fastconformer_hybrid_large_pc', changed: LEAN,
-  },
-  {
-    id: 'fr-zipformer-2023-04-14', use: 'French captions', name: 'Streaming Zipformer (icefall)', author: 'shaojieli', ...APACHE,
-    source: 'https://huggingface.co/shaojieli/icefall-asr-commonvoice-fr-pruned-transducer-stateless7-streaming-2023-04-02', changed: LEAN,
-    note: 'Trained on LibriSpeech (CC BY 4.0) and Common Voice 12 (CC0).',
-  },
+  { id: 'tiny-en-es-it-pt', use: 'English, Spanish and Italian captions', name: 'TinyASR en-es-it-pt', ...TINY },
+  { id: 'tiny-fr-de', use: 'French and German captions', name: 'TinyASR fr-de', ...TINY },
+  { id: 'tiny-ko', use: 'Korean captions', name: 'TinyASR ko', ...TINY },
   {
     id: 'nemotron-3.5-560', use: 'High accuracy captions', name: 'Nemotron 3.5 ASR Streaming 0.6B', author: 'NVIDIA',
     licence: 'OpenMDW License 1.1', licenceUrl: 'https://openmdw.ai/license/1-1/', text: 'OpenMDW-1.1.txt',
@@ -62,6 +57,14 @@ export const notices: Notice[] = [
   {
     id: 'fra-eng', use: 'French to English', name: 'OPUS-MT tiny fra-eng', author: 'Helsinki-NLP, University of Helsinki', ...APACHE,
     source: 'https://huggingface.co/Helsinki-NLP/opus-mt_tiny_fra-eng', changed: OPUS, ...teacher('OPUS-MT', 'fr-en'),
+  },
+  {
+    id: 'deu-eng', use: 'German to English', name: 'OPUS-MT tiny deu-eng', author: 'Helsinki-NLP, University of Helsinki', ...APACHE,
+    source: 'https://huggingface.co/Helsinki-NLP/opus-mt_tiny_deu-eng', changed: OPUS, ...teacher('OPUS-MT', 'de-en'),
+  },
+  {
+    id: 'ita-eng', use: 'Italian to English', name: 'OPUS-MT tiny ita-eng', author: 'Helsinki-NLP, University of Helsinki', ...APACHE,
+    source: 'https://huggingface.co/Helsinki-NLP/opus-mt_tiny_ita-eng', changed: OPUS, ...teacher('OPUS-MT', 'it-en'),
   },
   {
     id: 'shared', use: 'Runs the speech models', name: 'sherpa-onnx', author: 'the k2-fsa project', ...APACHE,
@@ -107,5 +110,7 @@ export function about(id: string): string {
   return [LEAD, ...parts].join('\n').replace(/\n+$/, '') + '\n';
 }
 
+/** The one model that still runs in the shared runtime (V119-23). */
+const RUNTIME = 'nemotron-3.5-560';
 /** The notices for what this build offers. */
-export const noticesFor = (offered: string[]) => notices.filter((n) => n.id === 'shared' || offered.includes(n.id));
+export const noticesFor = (offered: string[]) => notices.filter((n) => offered.includes(n.id === 'shared' ? RUNTIME : n.id));

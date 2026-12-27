@@ -65,7 +65,7 @@
   {/each}
   {#if !models.list.length && !downloads.jobs.length && models.canDownload}<p>{t.noModels}</p>{/if}
   <p class="foot">
-    {#if models.list.length}<span>{t.total(formatBytes(total), formatBytes(models.shared))}</span>{/if}
+    {#if models.list.length}<span>{models.shared ? t.totalShared(formatBytes(total), formatBytes(models.shared)) : t.total(formatBytes(total))}</span>{/if}
     <Button small variant="link" hit onclick={() => (licences = true)}>{t.licences}</Button>
   </p>
   {#if licences}<CaptionNotices offered={models.offered} onclose={() => (licences = false)} />{/if}

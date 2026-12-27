@@ -106,11 +106,12 @@ fn whole_pack(root: &Path, p: &Pack) -> bool {
     whole(root, &used)
 }
 
-/// The files a complete model needs. Any model needs the shared ones.
+/// The files a complete model needs. V119-23 Models we no longer offer count for nothing: what
+/// replaced them is a download of its own, and they would lie there unused.
 fn needed(root: &Path) -> BTreeSet<String> {
     let mut keep = BTreeSet::new();
-    for p in PACKS.iter().filter(|p| whole_pack(root, p) && !leaving().contains(p.id)) {
-        keep.extend(pack_files(p).into_iter().chain(plan::shared()).map(|f| f.rel));
+    for p in PACKS.iter().filter(|p| p.listed && whole_pack(root, p) && !leaving().contains(p.id)) {
+        keep.extend(pack_files(p).into_iter().chain(packs::base(p).iter().map(FileSpec::from)).map(|f| f.rel));
     }
     for t in &cyex_translate::PACKS {
         let f = plan::translation_file(t);

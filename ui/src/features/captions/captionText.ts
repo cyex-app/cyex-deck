@@ -47,13 +47,12 @@ export const t = {
   noModels:'None yet. Press CC on a stream to get one.', noHost:'Captions can’t be downloaded in this version yet.',
   remove:'Remove', removing:'Removing…', removeInUse:'Click to stop its captions and remove it', removeTranslation:'Click to remove it and show the original', inUse:'In use',
   dismiss:'Dismiss', intoEnglish:(name:string) => `${name} to English`,
-  total:(all:string, shared:string) => `${all} in total, ${shared} of it shared by all models.`,
+  total:(all:string) => `${all} in total.`,
+  totalShared:(all:string, shared:string) => `${all} in total, ${shared} of it to run them.`,
   accurateLater:(size:string) => `Downloads ${size} the next time you turn on captions.`,
   licences:'Licenses', noText:'Couldn’t open that text.', licencesTitle:'Caption licenses', by:'by', sourcePage:'Source', changed:'Modified:',
   licencesLead:'Captions run on your PC with these models and tools. Their authors don’t endorse this app or the changes, and give no warranty.',
 };
-/** V118-65 What to expect of a language that isn't good yet. */
-export const caveat = (tag?: string) => tag === 'fr' ? 'French is rough: it misses many words when people talk fast.' : '';
 let names: Intl.DisplayNames | undefined;
 export function language(tag: string) {
   if (tag === 'auto') return t.auto;

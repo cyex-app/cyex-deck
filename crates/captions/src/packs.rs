@@ -67,6 +67,8 @@ pub enum Setup {
         late_from: usize,
         partial_late: usize,
     },
+    /// V119-23 Hears, cuts and writes by itself (`live.rs`): no runtime, gate or segments of ours.
+    Live,
 }
 
 impl Setup {
@@ -111,7 +113,7 @@ pub struct Pack {
 }
 
 /// Offered languages, in menu order.
-pub const LANGUAGES: [&str; 3] = ["en", "es", "fr"];
+pub const LANGUAGES: [&str; 6] = ["en", "es", "fr", "de", "it", "ko"];
 
 /// Most packs loaded at once: every light one of the beta (about 150 MB each since they are lean).
 /// One more, such as the accurate one beside them, is refused until one is free.
@@ -167,13 +169,52 @@ macro_rules! pin {
     };
 }
 
+/// A TinyASR pack: the model and the speech detector it needs, nothing else (no runtime).
+macro_rules! tiny {
+    ($id:literal, [$($lang:literal),+], $file:literal, $size:literal, $sha:literal, $mib:literal) => {
+        Pack {
+            id: $id,
+            languages: &[$($lang),+],
+            kind: Kind::Streaming,
+            tier: Tier::Light,
+            listed: true,
+            shippable: true,
+            setup: Setup::Live,
+            gated: false,
+            dir: TINY_DIR,
+            encoder: $file,
+            decoder: "",
+            joiner: "",
+            tokens: "",
+            files: &[
+                pin!("tinyasr-10", $file, $size, $sha),
+                pin!("tinyasr-10", "silero_vad.onnx", 2_204_103, "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"),
+            ],
+            lean: None,
+            licence: "GPL-3.0-or-later",
+            attribution: "TinyASR by Telegram, GPL-3.0-or-later, https://huggingface.co/TelegramMessenger/TinyASR. Trained mainly on YODAS v3 (videos under Creative Commons Attribution). Speech detector: Silero VAD, MIT.",
+            approx_mib: $mib,
+        }
+    };
+}
+
+/// TinyASR's models, by the version of the library that reads them.
+const TINY_DIR: &str = "models/tinyasr-10";
+/// Its speech detector, in the same folder.
+pub const TINY_VAD: &str = "silero_vad.onnx";
+
 pub const PACKS: &[Pack] = &[
+    // V119-23 TinyASR: every language since 2026/12/27. Fewer errors than what it replaced in all of them
+    // (English 17,1 to 9,8 %, Spanish 10,0 to 6,9, French 27,5 to 16,3 against text written by people).
+    tiny!("tiny-en-es-it-pt", ["en", "es", "it"], "en-es-it-pt.tzf", 36_923_569, "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3", 129),
+    tiny!("tiny-fr-de", ["fr", "de"], "fr-de.tzf", 37_013_290, "18d414e8063fc51930fde88790432d1072043f8a23962c494371471d3cdbb4dc", 118),
+    tiny!("tiny-ko", ["ko"], "ko.tzf", 42_241_406, "e35c44fd5da9f41daed7a7a2f18ef5cf3c00946a828de698258a28dce367dc4b", 125),
     Pack {
         id: "en-fastconformer-multi-480",
         languages: &["en"],
         kind: Kind::Streaming,
         tier: Tier::Light,
-        listed: true,
+        listed: false,
         shippable: true,
         setup: Setup::Transducer,
         gated: true,
@@ -256,7 +297,7 @@ pub const PACKS: &[Pack] = &[
         languages: &["es"],
         kind: Kind::Segment,
         tier: Tier::Light,
-        listed: true,
+        listed: false,
         shippable: true,
         setup: Setup::Segments {
             partial_every: 16_000,
@@ -308,7 +349,7 @@ pub const PACKS: &[Pack] = &[
         languages: &["fr"],
         kind: Kind::Streaming,
         tier: Tier::Light,
-        listed: true,
+        listed: false,
         shippable: true,
         setup: Setup::Transducer,
         // V118-64 Raw until 2026/12/24. On four streams the gate has fewer missing words and fewer errors.
@@ -424,14 +465,21 @@ pub fn installed(root: &Path, p: &Pack) -> Installed {
     }
 }
 
+/// The runtime and VAD a pack needs beside its own files: none when it does everything itself.
+pub fn base(p: &Pack) -> &'static [Pinned] {
+    if p.setup == Setup::Live { &[] } else { BASE }
+}
+
 /// Runtime, VAD and the pack's model files all exist under `root`. No hashing.
 pub fn present(root: &Path, p: &Pack) -> bool {
-    assets::present(root, BASE) && assets::present(root, installed(root, p).files)
+    (p.setup == Setup::Live || assets::present(root, BASE)) && assets::present(root, installed(root, p).files)
 }
 
 /// Hashes the runtime, VAD and the pack's files.
 pub fn verify(root: &Path, p: &Pack) -> Result<(), String> {
-    assets::verify(root, BASE)?;
+    if p.setup != Setup::Live {
+        assets::verify(root, BASE)?;
+    }
     assets::verify(root, installed(root, p).files)
 }
 

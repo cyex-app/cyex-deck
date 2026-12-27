@@ -19,7 +19,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::io::{BufWriter, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::time::{Duration, Instant};
@@ -28,7 +28,8 @@ use cyex_captions::any::{self, AnyBackend};
 use cyex_captions::backend::BackendError;
 use cyex_captions::engine::Loader;
 use cyex_captions::packs::{self, Pack};
-use cyex_captions::router::{Factory, RouteError, Router};
+use cyex_captions::live::LiveModel;
+use cyex_captions::router::{Factory, LiveFactory, RouteError, Router};
 use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker, Translation};
 use cyex_captions::{CaptionEvent, EngineError, Generation, SessionId};
 use aac::Lanes;
@@ -58,7 +59,8 @@ fn main() {
     if writer.is_err() {
         std::process::exit(3);
     }
-    let mut engine = Router::new(factory(root));
+    let verified = Verified::default();
+    let mut engine = Router::new(factory(root.clone(), verified.clone()), live_factory(root, verified));
     let mut lanes = Lanes::default();
     loop {
         let wait = if engine.session_count() > 0 { Duration::from_millis(20) } else { Duration::from_secs(1) };
@@ -154,18 +156,37 @@ fn assets_arg() -> Option<PathBuf> {
 
 /// Engine set-up per pack (`any::config`: gated or raw, batch 1), loaded on its first session
 /// after checking its files against their pinned hashes (once per pack and process).
-fn factory(root: PathBuf) -> Factory<AnyBackend> {
-    let verified: Rc<RefCell<HashSet<&'static str>>> = Rc::default();
+fn factory(root: PathBuf, verified: Verified) -> Factory<AnyBackend> {
     Box::new(move |pack: &'static Pack| {
         let (root, verified) = (root.clone(), verified.clone());
         let loader: Loader<AnyBackend> = Box::new(move || -> Result<AnyBackend, BackendError> {
-            if !verified.borrow().contains(pack.id) {
-                packs::verify(&root, pack).map_err(BackendError::Model)?;
-                verified.borrow_mut().insert(pack.id);
-            }
+            check(&root, pack, &verified)?;
             any::load(&root, pack)
         });
         (any::config(pack), loader)
+    })
+}
+
+/// Packs whose files were hashed in this process.
+type Verified = Rc<RefCell<HashSet<&'static str>>>;
+
+fn check(root: &Path, pack: &'static Pack, verified: &Verified) -> Result<(), BackendError> {
+    if !verified.borrow().contains(pack.id) {
+        packs::verify(root, pack).map_err(BackendError::Model)?;
+        verified.borrow_mut().insert(pack.id);
+    }
+    Ok(())
+}
+
+/// V119-23 The same for packs with an engine of their own.
+fn live_factory(root: PathBuf, verified: Verified) -> LiveFactory {
+    Box::new(move |pack: &'static Pack| {
+        let (root, verified) = (root.clone(), verified.clone());
+        Box::new(move || {
+            check(&root, pack, &verified)?;
+            let dir = root.join(pack.dir);
+            LiveModel::load(&dir.join(pack.encoder), &dir.join(packs::TINY_VAD))
+        })
     })
 }
 

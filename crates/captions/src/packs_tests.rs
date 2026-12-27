@@ -23,14 +23,16 @@ fn p1_manifest_shape() {
         assert!(!p.languages.is_empty(), "{}", p.id);
         assert!(!p.licence.is_empty() && !p.attribution.is_empty(), "{}", p.id);
         assert!(p.approx_mib > 0, "{}", p.id);
-        assert_eq!(p.files.len(), 4, "{}: encoder, decoder, joiner, tokens", p.id);
+        let live = p.setup == Setup::Live;
+        assert_eq!(p.files.len(), if live { 2 } else { 4 }, "{}: encoder, decoder, joiner, tokens; or model and VAD", p.id);
         for f in p.files {
             assert!(!f.rel.starts_with('/') && !f.rel.contains(".."), "{}", f.rel);
             assert!(f.rel.starts_with(p.dir), "{} under {}", f.rel, p.dir);
             assert_eq!(f.sha256.len(), 64);
             assert!(f.sha256.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
         }
-        for name in [p.encoder, p.decoder, p.joiner, p.tokens] {
+        let names = if live { vec![p.encoder, TINY_VAD] } else { vec![p.encoder, p.decoder, p.joiner, p.tokens] };
+        for name in names {
             assert!(p.files.iter().any(|f| f.rel.ends_with(&format!("/{name}"))), "{}: {name} pinned", p.id);
         }
     }
@@ -52,11 +54,11 @@ fn p2_kroko_unlisted() {
     assert_eq!(resolve("en", Tier::Light, Some("kroko-en"), all).map(|p| p.id), Some("kroko-en"));
     assert_eq!(resolve("en", Tier::Accurate, Some("kroko-en"), all).map(|p| p.id), Some("kroko-en"));
     // The override covers English only; other languages resolve as usual.
-    assert_eq!(resolve("fr", Tier::Light, Some("kroko-en"), all).map(|p| p.id), Some("fr-zipformer-2023-04-14"));
+    assert_eq!(resolve("fr", Tier::Light, Some("kroko-en"), all).map(|p| p.id), Some("tiny-fr-de"));
     // Not installed: no override.
     assert_eq!(
-        resolve("en", Tier::Light, Some("kroko-en"), only(&["en-fastconformer-multi-480"])).map(|p| p.id),
-        Some("en-fastconformer-multi-480")
+        resolve("en", Tier::Light, Some("kroko-en"), only(&["tiny-en-es-it-pt"])).map(|p| p.id),
+        Some("tiny-en-es-it-pt")
     );
     assert!(!languages(only(&["kroko-en"])).contains(&"en"), "an unlisted pack advertises nothing");
 }
@@ -65,20 +67,26 @@ fn p2_kroko_unlisted() {
 #[test]
 fn p3_resolution() {
     let r = |l, t| resolve(l, t, None, all).map(|p| p.id);
-    assert_eq!(r("en", Tier::Light), Some("en-fastconformer-multi-480"));
-    assert_eq!(r("es", Tier::Light), Some("es-fastconformer-1424"));
-    assert_eq!(r("fr", Tier::Light), Some("fr-zipformer-2023-04-14"));
+    for l in ["en", "es", "it"] {
+        assert_eq!(r(l, Tier::Light), Some("tiny-en-es-it-pt"));
+    }
+    for l in ["fr", "de"] {
+        assert_eq!(r(l, Tier::Light), Some("tiny-fr-de"));
+    }
+    assert_eq!(r("ko", Tier::Light), Some("tiny-ko"));
+    assert_eq!(r("de", Tier::Accurate), Some("tiny-fr-de"), "no other one");
     for l in ["en", "es", "fr"] {
         assert_eq!(r(l, Tier::Accurate), Some("nemotron-3.5-560"));
     }
     assert_eq!(by_id("nemotron-3.5-560").map(|p| p.setup), Some(Setup::PerStreamLanguage));
-    for l in ["ko", "de", "", "auto"] {
+    for l in ["ja", "", "auto"] {
         assert_eq!(r(l, Tier::Light), None);
         assert_eq!(r(l, Tier::Accurate), None);
     }
 }
 
-/// P4 only languages with installed files are advertised; runtime/VAD missing = nothing.
+/// P4 only languages with installed files are advertised. V119-23 No runtime needed any more, but
+/// their speech detector.
 #[test]
 fn p4_languages_follow_files() {
     let d = std::env::temp_dir().join(format!("cyex-packs-p4-{}", std::process::id()));
@@ -93,27 +101,29 @@ fn p4_languages_follow_files() {
     };
     let has = |p: &Pack| present(&d, p);
     assert!(languages(has).is_empty());
-    put(by_id("fr-zipformer-2023-04-14").unwrap().files);
-    if cfg!(windows) {
-        assert!(languages(has).is_empty(), "no runtime or VAD yet");
-        put(BASE);
-        assert_eq!(languages(has), vec!["fr"]);
-        put(by_id("en-fastconformer-multi-480").unwrap().files);
-        put(by_id("es-fastconformer-1424").unwrap().files);
-        assert_eq!(languages(has), vec!["en", "es", "fr"]);
-        assert!(!has_tier(Tier::Accurate, has));
-        assert!(has_tier(Tier::Light, has));
-        std::fs::remove_file(d.join(BASE[0].rel)).unwrap();
-        assert!(languages(has).is_empty(), "runtime gone");
-    }
+    let french = by_id("tiny-fr-de").unwrap().files;
+    put(&french[..1]);
+    assert!(languages(has).is_empty(), "no speech detector yet");
+    put(french);
+    assert_eq!(languages(has), vec!["fr", "de"]);
+    put(by_id("tiny-en-es-it-pt").unwrap().files);
+    put(by_id("tiny-ko").unwrap().files);
+    assert_eq!(languages(has), LANGUAGES);
+    assert!(!has_tier(Tier::Accurate, has));
+    assert!(has_tier(Tier::Light, has));
+    // The old ones aren't offered, installed or not.
+    std::fs::remove_dir_all(d.join(TINY_DIR)).unwrap();
+    put(BASE);
+    put(by_id("es-fastconformer-1424").unwrap().files);
+    assert!(languages(has).is_empty());
     let _ = std::fs::remove_dir_all(&d);
 }
 
 /// P5 a missing tier falls back to the other one.
 #[test]
 fn p5_tier_fallback() {
-    let light = only(&["en-fastconformer-multi-480", "es-fastconformer-1424", "fr-zipformer-2023-04-14"]);
-    assert_eq!(resolve("es", Tier::Accurate, None, &light).map(|p| p.id), Some("es-fastconformer-1424"));
+    let light = only(&["tiny-en-es-it-pt", "tiny-fr-de"]);
+    assert_eq!(resolve("es", Tier::Accurate, None, &light).map(|p| p.id), Some("tiny-en-es-it-pt"));
     let big = only(&["nemotron-3.5-560"]);
     assert_eq!(resolve("fr", Tier::Light, None, &big).map(|p| p.id), Some("nemotron-3.5-560"));
     assert_eq!(languages(&big), vec!["en", "es", "fr"]);

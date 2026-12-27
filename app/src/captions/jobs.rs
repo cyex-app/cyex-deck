@@ -18,9 +18,10 @@ use super::fetch::{FetchError, Fetcher, Step, part_path, size};
 use super::store::{self, LEFTOVER, Root};
 
 /// Where the models are: `<HOST>/<sha256>` for every file in `crates/captions/host-manifest.json`,
-/// https only. That release is never changed or deleted: older versions of the app keep asking for it.
+/// https only. These releases are never changed or deleted: older versions of the app keep asking for
+/// theirs (`captions-1`: 0.1.17).
 /// Empty: no host, and the app says that captions can’t be downloaded.
-pub const HOST: &str = "https://github.com/cyex-app/deck-models/releases/download/captions-1";
+pub const HOST: &str = "https://github.com/cyex-app/deck-models/releases/download/captions-2";
 
 /// Sent to every window when a download moves or the models change.
 pub const EVENT: &str = "captions:downloads";

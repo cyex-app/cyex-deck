@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use cyex_captions::packs::{Spoken, Tier};
+use cyex_captions::packs::{self, Spoken, Tier};
 use cyex_captions::plan::{self, Plan};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
@@ -141,6 +141,7 @@ pub async fn models() -> Models {
         jobs::clean(&root).await;
     }
     let test = store::test_build();
+    let runtime = store::models(&root.path).iter().any(|m| matches!(m, Model::Speech(p) if !packs::base(p).is_empty()));
     let list: Vec<Listed> = store::models(&root.path)
         .into_iter()
         .map(|m| Listed {
@@ -156,13 +157,13 @@ pub async fn models() -> Models {
         })
         .collect();
     let mut offered: Vec<&str> = plan::offered(test).map(|p| p.id).collect();
-    offered.extend(["es", "fr"].iter().filter_map(|l| plan::translation(l, test)).map(|t| t.pair));
+    offered.extend(packs::LANGUAGES.iter().filter_map(|l| plan::translation(l, test)).map(|t| t.pair));
     // Its licence is shown where it came with the app (notices.ts).
     if super::worker::brings_runtime() {
         offered.push("app");
     }
     Models {
-        shared: if list.is_empty() { 0 } else { plan::bytes(&plan::shared()) },
+        shared: if runtime { plan::bytes(&plan::shared()) } else { 0 },
         list,
         can_download: jobs::can(&root),
         can_remove: root.own,

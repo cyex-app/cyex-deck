@@ -12,7 +12,7 @@ use cyex_translate::PackInfo;
 
 use crate::any;
 use crate::assets::{self, Pinned};
-use crate::packs::{self, BASE, PACKS, Pack, Tier};
+use crate::packs::{self, BASE, PACKS, Pack, Setup, Tier};
 
 /// The format of `host-manifest.json`.
 pub const MANIFEST_FORMAT: u32 = 1;
@@ -97,12 +97,13 @@ pub fn translation(lang: &str, test: bool) -> Option<&'static PackInfo> {
 /// A language without a pack in that tier gets the other tier's. `None`: not offered, or no runtime
 /// for this system.
 pub fn plan(lang: &str, tier: Tier, english: bool, test: bool) -> Option<Plan> {
-    if BASE.is_empty() {
-        return None;
-    }
     let pack = packs::resolve(lang, tier, None, |p| allowed(p.shippable, test))?;
     let translation = if english { translation(lang, test) } else { None };
-    let mut files = shared();
+    // No runtime for this system.
+    if pack.setup != Setup::Live && BASE.is_empty() {
+        return None;
+    }
+    let mut files: Vec<FileSpec> = packs::base(pack).iter().map(FileSpec::from).collect();
     files.extend(pack_files(pack));
     files.extend(translation.map(translation_file));
     Some(Plan { pack, translation, files })
@@ -110,7 +111,7 @@ pub fn plan(lang: &str, tier: Tier, english: bool, test: bool) -> Option<Plan> {
 
 /// Every pack this build may offer.
 pub fn offered(test: bool) -> impl Iterator<Item = &'static Pack> {
-    PACKS.iter().filter(move |p| p.listed && allowed(p.shippable, test) && !BASE.is_empty())
+    PACKS.iter().filter(move |p| p.listed && allowed(p.shippable, test) && (p.setup == Setup::Live || !BASE.is_empty()))
 }
 
 /// The folder of the licence texts, in the captions folder. The app has the texts built in
@@ -127,9 +128,12 @@ pub fn pack_texts(p: &Pack) -> Vec<String> {
         "Apache-2.0" => Some("Apache-2.0.txt"),
         "CC-BY-4.0" => Some("CC-BY-4.0.txt"),
         "OpenMDW-1.1" => Some("OpenMDW-1.1.txt"),
+        "GPL-3.0-or-later" => Some("GPL-3.0.txt"),
         _ => None,
     };
-    licence.map(str::to_owned).into_iter().chain([format!("about-{}.txt", p.id)]).collect()
+    // TinyASR brings its own copy of the speech detector.
+    let detector = (p.setup == Setup::Live).then_some("silero-vad.txt");
+    licence.into_iter().chain(detector).map(str::to_owned).chain([format!("about-{}.txt", p.id)]).collect()
 }
 
 /// As `pack_texts`. The teacher models are under CC BY 4.0.
@@ -141,7 +145,8 @@ pub fn translation_texts(t: &PackInfo) -> Vec<String> {
 pub fn texts(test: bool) -> BTreeSet<String> {
     let translations = cyex_translate::PACKS.iter().filter(|t| allowed(t.shippable, test));
     let packs = offered(test).flat_map(pack_texts).chain(translations.flat_map(translation_texts));
-    SHARED_TEXTS.iter().map(|t| (*t).to_owned()).chain(packs).collect()
+    let runtime = offered(test).any(|p| !packs::base(p).is_empty());
+    SHARED_TEXTS.iter().filter(|_| runtime).map(|t| (*t).to_owned()).chain(packs).collect()
 }
 
 /// Every file this build knows a place for, untrimmed models included (for the clean-up).

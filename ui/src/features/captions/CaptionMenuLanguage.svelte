@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CaptionsUI } from './captions.svelte';
-  import { caveat, t, language } from './captionText';
+  import { t, language } from './captionText';
 
   let {cc, pick, recent}: {cc:CaptionsUI; pick:(code:string)=>void; recent:string[]} = $props();
   let find=$state('');
@@ -21,5 +21,4 @@
 <div class="label">{t.languages}</div>
 {#each choices as tag}
   <button aria-pressed={cc.look.spoken===tag} onclick={()=>pick(tag)}>{language(tag)}</button>
-  {#if caveat(tag)}<div class="label">{caveat(tag)}</div>{/if}
 {/each}

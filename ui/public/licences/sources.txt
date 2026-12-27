@@ -10,4 +10,5 @@ sherpa-onnx.txt              put together here from the projects' own files at t
                              Darts-clone from Chromium's notices
 vc-runtime.txt               written here from Microsoft's "Visual Studio 2026 Redistribution" (read 2026/12/25):
                              everything in VC\redist but debug_nonredist may go out unchanged with a program
+GPL-3.0.txt                  the GNU GPL as in this app’s own LICENSE (TinyASR’s is the same text)
 about-*.txt                  written here

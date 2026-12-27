@@ -74,6 +74,8 @@ pub fn load(root: &Path, p: &Pack) -> Result<AnyBackend, BackendError> {
             let seg = p.setup.segments().unwrap_or_default();
             AnyBackend::Offline(OfflineBackend::new(&rt_dir, &m, Some(vad), seg)?)
         }
+        // The router gives these to `live`.
+        Setup::Live => return Err(BackendError::Model(format!("{} has an engine of its own", p.id))),
     })
 }
 

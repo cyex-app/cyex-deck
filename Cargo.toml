@@ -72,6 +72,10 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
+# V119-23 Recognition in a test build would take minutes without it.
+[profile.dev.package.tinyasr]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = true

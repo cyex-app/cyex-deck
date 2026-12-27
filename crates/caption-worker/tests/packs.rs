@@ -10,11 +10,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use cyex_captions::assets::Pinned;
 use cyex_captions::packs::{self, Pack};
 use cyex_captions::wire::{self, FromWorker, OpenError, ToWorker};
 use cyex_captions::{Generation, SessionId};
 
-const STANDARD: [&str; 3] = ["en-fastconformer-multi-480", "es-fastconformer-1424", "fr-zipformer-2023-04-14"];
+const STANDARD: [&str; 5] = ["en-fastconformer-multi-480", "es-fastconformer-1424", "tiny-ko", "tiny-en-es-it-pt", "fr-zipformer-2023-04-14"];
 
 struct Worker {
     child: Child,
@@ -42,7 +43,7 @@ impl Worker {
     fn open(&mut self, pack: &str) -> Result<(), OpenError> {
         self.next += 1;
         let id = SessionId(self.next);
-        let open = ToWorker::Open { session: id, generation: Generation(1), pack: pack.into(), lang: String::new(), translate: false };
+        let open = ToWorker::Open { session: id, generation: Generation(1), pack: pack.into(), lang: self::pack(pack).languages[0].into(), translate: false };
         let mut buf = Vec::new();
         open.encode(&mut buf).unwrap();
         self.stdin.write_all(&buf).unwrap();
@@ -83,8 +84,7 @@ fn assets() -> PathBuf {
 fn tree(name: &str, ids: &[&str]) -> PathBuf {
     let to = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&to);
-    let lean = ids.iter().flat_map(|id| packs::by_id(id).unwrap().lean.as_ref().unwrap().files);
-    for f in packs::BASE.iter().chain(lean) {
+    for f in packs::BASE.iter().chain(ids.iter().flat_map(|id| files(pack(id)))) {
         let (a, b) = (assets().join(f.rel), to.join(f.rel));
         std::fs::create_dir_all(b.parent().unwrap()).unwrap();
         if std::fs::hard_link(&a, &b).is_err() {
@@ -92,6 +92,10 @@ fn tree(name: &str, ids: &[&str]) -> PathBuf {
         }
     }
     to
+}
+
+fn files(p: &'static Pack) -> &'static [Pinned] {
+    p.lean.as_ref().map_or(p.files, |l| l.files)
 }
 
 fn pack(id: &str) -> &'static Pack {
@@ -102,10 +106,9 @@ fn pack(id: &str) -> &'static Pack {
 #[ignore = "needs CYEX_CAPTIONS_ASSETS"]
 fn lm7_damaged_or_missing_files_are_no_model() {
     for id in STANDARD {
-        let other = if id == STANDARD[2] { STANDARD[0] } else { STANDARD[2] };
+        let other = if id == STANDARD[4] { STANDARD[0] } else { STANDARD[4] };
         let d = tree(&format!("lm7-{id}"), &[id, other]);
-        let lean = pack(id).lean.as_ref().unwrap();
-        for f in lean.files {
+        for f in files(pack(id)) {
             let p = d.join(f.rel);
             let good = std::fs::read(&p).unwrap();
             // Never through the hard link: that is the real asset.

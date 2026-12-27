@@ -15,12 +15,14 @@ libloading = "0.7"
 sha2.workspace = true
 # The translation packs' pins, for the download plan (`plan.rs`).
 cyex-translate = { path = "../translate" }
+# V119-23 The recogniser behind `live.rs`, GPL-3, in our tree (`crates/tinyasr/CYEX.md`). No dependencies.
+tinyasr = { path = "../tinyasr" }
 
 [dev-dependencies]
 serde_json.workspace = true
 
-# Workspace lints, except that `unsafe` is denied instead of forbidden so the one FFI
-# module (`src/sherpa/ffi.rs`) can allow it, like app/src/sys.
+# Workspace lints, except that `unsafe` is denied instead of forbidden so the FFI
+# module (`src/sherpa/ffi.rs`) and one borrow in `src/live.rs` can allow it, like app/src/sys.
 [lints.rust]
 unsafe_code = "deny"
 

@@ -13,6 +13,7 @@ pub mod backend;
 pub mod engine;
 pub mod gate;
 pub mod lean;
+pub mod live;
 pub mod packs;
 pub mod plan;
 pub mod queue;

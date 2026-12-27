@@ -32,8 +32,10 @@ fn pack(id: &str) -> &'static Pack {
     packs::by_id(id).unwrap()
 }
 
-const ES: &str = "es-fastconformer-1424";
-const FR: &str = "fr-zipformer-2023-04-14";
+const ES: &str = "tiny-en-es-it-pt";
+const FR: &str = "tiny-fr-de";
+/// The one that needs the shared files.
+const BIG: &str = "nemotron-3.5-560";
 
 #[test]
 fn m7_the_variable_wins_and_its_files_are_not_ours() {
@@ -60,18 +62,21 @@ fn m6_the_shared_files_go_with_the_last_model() {
     install(&d, &plan::shared(), 0);
     install(&d, &plan::pack_files(pack(ES)), 0);
     install(&d, &plan::pack_files(pack(FR)), 0);
+    install(&d, &plan::pack_files(pack(BIG)), 0);
     let t = plan::translation_file(cyex_translate::into_english("es").unwrap());
     install(&d, std::slice::from_ref(&t), 0);
     std::fs::write(d.join("mine.txt"), b"not ours").unwrap();
     let ids = |d: &Path| models(d).iter().map(|m| m.id()).collect::<Vec<_>>();
     if test_build() {
-        assert_eq!(ids(&d), [ES, FR, "spa-eng"]);
+        assert_eq!(ids(&d), [ES, FR, BIG, "spa-eng"]);
     }
     let shared = |d: &Path| plan::shared().iter().all(|f| assets::there(d, &f.rel, f.size));
     assert!(Model::Speech(pack(ES)).delete_leaving(&d));
     assert!(!Model::Speech(pack(ES)).whole(&d) && Model::Speech(pack(FR)).whole(&d) && shared(&d));
     assert!(Model::by_id("spa-eng").unwrap().delete_leaving(&d));
     assert!(!d.join("translate").exists() && shared(&d));
+    assert!(Model::Speech(pack(BIG)).delete_leaving(&d));
+    assert!(!shared(&d) && Model::Speech(pack(FR)).whole(&d), "V119-23 the rest does without them");
     assert!(Model::Speech(pack(FR)).delete_leaving(&d));
     let left: Vec<_> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(left, ["mine.txt"]);
@@ -95,14 +100,15 @@ static TESTS: Mutex<()> = Mutex::new(());
 fn l14_old_leftovers_go_and_whole_models_stay() {
     let _one = TESTS.lock().unwrap_or_else(PoisonError::into_inner);
     let d = dir("l14");
-    let (es, fr) = (plan::pack_files(pack(ES)), plan::pack_files(pack(FR)));
-    install(&d, &plan::shared(), 30);
+    let (big, fr) = (plan::pack_files(pack(BIG)), plan::pack_files(pack(FR)));
+    // One whole file and a piece of the next.
+    let es = &big[..2];
     install(&d, &fr, 30);
-    // Spanish stopped after its first file, 8 days ago; Nemotron yesterday.
+    // Nemotron stopped after its first file, 8 days ago; Korean yesterday.
     put(&d, &es[0].rel, es[0].size, 8);
     put(&d, &format!("{}.part", es[1].rel), 1_000, 8);
-    let big = plan::pack_files(pack("nemotron-3.5-560"));
-    put(&d, &format!("{}.part", big[0].rel), 1_000, 1);
+    let ko = plan::pack_files(pack("tiny-ko"));
+    put(&d, &format!("{}.part", ko[0].rel), 1_000, 1);
     let there = |rel: &str| d.join(rel).exists();
 
     // A download that still wants them keeps them.
@@ -112,10 +118,24 @@ fn l14_old_leftovers_go_and_whole_models_stay() {
 
     sweep(&own(&d), &plan::known(), &BTreeSet::new(), LEFTOVER);
     assert!(!there(&es[0].rel) && !there(&format!("{}.part", es[1].rel)));
-    assert!(!d.join(&es[0].rel).parent().unwrap().exists(), "no empty folder left");
-    assert!(there(&format!("{}.part", big[0].rel)), "a young one can still go on");
+    assert!(!d.join(&es[1].rel).parent().unwrap().exists(), "no empty folder left");
+    assert!(there(&format!("{}.part", ko[0].rel)), "a young one can still go on");
     assert!(Model::Speech(pack(FR)).whole(&d));
-    assert!(plan::shared().iter().all(|f| there(&f.rel)));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// V119-23 The models of 0.1.17 and the runtime under them go once something replaced them.
+#[test]
+fn l16_models_we_no_longer_offer_go() {
+    let _one = TESTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let d = dir("l16");
+    let old: Vec<FileSpec> = ["en-fastconformer-multi-480", "es-fastconformer-1424", "fr-zipformer-2023-04-14"].iter().flat_map(|id| plan::pack_files(pack(id))).chain(plan::shared()).collect();
+    install(&d, &old, 30);
+    install(&d, &plan::pack_files(pack(FR)), 0);
+    assert!(models(&d).iter().all(|m| m.id() == FR), "not in Settings either");
+    assert!(sweep(&own(&d), &plan::known(), &BTreeSet::new(), LEFTOVER));
+    assert!(old.iter().all(|f| !d.join(&f.rel).exists()));
+    assert!(Model::Speech(pack(FR)).whole(&d));
     let _ = std::fs::remove_dir_all(&d);
 }
 
