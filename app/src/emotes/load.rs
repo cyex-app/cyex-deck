@@ -288,7 +288,17 @@ pub async fn twitch_sets(
     let (sets, style) = tokio::join!(fetch_sets(app, account, channel_id), smiley_style(app, account));
     let mut inner = state.lock();
     match sets {
-        Ok(sets) => Ok(store_sets(&mut inner, key, sets, style)),
+        Ok((mut sets, whole)) => {
+            // What was there before a list with holes isn't gone.
+            if !whole && let Some((_, had)) = inner.twitch_sets.get(&key) {
+                sets = filled(had.as_ref().clone(), sets);
+            }
+            let sets = store_sets(&mut inner, key, sets, style);
+            if !whole {
+                tauri::async_runtime::spawn(fill(app.clone(), account.to_owned(), channel_id.to_owned()));
+            }
+            Ok(sets)
+        }
         // V119-33 Not kept as fresh: the next look asks again.
         Err(e) if e != SIGNED_OUT => last_read(&inner.twitch_sets, &key).ok_or(e),
         Err(e) => Err(e),
@@ -393,8 +403,9 @@ const SIGNED_OUT: &str = "Sign in to use your Twitch emotes.";
 
 /// The Twitch sets as Twitch lists them, through GQL or Helix. V119-33 A list GQL can't give is asked
 /// for through Helix, then through GQL for the account's own channel (Twitch's trouble can sit in
-/// one channel).
-async fn fetch_sets(app: &AppHandle, account: &str, channel_id: &str) -> Result<Vec<TwitchSet>, String> {
+/// one channel). A list with holes says so (`false`): sets that came without their channel get it from
+/// one of their emotes, the rest is for [`fill`].
+async fn fetch_sets(app: &AppHandle, account: &str, channel_id: &str) -> Result<(Vec<TwitchSet>, bool), String> {
     let http = http(app);
     // V108-C35 Test builds: the hype train mock answers the account's emotes too.
     #[cfg(feature = "mocks")]
@@ -404,31 +415,106 @@ async fn fetch_sets(app: &AppHandle, account: &str, channel_id: &str) -> Result<
         let (token, client_id) = web.as_ref()?;
         Some(gql::available_emotes(&http, crate::auth::gql_auth(token, client_id), channel).await)
     };
-    let helix = async || {
-        let (token, client_id) = helix_scoped(app, account, "user:read:emotes")?;
-        let mut sets = helix::user_emotes(&http, crate::auth::helix_auth(&token, &client_id), account, channel_id).await;
-        if let Ok(sets) = &mut sets {
-            name_owners(&http, sets).await;
-        }
-        Some(sets)
-    };
+    let helix = async || helix_sets(app, &http, account, channel_id).await;
     let first = match gql(channel_id).await {
         Some(Err(e)) if e.status() == Some(200) => e,
-        Some(done) => return done.map_err(|e| e.to_string()),
-        None => return helix().await.ok_or(SIGNED_OUT)?.map_err(|e| e.to_string()),
+        Some(Ok(mut got)) if !got.whole => {
+            find_owners(&http, &mut got.sets).await;
+            return Ok((got.sets, false));
+        }
+        Some(done) => return done.map(|a| (a.sets, true)).map_err(|e| e.to_string()),
+        None => return helix().await.ok_or(SIGNED_OUT)?.map(|s| (s, true)).map_err(|e| e.to_string()),
     };
     eprintln!("emotes: GQL has no emote list for {account} in {channel_id}, asking elsewhere: {first}");
     match helix().await {
-        Some(Ok(sets)) => return Ok(sets),
+        Some(Ok(sets)) => return Ok((sets, true)),
         Some(Err(e)) => eprintln!("emotes: nor has Helix: {e}"),
         None => {}
     }
     if channel_id != account
-        && let Some(Ok(sets)) = gql(account).await
+        && let Some(Ok(mut got)) = gql(account).await
     {
-        return Ok(sets);
+        find_owners(&http, &mut got.sets).await;
+        return Ok((got.sets, false));
     }
     Err("Twitch couldn’t list your emotes, so they look locked. Try again in a moment.".into())
+}
+
+async fn helix_sets(app: &AppHandle, http: &Http, account: &str, channel_id: &str) -> Option<cyex_twitch::Result<Vec<TwitchSet>>> {
+    let (token, client_id) = helix_scoped(app, account, "user:read:emotes")?;
+    let mut sets = helix::user_emotes(http, crate::auth::helix_auth(&token, &client_id), account, channel_id).await;
+    if let Ok(sets) = &mut sets {
+        name_owners(http, sets).await;
+    }
+    Some(sets)
+}
+
+/// V119-33 What Twitch's web list left out, from Helix: its list comes in pages, so it isn't waited for.
+/// An open menu reads again when it's there.
+async fn fill(app: AppHandle, account: String, channel_id: String) {
+    let http = http(&app);
+    #[cfg(feature = "mocks")]
+    let http = crate::chat::hype_mock::http(&app, http);
+    let all = match helix_sets(&app, &http, &account, &channel_id).await {
+        Some(Ok(all)) => all,
+        Some(Err(e)) => return eprintln!("emotes: the holes stay, no list from Helix: {e}"),
+        None => return,
+    };
+    let state = app.state::<Emotes>();
+    let mut inner = state.lock();
+    let key = (account.clone(), channel_id);
+    // Signed out or the tab closed meanwhile.
+    let Some((_, had)) = inner.twitch_sets.get(&key) else { return };
+    let count = |s: &[TwitchSet]| s.iter().map(|s| s.emotes.len()).sum::<usize>();
+    let before = count(had);
+    let sets = filled(all, had.as_ref().clone());
+    let more = count(&sets) > before;
+    let style = inner.smilies.get(&account).copied().unwrap_or(SmileyStyle::Robot);
+    store_sets(&mut inner, key, sets, style);
+    drop(inner);
+    if more {
+        let _ = app.emit(MINE_CHANGED, serde_json::json!({ "account": account }));
+    }
+}
+
+/// V119-33 Helix's list (complete) with what only GQL says: tiers, modifiers, and sets Helix leaves out.
+fn filled(mut all: Vec<TwitchSet>, web: Vec<TwitchSet>) -> Vec<TwitchSet> {
+    // Helix's sets are a channel's sub emotes of every tier together: the same emotes are the same set.
+    let of: HashMap<String, usize> = all.iter().enumerate().flat_map(|(i, s)| s.emotes.iter().map(move |e| (e.id.clone(), i))).collect();
+    for w in web {
+        let at = all.iter().position(|s| s.id == w.id).or_else(|| w.emotes.iter().find_map(|e| of.get(&e.id).copied()));
+        let Some(s) = at.map(|i| &mut all[i]) else {
+            all.push(w);
+            continue;
+        };
+        if s.emotes.len() <= w.emotes.len() {
+            s.tier = s.tier.or(w.tier);
+        }
+        s.owner = s.owner.take().or(w.owner);
+        let emotes = Arc::make_mut(&mut s.emotes);
+        for e in w.emotes.iter() {
+            match emotes.iter_mut().find(|x| x.id == e.id && x.name == e.name) {
+                Some(x) => x.modifiers.clone_from(&e.modifiers),
+                None => emotes.push(e.clone()),
+            }
+        }
+    }
+    all
+}
+
+/// V119-33 A channel's set that came without its channel: any of its emotes knows it.
+async fn find_owners(http: &Http, sets: &mut [TwitchSet]) {
+    let first = |s: &TwitchSet| s.emotes.iter().find(|e| matches!(e.kind, gql::EmoteKind::Subscription | gql::EmoteKind::Follower)).map(|e| e.id.clone());
+    let ask: Vec<String> = sets.iter().filter(|s| s.owner.as_ref().is_none_or(|o| o.name.is_empty())).filter_map(first).collect();
+    if ask.is_empty() {
+        return;
+    }
+    let known = gql::owners_of(http, &ask).await;
+    for s in sets.iter_mut().filter(|s| s.owner.as_ref().is_none_or(|o| o.name.is_empty())) {
+        if let Some(o) = first(s).and_then(|id| known.get(&id)) {
+            s.owner = Some(o.clone());
+        }
+    }
 }
 
 /// V114-M26 Distinct Twitch emote lists kept; past this the rest go unshared.
@@ -570,6 +656,25 @@ mod tests {
             modifiers: Vec::new(),
         };
         vec![TwitchSet { id: "0".into(), owner: None, emotes: vec![emote("25", "Kappa"), emote("1", ":)")].into(), tier: None }]
+    }
+
+    #[test]
+    fn v119_33_holes_are_filled_from_helix() {
+        let set = |id: &str, owner: Option<&str>, tier, emotes: &[(&str, &[&str])]| TwitchSet {
+            id: id.into(),
+            owner: owner.map(|o| gql::EmoteOwner { id: o.into(), login: o.into(), name: o.into(), avatar: None }),
+            emotes: emotes
+                .iter()
+                .map(|(e, m)| TwitchEmote { id: (*e).into(), name: format!("n{e}"), set_id: id.into(), kind: EmoteKind::Subscription, animated: false, modifiers: m.iter().map(|m| (*m).into()).collect() })
+                .collect::<Vec<_>>()
+                .into(),
+            tier,
+        };
+        // GQL: one set without its channel, the channel's other set missing, one Helix doesn't have.
+        let web = vec![set("1", None, Some(2), &[("a", &["BW"])]), set("9", Some("x"), None, &[("z", &[])])];
+        let all = vec![set("1", Some("sat"), None, &[("a", &[]), ("b", &[])]), set("2", Some("sat"), None, &[("c", &[])])];
+        let got = filled(all, web);
+        assert_eq!(got, [set("1", Some("sat"), None, &[("a", &["BW"]), ("b", &[])]), set("2", Some("sat"), None, &[("c", &[])]), set("9", Some("x"), None, &[("z", &[])])]);
     }
 
     #[test]

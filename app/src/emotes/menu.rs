@@ -218,15 +218,22 @@ fn twitch_sections(
         .iter()
         .flat_map(|s| s.emotes.iter().map(|e| e.id.as_str()))
         .collect();
-    let mut by_owner: BTreeMap<String, MenuSection> = BTreeMap::new();
-    let mut kinds: BTreeMap<u8, MenuSection> = BTreeMap::new();
-    let mut here: Option<MenuSection> = None;
     // 1.40 Sets without a tier (Helix) take it from the channel's products when known.
     let tier_here: HashMap<&str, u8> = channel
         .into_iter()
         .flat_map(|c| &c.tiers)
         .flat_map(|t| t.emotes.iter().map(move |e| (e.id.as_str(), t.tier)))
         .collect();
+    // V119-33 A channel's tier can sit in two sets, and Twitch can leave one out: with the sub, every
+    // emote up to its tier is yours.
+    let sub_here = mine
+        .iter()
+        .filter(|s| s.owner.as_ref().is_some_and(|o| o.id == channel_id) && s.emotes.iter().any(|e| e.kind == EmoteKind::Subscription))
+        .map(|s| s.tier.or_else(|| s.emotes.iter().filter_map(|e| tier_here.get(e.id.as_str()).copied()).max()).unwrap_or(1))
+        .max();
+    let mut by_owner: BTreeMap<String, MenuSection> = BTreeMap::new();
+    let mut kinds: BTreeMap<u8, MenuSection> = BTreeMap::new();
+    let mut here: Option<MenuSection> = None;
 
     for set in mine {
         for e in set.emotes.iter() {
@@ -284,10 +291,11 @@ fn twitch_sections(
             )
         });
         let mut lock = |e: &gql::TwitchEmote, why: String, tier: Option<u8>, kind: EmoteKind| {
+            let mine = kind == EmoteKind::Subscription && tier.is_some_and(|t| sub_here.is_some_and(|s| t <= s));
             if !owned.contains(e.id.as_str()) && !here.emotes.iter().any(|m| *m.emote.id == *e.id) {
                 here.emotes.push(MenuEmote {
                     emote: load::twitch_emote(e),
-                    locked: Some(why),
+                    locked: (!mine).then_some(why),
                     tier,
                     kind: Some(kind),
                 });
@@ -379,6 +387,20 @@ mod tests {
     }
 
     #[test]
+    fn v119_33_a_sub_opens_the_whole_tier() {
+        let set = |id: &str, tier, emotes: &[&str]| TwitchSet { id: id.into(), owner: owner("7", "Here"), emotes: emotes.iter().map(|x| e(x, EmoteKind::Subscription)).collect::<Vec<_>>().into(), tier };
+        let tier = |tier, emotes: &[&str]| SubTier { tier, emotes: emotes.iter().map(|x| e(x, EmoteKind::Subscription)).collect() };
+        let channel = ChannelEmotes { owner: owner("7", "Here").unwrap(), tiers: vec![tier(1, &["a", "b"]), tier(2, &["c"]), tier(3, &["d"])], follower: Vec::new(), bits: Vec::new() };
+        let locked = |mine: &[TwitchSet]| twitch_sections(mine, Some(&channel), "7", true)[0].emotes.iter().filter(|m| m.locked.is_some()).map(|m| m.emote.id.to_string()).collect::<Vec<_>>();
+        assert_eq!(locked(&[set("1", None, &["a"])]), ["c", "d"], "the other half of tier 1 is open too");
+        assert_eq!(locked(&[set("2", Some(2), &["c"])]), ["d"]);
+        assert_eq!(locked(&[set("h", None, &["a", "c"])]), ["d"], "Helix: every tier in one set");
+        assert_eq!(locked(&[]), ["a", "b", "c", "d"], "no sub");
+        let elsewhere = TwitchSet { owner: owner("8", "There"), ..set("3", Some(3), &["x"]) };
+        assert_eq!(twitch_sections(&[elsewhere], Some(&channel), "7", true)[0].emotes.iter().filter(|m| m.locked.is_some()).count(), 4, "a sub elsewhere opens nothing here");
+    }
+
+    #[test]
     fn sections_put_this_channel_first_and_lock_the_rest() {
         let mine = vec![
             TwitchSet {
@@ -402,10 +424,10 @@ mod tests {
         ];
         let channel = ChannelEmotes {
             owner: owner("7", "Here").unwrap(),
-            tiers: vec![SubTier {
-                tier: 2,
-                emotes: vec![e("70", EmoteKind::Subscription), e("72", EmoteKind::Subscription)],
-            }],
+            tiers: vec![
+                SubTier { tier: 2, emotes: vec![e("70", EmoteKind::Subscription)] },
+                SubTier { tier: 3, emotes: vec![e("72", EmoteKind::Subscription)] },
+            ],
             follower: Vec::new(),
             bits: Vec::new(),
         };
@@ -423,7 +445,7 @@ mod tests {
             [
                 ("70", None, Some(2)),
                 ("71", None, None),
-                ("72", Some("Tier 2 sub"), Some(2))
+                ("72", Some("Tier 3 sub"), Some(3))
             ]
         );
         assert_eq!(s[1].emotes[0].tier, Some(3));

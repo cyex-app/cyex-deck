@@ -57,8 +57,8 @@ pub use comments::{Comment, comments};
 pub use game_clips::{category_clips, trending_clips};
 pub use directory::{CategoryStreams, StreamFilter, StreamSort, category, top_categories, top_streams};
 pub use emotes::{
-    BitsEmote, ChannelEmotes, EmoteKind, EmoteOwner, EmoteSet, SubTier, TwitchEmote, TwitchEmoteInfo, available_emotes,
-    channel_emotes, emote_info,
+    Available, BitsEmote, ChannelEmotes, EmoteKind, EmoteOwner, EmoteSet, SubTier, TwitchEmote, TwitchEmoteInfo, available_emotes,
+    channel_emotes, emote_info, owners_of,
 };
 pub use identity::{
     BadgePick, ChatIdentity, ColorRefusal, chat_color, chat_identity, pick_channel_badge, pick_global_badge, set_chat_color,
