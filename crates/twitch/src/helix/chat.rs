@@ -70,10 +70,12 @@ fn group(raw: Vec<RawEmote>) -> Vec<EmoteSet> {
     let mut order: Vec<String> = Vec::new();
     let mut sets: HashMap<String, EmoteSet> = HashMap::new();
     for e in raw {
-        let set = sets.entry(e.emote_set_id.clone()).or_insert_with(|| {
-            order.push(e.emote_set_id.clone());
+        // V119-33 Sub and Bits emotes come without a set id since 2026/12: one set a channel and kind.
+        let key = if e.emote_set_id.is_empty() { format!("{}-{}", e.emote_type, e.owner_id) } else { e.emote_set_id.clone() };
+        let set = sets.entry(key.clone()).or_insert_with(|| {
+            order.push(key.clone());
             EmoteSet {
-                id: e.emote_set_id.clone(),
+                id: key,
                 owner: (!matches!(e.owner_id.as_str(), "" | "0" | "twitch" | "139075904")).then(|| {
                     EmoteOwner {
                         id: e.owner_id.clone(),
@@ -172,6 +174,15 @@ mod tests {
         assert!(plain.get("for_source_only").is_none());
         assert_eq!(plain["message"], "hi");
         assert_eq!(send_body("1", "2", "hi", true)["for_source_only"], true);
+    }
+
+    #[test]
+    fn v119_33_emotes_without_a_set_group_by_channel() {
+        let e = |id: &str, owner: &str, kind: &str| format!(r#"{{"id":"{id}","name":"n{id}","emote_type":"{kind}","emote_set_id":"","owner_id":"{owner}","format":["static"]}}"#);
+        let list = [e("1", "7", "subscriptions"), e("2", "8", "subscriptions"), e("3", "7", "subscriptions"), e("4", "7", "bitstier")].join(",");
+        let p: Page = serde_json::from_str(&format!(r#"{{"data":[{list}]}}"#)).unwrap();
+        let got: Vec<_> = group(p.data).into_iter().map(|s| (s.owner.unwrap().id, s.emotes[0].kind, s.emotes.iter().map(|e| e.id.clone()).collect::<Vec<_>>().join(" "))).collect();
+        assert_eq!(got, [("7".into(), EmoteKind::Subscription, "1 3".into()), ("8".into(), EmoteKind::Subscription, "2".into()), ("7".into(), EmoteKind::Bits, "4".to_owned())]);
     }
 
     #[test]
