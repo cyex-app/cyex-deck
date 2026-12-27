@@ -103,8 +103,7 @@ pub const PACKS: [PackInfo; 4] = [
         sha256: "4238c7bb9e76de91d7a4ea0df6c4a5f7fdf3312863c35e89faf0fd6af8f337cd",
         shippable: SHIPPED,
     },
-    // V119-23 German and Italian passed the same test (2026/12/27). Their licence has the same open
-    // point as the two above, and the owner hasn't said yes to these yet.
+    // V119-23 German and Italian passed the same test, and the owner said yes to them on 2026/12/27.
     PackInfo {
         pair: "deu-eng",
         source: "de",
@@ -112,7 +111,7 @@ pub const PACKS: [PackInfo; 4] = [
         file: "deu-eng.pack",
         size: 18_663_579,
         sha256: "812aa71f08de0b1950285fa70abc1a16b0d2ae02262c26932a7ae0fedd9e1fa8",
-        shippable: false,
+        shippable: SHIPPED,
     },
     PackInfo {
         pair: "ita-eng",
@@ -121,6 +120,6 @@ pub const PACKS: [PackInfo; 4] = [
         file: "ita-eng.pack",
         size: 18_667_288,
         sha256: "0be7045f24f3a391be467321a812a8b65f1586543c0edaf700f8b58abff7e573",
-        shippable: false,
+        shippable: SHIPPED,
     },
 ];

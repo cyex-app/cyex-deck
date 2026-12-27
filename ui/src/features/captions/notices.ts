@@ -25,7 +25,6 @@ export interface Notice {
 }
 
 const APACHE = { licence: 'Apache License 2.0', licenceUrl: 'https://www.apache.org/licenses/LICENSE-2.0', text: 'Apache-2.0.txt' };
-const CC_BY = { licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/', text: 'CC-BY-4.0.txt' };
 const MIT = 'MIT License';
 const TINY = {
   author: 'Telegram', licence: 'GNU GPL, version 3 or later', licenceUrl: 'https://www.gnu.org/licenses/gpl-3.0.html', text: 'GPL-3.0.txt',

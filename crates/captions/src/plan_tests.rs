@@ -95,7 +95,7 @@ fn d5_only_cleared_packs_in_a_release() {
     assert!(offered(false).all(|p| p.shippable && p.listed));
     for lang in packs::LANGUAGES {
         // One switch for both directions.
-        assert_eq!(translation(lang, false).is_some(), cyex_translate::SHIPPED && matches!(lang, "es" | "fr"), "{lang}");
+        assert_eq!(translation(lang, false).is_some(), cyex_translate::SHIPPED && !matches!(lang, "en" | "ko"), "{lang}");
         for tier in [Tier::Light, Tier::Accurate] {
             if let Some(p) = plan(lang, tier, true, false) {
                 assert!(p.pack.shippable && p.translation.is_none_or(|t| t.shippable), "{lang}");
