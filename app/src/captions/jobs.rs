@@ -100,6 +100,8 @@ struct Job {
     shown: Shown,
     /// What was missing when it was asked for.
     files: Vec<FileSpec>,
+    /// Everything the model needs, what was here already too: removing another model must not take it.
+    needs: Vec<String>,
     stop: watch::Sender<bool>,
 }
 
@@ -139,11 +141,11 @@ pub fn changed(app: &AppHandle) {
     emit(app);
 }
 
-/// The files downloads are still after.
+/// The files downloads are still after, those they found here included.
 pub fn busy() -> BTreeSet<String> {
     let j = jobs();
     let live = j.list.iter().filter(|j| !matches!(j.shown.state, State::Failed { .. }));
-    live.flat_map(|j| j.files.iter().map(|f| f.rel.clone())).collect()
+    live.flat_map(|j| j.needs.iter().cloned()).collect()
 }
 
 /// Bytes of `files` still to fetch; a cut-off file counts what is missing of it.
@@ -172,7 +174,8 @@ pub fn start(app: &AppHandle, root: Root, plan: &Plan, spoken: &'static str) {
             done: total - left(&root.path, &files),
             state: State::Waiting,
         };
-        j.list.push(Job { shown, files, stop: watch::channel(false).0 });
+        let needs = plan.files.iter().map(|f| f.rel.clone()).collect();
+        j.list.push(Job { shown, files, needs, stop: watch::channel(false).0 });
         if !std::mem::replace(&mut j.running, true) {
             tauri::async_runtime::spawn(run(app.clone(), root));
         }

@@ -53,7 +53,9 @@ impl<S> Entry<S> {
     }
 
     /// The worker was restarted: its cues start over.
+    /// A line still held has a number of the old count: the window would wait for the count to pass it.
     pub fn restarted(&mut self) {
+        self.held = None;
         self.cue_base = self.next_cue;
     }
 
@@ -272,6 +274,22 @@ mod tests {
         assert_eq!(r.get(b).unwrap().generation, 0, "no cross-talk");
         assert!(r.close(a, "main").is_ok() && r.close(b, "main").is_ok());
         assert_eq!(r.ids(), vec![c]);
+    }
+
+    // A line held while hidden has the old worker's number: after a restart the window would drop
+    // everything until the count passes it.
+    #[test]
+    fn a_restart_drops_the_held_line() {
+        let mut r = Registry::<()>::default();
+        let id = r.open("t1", "main", ()).0;
+        let e = r.get_mut(id).unwrap();
+        e.set_hidden(true);
+        let event = CaptionEvent { session: cyex_captions::SessionId(id), generation: cyex_captions::Generation(1), cue: 39, revision: 1, kind: cyex_captions::CueKind::Final, start: 0.0, end: 1.0, text: "x".into() };
+        assert!(e.offer(Shown { event, english: false }).is_none());
+        assert_eq!(e.cue(39), 39);
+        e.restarted();
+        assert!(e.set_hidden(false).is_none());
+        assert_eq!(e.cue(0), 40);
     }
 
     // V7 a closed pop-out takes its sessions along and nobody else's.

@@ -116,8 +116,9 @@ pub(super) fn cleared_upto(app: &AppHandle, key: &str) -> Option<i64> {
 /// Which history lines the user missed.
 #[derive(Clone, Copy, Debug)]
 pub enum Since {
-    /// Said while the connection was gone: all of them.
-    Gap,
+    /// Said while the connection was gone: after and before these times. The logs answer in whole seconds,
+    /// with lines the chat heard.
+    Gap { after: i64, before: i64 },
     /// A chat's history: said after the app last ran, and before the chat heard its first line live.
     Start { live_from: Option<i64> },
 }
@@ -125,7 +126,7 @@ pub enum Since {
 impl Since {
     fn counts(self, before: Option<i64>, ts: i64) -> bool {
         match self {
-            Since::Gap => true,
+            Since::Gap { after, before } => ts > after && ts < before,
             Since::Start { live_from } => before.is_some_and(|b| ts > b) && live_from.is_none_or(|l| ts < l),
         }
     }
@@ -162,7 +163,10 @@ mod tests {
         }
         assert!(Since::Start { live_from: None }.counts(Some(5_000), 99_000), "nothing live yet");
         assert!(!start.counts(None, 8_000), "a first start: nothing");
-        assert!(Since::Gap.counts(None, 1) && Since::Gap.counts(Some(5_000), 6_000), "a gap: all of it");
+        let gap = Since::Gap { after: 1_850, before: 4_100 };
+        for (ts, want) in [(1_200, false), (1_850, false), (1_851, true), (4_099, true), (4_100, false), (4_200, false)] {
+            assert_eq!((gap.counts(None, ts), gap.counts(Some(5_000), ts)), (want, want), "{ts}");
+        }
     }
 
     #[test]

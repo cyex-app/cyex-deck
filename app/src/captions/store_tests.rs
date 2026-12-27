@@ -164,3 +164,26 @@ fn d5_a_release_does_not_even_use_a_model_that_is_not_cleared() {
     assert_eq!(translation(&d, "es").is_some(), es.shippable, "the translation follows its switch");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// The licence folder loses what we put there, those of old models too, and nothing else.
+#[test]
+fn l17_other_files_beside_the_licences_stay() {
+    let _one = TESTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let d = dir("l17");
+    let texts = d.join(plan::TEXTS_DIR);
+    let ours = plan::known_texts();
+    assert!(ours.contains("about-en-fastconformer-multi-480.txt") && ours.contains("GPL-3.0.txt"));
+    for t in &ours {
+        put(&texts, t, 10, 0);
+    }
+    put(&texts, "receipt.pdf", 10, 90);
+    put(&texts, "mine/notes.txt", 10, 90);
+    super::super::texts::clear(&own(&d));
+    assert!(ours.iter().all(|t| !texts.join(t).exists()));
+    assert!(texts.join("receipt.pdf").exists() && texts.join("mine/notes.txt").exists());
+    std::fs::remove_file(texts.join("receipt.pdf")).unwrap();
+    std::fs::remove_dir_all(texts.join("mine")).unwrap();
+    super::super::texts::clear(&own(&d));
+    assert!(!texts.exists(), "empty: it goes too");
+    let _ = std::fs::remove_dir_all(&d);
+}

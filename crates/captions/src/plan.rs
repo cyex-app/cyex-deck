@@ -149,6 +149,12 @@ pub fn texts(test: bool) -> BTreeSet<String> {
     SHARED_TEXTS.iter().filter(|_| runtime).map(|t| (*t).to_owned()).chain(packs).collect()
 }
 
+/// Every licence text that ever lay beside the models, those of models no longer offered included.
+pub fn known_texts() -> BTreeSet<String> {
+    let packs = PACKS.iter().flat_map(pack_texts).chain(cyex_translate::PACKS.iter().flat_map(translation_texts));
+    SHARED_TEXTS.iter().map(|t| (*t).to_owned()).chain(packs).collect()
+}
+
 /// Every file this build knows a place for, untrimmed models included (for the clean-up).
 pub fn known() -> Vec<FileSpec> {
     let lean = PACKS.iter().filter_map(|p| p.lean.as_ref()).flat_map(|l| l.files);

@@ -1,7 +1,6 @@
 //! V119-25 What history lines (a chat's first history, a refill, the lines of a gap) would have sent
 //! to the feed tabs live: the app takes the copies and adds them without a sound.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::Room;
@@ -24,24 +23,17 @@ impl OldLine {
 /// Which gifts of a page are part of a mass gift's line live (C16): those go to no feed of their own.
 pub(super) struct Gifts {
     each: bool,
-    masses: HashSet<String>,
 }
 
 impl Gifts {
     /// `each`: every gift is its own line (V114-36).
     pub fn new(each: bool) -> Self {
-        Self { each, masses: HashSet::new() }
+        Self { each }
     }
 
-    pub fn merged(&mut self, incoming: &Incoming) -> bool {
-        match incoming {
-            Incoming::Gift { gift: GiftLink::Mass { origin, .. }, .. } if !self.each => {
-                self.masses.insert(origin.clone());
-                false
-            }
-            Incoming::Gift { gift: GiftLink::Single { community: Some(origin), .. }, .. } => self.masses.contains(origin),
-            _ => false,
-        }
+    /// Also when a page starts in the middle of one: its own line is on the page before.
+    pub fn merged(&self, incoming: &Incoming) -> bool {
+        !self.each && matches!(incoming, Incoming::Gift { gift: GiftLink::Single { community: Some(_), .. }, .. })
     }
 }
 
@@ -172,6 +164,19 @@ mod tests {
         assert!(r.take_outcomes().is_empty());
         r.fill_gap(&page()[..3], 9_000, &NoEmotes);
         assert!(copies(&mut r).is_empty(), "already here");
+    }
+
+    /// The people of a mass gift go to no feed of their own, also when its own line isn't on the page.
+    #[test]
+    fn v119_25_a_page_that_starts_inside_a_mass_gift() {
+        let one = |id: &str, community: &str| {
+            format!("@id={id};user-id=5;login=u5;display-name=U5;msg-id=subgift;{community}msg-param-recipient-id=6;msg-param-recipient-user-name=u6;msg-param-recipient-display-name=U6;msg-param-sub-plan=1000;system-msg=x;tmi-sent-ts=1000;historical=1 :tmi.twitch.tv USERNOTICE #chan")
+        };
+        let gift = |raw: &str| crate::build::build(&Line::parse(raw).unwrap(), &mut crate::build::Ctx::new(None, &mut Default::default(), 0)).unwrap();
+        let (part, alone) = (one("g1", "msg-param-community-gift-id=77;"), one("g2", ""));
+        assert!(Gifts::new(false).merged(&gift(&part)));
+        assert!(!Gifts::new(false).merged(&gift(&alone)), "a gift to one person");
+        assert!(!Gifts::new(true).merged(&gift(&part)), "every gift its own line");
     }
 
     #[test]

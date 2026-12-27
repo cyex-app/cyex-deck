@@ -142,7 +142,7 @@ pub async fn models() -> Models {
     }
     let test = store::test_build();
     let runtime = store::models(&root.path).iter().any(|m| matches!(m, Model::Speech(p) if !packs::base(p).is_empty()));
-    let list: Vec<Listed> = store::models(&root.path)
+    let mut list: Vec<Listed> = store::models(&root.path)
         .into_iter()
         .map(|m| Listed {
             id: m.id(),
@@ -156,6 +156,15 @@ pub async fn models() -> Models {
             in_use: in_use(m),
         })
         .collect();
+    // The speech detector lies there once, whatever number of models uses it.
+    let mut detector = 0;
+    for l in &mut list {
+        let own = packs::by_id(l.id).filter(|p| p.setup == packs::Setup::Live);
+        if let Some(f) = own.and_then(|p| p.files.iter().find(|f| f.rel.ends_with(packs::TINY_VAD))) {
+            detector = f.size;
+            l.bytes = l.bytes.saturating_sub(f.size);
+        }
+    }
     let mut offered: Vec<&str> = plan::offered(test).map(|p| p.id).collect();
     offered.extend(packs::LANGUAGES.iter().filter_map(|l| plan::translation(l, test)).map(|t| t.pair));
     // Its licence is shown where it came with the app (notices.ts).
@@ -163,7 +172,7 @@ pub async fn models() -> Models {
         offered.push("app");
     }
     Models {
-        shared: if runtime { plan::bytes(&plan::shared()) } else { 0 },
+        shared: detector + if runtime { plan::bytes(&plan::shared()) } else { 0 },
         list,
         can_download: jobs::can(&root),
         can_remove: root.own,

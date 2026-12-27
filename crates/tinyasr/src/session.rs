@@ -179,6 +179,11 @@ impl<'m> Session<'m> {
         self.unseen = unseen;
     }
 
+    /// cyex: samples of audio it holds.
+    pub fn held(&self) -> usize {
+        self.aud.len()
+    }
+
     /// The session's language: the model's own code for the one given.
     pub fn lang(&self) -> &str {
         self.m.code(self.lang)
@@ -617,6 +622,13 @@ impl<'m> Session<'m> {
         }
         self.quiet = if voiced { 0 } else { self.quiet + 1 };
         self.vf.push(voiced);
+        // cyex: without speech nothing ever trimmed the audio, 64 kB a second. Where nothing is said and nothing
+        // is open, the last 2 s before now are enough for the start of the next word.
+        if self.skip_stream && !self.spoke && !voiced && self.open.is_empty() && self.pos - self.open0 >= 6 * SR {
+            self.open0 = self.pos - 2 * SR;
+            self.ctx_len = 0;
+            self.trim();
+        }
         if voiced {
             self.full_dirty = true;
         }

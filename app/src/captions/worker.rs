@@ -267,7 +267,7 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
             && (r.broken || !matches!(own(&r.child).try_wait(), Ok(None)))
         {
             let r = run.take().expect("checked");
-            let sessions: Vec<u32> = r.open.keys().copied().collect();
+            let mut sessions: Vec<u32> = r.open.keys().copied().collect();
             r.end();
             lock().worker_pid = None;
             crashes.push_back(now);
@@ -287,6 +287,8 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
                     }
                 }
                 if given_up {
+                    // One that was just switched on isn't open yet: it hears it too.
+                    sessions = s.reg.wanted().into_iter().map(|w| w.id).collect();
                     for id in s.reg.ids() {
                         if let Some(e) = s.reg.get_mut(id) {
                             e.failed = true;
