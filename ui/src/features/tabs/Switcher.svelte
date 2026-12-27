@@ -334,7 +334,6 @@
   }
   /* In a short window the list gets shorter, so the box ends inside the window. */
   .switcher {
-    position: relative;
     display: flex;
     flex-direction: column;
     width: 460px;

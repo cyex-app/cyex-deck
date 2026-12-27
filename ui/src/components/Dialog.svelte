@@ -106,7 +106,6 @@
     padding-top: min(14vh, 96px);
   }
   .dialog {
-    position: relative;
     max-width: 100%;
     max-height: 100%;
     /* V110-F91 Moves, so --ease; the backdrop fade stays ease-out. */

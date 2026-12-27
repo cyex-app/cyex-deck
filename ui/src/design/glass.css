@@ -67,6 +67,10 @@
 [data-frost] {
   --out: -1px;
 }
+/* These two sit in the flow of their backdrop. */
+:root[data-panes] [data-frost='veil'] {
+  position: relative;
+}
 :root[data-panes] [data-frost] {
   isolation: isolate;
   background: none;
