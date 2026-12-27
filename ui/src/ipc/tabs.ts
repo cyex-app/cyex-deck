@@ -30,6 +30,8 @@ export const tabsIpc = {
   /** V107-H15 A line landed in a feed (its lower-case name). */
   /** V116-02 Lines in and out of a feed's list, for the counts. */
   onFeedNews: (handler: (news: FeedNews) => void) => listen<FeedNews>('feed:news', (e) => handler(e.payload)),
+  /** V119-25 Everything that counts feed news listens: what waited for it comes now. */
+  feedNewsStart: () => invoke<void>('feed_news_start'),
   live: () => invoke<ChannelInfo[]>('tabs_live'),
   onLive: (handler: (channels: ChannelInfo[]) => void) =>
     listen<ChannelInfo[]>('tabs:live', (e) => handler(e.payload)),

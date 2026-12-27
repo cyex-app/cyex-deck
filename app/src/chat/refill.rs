@@ -13,7 +13,7 @@ use cyex_settings::schema::Chat as ChatSettings;
 use cyex_twitch::pace::Lane;
 use tauri::{AppHandle, Manager};
 
-use super::{Chat, RoomKey, account_of, now_ms, queue};
+use super::{Chat, RoomKey, account_of, missed, now_ms, queue};
 
 /// The history service keeps no more.
 const SERVICE_MAX: usize = 800;
@@ -41,7 +41,14 @@ pub fn start(app: &AppHandle, key: RoomKey) {
             }
         };
         let http = app.state::<crate::auth::Auth>().http.clone();
-        let fetched = cyex_twitch::recent::recent_messages(&http, &key.1, want as u32, Lane::Front).await;
+        #[cfg(feature = "mocks")]
+        let mock = super::chat_mock::history(&app, &key.1, want as u32, None).await;
+        #[cfg(not(feature = "mocks"))]
+        let mock: Option<Vec<String>> = None;
+        let fetched = match mock {
+            Some(lines) => Ok(lines),
+            None => cyex_twitch::recent::recent_messages(&http, &key.1, want as u32, Lane::Front).await,
+        };
         let emotes = crate::emotes::room(&app, account_of(&key.0), &key.1);
         let chat = app.state::<Chat>();
         let mut inner = chat.lock();
@@ -58,9 +65,14 @@ pub fn start(app: &AppHandle, key: RoomKey) {
             }
         };
         let messages = entry.room.backfill(&lines, now_ms(), &emotes);
+        // V119-25 Mentions further up than the first history went.
+        let copies = entry.room.take_copies();
+        let since = missed::Since::Start { live_from: entry.room.live_from() };
         if !messages.is_empty() {
             queue(entry, [RoomEvent::History { messages }], &chat.wake);
         }
+        drop(inner);
+        missed::route(&app, &key.1, &lines, copies, since);
     });
 }
 

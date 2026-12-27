@@ -205,17 +205,22 @@ impl Room {
         (true, outcome)
     }
 
-    /// History: hidden ones are left out, the rest highlighted, without sounds.
-    pub(super) fn screen_old(&mut self, m: &mut ChatMessage) -> bool {
+    /// History: hidden ones are left out, the rest highlighted, without sounds. V119-25 Whether it
+    /// shows, and the feed tabs it would have gone to live.
+    pub(super) fn screen_old(&mut self, m: &mut ChatMessage) -> (bool, Vec<String>) {
         let rules = self.rules.clone();
+        let mut routes = Vec::new();
         let ctx = self.ctx(m, None);
-        if m.sender.is_some() && rules.hidden(m, &ctx, &mut Vec::new()) {
-            return false;
+        if m.sender.is_some() && rules.hidden(m, &ctx, &mut routes) {
+            return (false, routes);
         }
         rules.replace(m, &ctx);
         rules.hush_quote(m, &ctx);
-        rules.highlight(m, &ctx);
-        true
+        // V109-C01 As live: a line in a followed thread is a reply to you.
+        if m.notice.is_none() && !m.has(Flag::Own) && self.in_followed_thread(m) {
+            m.set(Flag::RepliesToMe);
+        }
+        (true, rules.highlight(m, &ctx).routes)
     }
 
     /// C2 A repeat straight after the sender's own line counts up on that line instead

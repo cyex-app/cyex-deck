@@ -220,6 +220,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         chat_extra::feed_catalogs,
         chat_extra::feed_close,
         chat_extra::feed_clear,
+        chat_extra::feed_news_start,
         feeds::feeds_open,
         feeds::feeds_close,
         feeds::feeds_clear,

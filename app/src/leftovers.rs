@@ -25,7 +25,7 @@ fn sweep(config: &Path, local: &Path, now: SystemTime) {
         drop_old(&config.join("settings").join(format!("{}.tmp", p.key())), now);
     }
     drop_old(&config.join("vod-positions.tmp"), now);
-    for name in ["badge-art", "blocked-people", "uploads"] {
+    for name in ["badge-art", "blocked-people", "feed-times", "uploads"] {
         drop_old(&local.join(format!("{name}.tmp")), now);
     }
     for (base, folders) in [(config, CONFIG_FOLDERS), (local, LOCAL_FOLDERS)] {

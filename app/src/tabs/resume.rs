@@ -72,6 +72,7 @@ pub fn clean_exit(app: &AppHandle) {
 pub fn session_end(app: &AppHandle, ending: bool) {
     if ending {
         crate::settings::flush_now(app);
+        crate::chat::missed::flush(app);
     }
     if let Ok(local) = crate::paths::local(app) {
         session(&local, ending);
