@@ -762,11 +762,11 @@ dependencies = [
 
 [[package]]
 name = "cyex-aac"
-version = "0.1.17"
+version = "0.1.18"
 
 [[package]]
 name = "cyex-auth"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "base64 0.23.1",
  "cyex-core",
@@ -784,7 +784,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-caption-worker"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-aac",
  "cyex-captions",
@@ -795,7 +795,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-captions"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-translate",
  "libloading",
@@ -807,7 +807,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-chat"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-core",
  "cyex-settings",
@@ -824,7 +824,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-core"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "serde",
  "ts-rs",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-deck"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-auth",
  "cyex-captions",
@@ -880,7 +880,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-emotes"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-chat",
  "cyex-core",
@@ -895,7 +895,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-eventsub"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-core",
  "futures-util",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-miner"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-settings",
  "cyex-twitch",
@@ -919,7 +919,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-moderation"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-chat",
  "cyex-core",
@@ -933,7 +933,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-player"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-twitch",
  "serde",
@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-plugins"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-core",
  "futures-util",
@@ -960,7 +960,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-settings"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "base64 0.23.1",
  "cyex-core",
@@ -974,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-stats"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-core",
  "cyex-settings",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-translate"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "bytemuck",
  "libc",
@@ -996,7 +996,7 @@ dependencies = [
 
 [[package]]
 name = "cyex-twitch"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "base64 0.23.1",
  "cyex-core",
