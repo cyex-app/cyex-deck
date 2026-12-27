@@ -141,8 +141,8 @@
     background: var(--surface-hover);
   }
   .chip.on {
-    border-color: var(--border-strong);
-    background: var(--surface-hover);
+    border-color: var(--pick-edge);
+    background: var(--neutral-chip);
   }
   .list {
     display: grid;

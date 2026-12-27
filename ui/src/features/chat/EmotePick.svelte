@@ -106,8 +106,8 @@
     background: var(--surface-hover);
   }
   .cell.on {
-    border-color: var(--accent-border);
-    background: var(--accent-dim);
+    border-color: var(--pick-edge);
+    background: var(--accent-wash);
   }
   .wide {
     display: flex;

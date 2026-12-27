@@ -93,12 +93,13 @@
     color: var(--text);
     cursor: pointer;
   }
-  .pick:hover {
+  .pick:hover:not(.on) {
     border-color: var(--dim);
   }
-  /* V106 s2-1 Text-colored edge, so it shows with any accent. */
+  /* V106 s2-1 A neutral fill, so it shows with any accent. */
   .pick.on {
-    border-color: var(--text);
+    background: var(--neutral-chip);
+    border-color: var(--pick-edge);
   }
   .pick :global(svg) {
     flex: none;

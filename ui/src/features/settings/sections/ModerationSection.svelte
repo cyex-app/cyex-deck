@@ -421,7 +421,7 @@
   }
   /* V110-F35 Picked: accent-dim fill and accent text (cyex-app), not a faint border. */
   .pick[aria-pressed='true'] {
-    border-color: var(--accent-border);
+    border-color: var(--pick-edge);
     background: var(--accent-dim);
     color: var(--accent-text);
   }

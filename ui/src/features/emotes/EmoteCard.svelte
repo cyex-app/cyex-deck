@@ -796,7 +796,7 @@
     cursor: pointer;
     transition: border-color var(--fast) ease-out;
   }
-  .stack button:hover {
+  .stack button:hover:not(.on) {
     border-color: var(--border-strong);
   }
   .stack button:active {
@@ -804,7 +804,8 @@
     transition: none;
   }
   .stack button.on {
-    border-color: var(--accent-border);
+    background: var(--accent-wash);
+    border-color: var(--pick-edge);
   }
   .stack img {
     max-height: 30px;

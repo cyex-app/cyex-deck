@@ -105,7 +105,7 @@
     {#each COLORS as c (c)}
       <button
         type="button"
-        class="swatch"
+        class="swatch cx-swatch"
         class:on={e.color === c}
         style:background={c}
         role="radio"
@@ -219,10 +219,6 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--r-inner-3);
     cursor: pointer;
-  }
-  .swatch.on {
-    outline: 2px solid var(--text);
-    outline-offset: 1px;
   }
   .pick {
     position: relative;

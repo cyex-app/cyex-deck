@@ -297,8 +297,7 @@
     text-decoration-color: var(--rule);
   }
   .selected:not(.active) .pill {
-    background: var(--surface-hover);
-    box-shadow: inset 0 0 0 1px var(--border-strong);
+    background: var(--neutral-chip);
   }
   /* V101-11 In the 2px gap before the tab. The bar clips the one at a row's start. The
      tab before is another instance, hence global. */

@@ -185,14 +185,14 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--r-inner-3);
-    transition: border-color var(--fast);
+    transition: background var(--fast), border-color var(--fast);
   }
-  .item:hover {
+  .item:hover:not(.on) {
     border-color: var(--border-strong);
   }
   .item.on {
-    border: 2px solid var(--accent-line);
-    padding: 5px 7px;
+    background: var(--accent-wash);
+    border-color: var(--pick-edge);
   }
   .item.lock {
     opacity: 0.4;
@@ -288,13 +288,13 @@
       background var(--fast),
       border-color var(--fast);
   }
-  .row:hover {
+  .row:hover:not(.on) {
     background: var(--row-hover);
     border-color: var(--border-strong);
   }
   .row.on {
     background: var(--accent-dim);
-    border-color: var(--accent-border);
+    border-color: var(--pick-edge);
   }
   .dot {
     flex: none;

@@ -65,7 +65,7 @@
   <textarea class="field area" placeholder="Description (optional)" aria-label="Description" maxlength={PROMPT_MAX} rows="2" bind:value={e.prompt}></textarea>
   <div class="colors" role="radiogroup" aria-label="Color">
     {#each COLORS as c (c)}
-      <button type="button" class="swatch" class:on={e.color.toLowerCase() === c.toLowerCase()} style:background={c} role="radio" aria-checked={e.color.toLowerCase() === c.toLowerCase()} aria-label="Color {c}" onclick={() => (e.color = c)}></button>
+      <button type="button" class="swatch cx-swatch" class:on={e.color.toLowerCase() === c.toLowerCase()} style:background={c} role="radio" aria-checked={e.color.toLowerCase() === c.toLowerCase()} aria-label="Color {c}" onclick={() => (e.color = c)}></button>
     {/each}
     <label class="pick" aria-label="Other color">
       <input type="color" value={(e.color || '#145aff').toLowerCase()} oninput={(ev) => (e.color = ev.currentTarget.value.toUpperCase())} />
@@ -153,10 +153,6 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--r-inner-3);
     cursor: pointer;
-  }
-  .swatch.on {
-    outline: 2px solid var(--text);
-    outline-offset: 1px;
   }
   .pick {
     position: relative;

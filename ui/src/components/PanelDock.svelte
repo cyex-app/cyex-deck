@@ -134,7 +134,8 @@
     color: var(--text);
   }
   .icon.open {
-    border-color: var(--border-strong);
+    background: var(--neutral-chip);
+    border-color: var(--pick-edge);
   }
   /* Feedback on press, not on release. */
   .icon:active {

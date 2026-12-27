@@ -266,7 +266,7 @@
   }
   .chip[aria-pressed='true'] {
     background: var(--accent-wash);
-    border-color: var(--accent-border);
+    border-color: var(--pick-edge);
   }
   .amount {
     display: flex;

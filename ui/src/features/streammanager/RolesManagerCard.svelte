@@ -310,7 +310,7 @@
     color: var(--text);
   }
   .pick.on {
-    border-color: var(--accent-border);
+    border-color: var(--pick-edge);
     background: var(--accent-dim);
     color: var(--text);
   }

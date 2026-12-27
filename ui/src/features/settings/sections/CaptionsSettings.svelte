@@ -118,7 +118,7 @@
   .anchors {display:grid;grid-template-columns:repeat(3,28px);gap:3px;}
   button {background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--r-control);height:20px;}
   button:hover {background:var(--surface-hover);}
-  button[aria-pressed=true] {background:var(--accent-dim);color:var(--text);}
+  button[aria-pressed=true] {background:var(--accent-dim);border-color:var(--pick-edge);color:var(--text);}
   button[aria-pressed=true]::after {content:'';display:block;background:currentColor;width:6px;height:6px;border-radius:50%;margin:auto;}
   .reset {margin:10px 0;}
   @media (forced-colors:active) {
