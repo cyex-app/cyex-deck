@@ -137,7 +137,7 @@ fn script_state(now: u64, asked: u64, sent: u64, replied: u64) -> String {
 
 /// L15 Runs a script in the page (main world) and returns its result as JSON text, or `None`.
 /// `undefined` comes back as `null`, as WebView2 does. The result is never logged.
-pub async fn run_script(window: &tauri::WebviewWindow, script: &'static str) -> Option<String> {
+pub async fn run_script(window: &tauri::WebviewWindow, script: impl AsRef<str> + Send + 'static) -> Option<String> {
     let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
     SCRIPT_ASKED.store(clock_ms(), Ordering::Relaxed);
     window
@@ -145,7 +145,7 @@ pub async fn run_script(window: &tauri::WebviewWindow, script: &'static str) -> 
             // L163 On the GTK thread now: how long the ask waited for the main loop.
             SCRIPT_SENT.store(clock_ms(), Ordering::Relaxed);
             w.inner()
-                .evaluate_javascript(script, None, None, None::<&Cancellable>, move |res| {
+                .evaluate_javascript(script.as_ref(), None, None, None::<&Cancellable>, move |res| {
                     SCRIPT_REPLIED.store(clock_ms(), Ordering::Relaxed);
                     let json = res
                         .ok()

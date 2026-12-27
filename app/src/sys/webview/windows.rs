@@ -93,7 +93,7 @@ pub fn last_probe_reply() -> Option<std::time::Instant> {
 
 /// V1051-02 Runs a script in a window's page and returns its result as JSON text, or `None`.
 /// The result is never logged (it can hold a token).
-pub async fn run_script(window: &tauri::WebviewWindow, script: &'static str) -> Option<String> {
+pub async fn run_script(window: &tauri::WebviewWindow, script: impl AsRef<str> + Send + 'static) -> Option<String> {
     use std::sync::Mutex;
     use webview2_com::ExecuteScriptCompletedHandler;
     use windows::core::HSTRING;
@@ -113,7 +113,7 @@ pub async fn run_script(window: &tauri::WebviewWindow, script: &'static str) -> 
             }));
             if let Ok(core) = core {
                 // SAFETY: the script string and handler outlive the call.
-                let _ = unsafe { core.ExecuteScript(&HSTRING::from(script), &handler) };
+                let _ = unsafe { core.ExecuteScript(&HSTRING::from(script.as_ref()), &handler) };
             }
         })
         .ok()?;

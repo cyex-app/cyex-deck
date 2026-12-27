@@ -203,10 +203,10 @@ fn eval(app: &AppHandle, body: &[u8]) -> Value {
         return fail(&format!("no window {label}"));
     };
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    // run_script wants a 'static script; a test build can afford the few leaked bytes.
-    let start: &'static str = Box::leak(start_script(id, js).into_boxed_str());
-    let poll: &'static str = Box::leak(poll_script(id).into_boxed_str());
-    let inline = inline_scripts(id, js).map(|s| &*Box::leak(s.into_boxed_str()));
+    // The UI callback owns each script. Only the poll can be submitted more than once.
+    let start = start_script(id, js);
+    let poll = std::sync::Arc::<str>::from(poll_script(id));
+    let inline = inline_scripts(id, js);
     tauri::async_runtime::block_on(async {
         // L55 Scripts of their own, so a syntax error in `js` only loses that fallback.
         for s in inline {
@@ -218,7 +218,7 @@ fn eval(app: &AppHandle, body: &[u8]) -> Value {
         let t0 = Instant::now();
         loop {
             // The poll returns null while pending, else the JSON text of the settled result.
-            if let Some(raw) = crate::sys::run_script(&window, poll).await
+            if let Some(raw) = crate::sys::run_script(&window, poll.clone()).await
                 && let Ok(Value::String(text)) = serde_json::from_str::<Value>(&raw)
             {
                 return match serde_json::from_str::<Value>(&text) {
