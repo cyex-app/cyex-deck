@@ -56,6 +56,19 @@ impl Book {
         self.hold.map(|until| until.saturating_duration_since(Instant::now())).filter(|left| !left.is_zero())
     }
 
+    /// V119-27 Keeps how long the server wants quiet: a 429 at least `RETRY`, whatever it says.
+    fn keep_hold(&mut self, limited: bool, hold: Option<Duration>) {
+        self.set_hold(if limited { Some(next_ask(false, hold)) } else { hold });
+    }
+
+    /// An own change that is an hour old no longer wins, also when the list didn't change since.
+    /// `true` when one went.
+    fn expire_own(&mut self, now: Instant) -> bool {
+        let n = self.own.len();
+        self.own.retain(|_, (at, _)| now.duration_since(*at) <= OWN_KEEP);
+        n != self.own.len()
+    }
+
     fn set_hold(&mut self, hold: Option<Duration>) {
         if let Some(h) = hold {
             self.hold = self.hold.max(Some(Instant::now() + h.min(HOLD_MAX)));
@@ -159,7 +172,14 @@ async fn keep(app: AppHandle, run: u64) {
             wait = next_ask(false, hold);
             continue;
         }
-        let mut tag = std::mem::take(&mut st.lock().tag);
+        let mut tag = {
+            let mut b = st.lock();
+            // The switch went off (or off and on) meanwhile.
+            if b.run != Some(run) {
+                return;
+            }
+            std::mem::take(&mut b.tag)
+        };
         let cyex::Asked { got, hold } = cyex::fetch_users(&http, &at, from, &mut tag).await;
         let new_kinds = {
             let mut b = st.lock();
@@ -167,7 +187,7 @@ async fn keep(app: AppHandle, run: u64) {
                 return;
             }
             b.tag = tag;
-            b.set_hold(hold);
+            b.keep_hold(got.as_ref().is_err_and(|e| e.is_rate_limited()), hold);
             let new = kinds.is_some();
             if kinds.is_some() {
                 b.kinds = kinds;
@@ -180,11 +200,15 @@ async fn keep(app: AppHandle, run: u64) {
                 let people = snap.users.len();
                 // A kind the catalog doesn't name yet: ask for the catalog once more.
                 let again = st.lock().ask_for(snap.users.values().flatten());
-                if again && let Some(k) = ask_kinds(&app, &http, &at).await {
-                    st.lock().kinds = Some(k);
-                }
+                let named = if again { ask_kinds(&app, &http, &at).await } else { None };
                 {
                     let mut b = st.lock();
+                    if b.run != Some(run) {
+                        return;
+                    }
+                    if named.is_some() {
+                        b.kinds = named;
+                    }
                     b.users = snap.users;
                     let users = &b.users;
                     let now = Instant::now();
@@ -202,7 +226,11 @@ async fn keep(app: AppHandle, run: u64) {
                 apply(&app);
             }
             Ok(None) => {
-                if new_kinds {
+                let expired = {
+                    let mut b = st.lock();
+                    b.run == Some(run) && b.expire_own(Instant::now())
+                };
+                if new_kinds || expired {
                     apply(&app);
                 }
             }
@@ -220,7 +248,7 @@ async fn ask_kinds(app: &AppHandle, http: &Http, at: &Bases) -> Option<Kinds> {
         return None;
     }
     let a = cyex::fetch_kinds(http, at).await;
-    st.lock().set_hold(a.hold);
+    st.lock().keep_hold(a.got.as_ref().is_err_and(|e| e.is_rate_limited()), a.hold);
     a.got.ok()
 }
 
@@ -359,6 +387,29 @@ mod tests {
         assert!(!b.ask_for(&[held("streak-1y")]), "not now");
         b.hold = None;
         assert!(b.ask_for(&[held("streak-1y")]), "and asked for later");
+    }
+
+    #[test]
+    fn v119_27_a_429_without_a_time_still_means_five_minutes() {
+        for hold in [None, Some(Duration::ZERO), Some(Duration::from_secs(5))] {
+            let mut b = Book::default();
+            b.keep_hold(true, hold);
+            assert!(b.held().is_some_and(|l| l > Duration::from_secs(290)), "{hold:?}");
+        }
+        let mut b = Book::default();
+        b.keep_hold(false, None);
+        assert_eq!(b.held(), None);
+    }
+
+    #[test]
+    fn v119_27_an_own_change_ends_after_an_hour_on_an_unchanged_list() {
+        let now = Instant::now() + OWN_KEEP * 2;
+        let mut b = Book::default();
+        b.own.insert("1".into(), (now - OWN_KEEP / 2, vec![held("founder")]));
+        b.own.insert("2".into(), (now - OWN_KEEP - Duration::from_secs(1), vec![held("founder")]));
+        assert!(b.expire_own(now));
+        assert!(b.own.contains_key("1") && !b.own.contains_key("2"));
+        assert!(!b.expire_own(now), "nothing more to do");
     }
 
     #[test]
