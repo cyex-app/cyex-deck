@@ -14,7 +14,8 @@
   border-color: transparent !important;
   /* Only what fits gets the pane (glass.ts); its layers reach over the border and must not make it scroll. */
   overflow: clip !important;
-  overflow-clip-margin: border-box;
+  /* One px more: cut at the same curve twice, the hairline has gaps in its corners. */
+  overflow-clip-margin: border-box 1px;
   box-shadow: 0 22px 50px -8px rgb(0 0 0 / 0.65), 0 4px 14px rgb(0 0 0 / 0.35) !important;
 }
 /* Two layers behind the content: the pane, and one hairline lit at two corners. */
@@ -32,11 +33,12 @@
   backdrop-filter: var(--lens);
 }
 [data-lens]::after {
-  padding: 1px;
-  background: var(--glass-rim);
+  /* V119-35 A border, not a padding: it's as wide on every side at 125 or 150 % too. */
+  border: 1px solid transparent;
+  background: var(--glass-rim) border-box;
   mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
+    linear-gradient(#000 0 0) padding-box exclude,
+    linear-gradient(#000 0 0) border-box;
 }
 [data-lens='light'] {
   box-shadow: 0 22px 46px -10px rgb(0 0 0 / 0.44), 0 3px 10px rgb(0 0 0 / 0.15) !important;
@@ -99,11 +101,12 @@
   backdrop-filter: blur(20px) saturate(1.2);
 }
 :root[data-panes] [data-frost]:not([data-frost='self'], [data-lens])::after {
-  padding: 1px;
-  background: var(--glass-rim);
+  /* V119-35 A border, not a padding: it's as wide on every side at 125 or 150 % too. */
+  border: 1px solid transparent;
+  background: var(--glass-rim) border-box;
   mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
+    linear-gradient(#000 0 0) padding-box exclude,
+    linear-gradient(#000 0 0) border-box;
 }
 :root[data-panes='frost'] [data-frost='self'] {
   border-color: rgb(255 255 255 / 20%);
@@ -116,13 +119,9 @@
 }
 
 /* The bent edge: four strips under the pane, which fades out over them (its inner half is theirs alone to
-   bend, and cut off). The curve is `ringAt` in glassMap.ts. */
+   bend, and cut off). Its mask is `ringMask` in glassMap.ts. */
 :root[data-panes='frost'] [data-ring]:not([data-lens])::before {
-  --fade: transparent, rgb(0 0 0 / 0.156) calc(var(--ring) * 0.25), rgb(0 0 0 / 0.5) calc(var(--ring) * 0.5), rgb(0 0 0 / 0.844) calc(var(--ring) * 0.75), #000 var(--ring),
-    #000 calc(100% - var(--ring)), rgb(0 0 0 / 0.844) calc(100% - var(--ring) * 0.75), rgb(0 0 0 / 0.5) calc(100% - var(--ring) * 0.5), rgb(0 0 0 / 0.156) calc(100% - var(--ring) * 0.25), transparent;
-  mask:
-    linear-gradient(to right, var(--fade)) intersect,
-    linear-gradient(var(--fade));
+  -webkit-mask-box-image: var(--ring-mask) 32 fill / 32px stretch;
 }
 .frost-edge {
   --cut: calc(var(--deep) - 32px);
