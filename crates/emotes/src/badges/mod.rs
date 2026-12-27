@@ -25,6 +25,14 @@ use crate::cosmetics::BadgeDef;
 
 /// How long a loaded list is trusted before it is fetched again.
 pub const REFRESH: Duration = Duration::from_secs(6 * 3600);
+/// V119-28 Moltorino's: people change theirs there and look at once. Its list says when nothing
+/// changed (`fetch`'s tag), and its own app asks every minute.
+const SOON: Duration = Duration::from_secs(5 * 60);
+
+/// How long a set's list is good for.
+pub fn refresh(set: BadgeSet) -> Duration {
+    if set == BadgeSet::Moltorino { SOON } else { REFRESH }
+}
 /// Most badges one person wears from one set.
 const PER_USER: usize = 4;
 /// Most people one set keeps (the biggest list has about 10.000).
@@ -105,8 +113,15 @@ impl Loaded {
     }
 }
 
-/// Fetches one set's list.
-pub async fn fetch(http: &Http, set: BadgeSet) -> Result<Loaded> {
+/// Fetches one set's list. `tag`: the caller's, kept between asks; `Ok(None)`: unchanged since.
+pub async fn fetch(http: &Http, set: BadgeSet, tag: &mut Option<String>) -> Result<Option<Loaded>> {
+    if set == BadgeSet::Moltorino {
+        return community::moltorino(http, tag).await;
+    }
+    all(http, set).await.map(Some)
+}
+
+async fn all(http: &Http, set: BadgeSet) -> Result<Loaded> {
     match set {
         BadgeSet::FfzAp => http.get_json::<ffzap::Raw>(ffzap::URL).await.map(Into::into),
         BadgeSet::Chatsen => http.get_json::<chatsen::Raw>(chatsen::URL).await.map(Into::into),
@@ -114,7 +129,8 @@ pub async fn fetch(http: &Http, set: BadgeSet) -> Result<Loaded> {
         BadgeSet::Homies => homies::fetch(http).await,
         BadgeSet::Satorino => http.get_json::<satorino::Raw>(satorino::URL).await.map(Into::into),
         BadgeSet::Moddex => http.get_json::<Vec<serde_json::Value>>(moddex::URL).await.map(moddex::read),
-        BadgeSet::JilChat | BadgeSet::Moltorino => community::fetch(http, set).await,
+        BadgeSet::JilChat => community::jil(http).await,
+        BadgeSet::Moltorino => Ok(community::moltorino(http, &mut None).await?.unwrap_or_default()),
         BadgeSet::Cyex => {
             let at = cyex::Bases::default();
             let kinds = cyex::fetch_kinds(http, &at).await.got.ok();

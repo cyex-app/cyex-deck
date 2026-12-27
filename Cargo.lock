@@ -441,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "caption-bench"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "cyex-captions",
  "serde_json",
