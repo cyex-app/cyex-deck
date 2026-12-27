@@ -1,13 +1,14 @@
 //! Twitch emotes (1.40, 1.41, E5): the ones an account can use, a channel's own, and one
 //! emote's details for its card. Research: `research/twitch-api.md`, "Emotes, badges".
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use super::{Auth, Response, query, query_raw};
+use super::{Auth, BATCH_MAX, Response, batch, query, query_raw};
 use crate::{Error, Http, Result};
 
 /// Pages of `availableEmoteSetsPaginated`. Accounts with hundreds of subs fit in a few.
@@ -175,8 +176,8 @@ pub struct TwitchEmoteInfo {
 /// included. Needs the account's GQL token.
 ///
 /// V119-33 Twitch can fail on one set of an account ("400: Bad Request" beside the rest of the
-/// list): what did come is used.
-pub async fn available_emotes(http: &Http, auth: Auth<'_>, channel_id: &str) -> Result<Vec<EmoteSet>> {
+/// list): what did come is used, and `whole` says that something may be missing.
+pub async fn available_emotes(http: &Http, auth: Auth<'_>, channel_id: &str) -> Result<Available> {
     let mut refused = None;
     for size in PAGE_SIZES {
         match available_in(http, auth, channel_id, size).await {
@@ -191,23 +192,48 @@ pub async fn available_emotes(http: &Http, auth: Auth<'_>, channel_id: &str) -> 
     Err(refused.unwrap_or_else(|| Error::Refused("no emote list".into())))
 }
 
-async fn available_in(http: &Http, auth: Auth<'_>, channel_id: &str, size: u32) -> Result<Vec<EmoteSet>> {
-    let mut sets = Vec::new();
+/// The sets an account can use, and whether Twitch gave all of them without an error.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Available {
+    pub sets: Vec<EmoteSet>,
+    pub whole: bool,
+}
+
+/// Who owns these emotes, by emote id; readable signed out. Unknown ones are left out.
+pub async fn owners_of(http: &Http, emotes: &[String]) -> HashMap<String, EmoteOwner> {
+    const OWNER: &str = "query($id: ID!) { emote(id: $id) { owner { id login displayName profileImageURL(width: 28) } } }";
+    let mut out = HashMap::new();
+    for ids in emotes.chunks(BATCH_MAX) {
+        let ops: Vec<_> = ids.iter().map(|id| (OWNER, json!({ "id": id }))).collect();
+        let Ok(answers) = batch(http, Auth::PUBLIC, &ops).await else { break };
+        for (id, a) in ids.iter().zip(answers) {
+            if let Some(o) = a.ok().and_then(|a| RawOwner::deserialize(&a["emote"]["owner"]).ok()).and_then(|o| real_owner(Some(o))) {
+                out.insert(id.clone(), o);
+            }
+        }
+    }
+    out
+}
+
+async fn available_in(http: &Http, auth: Auth<'_>, channel_id: &str, size: u32) -> Result<Available> {
+    let mut out = Available { sets: Vec::new(), whole: true };
     let mut cursor: Option<String> = None;
     for _ in 0..MAX_PAGES {
         let vars = json!({ "channelID": channel_id, "size": size, "cursor": cursor });
         let Some(page) = set_page(query_raw(http, auth, AVAILABLE, vars).await?)? else { break };
-        sets.extend(page.sets);
+        out.sets.extend(page.sets);
+        out.whole &= page.whole;
         cursor = page.next;
         if cursor.is_none() {
             break;
         }
     }
-    Ok(sets)
+    Ok(out)
 }
 
 struct SetPage {
     sets: Vec<EmoteSet>,
+    whole: bool,
     next: Option<String>,
 }
 
@@ -226,10 +252,11 @@ fn set_page(answer: Response<Value>) -> Result<Option<SetPage>> {
             None => Ok(None),
         };
     };
+    let whole = answer.errors.is_empty();
     let sets = edges.iter().filter_map(|e| RawSet::deserialize(&e["node"]).ok()).map(EmoteSet::from).collect();
     let more = page["pageInfo"]["hasNextPage"].as_bool() == Some(true);
     let next = edges.iter().rev().find_map(|e| e["cursor"].as_str()).filter(|_| more).map(str::to_owned);
-    Ok(Some(SetPage { sets, next }))
+    Ok(Some(SetPage { sets, whole, next }))
 }
 
 /// A channel's sub, follower and bits emotes, readable signed out. `None` if the
@@ -600,7 +627,7 @@ mod tests {
         let page = set_page(answer(raw, bad)).unwrap().unwrap();
         assert_eq!(page.sets.iter().map(|s| (s.id.as_str(), s.emotes.len())).collect::<Vec<_>>(), [("7", 1), ("9", 0), ("10", 1)]);
         assert_eq!(page.sets[2].owner.as_ref().unwrap().name, "b", "the login stands in");
-        assert_eq!(page.next.as_deref(), Some("c4"));
+        assert_eq!((page.next.as_deref(), page.whole), (Some("c4"), false));
     }
 
     #[test]
@@ -622,7 +649,7 @@ mod tests {
             {"cursor":"c3","node":{"id":"300374282","owner":{"id":"139075904","login":"qa_tw_partner","displayName":"q","profileImageURL":null},"emotes":[]}}
           ],"pageInfo":{"hasNextPage":false}}}}}"#;
         let page = set_page(answer(raw, "[]")).unwrap().unwrap();
-        assert_eq!(page.next, None);
+        assert_eq!((page.next, page.whole), (None, true));
         let sets = page.sets;
         assert_eq!(sets[0].emotes[0].kind, EmoteKind::Global);
         assert_eq!(sets[1].owner.as_ref().unwrap().name, "xQc");
