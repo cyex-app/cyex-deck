@@ -34,6 +34,11 @@ pub trait RecognitionBackend {
     fn input_finished(&self, stream: &mut Self::Stream);
     /// Enough audio is queued for one decode step.
     fn is_ready(&self, stream: &Self::Stream) -> bool;
+
+    /// Streaming models must consume every chunk even when the tile is hidden.
+    fn ready_hidden(&self, stream: &Self::Stream) -> bool {
+        self.is_ready(stream)
+    }
     /// One decode step for every stream given (one batch when the backend can).
     fn decode(&self, streams: &mut [&mut Self::Stream]);
     /// The text decoded so far for the current utterance.

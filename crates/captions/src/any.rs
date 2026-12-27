@@ -125,6 +125,10 @@ impl RecognitionBackend for AnyBackend {
         pair!(self, st, b, s => b.input_finished(s), ())
     }
 
+    fn ready_hidden(&self, st: &AnyStream) -> bool {
+        pair!(self, st, b, s => b.ready_hidden(s), false)
+    }
+
     fn is_ready(&self, st: &AnyStream) -> bool {
         pair!(self, st, b, s => b.is_ready(s), false)
     }

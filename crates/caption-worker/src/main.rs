@@ -183,6 +183,7 @@ fn handle(engine: &mut Router<AnyBackend>, lanes: &mut Lanes, m: ToWorker, out: 
             };
             let _ = out.send(Out::Opened { session, generation, result, lang, translate });
         }
+        ToWorker::Visibility { session, hidden } => engine.set_hidden(session, hidden),
         ToWorker::Audio { session, generation, media_time, samples } => {
             // Unknown or stale: the session was closed or moved on; nothing to do.
             let _ = engine.push_i16(session, generation, media_time, &samples);

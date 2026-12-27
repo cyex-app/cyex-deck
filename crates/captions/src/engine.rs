@@ -80,6 +80,8 @@ struct Session<S> {
     /// Spoken language pinned on this session's streams (multilingual models), if any.
     lang: Option<String>,
     stream: S,
+    hidden: bool,
+    revealed: bool,
     queue: BoundedQueue,
     gate: Option<SpeechGate>,
     agc: Option<Agc>,
@@ -173,6 +175,8 @@ impl<B: RecognitionBackend> Engine<B> {
             generation,
             lang,
             stream,
+            hidden: false,
+            revealed: false,
             queue: BoundedQueue::new(cap),
             gate,
             agc: agc.then(Agc::default),
@@ -236,7 +240,8 @@ impl<B: RecognitionBackend> Engine<B> {
             // New playback timeline for this tile only: nothing of the old one survives
             // (but its language: that is the tile's choice, not the timeline's).
             let lang = self.sessions.get(&id).and_then(|s| s.lang.clone());
-            let fresh = self.new_session(generation, lang)?;
+            let mut fresh = self.new_session(generation, lang)?;
+            fresh.hidden = self.sessions[&id].hidden;
             if let Some(old) = self.sessions.insert(id, fresh) {
                 self.stats.dropped_samples += old.queue.dropped_samples;
             }
@@ -272,6 +277,13 @@ impl<B: RecognitionBackend> Engine<B> {
         Ok(())
     }
 
+    pub(crate) fn set_hidden(&mut self, id: SessionId, hidden: bool) {
+        if let Some(s) = self.sessions.get_mut(&id) {
+            s.revealed = s.hidden && !hidden;
+            s.hidden = hidden;
+        }
+    }
+
     /// Runs all queued work: gate, feed, batched decoding, stabilisation. Also unloads
     /// the model once it has been idle long enough.
     pub fn step(&mut self, now: Instant) -> Vec<CaptionEvent> {
@@ -293,7 +305,8 @@ impl<B: RecognitionBackend> Engine<B> {
 
         // 1. Gate and feed.
         for (id, s) in self.sessions.iter_mut() {
-            let mut fed = false;
+            // Showing a tile can make a partial due even before another sound message.
+            let mut fed = std::mem::take(&mut s.revealed) && b.is_ready(&s.stream);
             while !s.ending {
                 let Some(c) = s.queue.pop() else { break };
                 let end = c.media_time + c.samples.len() as f64 / sr;
@@ -342,7 +355,7 @@ impl<B: RecognitionBackend> Engine<B> {
             let ready: Vec<SessionId> = self
                 .sessions
                 .iter()
-                .filter(|(_, s)| b.is_ready(&s.stream))
+                .filter(|(_, s)| if s.hidden { b.ready_hidden(&s.stream) } else { b.is_ready(&s.stream) })
                 .map(|(id, _)| *id)
                 .collect();
             if ready.is_empty() {

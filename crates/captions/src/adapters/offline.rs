@@ -536,6 +536,10 @@ impl RecognitionBackend for OfflineBackend {
         st.seg.finish();
     }
 
+    fn ready_hidden(&self, st: &OfflineStream) -> bool {
+        st.seg.final_ready(&self.seg)
+    }
+
     fn is_ready(&self, st: &OfflineStream) -> bool {
         st.seg.ready(&self.seg)
     }

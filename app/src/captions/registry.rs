@@ -77,6 +77,7 @@ impl<S> Entry<S> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Wanted {
+    pub hidden: bool,
     pub id: u32,
     pub generation: u32,
     pub pack: &'static str,
@@ -206,7 +207,7 @@ impl<S> Registry<S> {
         self.sessions
             .iter()
             .filter(|(_, e)| !e.failed)
-            .map(|(i, e)| Wanted { id: *i, generation: e.generation, pack: e.pack, lang: e.spoken, translate: e.translate })
+            .map(|(i, e)| Wanted { hidden: e.hidden, id: *i, generation: e.generation, pack: e.pack, lang: e.spoken, translate: e.translate })
             .collect()
     }
 
@@ -300,7 +301,7 @@ mod tests {
         // A new generation restarts the sequence.
         assert!(r.accept("main", &h(id, 3, 0)).is_ok());
         assert_eq!(r.counters, Counters { frames: 4, stale: 1, refused: 2, gaps: 1, dropped: 0 });
-        assert_eq!(r.wanted(), vec![Wanted { id, generation: 3, pack: "", lang: "", translate: false }]);
+        assert_eq!(r.wanted(), vec![Wanted { hidden: false, id, generation: 3, pack: "", lang: "", translate: false }]);
     }
 
     // W2 after a worker restart the cues keep going up, so the window doesn't drop them.
@@ -328,7 +329,7 @@ mod tests {
         e.pack = "nemotron-3.5-560";
         e.spoken = "fr";
         e.translate = true;
-        let want = Wanted { id: b, generation: 0, pack: "nemotron-3.5-560", lang: "fr", translate: true };
+        let want = Wanted { hidden: false, id: b, generation: 0, pack: "nemotron-3.5-560", lang: "fr", translate: true };
         assert_eq!(r.wanted(), vec![want]);
     }
 

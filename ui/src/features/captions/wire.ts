@@ -37,3 +37,32 @@ export function frameAac(h: FrameHeader, adts: Uint8Array): Uint8Array {
   body.set(adts, HEADER);
   return body;
 }
+
+/** PCM taps in this window share a clock. Keep each session's pump serial
+ * while joining nearby frames from other sessions in one IPC call. */
+export function groupFrames(send: (body: Uint8Array) => Promise<void>) {
+  let frames: Uint8Array[] = [];
+  let pending: Promise<void> | undefined;
+  return (frame: Uint8Array): Promise<void> => {
+    frames.push(frame);
+    return pending ??= new Promise<void>((resolve) => setTimeout(resolve, 24)).then(() => {
+      const batch = frames;
+      pending = undefined;
+      frames = [];
+      if (batch.length === 1) return send(batch[0]);
+      const calls: Promise<void>[] = [];
+      for (let i = 0; i < batch.length; i += 16) {
+        const group = batch.slice(i, i + 16);
+        const body = new Uint8Array(4 + group.reduce((n, f) => n + f.length, 0));
+        body.set([0x43, 0x43, 0x42, 0x31]);
+        let at = 4;
+        for (const part of group) {
+          body.set(part, at);
+          at += part.length;
+        }
+        calls.push(send(body));
+      }
+      return Promise.all(calls).then(() => {});
+    });
+  };
+}

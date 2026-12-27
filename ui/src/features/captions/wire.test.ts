@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { frame, HEADER } from './wire.ts';
+import { frame, HEADER, groupFrames } from './wire.ts';
+
+test('a shared IPC call preserves both 150 ms frames, including their clocks', async () => {
+  const sent: Uint8Array[] = [];
+  const send = groupFrames(async (body) => { sent.push(body); });
+  const make = (session: number) => frame({session, generation: 1, sequence: 3, start: session}, new Int16Array(2400));
+  const a = make(5), b = make(9);
+  await Promise.all([send(a), send(b)]);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0], Uint8Array.from([...Buffer.from('CCB1'), ...a, ...b]));
+  await send(a);
+  assert.equal(sent[1], a);
+});
 
 test('the frame layout matches app/src/captions/frame.rs', () => {
   const b = frame({ session: 3, generation: 2, sequence: 9, start: 12.25 }, Int16Array.of(1, -2, 3));

@@ -414,7 +414,13 @@ pub fn visible(window: &str, session: u32, shown: bool) {
     let held = {
         let mut s = lock();
         match s.reg.get_mut(session) {
-            Some(e) if e.window == window => e.set_hidden(!shown),
+            Some(e) if e.window == window => {
+                let held = e.set_hidden(!shown);
+                if let Some(tx) = &s.manager {
+                    let _ = tx.try_send(Msg::Wake);
+                }
+                held
+            }
             _ => None,
         }
     };
@@ -448,6 +454,19 @@ pub fn close(window: &str, session: u32) {
 
 /// One frame of a tap. Never blocks: a full queue drops the frame (counted).
 pub fn audio(window: &str, body: &[u8]) -> Result<(), String> {
+    if body.starts_with(b"CCB1") {
+        let frames = frame::unbatch(body).map_err(|e| format!("Bad batch: {e:?}"))?;
+        // A tile can close while the IPC call is in flight. Still dispatch its siblings.
+        let mut result = Ok(());
+        for frame in frames {
+            result = result.and(audio_frame(window, frame));
+        }
+        return result;
+    }
+    audio_frame(window, body)
+}
+
+fn audio_frame(window: &str, body: &[u8]) -> Result<(), String> {
     let (h, sound) = frame::parse(body).map_err(|e| format!("Bad frame: {e:?}"))?;
     let tx = {
         let mut s = lock();

@@ -92,6 +92,30 @@ pub fn parse(body: &[u8]) -> Result<(Header, Sound<'_>), Bad> {
     Ok((h, if aac { Sound::Aac(rest) } else { Sound::Pcm(rest) }))
 }
 
+/// CCB1 contains complete PCM frames, never concatenated samples. Validate the
+/// whole envelope before advancing any session's sequence or speech gate.
+pub fn unbatch(mut body: &[u8]) -> Result<Vec<&[u8]>, Bad> {
+    body = body.strip_prefix(b"CCB1").ok_or(Bad::Magic)?;
+    let mut frames = Vec::new();
+    while !body.is_empty() {
+        if frames.len() == 16 || body.len() < HEADER || !body.starts_with(&MAGIC) {
+            return Err(Bad::Length);
+        }
+        let count = u32_at(body, 24) as usize;
+        if count > 2_400 {
+            return Err(Bad::TooLarge);
+        }
+        let (frame, rest) = body.split_at_checked(HEADER + 2 * count).ok_or(Bad::Short)?;
+        parse(frame)?;
+        frames.push(frame);
+        body = rest;
+    }
+    if frames.is_empty() {
+        return Err(Bad::Short);
+    }
+    Ok(frames)
+}
+
 /// PCM16 little-endian bytes to samples.
 pub fn samples(pcm: &[u8]) -> Vec<i16> {
     pcm.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect()
@@ -119,6 +143,18 @@ mod tests {
 
     fn header(n: usize) -> Header {
         Header { session: 3, generation: 2, sequence: 9, media_time: 12.25, samples: n }
+    }
+
+    #[test]
+    fn one_message_keeps_each_gate_frame_intact() {
+        let first = build(&header(2400), &[3; 2400]);
+        let second = build(&Header { session: 4, ..header(2400) }, &[5; 2400]);
+        let mut batch = [b"CCB1".as_slice(), &first, &second].concat();
+        assert_eq!(unbatch(&batch).unwrap(), [&first[..], &second[..]]);
+        batch.pop();
+        assert!(unbatch(&batch).is_err());
+        assert!(unbatch(b"CCB1").is_err());
+        assert!(unbatch(&[b"CCB1".as_slice(), &first.repeat(17)].concat()).is_err());
     }
 
     #[test]

@@ -113,6 +113,14 @@ impl<B: RecognitionBackend> Router<B> {
         self.drop_idle(false);
     }
 
+    pub fn set_hidden(&mut self, id: SessionId, hidden: bool) {
+        if let Some((pack, _)) = self.sessions.get(&id)
+            && let Some(engine) = self.engines.get_mut(pack)
+        {
+            engine.set_hidden(id, hidden);
+        }
+    }
+
     pub fn push_i16(&mut self, id: SessionId, generation: Generation, media_time: f64, samples: &[i16]) -> Result<(), EngineError> {
         let (p, _) = self.sessions.get(&id).ok_or(EngineError::UnknownSession)?;
         self.engines

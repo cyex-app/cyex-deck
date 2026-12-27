@@ -411,6 +411,14 @@ pub struct SileroVad {
 // SAFETY: see `SherpaBackend`.
 unsafe impl Send for SileroVad {}
 
+const DETECTOR_SECONDS: f32 = 2.0;
+
+#[test]
+fn detector_history_fits_per_stream_budget() {
+    let bytes = (DETECTOR_SECONDS * 16_000.0) as usize * std::mem::size_of::<f32>();
+    assert!((16_000 * 4..=128_000).contains(&bytes));
+}
+
 impl SileroVad {
     pub fn new(rt: &Runtime, c: &VadConfig) -> Result<Self, BackendError> {
         let model = cstr(&c.model)?;
@@ -438,8 +446,8 @@ impl SileroVad {
                 max_speech_duration: 20.0,
             },
         };
-        // SAFETY: as for the recognizer; 30 s internal buffer.
-        let v = unsafe { (rt.0.create_vad)(&cfg, 30.0) };
+        // SAFETY: as for the recognizer. Only the detection flag is consumed.
+        let v = unsafe { (rt.0.create_vad)(&cfg, DETECTOR_SECONDS) };
         if v.is_null() {
             return Err(BackendError::Model("sherpa-onnx refused the VAD config".into()));
         }

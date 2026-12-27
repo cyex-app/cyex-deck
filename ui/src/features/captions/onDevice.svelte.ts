@@ -14,7 +14,9 @@ import { graphLost } from '../player/graphLost.svelte';
 import { tapAac } from './aacTap';
 import { listen, lookAtOutput } from './output';
 import { tap } from './tap';
-import { frame, frameAac } from './wire';
+import { frame, frameAac, groupFrames } from './wire';
+
+const sendPcm = groupFrames(captionsIpc.audio);
 
 /** Test hook (pass-2 test plan E3, C10): set from CDP to see messages and frames with the
  *  player's time. Unset, it costs one property read. Never gets audio. */
@@ -149,7 +151,8 @@ function attach(media: () => HTMLVideoElement | undefined, tile: Parameters<Open
     const body = queue.shift();
     if (!body || stopped) return void (sending = false);
     sending = true;
-    captionsIpc.audio(body).then(pump, pump);
+    const send = platform.os === 'linux' || document.hidden ? captionsIpc.audio : sendPcm;
+    send(body).then(pump, pump);
   };
   captionsIpc
     .open(tile, request.spoken, request.show === 'en', (m) => {

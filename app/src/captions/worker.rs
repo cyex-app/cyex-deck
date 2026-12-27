@@ -102,7 +102,7 @@ struct Running {
     writes: Arc<AtomicU64>,
     stdin: BufWriter<ChildStdin>,
     /// Sessions the worker has open: the pack it was opened with, and whether translated.
-    open: BTreeMap<u32, (&'static str, bool)>,
+    open: BTreeMap<u32, (&'static str, bool, bool)>,
     broken: bool,
 }
 
@@ -352,7 +352,9 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
         // its translation there or gone: the worker opens it that way (and drops what nothing
         // uses any more).
         for w in &wanted {
-            if r.open.get(&w.id) != Some(&(w.pack, w.translate)) {
+            let previous = r.open.get(&w.id).copied();
+            let opening = previous.map(|(pack, translate, _)| (pack, translate)) != Some((w.pack, w.translate));
+            if opening {
                 let open = ToWorker::Open {
                     session: SessionId(u64::from(w.id)),
                     generation: Generation(w.generation),
@@ -361,7 +363,13 @@ pub fn manage(rx: &Receiver<Msg>, tx: &SyncSender<Msg>) {
                     translate: w.translate,
                 };
                 r.write(&open, &mut buf);
-                r.open.insert(w.id, (w.pack, w.translate));
+            }
+            let was_hidden = !opening && previous.is_some_and(|(_, _, hidden)| hidden);
+            if w.hidden != was_hidden {
+                r.write(&ToWorker::Visibility { session: SessionId(u64::from(w.id)), hidden: w.hidden }, &mut buf);
+            }
+            if opening || w.hidden != was_hidden {
+                r.open.insert(w.id, (w.pack, w.translate, w.hidden));
             }
         }
         let gone: Vec<u32> = r.open.keys().filter(|id| !wanted.iter().any(|w| w.id == **id)).copied().collect();

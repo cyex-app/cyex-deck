@@ -74,6 +74,10 @@ impl Segment {
         self.finished = true;
     }
 
+    pub fn final_ready(&self, c: &SegConfig) -> bool {
+        (self.finished || self.buf.len() >= c.max_len) && self.decoded_len != Some(self.buf.len())
+    }
+
     pub fn ready(&self, c: &SegConfig) -> bool {
         let len = self.buf.len();
         if self.decoded_len == Some(len) {
@@ -265,6 +269,22 @@ mod tests {
         assert!(!s.ready(&c));
         s.accept(&[0.1; 100]);
         assert!(s.ready(&c));
+    }
+
+    #[test]
+    fn hidden_segments_wait_for_silence_or_a_forced_cut() {
+        let c = cfg(100, 500);
+        let mut s = Segment::default();
+        s.accept(&[0.1; 100]);
+        assert!(s.ready(&c));
+        assert!(!s.final_ready(&c));
+        s.finish();
+        assert!(s.final_ready(&c));
+        s.set_text("final".into(), &c);
+        assert!(!s.final_ready(&c));
+        s.reset();
+        s.accept(&[0.1; 500]);
+        assert!(s.final_ready(&c));
     }
 
     /// G4: a segment reaching max length is decoded and marked as an endpoint.

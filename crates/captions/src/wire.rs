@@ -30,6 +30,7 @@ const K_OPEN: u8 = 1;
 const K_AUDIO: u8 = 2;
 const K_CLOSE: u8 = 3;
 const K_AAC: u8 = 4;
+const K_VISIBILITY: u8 = 5;
 const K_READY: u8 = 10;
 const K_OPENED: u8 = 11;
 const K_EVENT: u8 = 12;
@@ -57,6 +58,7 @@ pub enum ToWorker {
     Audio { session: SessionId, generation: Generation, media_time: f64, samples: Vec<i16> },
     /// The same as whole ADTS frames, for the worker to decode (Linux).
     Aac { session: SessionId, generation: Generation, media_time: f64, adts: Vec<u8> },
+    Visibility { session: SessionId, hidden: bool },
     Close { session: SessionId },
 }
 
@@ -162,6 +164,11 @@ impl ToWorker {
                 put_u32(out, adts.len() as u32);
                 out.extend_from_slice(adts);
             }
+            Self::Visibility { session, hidden } => {
+                out.push(K_VISIBILITY);
+                put_u64(out, session.0);
+                out.push(u8::from(*hidden));
+            }
             Self::Close { session } => {
                 out.push(K_CLOSE);
                 put_u64(out, session.0);
@@ -206,6 +213,14 @@ impl ToWorker {
                 }
                 Self::Aac { session, generation, media_time, adts: r.take(n)?.to_vec() }
             }
+            K_VISIBILITY => Self::Visibility {
+                session: SessionId(r.u64()?),
+                hidden: match r.u8()? {
+                    0 => false,
+                    1 => true,
+                    _ => return Err(WireError::Malformed),
+                },
+            },
             K_CLOSE => Self::Close { session: SessionId(r.u64()?) },
             _ => return Err(WireError::Malformed),
         };
@@ -419,6 +434,8 @@ mod tests {
             ToWorker::Open { session: SessionId(8), generation: Generation(0), pack: "en-fastconformer-480".into(), lang: String::new(), translate: false },
             ToWorker::Audio { session: SessionId(7), generation: Generation(2), media_time: 12.5, samples: vec![0, -1, i16::MAX, i16::MIN] },
             ToWorker::Aac { session: SessionId(7), generation: Generation(2), media_time: 12.5, adts: vec![0xff, 0xf1, 0] },
+            ToWorker::Visibility { session: SessionId(3), hidden: true },
+            ToWorker::Visibility { session: SessionId(3), hidden: false },
             ToWorker::Close { session: SessionId(u64::MAX) },
         ];
         for m in msgs {
