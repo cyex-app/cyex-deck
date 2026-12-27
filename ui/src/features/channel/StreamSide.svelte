@@ -251,6 +251,8 @@
         onclick={toggleChat}
         use:tooltip={{ label: chatButton }}
       >
+        <!-- V119-31 Told apart from the tab's Hide bars. -->
+        <Icon name="chat" size={16} />
         <Icon name={chatToggleIcon(chatButton, chatAt)} size={16} />
       </button>
     {/if}
@@ -304,10 +306,13 @@
   .chat-toggle {
     position: absolute;
     z-index: 4;
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     width: 32px;
-    height: 40px;
+    height: 60px;
     padding: 0;
     /* V110-B11 Square and see-through: the stream stays visible behind it. */
     background: color-mix(in srgb, var(--elevated) 65%, transparent);
@@ -321,7 +326,7 @@
   .chat-toggle.left,
   .chat-toggle.right {
     top: 50%;
-    margin-top: -20px;
+    margin-top: -30px;
   }
   .chat-toggle.right {
     right: 12px;
@@ -333,9 +338,10 @@
   .chat-toggle.top,
   .chat-toggle.bottom {
     left: 50%;
-    width: 40px;
+    flex-direction: row;
+    width: 60px;
     height: 32px;
-    margin-left: -20px;
+    margin-left: -30px;
   }
   .chat-toggle.top {
     top: 12px;

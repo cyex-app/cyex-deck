@@ -331,6 +331,8 @@
         onpointerenter={() => clearTimeout(restTimer)}
         onclick={() => void tabs.apply({ op: 'foldBars', tab: tab.id, folded: !folded })}
       >
+        <!-- V119-31 What it hides, so it isn't taken for Hide chat when the chat is on top too. -->
+        <Icon name="panelBar" size={16} />
         <Icon name={folded ? 'arrowDownToBar' : 'arrowUpToBar'} size={16} />
       </button>
     {/if}
@@ -386,11 +388,13 @@
     top: 44px;
     left: 50%;
     z-index: 5;
-    display: grid;
-    place-items: center;
-    width: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 60px;
     height: 32px;
-    margin-left: -20px;
+    margin-left: -30px;
     padding: 0;
     background: color-mix(in srgb, var(--elevated) 65%, transparent);
     border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);

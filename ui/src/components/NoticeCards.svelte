@@ -91,7 +91,9 @@
       </button>
       <button class="x" aria-label="Close" onclick={(e) => close(c.id, e.currentTarget.closest('.card') as HTMLElement)}><Icon name="x" size={10} /></button>
       <!-- V114-55 How long the card stays; it waits with the card while hovered or focused. -->
-      {#if !reduced()}<span class="left" style:animation-duration="{CARD_MS}ms" style:--steps={CARD_MS * 0.06} aria-hidden="true"></span>{/if}
+      {#if !reduced()}
+        <span class="edge" aria-hidden="true"><span class="left" style:animation-duration="{CARD_MS}ms" style:--steps={CARD_MS * 0.06}></span></span>
+      {/if}
       {#if a}
         <div class="actions"><Button small onclick={() => press(c.id, a)}>{a.label}</Button></div>
       {/if}
@@ -132,6 +134,7 @@
     padding: 9px 26px 9px 10px;
     background: none;
     border: 0;
+    border-radius: calc(var(--r-surface) - 1px);
     text-align: left;
   }
   .body:hover {
@@ -162,6 +165,14 @@
     display: flex;
     padding: 0 10px 9px 52px;
   }
+  /* V119-32 The bar ends where the card's corners do. Not on the card itself: it would cut the focus ring. */
+  .edge {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: calc(var(--r-surface) - 1px);
+    pointer-events: none;
+  }
   .left {
     position: absolute;
     left: 0;
@@ -172,7 +183,6 @@
     transform-origin: left;
     /* V118-P5 60 steps a second, not one per frame of a faster screen. */
     animation: drain steps(var(--steps)) forwards;
-    pointer-events: none;
   }
   .card:hover .left,
   .card:focus-within .left {
