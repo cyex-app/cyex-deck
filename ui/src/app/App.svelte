@@ -34,6 +34,7 @@
   import { mentionsTab } from '../features/chat/mentionsTab.svelte';
   import { roomRoute } from '../features/chat/roomRoute';
   import { openAdd } from '../features/tabs/dialog.svelte';
+  import LayoutButton from '../features/tabs/LayoutButton.svelte';
   import PoppedOut from '../features/tabs/PoppedOut.svelte';
   import Switcher from '../features/tabs/Switcher.svelte';
   import TabBar from '../features/tabs/TabBar.svelte';
@@ -788,6 +789,9 @@
         onclick={() => streamer.toggle()}
       />
     {/if}
+    <!-- V119-37 Left of Search: the buttons to its right stay where they are when it comes and goes.
+         A window narrower than its minimum (zoomed in) has no room for one more: the tab menu has it. -->
+    {#if tab && width >= 680}<LayoutButton {tab} />{/if}
     <IconButton icon="search" label="Go to" hint="Jump to a tab or open a channel (Ctrl+K)." onclick={() => (switcher = true)} />
     <BellButton onchannel={(l) => void openLogin(l)} />
     {#if canWhisper}

@@ -3,14 +3,14 @@
 
 import { tick } from 'svelte';
 
-import type { MenuEntry } from '../../components/menu.svelte';
-import type { ArtColumn } from '../../components/menuItems';
+import type { MenuItem } from '../../components/menuItems';
 import type { Tab } from '../../ipc/bindings/Tab';
 import type { TabChannel } from '../../ipc/bindings/TabChannel';
 import type { TileShow } from '../../ipc/bindings/TileShow';
 import { heardTile } from './audioFocus';
 import { audioFocus } from './audioFocus.svelte';
-import { currentLayout, keptLayout, mainFirst, mainTile, MULTI_LABELS, type MultiLayout, newcomers, offered, plan, readingOrder } from './multiLayout';
+import { layoutMenu } from './layoutMenu';
+import { keptLayout, mainFirst, mainTile, type MultiLayout, newcomers, plan, readingOrder } from './multiLayout';
 import { streamIds, tabs, tiles } from './tabs.svelte';
 import { gliding } from './tileGlide';
 
@@ -63,24 +63,7 @@ export async function addChannels(tab: Tab, channels: TabChannel[], show: TileSh
   return true;
 }
 
-/** The drawing of a layout for `n` channels. */
-export function drawing(l: MultiLayout, n: number): ArtColumn[] {
-  return plan(l, Array.from({ length: n }, (_, i) => String(i))).map((c) => ({ size: c.size, rows: c.tiles.length }));
-}
-
-/** The layouts for `n` channels as menu rows with a drawing each, `on` filled. */
-export function layoutRows(n: number, on: MultiLayout | null, pick: (l: MultiLayout) => void): MenuEntry[] {
-  return offered(n).map((l) => ({
-    label: MULTI_LABELS[l],
-    art: drawing(l, n),
-    checked: l === on,
-    run: () => pick(l),
-  }));
-}
-
-/** The tab menu's Layout rows; `null` with one channel. */
-export function layoutEntry(tab: Tab): MenuEntry | null {
-  const n = tiles(tab).length;
-  if (n < 2) return null;
-  return { label: 'Layout', icon: 'grid', items: layoutRows(n, currentLayout(tab.columns, tab.tree), (l) => void arrange(tab, l, undefined, true)) };
+/** The tab menu's Layout rows, and the title bar's Layout button (V119-37); `null` with one channel. */
+export function layoutEntry(tab: Tab): MenuItem | null {
+  return layoutMenu(tab, tiles(tab).length, (l) => void arrange(tab, l, undefined, true));
 }
