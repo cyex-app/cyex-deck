@@ -196,6 +196,7 @@ fn drop_hidden(app: &AppHandle, rules: &Rules) {
         }
     }
     super::feeds::drop_hidden(app, rules);
+    super::search::forget(app);
 }
 
 /// V118-32 The list Settings just read, for the rules too (blocked on twitch.tv meanwhile).

@@ -131,8 +131,11 @@ export function glass(el: HTMLElement): { destroy(): void } {
       // Let go of between being drawn and being shown.
       if (!pane.filter.isConnected) defs?.append(pane.filter);
     }
-    if (shown && !--shown.used && !shown.kept) shown.filter.remove();
+    const free = shown && !--shown.used;
+    if (free && !shown!.kept) shown!.filter.remove();
     shown = pane;
+    // V119-22 More were in use than are kept: now one of them can go.
+    if (free && panes.size > KEPT) void trim();
   };
   let frame = 0;
   const off = () => {
@@ -170,6 +173,8 @@ export function glass(el: HTMLElement): { destroy(): void } {
   const size = new ResizeObserver(soon);
   size.observe(el);
   const look = new MutationObserver(soon);
+  // V119-22 More rows in a pane that is as high as it gets: it scrolls now, its own size stays.
+  look.observe(el, { childList: true, subtree: true });
   look.observe(document.documentElement, { attributes: true, attributeFilter: ['data-glass', 'data-corners', 'data-theme', 'style'] });
   return {
     destroy() {

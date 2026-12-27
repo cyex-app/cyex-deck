@@ -121,6 +121,14 @@ impl State {
             }
         }
         for u in users.iter().take(MAX_FOLLOWED).filter(|u| numeric(u)) {
+            // V119-22 Let go of a moment ago and back already: a change in between was missed, and
+            // from now on they count as followed. The read is owed and done when they write.
+            if !self.following.contains_key(u)
+                && !self.waiting.contains(u)
+                && let Some(at) = self.asked.get_mut(u)
+            {
+                *at = None;
+            }
             self.follow(u, now, &mut topics);
         }
         topics
@@ -505,6 +513,20 @@ mod tests {
         assert!(s.waiting.is_empty(), "followed all along");
         assert_eq!(s.drawn(&people(7, 1), t + STALE).add, ["7"]);
         assert_eq!(s.waiting, ["7"]);
+    }
+
+    /// Pushed out and drawn again before what we know counts as old: read when they write.
+    #[test]
+    fn v119_22_someone_back_at_once_is_owed_a_read() {
+        let (mut s, t) = (State::default(), Instant::now());
+        s.drawn(&people(7, 1), t);
+        s.drawn(&people(1000, MAX_FOLLOWED), t);
+        s.waiting.clear();
+        assert_eq!(s.drawn(&people(7, 1), t + STALE / 2).add, ["7"]);
+        assert!(s.waiting.is_empty(), "not a read for every window at once");
+        assert!(s.spoke("7", t + STALE).is_some());
+        assert_eq!(std::mem::take(&mut s.waiting), ["7"]);
+        assert_eq!(s.spoke("7", t + STALE), None, "once");
     }
 
     /// Who writes stays followed; the quiet go first.

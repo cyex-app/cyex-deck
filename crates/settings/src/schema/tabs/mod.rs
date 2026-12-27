@@ -23,6 +23,16 @@ use ts_rs::TS;
 
 use super::{ChatPosition, PanelNode, Schema, sanitize_panels};
 
+/// Optional layout hints must never make the containing tabs list unreadable.
+/// The columns hold all tiles even when a hint is malformed.
+fn layout_hint<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned + Default,
+{
+    Ok(serde_json::from_value(serde_json::Value::deserialize(deserializer)?).unwrap_or_default())
+}
+
 /// 1.22
 const MAX_ALIAS_CHARS: usize = 60;
 const MAX_GROUP_NAME_CHARS: usize = 40;
@@ -83,11 +93,11 @@ pub struct Tab {
     pub columns: Vec<Column>,
     /// V119-14 Where the tiles are when columns can't say it, e.g. one wide on top and three side
     /// by side below: a tree of tile ids. `None`: as in `columns`, which always has the tiles.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "layout_hint", skip_serializing_if = "Option::is_none")]
     #[ts(optional = nullable)]
     pub tree: Option<PanelNode>,
     /// V119-13 The bars above the tab's streams and chats are folded away, all of them.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(deserialize_with = "layout_hint", skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub bars_folded: bool,
     /// V108-N19 This tab's chats look different from Settings.

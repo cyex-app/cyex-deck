@@ -1006,3 +1006,89 @@ fn a_layout_for_other_tiles_is_ignored() {
     assert!(it.columns.iter().all(|c| c.size.is_finite() && c.size > 0.0));
     assert_eq!(t.apply(arrange_op("nope", &[]), &mut counter()), Err(GONE_TAB));
 }
+
+#[test]
+fn v119_22_no_order_of_edits_loses_a_tile() {
+    use std::collections::BTreeSet;
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    for seed in 1..=64u64 {
+        let mut rng = seed;
+        let mut pick = |n: usize| {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (rng >> 32) as usize % n
+        };
+        let mut t = tabs(&names);
+        let mut next = counter();
+        let mut stack = Vec::new();
+        let mut missing = BTreeSet::new();
+        for step in 0..300 {
+            let ids: Vec<String> = t
+                .tabs
+                .iter()
+                .flat_map(|tab| tab.tiles().map(|x| x.id.clone()))
+                .collect();
+            if ids.is_empty() || !stack.is_empty() && pick(6) == 0 {
+                let (id, closed) = stack.pop().unwrap();
+                missing.remove(&id);
+                t.restore(closed, &mut next);
+            } else {
+                let tile = ids[pick(ids.len())].clone();
+                let target = ids[pick(ids.len())].clone();
+                let zone = [Zone::Right, Zone::Top, Zone::Bottom, Zone::Left, Zone::Center][pick(5)];
+                let tab = t.tabs[pick(t.tabs.len())].id.clone();
+                let op = match pick(7) {
+                    0 => TabOp::CloseTile { tile: tile.clone() },
+                    1 => TabOp::Detach {
+                        tile: tile.clone(),
+                        before: None,
+                    },
+                    2 => TabOp::MoveToSide {
+                        tile: tile.clone(),
+                        tab,
+                        zone,
+                    },
+                    _ => TabOp::MoveTile {
+                        tile: tile.clone(),
+                        target,
+                        zone,
+                    },
+                };
+                let closed = t.closing(&op);
+                if !closed.is_empty() {
+                    missing.insert(tile.clone());
+                    stack.push((tile, closed));
+                }
+                t.apply(op, &mut next).unwrap();
+            }
+            t = serde_json::from_slice(&serde_json::to_vec(&t).unwrap()).unwrap();
+            t.sanitize();
+            let mut seen = missing.clone();
+            for tab in &t.tabs {
+                let mut ids = Vec::new();
+                for x in tab.tiles() {
+                    assert!(seen.insert(x.id.clone()));
+                    ids.push(x.id.as_str());
+                }
+                if let Some(root) = &tab.tree {
+                    let mut leaves = tree::leaves(root);
+                    leaves.sort();
+                    ids.sort();
+                    assert_eq!(leaves, ids, "{seed}:{step}");
+                }
+            }
+            assert_eq!(
+                seen,
+                names.iter().map(|s| format!("{s}-1")).collect(),
+                "{seed}:{step}"
+            );
+        }
+    }
+}
+
+#[test]
+fn v119_22_a_broken_layout_hint_keeps_the_tabs() {
+    let mut v = serde_json::to_value(tabs(&["a", "b"])).unwrap();
+    v["tabs"][0]["tree"] = serde_json::json!({"dir":"row","parts":[{"panel":"a-1"}]});
+    v["tabs"][1]["barsFolded"] = serde_json::json!("oops");
+    assert_eq!(serde_json::from_value::<Tabs>(v).unwrap(), tabs(&["a", "b"]));
+}

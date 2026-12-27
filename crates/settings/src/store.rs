@@ -709,14 +709,25 @@ pub(crate) fn parse_bytes(bytes: &[u8]) -> Result<Value> {
 }
 
 /// t5 The fields of a JSON object file that the schema still accepts, one top-level key at a
-/// time; the rest fall back to defaults. `None` when the file isn't a JSON object at all.
+/// time, and of a list every entry that reads; the rest fall back to defaults. `None` when the file isn't a JSON object at all.
 fn salvage(p: Partition, path: &Path) -> Option<Value> {
     let Ok(Some(Value::Object(raw))) = read_raw(path) else { return None };
     let mut kept = serde_json::Map::new();
     for (key, value) in raw {
         kept.insert(key.clone(), value);
-        if p.normalize(Value::Object(kept.clone())).is_err() {
-            kept.remove(&key);
+        if p.normalize(Value::Object(kept.clone())).is_ok() {
+            continue;
+        }
+        // V119-22 One broken entry of a list (a tab) doesn't take the others along.
+        if let Some(Value::Array(all)) = kept.remove(&key) {
+            let reads = |v: &Value| p.normalize(serde_json::json!({ key.as_str(): [v] })).is_ok();
+            let good: Vec<Value> = all.into_iter().filter(reads).collect();
+            if !good.is_empty() {
+                kept.insert(key.clone(), Value::Array(good));
+                if p.normalize(Value::Object(kept.clone())).is_err() {
+                    kept.remove(&key);
+                }
+            }
         }
     }
     let v = p.normalize(Value::Object(kept.clone())).ok()?;

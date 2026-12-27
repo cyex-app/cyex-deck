@@ -374,6 +374,23 @@ fn one_wrong_value_keeps_the_rest_of_the_file() {
 }
 
 #[test]
+fn v119_22_one_broken_tab_leaves_the_others() {
+    // A wrong value anywhere in one tab used to empty the whole list.
+    let tmp = TempDir::new("store-one-bad-tab");
+    let tab = |id: &str, size: &str| {
+        format!(r#"{{"id": "{id}", "columns": [{{"size": {size}, "tiles": [{{"id": "{id}-1", "channel": {{"id": "1", "login": "{id}", "name": "{id}"}}}}]}}]}}"#)
+    };
+    let all = [tab("a", "1"), tab("b", r#""wide""#), tab("c", "1"), "7".into()].join(",");
+    fs::write(tmp.path().join("tabs.json"), format!(r#"{{"tabs": [{all}], "active": "c"}}"#)).unwrap();
+    let (store, report) = open(tmp.path(), &Arc::new(FakeClock::at(day(9))));
+    assert_eq!(report.reset, vec![Partition::Tabs]);
+    let tabs = store.read::<crate::schema::Tabs>(Partition::Tabs);
+    let ids: Vec<&str> = tabs.tabs.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!((ids, tabs.active.as_deref()), (vec!["a", "c"], Some("c")));
+    assert!(tmp.path().join("tabs.broken-20261009-120000.json").exists());
+}
+
+#[test]
 fn v116_16_a_seventv_cdn_of_the_wrong_type_falls_back_alone() {
     // T5 A number where a host name belongs: only that field goes back to 7TV's own.
     let tmp = TempDir::new("store-seventv-cdn");

@@ -9,8 +9,8 @@
 //! narrower (a deleted letter, a new operator) fetches again.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use cyex_chat::Room;
@@ -40,7 +40,40 @@ type Lines = Arc<Vec<Arc<ChatMessage>>>;
 
 /// History fetched for searches, by login.
 #[derive(Default)]
-struct Fetched(Mutex<HashMap<String, (Instant, Kept)>>);
+struct Fetched {
+    map: Mutex<HashMap<String, (Instant, Kept)>>,
+    /// V119-22 Goes up when who is hidden changes: what was read before still has their lines.
+    turn: AtomicU64,
+}
+
+impl Fetched {
+    fn map(&self) -> MutexGuard<'_, HashMap<String, (Instant, Kept)>> {
+        self.map.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn turn(&self) -> u64 {
+        self.turn.load(Ordering::SeqCst)
+    }
+
+    fn forget(&self) {
+        let mut map = self.map();
+        self.turn.fetch_add(1, Ordering::SeqCst);
+        map.clear();
+    }
+
+    /// Keeps a fetch that began in `turn`, unless its lines are out of date by now.
+    fn land(&self, turn: u64, login: String, lines: Lines, q: &Query, raw: &str) -> bool {
+        let mut map = self.map();
+        self.turn() == turn && keep(&mut map, login, lines, q, raw)
+    }
+}
+
+/// V119-22 Who is hidden or blocked changed: the fetched lines were read with the old rules.
+pub fn forget(app: &AppHandle) {
+    if let Some(fetched) = app.try_state::<Fetched>() {
+        fetched.forget();
+    }
+}
 
 /// V114-M36 What a fetch left for later queries.
 enum Kept {
@@ -133,11 +166,11 @@ fn finish(out: Vec<FeedLine>) -> Vec<FeedLine> {
 /// Lines of these channels from the history service that match `q`, from the last `KEEP` or
 /// fetched now. A channel that fails or takes too long is left out.
 async fn older(app: &AppHandle, logins: Vec<String>, limit: usize, q: &Query, raw: &str) -> Vec<FeedLine> {
-    let (mut out, missing) = {
-        let fetched = app.state::<Fetched>();
-        let mut map = fetched.0.lock().unwrap_or_else(|p| p.into_inner());
+    let fetched = app.state::<Fetched>();
+    let (turn, (mut out, missing)) = {
+        let mut map = fetched.map();
         map.retain(|_, (at, _)| at.elapsed() < KEEP);
-        cached(&map, logins, q)
+        (fetched.turn(), cached(&map, logins, q))
     };
     let mut set = tokio::task::JoinSet::new();
     for login in missing {
@@ -152,8 +185,7 @@ async fn older(app: &AppHandle, logins: Vec<String>, limit: usize, q: &Query, ra
     while let Some(done) = set.join_next().await {
         let Ok(Some((login, lines))) = done else { continue };
         out.extend(hits(q, &login, &lines));
-        let fetched = app.state::<Fetched>();
-        kept_any |= keep(&mut fetched.0.lock().unwrap_or_else(|p| p.into_inner()), login, lines, q, raw);
+        kept_any |= fetched.land(turn, login, lines, q, raw);
     }
     if kept_any {
         // Let go of them once they're stale, searched again or not.
@@ -161,8 +193,12 @@ async fn older(app: &AppHandle, logins: Vec<String>, limit: usize, q: &Query, ra
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(KEEP).await;
             let fetched = app.state::<Fetched>();
-            fetched.0.lock().unwrap_or_else(|p| p.into_inner()).retain(|_, (at, _)| at.elapsed() < KEEP);
+            fetched.map().retain(|_, (at, _)| at.elapsed() < KEEP);
         });
+    }
+    // Someone was hidden meanwhile: rather no old lines this once than theirs.
+    if fetched.turn() != turn {
+        out.clear();
     }
     out
 }
@@ -246,6 +282,20 @@ mod tests {
         assert!(cut(&big));
         big.set_background(false);
         assert!(!cut(&big), "shown: it keeps the scrollback");
+    }
+
+    #[test]
+    fn v119_22_nothing_fetched_outlasts_a_change_of_who_is_hidden() {
+        let (f, q) = (Fetched::default(), Query::parse("hi"));
+        let lines = || Arc::new(room(3).snapshot().messages);
+        let turn = f.turn();
+        assert!(f.land(turn, "a".into(), lines(), &q, "hi"));
+        assert_eq!(cached(&f.map(), vec!["a".into()], &q).0.len(), 3);
+        f.forget();
+        assert!(f.map().is_empty());
+        assert!(!f.land(turn, "a".into(), lines(), &q, "hi"), "a fetch from before");
+        assert!(f.map().is_empty());
+        assert!(f.land(f.turn(), "a".into(), lines(), &q, "hi"));
     }
 
     fn line(id: &str, ts: i64) -> FeedLine {
