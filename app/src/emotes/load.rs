@@ -286,7 +286,20 @@ pub async fn twitch_sets(
         return Ok(sets.clone());
     }
     let (sets, style) = tokio::join!(fetch_sets(app, account, channel_id), smiley_style(app, account));
-    Ok(store_sets(&mut state.lock(), key, sets?, style))
+    let mut inner = state.lock();
+    match sets {
+        Ok(sets) => Ok(store_sets(&mut inner, key, sets, style)),
+        // V119-33 Not kept as fresh: the next look asks again.
+        Err(e) if e != SIGNED_OUT => last_read(&inner.twitch_sets, &key).ok_or(e),
+        Err(e) => Err(e),
+    }
+}
+
+/// V119-33 The account's last list in that channel, else its newest from another one (the same but
+/// for follower emotes).
+fn last_read(kept: &HashMap<(String, String), (Instant, super::TwitchSets)>, key: &(String, String)) -> Option<super::TwitchSets> {
+    let newest = || kept.iter().filter(|((a, _), _)| *a == key.0).max_by_key(|(_, (at, _))| *at).map(|(_, v)| v);
+    kept.get(key).or_else(newest).map(|(_, s)| s.clone())
 }
 
 /// V108-C35 Reads the account's Twitch sets in a channel again and returns the emotes that
@@ -376,26 +389,46 @@ fn store_sets(inner: &mut super::Inner, key: (String, String), mut sets: Vec<Twi
     sets
 }
 
-/// The Twitch sets as Twitch lists them, through GQL or Helix.
+const SIGNED_OUT: &str = "Sign in to use your Twitch emotes.";
+
+/// The Twitch sets as Twitch lists them, through GQL or Helix. V119-33 A list GQL can't give is asked
+/// for through Helix, then through GQL for the account's own channel (Twitch's trouble can sit in
+/// one channel).
 async fn fetch_sets(app: &AppHandle, account: &str, channel_id: &str) -> Result<Vec<TwitchSet>, String> {
     let http = http(app);
     // V108-C35 Test builds: the hype train mock answers the account's emotes too.
     #[cfg(feature = "mocks")]
     let http = crate::chat::hype_mock::http(app, http);
-    if let Some((token, client_id)) = gql_token(app, account) {
-        let auth = crate::auth::gql_auth(&token, &client_id);
-        gql::available_emotes(&http, auth, channel_id).await
-    } else if let Some((token, client_id)) = helix_scoped(app, account, "user:read:emotes") {
-        let auth = crate::auth::helix_auth(&token, &client_id);
-        let mut sets = helix::user_emotes(&http, auth, account, channel_id).await;
+    let web = gql_token(app, account);
+    let gql = async |channel: &str| {
+        let (token, client_id) = web.as_ref()?;
+        Some(gql::available_emotes(&http, crate::auth::gql_auth(token, client_id), channel).await)
+    };
+    let helix = async || {
+        let (token, client_id) = helix_scoped(app, account, "user:read:emotes")?;
+        let mut sets = helix::user_emotes(&http, crate::auth::helix_auth(&token, &client_id), account, channel_id).await;
         if let Ok(sets) = &mut sets {
             name_owners(&http, sets).await;
         }
-        sets
-    } else {
-        return Err("Sign in to use your Twitch emotes.".into());
+        Some(sets)
+    };
+    let first = match gql(channel_id).await {
+        Some(Err(e)) if e.status() == Some(200) => e,
+        Some(done) => return done.map_err(|e| e.to_string()),
+        None => return helix().await.ok_or(SIGNED_OUT)?.map_err(|e| e.to_string()),
+    };
+    eprintln!("emotes: GQL has no emote list for {account} in {channel_id}, asking elsewhere: {first}");
+    match helix().await {
+        Some(Ok(sets)) => return Ok(sets),
+        Some(Err(e)) => eprintln!("emotes: nor has Helix: {e}"),
+        None => {}
     }
-    .map_err(|e| e.to_string())
+    if channel_id != account
+        && let Some(Ok(sets)) = gql(account).await
+    {
+        return Ok(sets);
+    }
+    Err("Twitch couldn’t list your emotes, so they look locked. Try again in a moment.".into())
 }
 
 /// V114-M26 Distinct Twitch emote lists kept; past this the rest go unshared.
@@ -537,6 +570,21 @@ mod tests {
             modifiers: Vec::new(),
         };
         vec![TwitchSet { id: "0".into(), owner: None, emotes: vec![emote("25", "Kappa"), emote("1", ":)")].into(), tier: None }]
+    }
+
+    #[test]
+    fn v119_33_a_failed_read_keeps_the_last_one() {
+        let k = |a: &str, c: &str| (a.to_owned(), c.to_owned());
+        let mut kept = HashMap::new();
+        assert!(last_read(&kept, &k("me", "1")).is_none());
+        let (old, new) = (Instant::now(), Instant::now() + Duration::from_secs(1));
+        let (a, b, other) = (Arc::new(sets()), Arc::new(sets()), Arc::new(sets()));
+        kept.insert(k("me", "1"), (old, a.clone()));
+        kept.insert(k("me", "2"), (new, b.clone()));
+        kept.insert(k("alt", "3"), (new + Duration::from_secs(1), other));
+        assert!(Arc::ptr_eq(&last_read(&kept, &k("me", "1")).unwrap(), &a), "its own channel first");
+        assert!(Arc::ptr_eq(&last_read(&kept, &k("me", "9")).unwrap(), &b), "else the newest");
+        assert!(last_read(&kept, &k("nobody", "3")).is_none(), "never another account's");
     }
 
     #[test]

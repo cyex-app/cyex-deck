@@ -154,6 +154,11 @@ pub(crate) async fn query_with<T: DeserializeOwned>(
     unwrap(send_json(req).await?)
 }
 
+/// V119-33 Runs a raw query and gives the answer as Twitch sent it, its data beside its errors.
+pub(crate) async fn query_raw(http: &Http, auth: Auth<'_>, query: &str, variables: Value) -> Result<Response<Value>> {
+    send_json(request(http, auth).json(&json!({ "query": query, "variables": variables }))).await
+}
+
 /// V106-21 Runs a raw query whose fields are all optional: see `partial`.
 pub(crate) async fn query_partial<T: DeserializeOwned>(
     http: &Http,

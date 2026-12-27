@@ -39,19 +39,31 @@ export interface Row { id: number; words: { text: string; wait: number }[] }
 
 /** Seconds between two words that came together, and the most the last of them waits. */
 const STAGGER = .09, SPREAD = .4;
+/** V119-34 A wait that is over: the word is there at once. */
+const THERE = -1;
 
-/** The rows for `lines` after `rows`. New words follow one another instead of all at once. */
+/** V119-34 A line whose start is still the same: a word further on was corrected, or its end went to
+ *  the next line. */
+function kin(was: string[], now: string[]) {
+  return common(was, now) * 2 >= Math.min(was.length, now.length);
+}
+
+/** The rows for `lines` after `rows`. New words follow one another instead of all at once. V119-34
+ *  Words that were on screen don't fade in again, wherever they are now. */
 export function rows(old: Row[], lines: string[]): Row[] {
   const text = (r: Row) => r.words.map((w) => w.text).join(' ');
   const up = rolled(old.map(text), lines);
   let id = old.reduce((n, r) => Math.max(n, r.id), 0);
   const fresh: Row['words'] = [];
+  const before = old.slice(up).flatMap((r) => r.words.map((w) => w.text));
+  let at = 0;
   const next = lines.map((line, i): Row => {
-    const was = old[i + up], same = was && line.startsWith(text(was));
-    return { id: same ? was.id : ++id, words: line.split(' ').map((w, k) => {
-      const had = same ? was.words[k] : undefined;
+    const was = old[i + up], now = line.split(' '), same = was && (line.startsWith(text(was)) || kin(was.words.map((w) => w.text), now));
+    return { id: same ? was.id : ++id, words: now.map((w, k) => {
+      const had = same ? was.words[k] : undefined, stood = before[at++] === w;
       // V118-44 The last one may have grown: half a word, or a full stop.
       if (had) return had.text === w ? had : { text: w, wait: had.wait };
+      if (stood) return { text: w, wait: THERE };
       const word = { text: w, wait: fresh.length };
       fresh.push(word);
       return word;

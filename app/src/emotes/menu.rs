@@ -250,8 +250,10 @@ fn twitch_sections(
             });
             match owner {
                 Some(o) if o.id == channel_id => {
+                    // V119-33 Helix names no owners: this channel's own name is known.
+                    let known = channel.map_or(o, |c| &c.owner);
                     let s = here.get_or_insert_with(|| {
-                        section(format!("twitch-{}", o.id), &o.name, o.avatar.clone())
+                        section(format!("twitch-{}", o.id), &known.name, known.avatar.clone())
                     });
                     push_once(s, m);
                 }

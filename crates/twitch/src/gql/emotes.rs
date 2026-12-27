@@ -4,17 +4,20 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use ts_rs::TS;
 
-use super::{Auth, query};
-use crate::{Http, Result};
+use super::{Auth, Response, query, query_raw};
+use crate::{Error, Http, Result};
 
 /// Pages of `availableEmoteSetsPaginated`. Accounts with hundreds of subs fit in a few.
 const MAX_PAGES: usize = 30;
 
-const AVAILABLE: &str = "query($channelID: ID!, $cursor: Cursor) { channel(id: $channelID) { self { \
-    availableEmoteSetsPaginated(pageLimit: 350, after: $cursor) { \
+/// V119-33 Sets asked for at once; smaller pages when Twitch can't answer the big one.
+const PAGE_SIZES: [u32; 2] = [350, 50];
+
+const AVAILABLE: &str = "query($channelID: ID!, $size: Int, $cursor: Cursor) { channel(id: $channelID) { self { \
+    availableEmoteSetsPaginated(pageLimit: $size, after: $cursor) { \
       edges { cursor node { id emotes { id setID token type assetType subscriptionTier modifiers { code } } \
         owner { id login displayName profileImageURL(width: 28) } } } \
       pageInfo { hasNextPage } } } } }";
@@ -170,31 +173,63 @@ pub struct TwitchEmoteInfo {
 
 /// Every emote set the account can use in a channel, the channel's follower emotes
 /// included. Needs the account's GQL token.
+///
+/// V119-33 Twitch can fail on one set of an account ("400: Bad Request" beside the rest of the
+/// list): what did come is used.
 pub async fn available_emotes(http: &Http, auth: Auth<'_>, channel_id: &str) -> Result<Vec<EmoteSet>> {
+    let mut refused = None;
+    for size in PAGE_SIZES {
+        match available_in(http, auth, channel_id, size).await {
+            // GQL's own errors come with a 200.
+            Err(e) if e.status() == Some(200) => {
+                eprintln!("emotes: Twitch's list in pages of {size}: {e}");
+                refused.get_or_insert(e);
+            }
+            done => return done,
+        }
+    }
+    Err(refused.unwrap_or_else(|| Error::Refused("no emote list".into())))
+}
+
+async fn available_in(http: &Http, auth: Auth<'_>, channel_id: &str, size: u32) -> Result<Vec<EmoteSet>> {
     let mut sets = Vec::new();
     let mut cursor: Option<String> = None;
     for _ in 0..MAX_PAGES {
-        let data: RawAvailable = query(
-            http,
-            auth,
-            AVAILABLE,
-            json!({ "channelID": channel_id, "cursor": cursor }),
-        )
-        .await?;
-        let Some(page) = data
-            .channel
-            .and_then(|c| c.self_)
-            .and_then(|s| s.available_emote_sets_paginated)
-        else {
-            break;
-        };
-        cursor = page.edges.last().and_then(|e| e.cursor.clone());
-        sets.extend(page.edges.into_iter().filter_map(|e| e.node).map(EmoteSet::from));
-        if !page.page_info.has_next_page || cursor.is_none() {
+        let vars = json!({ "channelID": channel_id, "size": size, "cursor": cursor });
+        let Some(page) = set_page(query_raw(http, auth, AVAILABLE, vars).await?)? else { break };
+        sets.extend(page.sets);
+        cursor = page.next;
+        if cursor.is_none() {
             break;
         }
     }
     Ok(sets)
+}
+
+struct SetPage {
+    sets: Vec<EmoteSet>,
+    next: Option<String>,
+}
+
+/// One answer: a page (the sets that can be read), `None` without a list, or Twitch's error when
+/// it came with no list.
+fn set_page(answer: Response<Value>) -> Result<Option<SetPage>> {
+    let page = answer.data.as_ref().and_then(|d| d.pointer("/channel/self/availableEmoteSetsPaginated"));
+    let edges = page.and_then(|p| p["edges"].as_array());
+    if let Some(e) = answer.errors.first() {
+        let at: Vec<String> = e.path.iter().map(|p| p.as_str().map_or_else(|| p.to_string(), str::to_owned)).collect();
+        eprintln!("emotes: Twitch's list has {} errors, first \"{}\" at {}; {} sets came", answer.errors.len(), e.message, at.join("."), edges.map_or(0, Vec::len));
+    }
+    let (Some(page), Some(edges)) = (page, edges) else {
+        return match answer.errors.into_iter().next() {
+            Some(e) => Err(Error::Api { status: 200, message: e.message }),
+            None => Ok(None),
+        };
+    };
+    let sets = edges.iter().filter_map(|e| RawSet::deserialize(&e["node"]).ok()).map(EmoteSet::from).collect();
+    let more = page["pageInfo"]["hasNextPage"].as_bool() == Some(true);
+    let next = edges.iter().rev().find_map(|e| e["cursor"].as_str()).filter(|_| more).map(str::to_owned);
+    Ok(Some(SetPage { sets, next }))
 }
 
 /// A channel's sub, follower and bits emotes, readable signed out. `None` if the
@@ -275,7 +310,8 @@ impl From<RawEmote> for TwitchEmote {
 struct RawOwner {
     id: String,
     login: String,
-    display_name: String,
+    #[serde(default)]
+    display_name: Option<String>,
     #[serde(rename = "profileImageURL", default)]
     profile_image_url: Option<String>,
 }
@@ -284,8 +320,8 @@ impl From<RawOwner> for EmoteOwner {
     fn from(o: RawOwner) -> Self {
         Self {
             id: o.id,
+            name: o.display_name.unwrap_or_else(|| o.login.clone()),
             login: o.login,
-            name: o.display_name,
             avatar: o.profile_image_url,
         }
     }
@@ -297,47 +333,9 @@ fn real_owner(o: Option<RawOwner>) -> Option<EmoteOwner> {
 }
 
 #[derive(Deserialize)]
-struct RawAvailable {
-    channel: Option<RawChannelSelf>,
-}
-
-#[derive(Deserialize)]
-struct RawChannelSelf {
-    #[serde(rename = "self")]
-    self_: Option<RawSelf>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawSelf {
-    available_emote_sets_paginated: Option<RawSetPage>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawSetPage {
-    #[serde(default)]
-    edges: Vec<RawSetEdge>,
-    page_info: RawPageInfo,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawPageInfo {
-    #[serde(default)]
-    has_next_page: bool,
-}
-
-#[derive(Deserialize)]
-struct RawSetEdge {
-    cursor: Option<String>,
-    node: Option<RawSet>,
-}
-
-#[derive(Deserialize)]
 struct RawSet {
     id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "super::nullable")]
     emotes: Vec<Option<RawEmote>>,
     owner: Option<RawOwner>,
 }
@@ -585,6 +583,36 @@ mod tests {
         assert_eq!(info.artist_login.as_deref(), Some("drawer"));
     }
 
+    fn answer(data: &str, errors: &str) -> Response<Value> {
+        serde_json::from_str(&format!(r#"{{"data":{data},"errors":{errors}}}"#)).unwrap()
+    }
+
+    #[test]
+    fn v119_33_one_failing_set_leaves_the_others() {
+        let bad = r#"[{"message":"400: Bad Request","path":["channel","self","availableEmoteSetsPaginated","edges",1,"node","owner"]}]"#;
+        let raw = r#"{"channel":{"self":{"availableEmoteSetsPaginated":{"edges":[
+            {"cursor":"c1","node":{"id":"7","owner":{"id":"8","login":"a","displayName":"A"},"emotes":[{"id":"1","setID":"7","token":"aHi","type":"SUBSCRIPTIONS"},null]}},
+            {"cursor":"c2","node":{"id":"9","owner":null,"emotes":null}},
+            null,
+            {"cursor":"c3","node":null},
+            {"cursor":"c4","node":{"id":"10","owner":{"id":"11","login":"b","displayName":null},"emotes":[{"id":"2","setID":"10","token":"bHi","type":"SUBSCRIPTIONS"}]}}
+          ],"pageInfo":{"hasNextPage":true}}}}}"#;
+        let page = set_page(answer(raw, bad)).unwrap().unwrap();
+        assert_eq!(page.sets.iter().map(|s| (s.id.as_str(), s.emotes.len())).collect::<Vec<_>>(), [("7", 1), ("9", 0), ("10", 1)]);
+        assert_eq!(page.sets[2].owner.as_ref().unwrap().name, "b", "the login stands in");
+        assert_eq!(page.next.as_deref(), Some("c4"));
+    }
+
+    #[test]
+    fn v119_33_no_list_gives_twitchs_error() {
+        let bad = r#"[{"message":"400: Bad Request","path":["channel","self","availableEmoteSetsPaginated"]}]"#;
+        for data in ["null", r#"{"channel":{"self":{"availableEmoteSetsPaginated":null}}}"#] {
+            let e = set_page(answer(data, bad)).err().unwrap();
+            assert_eq!((e.status(), e.to_string().as_str()), (Some(200), "Twitch said: 400: Bad Request (200)"));
+        }
+        assert!(set_page(answer(r#"{"channel":{"self":null}}"#, "[]")).unwrap().is_none(), "signed out");
+    }
+
     #[test]
     fn available_sets_parse() {
         let raw = r#"{"channel":{"self":{"availableEmoteSetsPaginated":{"edges":[
@@ -593,20 +621,9 @@ mod tests {
               "emotes":[{"id":"305535174","setID":"19503","token":"xqcOmega","type":"SUBSCRIPTIONS","assetType":"STATIC","subscriptionTier":"TIER_2","modifiers":[{"code":"BW"}]}]}},
             {"cursor":"c3","node":{"id":"300374282","owner":{"id":"139075904","login":"qa_tw_partner","displayName":"q","profileImageURL":null},"emotes":[]}}
           ],"pageInfo":{"hasNextPage":false}}}}}"#;
-        let data: RawAvailable = serde_json::from_str(raw).unwrap();
-        let page = data
-            .channel
-            .unwrap()
-            .self_
-            .unwrap()
-            .available_emote_sets_paginated
-            .unwrap();
-        let sets: Vec<EmoteSet> = page
-            .edges
-            .into_iter()
-            .filter_map(|e| e.node)
-            .map(EmoteSet::from)
-            .collect();
+        let page = set_page(answer(raw, "[]")).unwrap().unwrap();
+        assert_eq!(page.next, None);
+        let sets = page.sets;
         assert_eq!(sets[0].emotes[0].kind, EmoteKind::Global);
         assert_eq!(sets[1].owner.as_ref().unwrap().name, "xQc");
         assert_eq!(sets[1].emotes[0].modifiers, ["BW"]);

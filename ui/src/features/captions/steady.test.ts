@@ -154,3 +154,19 @@ test('V118-50 it never stands still for more than 4 s while news comes', () => {
   // Calmer than showing every revision.
   assert.ok(seen.length < swinging.length, JSON.stringify(seen));
 });
+
+test('V119-34 words that were on screen never fade in again', () => {
+  const ids = (r: ReturnType<typeof rows>) => r.map((l) => l.id), waits = (r: ReturnType<typeof rows>) => r.map((l) => l.words.map((w) => w.wait));
+  // As the tester saw it: the comma went, and the whole line came in anew.
+  const a = rows([], ['I remember when I was in high school, I']), b = rows(a, ["I remember when I was in high school I wasn't"]);
+  assert.deepEqual(ids(b), ids(a));
+  assert.deepEqual(b[0].words.slice(0, 9).map((w) => w.wait), a[0].words.map((w) => w.wait), 'their elements stay as they are');
+  assert.equal(b[0].words[9].wait, 0, 'only the new word fades in');
+  // One line becomes two.
+  const c = rows([], ["Two computer related classes. I don't know"]), d = rows(c, ['Two computer related classes.', "I don't know how"]);
+  assert.equal(d[0].id, c[0].id);
+  assert.deepEqual(waits(d)[1], [-1, -1, -1, 0]);
+  // Another sentence is new.
+  const e = rows(c, ['There is computing']);
+  assert.ok(e[0].id !== c[0].id && e[0].words.every((w) => w.wait >= 0));
+});
