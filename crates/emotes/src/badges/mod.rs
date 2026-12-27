@@ -14,6 +14,7 @@ pub mod ffzap;
 pub mod homies;
 pub mod moddex;
 pub mod satorino;
+mod tagged;
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -21,17 +22,27 @@ use std::time::Duration;
 use cyex_chat::model::Provider;
 use cyex_twitch::{Http, Result};
 
+pub use tagged::Asked;
+
 use crate::cosmetics::BadgeDef;
 
-/// How long a loaded list is trusted before it is fetched again.
+/// The longest a loaded list is trusted before it is asked for again.
 pub const REFRESH: Duration = Duration::from_secs(6 * 3600);
-/// V119-28 Moltorino's: people change theirs there and look at once. Its list says when nothing
-/// changed (`fetch`'s tag), and its own app asks every minute.
-const SOON: Duration = Duration::from_secs(5 * 60);
 
-/// How long a set's list is good for.
+/// How long a set's list is good for. A list that says when nothing changed (`Asked`'s tag) is
+/// asked often: people change their badge and look at once.
 pub fn refresh(set: BadgeSet) -> Duration {
-    if set == BadgeSet::Moltorino { SOON } else { REFRESH }
+    let minutes = |m: u64| Duration::from_secs(m * 60);
+    match set {
+        // V119-28 Its own app asks every minute.
+        BadgeSet::Moltorino => minutes(5),
+        // V119-29 These answer 304.
+        BadgeSet::FfzAp | BadgeSet::Chatsen | BadgeSet::DankChat | BadgeSet::Satorino | BadgeSet::Moddex => minutes(15),
+        // No tag, but small.
+        BadgeSet::JilChat => minutes(30),
+        // Homies' 4 MB list has no tag and says it is new about every minute. cyex has its own loader.
+        BadgeSet::Homies | BadgeSet::Cyex => REFRESH,
+    }
 }
 /// Most badges one person wears from one set.
 const PER_USER: usize = 4;
@@ -113,29 +124,22 @@ impl Loaded {
     }
 }
 
-/// Fetches one set's list. `tag`: the caller's, kept between asks; `Ok(None)`: unchanged since.
-pub async fn fetch(http: &Http, set: BadgeSet, tag: &mut Option<String>) -> Result<Option<Loaded>> {
-    if set == BadgeSet::Moltorino {
-        return community::moltorino(http, tag).await;
-    }
-    all(http, set).await.map(Some)
-}
-
-async fn all(http: &Http, set: BadgeSet) -> Result<Loaded> {
+/// Fetches one set's list. `asked`: the caller's, kept between asks; `Ok(None)`: unchanged since.
+pub async fn fetch(http: &Http, set: BadgeSet, asked: &mut Asked) -> Result<Option<Loaded>> {
     match set {
-        BadgeSet::FfzAp => http.get_json::<ffzap::Raw>(ffzap::URL).await.map(Into::into),
-        BadgeSet::Chatsen => http.get_json::<chatsen::Raw>(chatsen::URL).await.map(Into::into),
-        BadgeSet::DankChat => http.get_json::<dankchat::Raw>(dankchat::URL).await.map(Into::into),
-        BadgeSet::Homies => homies::fetch(http).await,
-        BadgeSet::Satorino => http.get_json::<satorino::Raw>(satorino::URL).await.map(Into::into),
-        BadgeSet::Moddex => http.get_json::<Vec<serde_json::Value>>(moddex::URL).await.map(moddex::read),
-        BadgeSet::JilChat => community::jil(http).await,
-        BadgeSet::Moltorino => Ok(community::moltorino(http, &mut None).await?.unwrap_or_default()),
+        BadgeSet::FfzAp => tagged::get(http, ffzap::URL, asked, |r: ffzap::Raw| Ok(r.into())).await,
+        BadgeSet::Chatsen => tagged::get(http, chatsen::URL, asked, |r: chatsen::Raw| Ok(r.into())).await,
+        BadgeSet::DankChat => tagged::get(http, dankchat::URL, asked, |r: dankchat::Raw| Ok(r.into())).await,
+        BadgeSet::Homies => homies::fetch(http).await.map(Some),
+        BadgeSet::Satorino => tagged::get(http, satorino::URL, asked, |r: satorino::Raw| Ok(r.into())).await,
+        BadgeSet::Moddex => tagged::get(http, moddex::URL, asked, |r| Ok(moddex::read(r))).await,
+        BadgeSet::JilChat => community::jil(http, asked).await,
+        BadgeSet::Moltorino => community::moltorino(http, asked).await,
         BadgeSet::Cyex => {
             let at = cyex::Bases::default();
             let kinds = cyex::fetch_kinds(http, &at).await.got.ok();
             let snap = cyex::fetch_users(http, &at, cyex::Source::Deck, &mut cyex::Tagged::default()).await.got?;
-            Ok(cyex::build(kinds.as_ref(), cyex::BASE, &snap.unwrap_or_default().users))
+            Ok(Some(cyex::build(kinds.as_ref(), cyex::BASE, &snap.unwrap_or_default().users)))
         }
     }
 }
@@ -216,6 +220,12 @@ mod tests {
         assert!(!picture("http://a.b/c.png") && !picture("https://a.b/\"x") && !picture("javascript:1"));
         assert_eq!(slug("DankChat Top  Supporter!"), "dankchat-top-supporter");
         assert_eq!(slug("!!"), "");
+    }
+
+    #[test]
+    fn v119_29_refresh_times() {
+        let minutes = BadgeSet::ALL.map(|s| refresh(s).as_secs() / 60);
+        assert_eq!(minutes, [15, 15, 15, 360, 15, 30, 5, 15, 360]);
     }
 
     #[test]
