@@ -142,7 +142,7 @@
     class:float-in={!keyed}
     bind:this={box}
     use:portal
-    use:glass
+    use:glass={{ self: false }}
     use:floating={{ anchor: portalAnchor ?? box?.parentElement, side, align }}
     {role}
     aria-label={label}

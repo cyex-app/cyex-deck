@@ -1,6 +1,7 @@
 <!-- V118-92 While Tab completes a word: the emote it became and the ones the next Tabs bring, over
      the message box. A click takes one. Nothing moves: Tab repeats faster than motion could follow. -->
 <script lang="ts">
+  import { glass } from '../../design/glass';
   import { density } from '../../lib/density.svelte';
   import { formatNumber } from '../../lib/format';
   import { floating } from '../../lib/place';
@@ -25,7 +26,7 @@
   const src = (e: EmoteName) => emoteImg(e.provider, e.id, theme, { animated: e.animated, scale: density.scale }).src;
 </script>
 
-<div class="tab-strip" role="group" aria-label="Tab completions" use:floating={{ anchor, side: 'above', gap: 4 }}>
+<div class="tab-strip" data-frost use:glass={{ blur: 8 }} role="group" aria-label="Tab completions" use:floating={{ anchor, side: 'above', gap: 4 }}>
   <div class="places">
     {#each places as { step, at } (at)}
       {@const name = items[at]}

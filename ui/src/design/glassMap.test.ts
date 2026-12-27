@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bend, DARK, draw, edgeAt, LIGHT, type Look, ROUNDED, SHARP, tint } from './glassMap.ts';
+import { bend, contrast, DARK, draw, edgeAt, frost, frostEdge, LIGHT, type Look, PICTURES, PIECE, ringAt, ringCut, ringPieces, ROUNDED, seen, SHARP, STRENGTH, tint } from './glassMap.ts';
 
 test('V119-12 the edge bends, the middle lets the picture through as it is', () => {
   for (const c of [ROUNDED, SHARP]) {
@@ -49,4 +50,70 @@ test('V119-12 text stays readable over any picture', () => {
   };
   assert.ok(ratio(lum('b4b5bb'), seen(DARK, 255, 27, DARK.shine * 0.8)) >= 4.5, `dark ${ratio(lum('b4b5bb'), seen(DARK, 255, 27, DARK.shine * 0.8))}`);
   assert.ok(ratio(lum('4f515a'), seen(LIGHT, 0, 255, 0)) >= 4.5, `light ${ratio(lum('4f515a'), seen(LIGHT, 0, 255, 0))}`);
+});
+
+const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a: number[], b: number[], k: number) => a.map((v, i) => v * k + b[i] * (1 - k));
+/** Every built-in theme's colours, from the Rust source, and the two bases'. */
+const THEMES = [
+  ...[...readFileSync(new URL('../../../crates/settings/src/schema/builtin_themes.rs', import.meta.url), 'utf8').matchAll(/Theme::(Dark|Light),([\s\S]*?)\],\s*\)/g)].map((m) => ({
+    light: m[1] === 'Light',
+    c: Object.fromEntries([...m[2].matchAll(/\("(\w+)", "(#\w{6})"\)/g)].map((x) => [x[1], hex(x[2])])) as Record<string, number[]>,
+  })),
+  { light: false, c: { bg: hex('#1e1f23'), elevated: hex('#2f3037'), text: hex('#e8e8ea'), muted: hex('#b4b5bb') } },
+  { light: true, c: { bg: hex('#f3f3f4'), elevated: hex('#ffffff'), text: hex('#1b1c20'), muted: hex('#4f515a') } },
+];
+/** As in glass.css and tokens.css: --veil, --g-muted, --g-dim, --g-red; a fill inside is a 15th of white or black. */
+const look = ({ light, c }: (typeof THEMES)[number], kind: 'small' | 'panel' | 'veil' | 'page') => ({
+  light,
+  pane: kind === 'page' ? c.bg : c.elevated,
+  veil: kind === 'page' || kind === 'veil' ? (light ? { rgb: [20, 22, 30], alpha: 0.16 } : { rgb: [14, 15, 18], alpha: 0.34 }) : undefined,
+  texts: [
+    { rgb: c.text, fill: 2 / 15 },
+    { rgb: mix(c.muted, c.text, 0.6), fill: 2 / 15 },
+    { rgb: c.muted, fill: 1 / 15 },
+    { rgb: mix(hex(light ? '#c1352f' : '#ff6b6b'), c.text, 0.75), fill: 0 },
+  ],
+});
+const KINDS = ['small', 'panel', 'veil', 'page'] as const;
+
+test('V119-30 every text on a frosted pane reads over any picture, in every theme', () => {
+  assert.ok(THEMES.length >= 9, String(THEMES.length));
+  let least = 99;
+  for (const theme of THEMES) for (const kind of KINDS) {
+    const o = look(theme, kind);
+    const ring = ringAt(STRENGTH[kind].text, STRENGTH[kind].band);
+    const m = frost(o);
+    const e = frostEdge(o, m, ring);
+    // With `ring` of the bent edge left there, and the light from the top at its strongest.
+    const at = (p: number[], ring = 0) => mix(seen(o, e, p), seen(o, m, p).map((x) => x + (255 - x) * STRENGTH.shine), ring);
+    for (const p of PICTURES) for (const t of o.texts) {
+      const inside = contrast(t.rgb, at(p).map((x) => x * (1 - t.fill) + (o.light ? 0 : 255) * t.fill));
+      assert.ok(inside >= 4.49, `${kind} ${o.pane} over ${p}: ${inside}`);
+      const edge = contrast(t.rgb, at(p, ring));
+      assert.ok(edge >= 4.49, `${kind} ${o.pane} at the edge over ${p}: ${edge}`);
+      least = Math.min(least, inside, edge);
+    }
+    // And it is glass: black and white behind it are far apart, colour stays colour.
+    assert.ok(seen(o, e, o.light ? [0, 0, 0] : [255, 255, 255])[1] * (o.light ? -1 : 1) >= (o.light ? -205 : 100), `${kind} ${o.pane}: a clear edge`);
+    const [black, white, red] = [[0, 0, 0], [255, 255, 255], [255, 0, 0]].map((p) => at(p));
+    assert.ok(white[1] - black[1] >= 19, `${kind} ${o.pane}: ${black} to ${white}`);
+    assert.ok(red[0] - red[1] >= 25, `${kind} ${o.pane}: ${red}`);
+  }
+  console.log(`least contrast ${least.toFixed(2)}`);
+});
+
+test('V119-30 the edge of a large pane: pieces that join, a flat middle', () => {
+  for (const kind of KINDS) for (const rounded of [true, false]) {
+    const pieces = ringPieces(ringCut(rounded, STRENGTH[kind].band));
+    assert.equal(pieces.length, 8);
+    const of = (col: number, row: number) => pieces.find((p) => p.col === col && p.row === row)!;
+    const px = (p: { w: number; px: Uint8ClampedArray }, x: number, y: number) => [...p.px.slice((y * p.w + x) * 4, (y * p.w + x) * 4 + 3)];
+    for (let y = 0; y < PIECE; y++) {
+      const [a, b] = [px(of(0, 0), PIECE - 1, y), px(of(1, 0), 0, y)];
+      assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= 6), `${kind} top, ${y}: ${a} and ${b}`);
+    }
+    assert.ok(px(of(0, 1), 0, 0)[0] !== 128 && px(of(1, 0), 0, 0)[1] !== 128);
+    assert.ok(px(of(1, 0), 0, 0)[2] > 220 && px(of(1, 0), 0, PIECE - 1)[2] === 0);
+  }
 });

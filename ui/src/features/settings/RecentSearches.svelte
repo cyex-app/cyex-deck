@@ -4,6 +4,7 @@
      aria-activedescendant; mouse-down keeps the focus in the box. Clear is the one Tab stop. -->
 <script lang="ts">
   import Icon from '../../components/Icon.svelte';
+  import { glass } from '../../design/glass';
 
   interface Props {
     /** Id of the list; row i is `{id}-{i}` (the box points at it with aria-activedescendant). */
@@ -22,7 +23,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="recent" role="group" aria-label="Recent searches" onmousedown={keep}>
+<div class="recent" data-frost use:glass role="group" aria-label="Recent searches" onmousedown={keep}>
   <div class="head">
     <span>Recent</span>
     <button class="clear" onclick={onclear}>Clear</button>

@@ -1,6 +1,7 @@
 <!-- U1 Quick switcher (Ctrl+K): jump to a tab or view, or open any channel. Followed
      channels (1.6) show once something is typed. -->
 <script lang="ts">
+  import { frosted } from '../../design/glass';
   import { enterKey } from '../../lib/keys';
   import { onMount } from 'svelte';
 
@@ -290,8 +291,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="backdrop" onmousedown={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="switcher" bind:this={box} role="dialog" aria-modal="true" aria-label="Quick switcher" tabindex="-1">
+<div class="backdrop" data-veil onmousedown={(e) => e.target === e.currentTarget && onclose()}>
+  <div class="switcher" data-frost="veil" use:frosted={'veil'} bind:this={box} role="dialog" aria-modal="true" aria-label="Quick switcher" tabindex="-1">
     <div class="search">
       <SearchField bind:value={query} placeholder="Go to a tab, view or channel" label="Go to" autofocus {onkeydown} />
     </div>
@@ -329,10 +330,11 @@
     display: grid;
     place-items: start center;
     padding-top: 10vh;
-    background: var(--overlay);
+    background: var(--veil);
   }
   /* In a short window the list gets shorter, so the box ends inside the window. */
   .switcher {
+    position: relative;
     display: flex;
     flex-direction: column;
     width: 460px;
@@ -343,6 +345,10 @@
     border-radius: var(--r-surface);
     box-shadow: var(--shadow-dialog);
     overflow: hidden;
+  }
+  :global(:root[data-panes]) .switcher {
+    overflow: clip;
+    overflow-clip-margin: border-box;
   }
   .search {
     flex: none;

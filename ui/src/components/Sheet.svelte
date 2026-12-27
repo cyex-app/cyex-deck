@@ -5,9 +5,8 @@
      Settings handles its own Escape (search first); the others close on Escape here. -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { fade } from 'svelte/transition';
-
   import IconButton from './IconButton.svelte';
+  import { frosted } from '../design/glass';
   import { focusFrom, tabbables, tabTarget } from '../lib/focusScope';
   import { keyHold } from '../lib/hotkeys.svelte';
 
@@ -18,10 +17,12 @@
     rowButton?: number;
     /** The content handles Escape itself (Settings: the search first). */
     ownEscape?: boolean;
+    /** V119-30 Frosted glass (Settings). The others are read at length or show colours: solid. */
+    glass?: boolean;
     children: Snippet;
   }
 
-  let { label, onclose, ownEscape = false, rowButton, children }: Props = $props();
+  let { label, onclose, ownEscape = false, glass = false, rowButton, children }: Props = $props();
 
   const TEXT_TYPES = new Set(['text', 'search', 'email', 'url', 'number', 'password', 'tel']);
 
@@ -37,6 +38,14 @@
 
   let box = $state<HTMLElement>();
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /** The way out. V119-30 Glass that fades as a whole is cut off from the page: its parts fade instead. */
+  function leave(_: Element) {
+    const parts = glass && !!document.documentElement.dataset.panes;
+    return { duration: still ? 0 : 100, css: (t: number) => (parts ? `--leave: ${t}` : `opacity: ${t}`) };
+  }
+
+  const pane = (el: HTMLElement) => (glass ? frosted(el, 'page') : undefined);
 
   /** Menus, dialogs and tooltips opened from the sheet live outside it, in the layers host.
    *  V108-F06 So does a confirm bubble (on the body, [data-layer]): confirming Reset is inside. */
@@ -120,8 +129,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="backdrop" onmousedown={(e) => e.target === e.currentTarget && !windowMove(e.currentTarget, e) && onclose()} out:fade|global={{ duration: still ? 0 : 100 }}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label={label} tabindex="-1" bind:this={box} {onkeydown}>
+<div class="backdrop" data-veil={glass ? '' : undefined} onmousedown={(e) => e.target === e.currentTarget && !windowMove(e.currentTarget, e) && onclose()} out:leave|global>
+  <div class="sheet" data-frost={glass ? 'page' : undefined} use:pane role="dialog" aria-modal="true" aria-label={label} tabindex="-1" bind:this={box} {onkeydown}>
     {@render children()}
     <span class="close" class:row={rowButton !== undefined} style:--x={rowButton === undefined ? undefined : `${rowButton}px`}><IconButton icon="x" label="Close" hint="Esc" size={15} onclick={onclose} /></span>
   </div>
@@ -138,7 +147,7 @@
     place-items: center;
     padding: 28px;
     background: var(--overlay);
-    animation: fade var(--fast) ease-out;
+    animation: veil var(--fast) ease-out;
   }
   .sheet {
     position: relative;
@@ -152,7 +161,23 @@
     box-shadow: var(--shadow-dialog);
     overflow: hidden;
     /* V110-F91 Same entrance as the dialog. */
-    animation: pop var(--fast) var(--ease);
+    animation: pane-pop var(--fast) var(--ease);
+  }
+  .backdrop[data-veil] {
+    background: color-mix(in srgb, var(--veil) calc(var(--leave, 1) * 100%), transparent);
+  }
+  /* V119-30 The pane reaches over the border. */
+  :global(:root[data-panes]) .sheet[data-frost] {
+    overflow: clip;
+    overflow-clip-margin: border-box;
+  }
+  :global(:root[data-panes]) .sheet[data-frost]::before,
+  :global(:root[data-panes]) .sheet[data-frost] > :global(*) {
+    opacity: var(--leave, 1);
+  }
+  :global(:root[data-panes]) .sheet[data-frost] .close {
+    top: 12px;
+    right: 31px;
   }
   .sheet:focus {
     outline: none;
@@ -181,17 +206,6 @@
       border: 0;
       border-radius: 0;
       box-shadow: none;
-    }
-  }
-  @keyframes fade {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes pop {
-    from {
-      opacity: 0;
-      transform: scale(0.97);
     }
   }
   @media (prefers-reduced-motion: reduce) {

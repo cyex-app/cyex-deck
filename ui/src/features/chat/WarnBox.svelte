@@ -1,6 +1,7 @@
 <!-- M10 The reason box a line's Warn button opens: one at a time, Enter sends, Escape or a
      click outside closes, and focus goes back to where it was. -->
 <script lang="ts">
+  import { frosted } from '../../design/glass';
   import { firstField, focusScope } from '../../lib/focusScope';
   import { layer } from '../../lib/escape';
   import { MAX_REASON, warnCommand, warnSpot } from './warnBox';
@@ -53,6 +54,8 @@
 
 <form
   class="warnbox"
+  data-frost
+  use:frosted
   bind:this={box}
   style:left="{spot.left}px"
   style:top="{spot.top}px"

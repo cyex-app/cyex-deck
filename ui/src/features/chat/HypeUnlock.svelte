@@ -11,6 +11,7 @@
 
   import Icon from '../../components/Icon.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
+  import { glass } from '../../design/glass';
   import type { Emote } from '../../ipc/bindings/Emote';
   import { hypeIpc } from '../../ipc/hypetrain';
   import { layers } from '../../lib/escape';
@@ -111,6 +112,8 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (holds the timer; Escape closes from its buttons) -->
   <div
     class="unlock"
+    data-frost
+    use:glass={{ blur: 8 }}
     class:gold
     role="status"
     onpointerenter={() => hold(true)}

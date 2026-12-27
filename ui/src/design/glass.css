@@ -53,3 +53,141 @@
 :root[data-glass='on'] .cx-menu:not(.still, .long) > .cx-item {
   border-radius: var(--r-glass-row);
 }
+
+/* V119-30 Frosted glass for the larger panes: `data-frost` and `use:frosted` (glass.ts: the picture
+   behind, blurred and pressed into the shades text reads on, bent along the edge). It sits in a layer behind the content, so menus and dropdowns opened inside still see the page.
+   `veil`: a dialog over its dimming. `page`: Settings. `self`: a list that scrolls as a whole takes the
+   filter on itself; nothing opens inside those. With `use:glass` as well the pane gets its bent edge. */
+:root[data-panes] {
+  --veil: rgb(14 15 18 / 0.34);
+}
+:root[data-panes][data-theme='light'] {
+  --veil: rgb(20 22 30 / 0.16);
+}
+:root[data-panes] [data-frost] {
+  isolation: isolate;
+  background: none;
+  border-color: transparent;
+  /* The solid ground goes as the pane comes, when the setting is turned on with it open. */
+  transition: background-color var(--fast);
+  box-shadow: 0 22px 50px -8px rgb(0 0 0 / 0.6), 0 4px 14px rgb(0 0 0 / 0.3);
+}
+:root[data-panes][data-theme='light'] [data-frost] {
+  box-shadow: 0 22px 46px -10px rgb(0 0 0 / 0.4), 0 3px 10px rgb(0 0 0 / 0.14);
+}
+:root[data-panes] [data-frost]:not([data-frost='self'], [data-lens])::before,
+:root[data-panes] [data-frost]:not([data-frost='self'], [data-lens])::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+/* A floating panel has no border of its own to reach over. */
+:root[data-panes] [data-frost='panel']::before,
+:root[data-panes] [data-frost='panel']::after {
+  inset: 0 !important;
+}
+:root[data-panes='frost'] [data-frost]:not([data-frost='self'], [data-lens])::before {
+  backdrop-filter: var(--frost);
+}
+:root[data-panes='plain'] [data-frost]:not([data-frost='self'], [data-lens])::before {
+  background: var(--menu-bg);
+  backdrop-filter: blur(20px) saturate(1.2);
+}
+:root[data-panes] [data-frost]:not([data-frost='self'], [data-lens])::after {
+  padding: 1px;
+  background: var(--glass-rim);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+:root[data-panes='frost'] [data-frost='self'] {
+  border-color: rgb(255 255 255 / 20%);
+  backdrop-filter: var(--frost);
+}
+:root[data-panes='plain'] [data-frost='self'] {
+  border-color: var(--border-strong);
+  background: var(--menu-bg);
+  backdrop-filter: blur(20px) saturate(1.2);
+}
+
+/* Fills and lines inside a pane let it through as well, so none looks like a patch. Whole steps of
+   low-memory mode (15 of them): anything between would be drawn as grain. */
+:root[data-panes] [data-frost] {
+  --muted: var(--g-muted);
+  --dim: var(--g-dim);
+  --accent-text: var(--g-accent-text);
+  --red: var(--g-red);
+  --page: transparent;
+  --bg: rgb(0 0 0 / 13.3333%);
+  --surface: rgb(255 255 255 / 6.6667%);
+  --surface-hover: rgb(255 255 255 / 13.3333%);
+  --elevated: rgb(255 255 255 / 6.6667%);
+  --elevated-2: rgb(255 255 255 / 13.3333%);
+  --row-hover: rgb(255 255 255 / 6.6667%);
+  --border: rgb(255 255 255 / 13.3333%);
+  --border-strong: rgb(255 255 255 / 20%);
+}
+:root[data-panes][data-theme='light'] [data-frost] {
+  --bg: rgb(255 255 255 / 60%);
+  --surface: rgb(255 255 255 / 60%);
+  --surface-hover: rgb(0 0 0 / 6.6667%);
+  --elevated: rgb(255 255 255 / 60%);
+  --elevated-2: rgb(0 0 0 / 6.6667%);
+  --row-hover: rgb(0 0 0 / 6.6667%);
+  --border: rgb(0 0 0 / 13.3333%);
+  --border-strong: rgb(0 0 0 / 20%);
+  --neutral-chip: rgb(0 0 0 / 6.6667%);
+}
+[data-frost] [data-solid] {
+  --bg: var(--s-bg);
+  --surface: var(--s-surface);
+  --surface-hover: var(--s-surface-hover);
+  --elevated: var(--s-elevated);
+  --elevated-2: var(--s-elevated-2);
+  --neutral-chip: var(--s-chip);
+  --border: var(--s-border);
+  --border-strong: var(--s-border-strong);
+}
+/* A lens lets more through than frost: fills go darker there, and its quiet text is a step stronger,
+   so both read over a white picture too. */
+[data-lens] {
+  --dim: var(--muted);
+}
+:root[data-panes] [data-frost][data-lens='dark'] {
+  --surface: rgb(0 0 0 / 20%);
+  --elevated: rgb(0 0 0 / 20%);
+  --elevated-2: rgb(0 0 0 / 20%);
+}
+
+/* The way in: a pane that fades is cut off from the page and would show it only at the end. So with
+   glass the dimming and what's on the pane fade, the pane itself is there and only grows. */
+@keyframes veil {
+  from {
+    opacity: var(--veil-in, 0);
+    background-color: var(--veil-from, var(--veil));
+  }
+}
+@keyframes frost-in {
+  from {
+    opacity: var(--pane-in, 1);
+  }
+}
+@keyframes pane-pop {
+  from {
+    opacity: var(--pane-self, 0);
+    transform: scale(0.97);
+  }
+}
+:root[data-panes] :is([data-veil], [data-frost]) {
+  --veil-in: 1;
+  --veil-from: transparent;
+  --pane-in: 0;
+  --pane-self: 1;
+}
+:where([data-frost='veil'], [data-frost='page'], [data-frost='panel']) > *,
+:root[data-panes] [data-frost]:is([data-frost='veil'], [data-frost='page'], [data-frost='panel'])::before {
+  animation: frost-in var(--fast) ease-out;
+}

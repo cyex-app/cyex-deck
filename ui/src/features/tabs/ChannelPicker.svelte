@@ -10,6 +10,7 @@
   import Avatar from '../../components/Avatar.svelte';
   import Icon from '../../components/Icon.svelte';
   import Loading from '../../components/Loading.svelte';
+  import { glass } from '../../design/glass';
   import type { ChannelInfo } from '../../ipc/bindings/ChannelInfo';
   import type { ChannelCard } from '../../ipc/bindings/ChannelCard';
   import { discoverIpc } from '../../ipc/browse';
@@ -294,6 +295,8 @@
   {#if open && (status !== 'idle' || shown.length)}
     <div
       class="pop"
+      data-frost
+      use:glass
       data-picker-card
       bind:this={pop}
       use:toBody
@@ -303,7 +306,7 @@
       {@render listing()}
     </div>
     {#if previewed}
-      <div class="pcard" data-picker-card use:toBody use:floating={{ anchor: cardAnchor, side: 'right', align: 'start', gap: 8, rigid: true }}>
+      <div class="pcard" data-frost use:glass data-picker-card use:toBody use:floating={{ anchor: cardAnchor, side: 'right', align: 'start', gap: 8, rigid: true }}>
         <ChannelPreview stacked channel={previewed} followers={counts[previewed.login] ?? null} />
       </div>
     {/if}

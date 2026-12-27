@@ -231,6 +231,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role (a tree of rows) -->
 <div
   class="mock"
+  data-solid
   role="tree"
   aria-label="{def.label} menu"
   tabindex="-1"

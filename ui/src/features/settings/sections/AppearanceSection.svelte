@@ -154,8 +154,8 @@
   />
 </Row>
 
-<Row setting="appearance.glass" label="Glass menus" hint="A little of what’s behind a menu shows through, blurred.">
-  <Toggle label="Glass menus" checked={a.glass} onchange={(glass) => settings.patch('appearance', { glass })} />
+<Row setting="appearance.glass" label="Glass" hint="Menus and windows let a little of what’s behind them through, blurred.">
+  <Toggle label="Glass" checked={a.glass} onchange={(glass) => settings.patch('appearance', { glass })} />
 </Row>
 
 <Row setting="appearance.zoom" label="Zoom" hint="Pop-outs follow. Overlays keep their own size.">

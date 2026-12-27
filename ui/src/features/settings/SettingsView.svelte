@@ -546,6 +546,24 @@
     /* The column stays put when a page is short enough to need no scrollbar. */
     scrollbar-gutter: stable;
   }
+  /* V119-30 On glass both columns scroll clear of the pane's bent edge, the scrollbar too. */
+  :global(:root[data-panes] [data-frost]) .content {
+    margin: 16px 14px 16px 0;
+    background: none;
+  }
+  :global(:root[data-panes] [data-frost]) .content::-webkit-scrollbar-track {
+    margin-top: 28px;
+  }
+  :global(:root[data-panes] [data-frost]) .inner {
+    padding-top: 6px;
+  }
+  :global(:root[data-panes] [data-frost]) nav {
+    margin-block: 16px;
+    padding-block: 0;
+  }
+  :global(:root[data-panes] [data-frost]) .box.side {
+    margin-top: 0;
+  }
   /* V110-F25 The scrollbar starts below the sheet's close button, so the × never covers its
      thumb (small windows, where the sheet fills the window). */
   .content::-webkit-scrollbar-track {

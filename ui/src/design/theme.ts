@@ -11,6 +11,7 @@ import type { Theme } from '../ipc/bindings/Theme';
 import { reduced } from '../lib/motion';
 import { platform } from '../lib/platform';
 import { fillCache } from './fillCache';
+import { frostPanes } from './glass';
 
 const CACHE_KEY = 'cyex.look';
 
@@ -111,6 +112,7 @@ function write(look: ThemeLook): void {
     customKeys.push(key);
   }
   for (const [key, value] of Object.entries(look.accent)) root.style.setProperty(cssName(key), value);
+  frostPanes(!!look.glass);
 
   const w = overlay ? null : look.wallpaper;
   if (!w) {

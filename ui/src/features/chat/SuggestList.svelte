@@ -2,6 +2,7 @@
      when there's no room above (V102-03). V118-92 A long one shows its first rows and "+N more",
      without a scrollbar. Going past them (or a click there) opens the rest at the same height. -->
 <script lang="ts">
+  import { frosted } from '../../design/glass';
   import { scrollBehavior } from '../../lib/motion';
   import { density } from '../../lib/density.svelte';
   import { formatNumber } from '../../lib/format';
@@ -49,7 +50,7 @@
   });
 </script>
 
-<div {id} class="suggest" class:more={rest > 0} bind:this={box} onscroll={grow} role="listbox" use:floating={{ anchor, side: 'above', gap: 4, matchWidth: true }}>
+<div {id} class="suggest" data-frost="self" use:frosted class:more={rest > 0} bind:this={box} onscroll={grow} role="listbox" use:floating={{ anchor, side: 'above', gap: 4, matchWidth: true }}>
   {#each drawn as item, i (item.value)}
     <button
       id={`${id}-${i}`}

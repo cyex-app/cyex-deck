@@ -11,6 +11,7 @@
   import { openMenu } from '../../components/menu.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import { hideTip, showTip, tooltip } from '../../components/tooltip.svelte';
+  import { glass } from '../../design/glass';
   import type { EmoteKey } from '../../ipc/bindings/EmoteKey';
   import type { EmoteMenu } from '../../ipc/bindings/EmoteMenu';
   import type { MenuEmote } from '../../ipc/bindings/MenuEmote';
@@ -331,7 +332,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="menu" role="dialog" aria-label="Emotes" tabindex="-1" {onkeydown}>
+<div class="menu" data-frost use:glass={{ blur: 10 }} role="dialog" aria-label="Emotes" tabindex="-1" {onkeydown}>
   <div class="top">
     <SearchField bind:value={query} placeholder={current === 'gifs' ? 'Search GIPHY' : 'Find an emote'} small autofocus onkeydown={pickFirst} />
   </div>
@@ -538,6 +539,9 @@
     padding: 4px 8px 8px;
     /* fg-5 Room for a focus ring at the edges. */
     scroll-padding: 6px 0;
+  }
+  :global(:root[data-panes] [data-frost]) .body {
+    background: none;
   }
   /* The GIF grid scrolls itself, for its next pages. */
   .body.gifs {

@@ -46,6 +46,7 @@
   import { layer } from '../../lib/escape';
   import { focusScope } from '../../lib/focusScope';
   import { BASE, EASE, FAST } from '../../lib/motion';
+  import { glass } from '../../design/glass';
   import { floating } from '../../lib/place';
   import { settings } from '../../lib/settings.svelte';
   import { toast } from '../../lib/toast.svelte';
@@ -317,6 +318,8 @@
 {#if !again}
 <div
   class="card"
+  data-frost
+  use:glass={{ blur: 8 }}
   bind:this={box}
   use:floating={{ anchor: target.rect, side: 'right', gap: 8, rigid: true }}
   out:leave|global

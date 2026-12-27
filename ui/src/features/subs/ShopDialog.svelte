@@ -3,6 +3,7 @@
      (V116-SG7) and the app reads again afterwards (V116-SG8). The chat menu's smaller
      Subscribe dialog (1.28, SubDialog) stays as it is. -->
 <script lang="ts">
+  import { frosted } from '../../design/glass';
   import { onDestroy, untrack } from 'svelte';
 
   import Avatar from '../../components/Avatar.svelte';
@@ -457,7 +458,7 @@
           }}
         />
         {#if found.length}
-          <ul class="found" role="listbox" aria-label="People">
+          <ul class="found" data-frost="self" use:frosted role="listbox" aria-label="People">
             {#each found as u (u.id)}
               <li role="option" aria-selected="false">
                 <button onclick={() => choose(u)}><Avatar src={u.avatar} name={u.name || u.login} size={20} /><span>{u.name || u.login}</span>{#if u.name && u.name.toLowerCase() !== u.login}<span class="dim">{u.login}</span>{/if}</button>

@@ -122,3 +122,160 @@ export function draw(w: number, h: number, c: Cut, rgb: readonly number[], look:
   }
   return { lens, soft };
 }
+
+/** V119-30 Frosted glass for the larger panes (Settings, dialogs). Inside, the picture behind is blurred
+ *  and pressed into the shades every text on the pane can be read on: a curve that lifts what's dim, then
+ *  one colour matrix. Along the edge a ring bends it, clearer and brighter, as in a menu. All of it is
+ *  opaque and in the filter: nothing see-through is painted (grain, see `draw`). */
+export interface Frost {
+  /** The pane when solid. */
+  pane: readonly number[];
+  /** Texts on it, and the see-through fill they may stand on: `fill` parts white (dark) or black (light). */
+  texts: readonly { rgb: readonly number[]; fill: number }[];
+  /** The dimming between the pane and the page. */
+  veil?: { rgb: readonly number[]; alpha: number };
+  light: boolean;
+}
+const AA = 4.5;
+/** How strong the large panes are, all in one place; the dimming behind them is --veil in glass.css. The
+ *  brightest shade inside isn't here: it's worked out from the texts (`frost`). */
+export const STRENGTH = {
+  /** Shades between the darkest and the brightest picture, at least where the texts allow it. */
+  shades: 20,
+  /** How much more colour than light comes through, inside and in the bent edge. */
+  colour: 2.4,
+  colourLight: 1.6,
+  edgeColour: 1.5,
+  /** Dark: the curve. A stream is mostly dim, and dimmed again behind a dialog. 1 is none. */
+  lift: 0.6,
+  /** White from the top of a pane, gone after a third. */
+  shine: 0.04,
+  /** The bent edge: a white picture there (dark), a black one (light), as far as the texts allow; and how
+   *  much of its width it's seen on (the rest only bends). */
+  edgeDark: 165,
+  edgeLight: 150,
+  edgeReach: 0.7,
+  /** Per kind: blur, width of the bent edge, how far in the first text or what scrolls may stand (px). */
+  small: { blur: 8, band: 13, text: 10 },
+  panel: { blur: 11, band: 13, text: 10 },
+  veil: { blur: 11, band: 24, text: 14 },
+  page: { blur: 14, band: 28, text: 16 },
+};
+/** Share of the bent edge left `inside` px from the outline. */
+export function ringAt(inside: number, band: number): number {
+  const t = Math.min(1, Math.max(0, inside / (band * STRENGTH.edgeReach)));
+  return 1 - t * t * (3 - 2 * t);
+}
+const grey = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+const lum = (c: readonly number[]) => {
+  const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+export function contrast(a: readonly number[], b: readonly number[]): number {
+  const x = lum(a);
+  const y = lum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+const over = (c: readonly number[], v: number, a: number) => c.map((x) => x * (1 - a) + v * a);
+const clip = (v: number) => Math.min(255, Math.max(0, v));
+
+/** feFunc of type gamma: `amplitude * v ^ exponent + offset`, the veiled black at 0 and white at 1. */
+export interface Curve {
+  amplitude: number;
+  exponent: number;
+  offset: number;
+}
+export function curve(o: Pick<Frost, 'veil' | 'light'>): Curve {
+  const exponent = o.light ? 1 : STRENGTH.lift;
+  const under = o.veil ? (grey(o.veil.rgb) * o.veil.alpha) / 255 : 0;
+  const top = o.veil ? under + 1 - o.veil.alpha : 1;
+  const amplitude = 1 / (top ** exponent - under ** exponent);
+  return { amplitude, exponent, offset: -amplitude * under ** exponent };
+}
+
+/** A colour matrix (feColorMatrix) from black at `lo` to white at `hi`, leaning to `pane`'s own hue. */
+function press(lo: number, hi: number, pane: readonly number[], colour: number): number[] {
+  const k = (hi - lo) / 255;
+  const c = k * colour;
+  const w = [0.2126, 0.7152, 0.0722].map((v) => v * (k - c));
+  const row = (i: number) => [0, 1, 2].map((j) => w[j] + (i === j ? c : 0)).concat(0, (lo + pane[i] - grey(pane)) / 255);
+  return [...row(0), ...row(1), ...row(2), 0, 0, 0, 0, 1];
+}
+const through = (m: readonly number[], p: readonly number[]) => [0, 1, 2].map((r) => clip(m[r * 5] * p[0] + m[r * 5 + 1] * p[1] + m[r * 5 + 2] * p[2] + m[r * 5 + 4] * 255));
+
+/** The colour a picture's `rgb` has once it's through the veil and the pane. */
+export function seen(o: Pick<Frost, 'veil' | 'light'>, m: readonly number[], rgb: readonly number[]): number[] {
+  const { veil } = o;
+  const c = curve(o);
+  return through(m, rgb.map((v, i) => clip(255 * (c.amplitude * ((veil ? v * (1 - veil.alpha) + veil.rgb[i] * veil.alpha : v) / 255) ** c.exponent + c.offset))));
+}
+
+/** Pictures a pane has to stand: black, white, every full colour and what's between. */
+export const PICTURES: number[][] = [0, 64, 128, 191, 255].flatMap((r) => [0, 64, 128, 191, 255].flatMap((g) => [0, 64, 128, 191, 255].map((b) => [r, g, b])));
+
+/** The matrix for the inside of a pane. */
+export function frost(o: Frost): number[] {
+  const { pane, texts, light } = o;
+  // A text that can't be read on the solid pane either isn't held to more than it has there.
+  const need = texts.map((t) => Math.min(AA, contrast(t.rgb, pane)));
+  const reads = (m: number[]) => PICTURES.every((p) => {
+    const c = light ? through(m, p) : over(through(m, p), 255, STRENGTH.shine);
+    return texts.every((t, i) => contrast(t.rgb, over(c, light ? 0 : 255, t.fill)) >= need[i]);
+  });
+  const own = grey(pane);
+  for (let step = 0; step < 120; step++) {
+    // Dark: from bright to dark until every text reads; light the other way round.
+    const hi = light ? 255 : Math.max(2, 110 - step);
+    const lo = light ? Math.min(253, 140 + step) : Math.max(0, Math.min(own - 9, hi - STRENGTH.shades));
+    const m = press(lo, hi, pane, light ? STRENGTH.colourLight : STRENGTH.colour);
+    if (reads(m)) return m;
+  }
+  return [0, 0, 0, 0, pane[0] / 255, 0, 0, 0, 0, pane[1] / 255, 0, 0, 0, 0, pane[2] / 255, 0, 0, 0, 0, 1];
+}
+
+/** The matrix for its bent edge: far more comes through than inside (`inner`), as much as the texts allow
+ *  that start where `ring` of it is left. */
+export function frostEdge(o: Frost, inner: readonly number[], ring: number): number[] {
+  const { pane, texts, light } = o;
+  const need = texts.map((t) => Math.min(AA, contrast(t.rgb, pane)));
+  for (let step = 0; ; step += 3) {
+    const m = light ? press(STRENGTH.edgeLight + step, 255, pane, STRENGTH.edgeColour) : press(Math.max(0, grey(pane) - 12), STRENGTH.edgeDark - step, pane, STRENGTH.edgeColour);
+    const reads = PICTURES.every((p) => {
+      const [e, i] = [through(m, p), through(inner, p)];
+      const c = e.map((v, q) => v * ring + (light ? i[q] : over(i, 255, STRENGTH.shine)[q]) * (1 - ring));
+      return texts.every((t, q) => contrast(t.rgb, c) >= need[q]);
+    });
+    if (reads || step > 75) return m;
+  }
+}
+
+/** The edge of a large pane. Its corners turn as a dialog's do. */
+export const ringCut = (rounded: boolean, band: number): Cut => (rounded ? { ...ROUNDED, band, turn: 12, square: 2 } : { ...SHARP, band, turn: 8 });
+/** Side of a corner piece. */
+export const PIECE = 32;
+
+/** The pane's map in pieces, so its size doesn't matter: nine-slice, four corners and four strips one px
+ *  wide to stretch between them (the middle is flat). Red and green bend as in `draw`; blue is how much
+ *  of the ring there is. `col` and `row`: 0 start, 1 middle, 2 end. */
+export function ringPieces(c: Cut): { col: number; row: number; w: number; h: number; px: Uint8ClampedArray }[] {
+  const side = PIECE * 4;
+  const out = [];
+  for (const row of [0, 1, 2]) for (const col of [0, 1, 2]) {
+    if (row === 1 && col === 1) continue;
+    const w = col === 1 ? 1 : PIECE;
+    const h = row === 1 ? 1 : PIECE;
+    const from = (k: number) => (k === 0 ? 0 : k === 1 ? side / 2 : side - PIECE);
+    const px = new Uint8ClampedArray(w * h * 4);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const e = edgeAt(from(col) + i + 0.5 - side / 2, from(row) + j + 0.5 - side / 2, side, side, c);
+      const m = bend(e.inside, c);
+      const p = (j * w + i) * 4;
+      px[p] = 128 - (col === 1 ? 0 : e.nx) * m * 127;
+      px[p + 1] = 128 - (row === 1 ? 0 : e.ny) * m * 127;
+      px[p + 2] = 255 * ringAt(e.inside, c.band);
+      px[p + 3] = 255;
+    }
+    out.push({ col, row, w, h, px });
+  }
+  return out;
+}

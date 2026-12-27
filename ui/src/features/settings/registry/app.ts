@@ -215,9 +215,9 @@ export const APP: Entry[] = [
   {
     id: 'appearance.glass',
     page: 'appearance',
-    label: 'Glass menus',
-    description: 'A little of what’s behind a menu shows through, blurred.',
-    keywords: ['transparent', 'transparency', 'blur', 'see through', 'translucent', 'acrylic', 'frosted', 'dropdown', 'popup'],
+    label: 'Glass',
+    description: 'Menus and windows let a little of what’s behind them through, blurred.',
+    keywords: ['glass menus', 'liquid glass', 'transparent', 'transparency', 'blur', 'see through', 'translucent', 'acrylic', 'frosted', 'dropdown', 'popup'],
   },
   {
     id: 'appearance.zoom',

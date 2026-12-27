@@ -2,6 +2,7 @@
      then a click to confirm adds it to the channel's blocked terms. Escape or a click outside
      closes it, and focus goes back to where it was. -->
 <script lang="ts">
+  import { frosted } from '../../design/glass';
   import { untrack } from 'svelte';
   import ConfirmButton from '../../components/ConfirmButton.svelte';
   import { firstField, focusScope } from '../../lib/focusScope';
@@ -60,6 +61,8 @@
 
 <form
   class="blockbox"
+  data-frost
+  use:frosted
   bind:this={box}
   style:left="{spot.left}px"
   style:top="{spot.top}px"

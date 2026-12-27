@@ -3,6 +3,7 @@
   import { flip } from 'svelte/animate';
   import { fly } from 'svelte/transition';
   import { BASE, FAST, reduced } from '../lib/motion';
+  import { frosted } from '../design/glass';
   import { CARD_MS, cards } from '../lib/noticeCards.svelte';
   import { streamer } from '../lib/streamer.svelte';
   import { notifyEvents } from '../ipc/notify';
@@ -55,6 +56,9 @@
     cards.dismiss(id);
     if (c) void notifyEvents.open(c.open);
   }
+
+  /** V119-30 A glass card that fades is cut off from what's behind it: it slides in from the edge instead. */
+  const from = (x: number) => (document.documentElement.dataset.panes ? { x: 344, opacity: 1 } : { x });
 </script>
 
 <!-- Top right under the title bar, so the window buttons stay clear. Newest on top. Hover or
@@ -65,10 +69,12 @@
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions (hover and focus hold it; Escape from its buttons closes it) -->
     <div
       class="card {c.kind}"
+      data-frost
+      use:frosted
       role="status"
       animate:flip={{ duration: reduced() ? 0 : BASE }}
-      in:fly={{ x: 16, duration: reduced() ? 0 : BASE }}
-      out:fly={{ x: 12, duration: reduced() ? 0 : FAST }}
+      in:fly={{ ...from(16), duration: reduced() ? 0 : BASE }}
+      out:fly={{ ...from(12), duration: reduced() ? 0 : FAST }}
       onmouseenter={() => cards.hold(c.id)}
       onmouseleave={(e) => !e.currentTarget.contains(document.activeElement) && cards.release(c.id)}
       onfocusin={(e) => (cards.hold(c.id), enter(e))}
@@ -109,7 +115,7 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    /* V110-A9 Solid: only the toast blurs. */
+    /* V110-A9 Solid; V119-30 frosted glass when that's on. */
     background: var(--elevated);
     border: 1px solid var(--border-strong);
     border-radius: var(--r-surface);

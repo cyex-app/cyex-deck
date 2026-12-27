@@ -4,6 +4,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
 
+  import { frosted } from '../design/glass';
   import { clampInto, clampSize, recall, remember, startAt, type Pt, type Size } from './floatPlace';
   import PanelBox from './PanelBox.svelte';
 
@@ -118,6 +119,8 @@
 
 <div
   class="float"
+  data-frost="panel"
+  use:frosted={'panel'}
   role="dialog"
   aria-label={label}
   tabindex="-1"
@@ -145,7 +148,7 @@
     max-height: calc(100vh - 16px);
     border-radius: var(--r-surface);
     box-shadow: var(--shadow-pop);
-    animation: float-in var(--fast) var(--ease);
+    animation: pane-pop var(--fast) var(--ease);
     transform-origin: top center;
   }
   .grip {
@@ -166,6 +169,19 @@
     .float {
       animation: none;
     }
+  }
+  /* V119-30 The card is the pane: no ground of its own. What stays in place while the body scrolls blurs what
+     passes under it, which on glass looks like the pane itself. */
+  :global(:root[data-panes]) .float > :global(.card) {
+    background: none;
+    border-color: transparent;
+  }
+  :global(:root[data-panes]) .float :global(:is(.pfoot, .foot)) {
+    background: none;
+    backdrop-filter: blur(10px);
+  }
+  :global(:root[data-panes]) .float :global(.fade) {
+    display: none;
   }
   .float:focus {
     outline: none;

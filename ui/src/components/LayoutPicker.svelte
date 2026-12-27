@@ -105,7 +105,7 @@
 
 <div class="lp" bind:this={root}>
   <div class="stage">
-    <svg viewBox="0 0 {W} {H}" aria-hidden="true">
+    <svg data-solid viewBox="0 0 {W} {H}" aria-hidden="true">
       <rect class="frame" x="0.5" y="0.5" width={W - 1} height={H - 1} rx="4.5" />
       <rect class="title" x="1" y="1" width={W - 2} height={TITLE - 1} />
       <rect class="dot" x="9" y="7" width="22" height="4" rx="2" />

@@ -484,6 +484,23 @@ h2 {
 .theme-light {
   --menu-bg: var(--elevated);
   --menu-blur: none;
+  /* V119-30 A pane's own colour, and its texts: a step stronger each, so more light can come through. */
+  --pane: var(--elevated);
+  --g-muted: color-mix(in srgb, var(--muted) 60%, var(--text));
+  --g-dim: var(--muted);
+  --g-accent-text: color-mix(in srgb, var(--accent-text) 75%, var(--text));
+  --g-red: color-mix(in srgb, var(--red) 75%, var(--text));
+  /* The solid colours, for a drawing on a pane (`data-solid`): its parts lie over each other. */
+  --s-bg: var(--bg);
+  --s-surface: var(--surface);
+  --s-surface-hover: var(--surface-hover);
+  --s-elevated: var(--elevated);
+  --s-elevated-2: var(--elevated-2);
+  --s-chip: var(--neutral-chip);
+  --s-border: var(--border);
+  --s-border-strong: var(--border-strong);
+  /* The dimming behind a dialog or Settings: a little less of it when they are glass. */
+  --veil: var(--overlay);
 }
 :root[data-glass='on'],
 :root[data-glass='on'] .theme-dark,

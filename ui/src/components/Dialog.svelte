@@ -4,6 +4,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
+  import { frosted } from '../design/glass';
   import { layer } from '../lib/escape';
   import { firstField, focusScope } from '../lib/focusScope';
   import { earlyEnter, enterKey } from '../lib/keys';
@@ -72,8 +73,8 @@
 
 <!-- The backdrop only catches outside clicks; Escape is handled above. -->
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="backdrop" class:top class:within onmousedown={(e) => !within && e.target === e.currentTarget && dismiss()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={box} style:width="{width}px" onkeydown={enter}>
+<div class="backdrop" data-veil class:top class:within onmousedown={(e) => !within && e.target === e.currentTarget && dismiss()}>
+  <div class="dialog" data-frost="veil" use:frosted={'veil'} role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={box} style:width="{width}px" onkeydown={enter}>
     <header>
       <h2>{title}</h2>
       <IconButton icon="x" label="Close" size={15} disabled={locked} onclick={dismiss} />
@@ -94,8 +95,8 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     padding: 12px;
-    background: var(--overlay);
-    animation: fade var(--fast) ease-out;
+    background: var(--veil);
+    animation: veil var(--fast) ease-out;
   }
   .backdrop.within {
     position: absolute;
@@ -105,10 +106,11 @@
     padding-top: min(14vh, 96px);
   }
   .dialog {
+    position: relative;
     max-width: 100%;
     max-height: 100%;
     /* V110-F91 Moves, so --ease; the backdrop fade stays ease-out. */
-    animation: pop var(--fast) var(--ease);
+    animation: pane-pop var(--fast) var(--ease);
     display: flex;
     flex-direction: column;
     background: var(--elevated);
@@ -143,23 +145,17 @@
     padding: 8px 16px 14px;
     overflow-y: auto;
   }
+  /* V119-30 Without a footer the text scrolls clear of the pane's bent edge. */
+  :global(:root[data-panes]) .body:last-child {
+    margin-bottom: 14px;
+    padding-bottom: 2px;
+  }
   footer {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
     padding: 12px 16px;
     border-top: 1px solid var(--border);
-  }
-  @keyframes fade {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes pop {
-    from {
-      opacity: 0;
-      transform: scale(0.97);
-    }
   }
   @media (prefers-reduced-motion: reduce) {
     .backdrop,
