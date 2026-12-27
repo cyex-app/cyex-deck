@@ -13,6 +13,7 @@ mod aac;
 mod desk;
 mod models;
 mod resample;
+mod spoken;
 
 use std::borrow::Cow;
 use std::cell::RefCell;

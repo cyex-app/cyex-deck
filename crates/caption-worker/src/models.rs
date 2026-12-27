@@ -11,6 +11,7 @@ use cyex_translate::{DIR, Limits, Pack, Translator, into_english};
 use sha2::{Digest, Sha256};
 
 use crate::desk::Engine;
+use crate::spoken;
 
 /// Room for the longest caption line.
 const MAX_TOKENS: usize = 128;
@@ -93,7 +94,8 @@ impl Engine for Models {
         let (t, memory) = self.open.get_mut(lang)?;
         let limits = Limits { max_tokens: MAX_TOKENS, cancel: Some(cancel) };
         // Speech holds no emotes; names, links and numbers are found in the text itself.
-        match protect::translate(&ordinary(text), &[""; 0], |part| memory.translate(part, |s| t.translate(s, &limits))) {
+        let text = ordinary(text);
+        match protect::translate(&spoken::known(lang, &text), &[""; 0], |part| memory.translate(part, |s| t.translate(s, &limits))) {
             Shown::New(s) => Some(s),
             Shown::Source(_) => None,
         }
@@ -120,6 +122,8 @@ mod tests {
         let one = es("Serían veinte mil pesos y yo ya no tendría que ir al panteón, ¿verdad?").unwrap();
         let two = es("Serían veinte mil pesos y yo ya no tendría que ir al panteón, ¿verdad? Mil dólares cada uno").unwrap();
         assert!(two.starts_with(&one) && two.contains("dollars"), "{two}");
+        // V119-20 Not "There's no direct tomorrow".
+        assert!(es("Mañana no hay directo, nos vemos pronto.").unwrap().contains("stream"));
         let three = es("Sony también ha dicho que no. No han autorizado esto. Nadie sabe nada.").unwrap();
         assert_eq!(three.matches('.').count(), 3, "{three}");
         // The longest line there is, with marks and without.
