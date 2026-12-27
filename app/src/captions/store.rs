@@ -181,6 +181,11 @@ impl Model {
         }
     }
 
+    /// A running download needs all of it. One file in common, like the speech detector, is no reason to stay.
+    pub fn wanted_by(self, busy: &BTreeSet<String>) -> bool {
+        self.files().iter().all(|f| busy.contains(&f.rel))
+    }
+
     pub fn whole(self, root: &Path) -> bool {
         match self {
             Self::Speech(p) => whole_pack(root, p),
@@ -197,7 +202,8 @@ impl Model {
     pub fn delete(self, root: &Root, busy: &BTreeSet<String>) -> bool {
         let mut files = self.files();
         files.extend(plan::shared());
-        sweep(root, &files, busy, Duration::ZERO)
+        // A download that started just now may have kept it.
+        sweep(root, &files, busy, Duration::ZERO) && !(root.own && self.whole(&root.path))
     }
 
     /// Hashes the files a recogniser refused and deletes the ones that aren't the pinned ones, so

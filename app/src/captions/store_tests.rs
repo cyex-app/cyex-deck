@@ -187,3 +187,22 @@ fn l17_other_files_beside_the_licences_stay() {
     assert!(!texts.exists(), "empty: it goes too");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// A model a running download needs isn't half removed: it stays, and Settings hears it.
+#[test]
+fn l18_a_model_a_download_needs_stays() {
+    let _one = TESTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let d = dir("l18");
+    install(&d, &plan::pack_files(pack(ES)), 0);
+    let es = Model::Speech(pack(ES));
+    let all: BTreeSet<String> = plan::pack_files(pack(ES)).into_iter().map(|f| f.rel).collect();
+    let detector: BTreeSet<String> = all.iter().filter(|f| f.ends_with(packs::TINY_VAD)).cloned().collect();
+    assert_eq!(detector.len(), 1);
+    assert!(es.wanted_by(&all) && !es.wanted_by(&detector) && !es.wanted_by(&BTreeSet::new()));
+    let _leaving = Leaving::start(es.id());
+    assert!(!es.delete(&own(&d), &all), "not gone, so no success");
+    assert!(es.whole(&d));
+    assert!(es.delete(&own(&d), &detector), "another language's download holds the detector only");
+    assert!(!es.whole(&d));
+    let _ = std::fs::remove_dir_all(&d);
+}

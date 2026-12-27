@@ -184,6 +184,9 @@ pub async fn models() -> Models {
 pub async fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
     let gone = (Model::by_id(id), store::root().filter(|r| r.own));
     let (Some(model), Some(root)) = gone else { return Err("That model isn’t here.".into()) };
+    if model.wanted_by(&jobs::busy()) {
+        return Err("A download needs this model. Try again when it’s done.".into());
+    }
     let Some(leaving) = Leaving::start(model.id()) else { return Ok(()) };
     reroute(app);
     let until = Instant::now() + LET_GO;
