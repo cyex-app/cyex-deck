@@ -96,9 +96,18 @@ fn entry(key: &RoomKey, news: News) -> RoomUnread {
     }
 }
 
-/// Tells the main window, where the tab bar is.
+/// Tells the main window, where the tab bar is. Only under the chat lock: two threads that told
+/// after letting go of it could swap "mentioned" and "seen", and the count stayed for good.
 pub fn emit(app: &AppHandle, key: &RoomKey, news: News) {
     let _ = app.emit_to("main", EVENT, [entry(key, news)]);
+}
+
+/// V119-17 Tells it what the room has now, read and sent under the lock, so the last word is true.
+pub fn tell(app: &AppHandle, key: &RoomKey) {
+    let chat = app.state::<Chat>();
+    let inner = chat.lock();
+    // A room that closed meanwhile has no news.
+    emit(app, key, inner.rooms.get(key).map(|e| e.unread).unwrap_or_default());
 }
 
 /// Every room with news, for a window that just opened.

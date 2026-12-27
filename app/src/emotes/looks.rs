@@ -14,7 +14,7 @@ use super::Emotes;
 
 mod ctv;
 
-pub use ctv::{apply_user_cosmetics, refresh_catalog, resync as resync_cyextv, sync as sync_cyextv};
+pub use ctv::{apply_user_cosmetics, refresh_catalog, resync as resync_cyextv, spoke, sync as sync_cyextv};
 
 const EVENT: &str = "emotes:looks";
 const BATCH: Duration = Duration::from_millis(250);

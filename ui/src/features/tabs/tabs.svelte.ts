@@ -7,6 +7,7 @@ import { popOut } from '../../app/panels';
 import type { ChannelInfo } from '../../ipc/bindings/ChannelInfo';
 import type { FeedNews } from '../../ipc/bindings/FeedNews';
 import type { RoomUnread } from '../../ipc/bindings/RoomUnread';
+import { unreadAfter, type UnreadRooms } from './unreadRooms';
 import type { Tab } from '../../ipc/bindings/Tab';
 import type { TabGroup } from '../../ipc/bindings/TabGroup';
 import type { TabOp } from '../../ipc/bindings/TabOp';
@@ -56,7 +57,7 @@ class TabsStore {
   /** 1.58 Tiles whose chat is in its own window. */
   chats = $state.raw<Set<string>>(new Set());
   /** U9 Chats with news, by `account/login`. */
-  unread = $state.raw<Record<string, Pick<RoomUnread, 'level' | 'mentions' | 'color'>>>({});
+  unread = $state.raw<UnreadRooms>({});
   /** U10 Something closed can come back. */
   reopenable = $state(false);
   /** V102-15 The tab whose stream keeps playing while another tab or view shows. */
@@ -154,6 +155,10 @@ class TabsStore {
   }
 
   async load(): Promise<void> {
+    // V119-17 Listening before asking: a chat seen between the two left its count on the tab.
+    let asked = false;
+    const early: RoomUnread[] = [];
+    await tabsIpc.onUnread((u) => (asked ? this.setUnread(u, false) : void early.push(...u)));
     const [live, panels, unread, reopenable, muted] = await Promise.all([
       tabsIpc.live(),
       windowsIpc.panels(),
@@ -164,12 +169,12 @@ class TabsStore {
     this.setLive(live);
     this.setPopped(panels);
     this.ready = true;
-    this.setUnread(unread, true);
+    this.setUnread([...unread, ...early], true);
+    asked = true;
     this.reopenable = reopenable;
     this.muted = new Set(muted);
     await tabsIpc.onLive((l) => this.setLive(l));
     await windowsIpc.onPanels((p) => this.setPopped(p));
-    await tabsIpc.onUnread((u) => this.setUnread(u, false));
     await tabsIpc.onFeedNews((f) => this.feedLine(f));
     // V118-95 Seen in Global mentions.
     readMentions.onRead((keys) => (this.feedNews = readElsewhere(this.feedNews, keys)));
@@ -328,13 +333,7 @@ class TabsStore {
   }
 
   private setUnread(rooms: RoomUnread[], all: boolean): void {
-    const next = all ? {} : { ...this.unread };
-    for (const r of rooms) {
-      const key = `${r.account ?? ''}/${r.login}`;
-      if (r.level === 'seen') delete next[key];
-      else next[key] = { level: r.level, mentions: r.mentions, color: r.color };
-    }
-    this.unread = next;
+    this.unread = unreadAfter(all ? {} : this.unread, rooms);
   }
 
   private setPopped(routes: string[]): void {
