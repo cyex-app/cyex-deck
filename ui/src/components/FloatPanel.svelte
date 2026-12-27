@@ -182,6 +182,9 @@
   }
   :global(:root[data-panes]) .float :global(:is(.pfoot, .foot)) {
     background: none;
+  }
+  /* Not the card's own foot: it reaches the sides and would cover the bent edge. */
+  :global(:root[data-panes]) .float :global(.foot) {
     backdrop-filter: blur(10px);
   }
   :global(:root[data-panes]) .float :global(.fade) {

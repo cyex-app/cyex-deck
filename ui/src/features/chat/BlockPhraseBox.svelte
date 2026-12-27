@@ -111,6 +111,7 @@
     font-size: 0.9em;
   }
   .field {
+    padding-block: 6px;
     resize: vertical;
     min-height: 54px;
     max-height: 160px;
