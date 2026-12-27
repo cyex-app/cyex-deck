@@ -62,6 +62,23 @@ pub async fn trap_send(app: &AppHandle, line: &str) -> Option<bool> {
     Some(ok)
 }
 
+#[derive(Deserialize)]
+struct History {
+    /// False until the mock was given some (`POST /_history`): the real service answers then.
+    known: bool,
+    #[serde(default)]
+    lines: Vec<String>,
+}
+
+/// V119-25 History lines of `login` from the injector, at most `limit`, said in `span` (unix ms).
+pub async fn history(app: &AppHandle, login: &str, limit: u32, span: Option<(i64, i64)>) -> Option<Vec<String>> {
+    let base = crate::mock_url::gated(app, &[VAR], WHAT).ok()??;
+    let (after, before) = span.unwrap_or((0, i64::MAX));
+    let url = format!("{base}/_mock/history?channel={login}&limit={limit}&after={after}&before={before}");
+    let http = app.state::<Auth>().http.clone();
+    http.get_json::<History>(&url).await.ok().filter(|h| h.known).map(|h| h.lines)
+}
+
 /// L131 Where an account's IRC connection goes.
 #[derive(Debug, PartialEq, Eq)]
 enum Irc {

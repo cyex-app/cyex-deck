@@ -5,9 +5,10 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::Room;
+use super::old::{self, OldLine};
 use crate::build::{self, Ctx, Incoming};
 use crate::irc::Line;
-use crate::model::{ChatMessage, ConnStatus, Flag, Gone, GoneHow};
+use crate::model::{ChatMessage, ConnStatus, Flag};
 use crate::tokenize::Emotes;
 
 /// The history service keeps no more than this.
@@ -58,33 +59,24 @@ impl Room {
                 }
             }
         }
-        let mut added: Vec<ChatMessage> = Vec::new();
+        let mut added: Vec<OldLine> = Vec::new();
+        let mut gifts = old::Gifts::new(self.rules.gifts_each);
         for incoming in built {
+            let merged = gifts.merged(&incoming);
             match incoming {
                 Incoming::Message(mut m) | Incoming::Clear { notice: mut m } | Incoming::Gift { message: mut m, .. } => {
                     m.flags.retain(|f| *f != Flag::History);
-                    if self.screen_old(&mut m) {
-                        added.push(m);
-                    }
+                    let (shown, routes) = self.screen_old(&mut m);
+                    added.push(OldLine::new(m, shown, if merged { Vec::new() } else { routes }));
                 }
-                Incoming::Delete { id } => {
-                    if let Some(m) = added.iter_mut().find(|m| m.id == id) {
-                        m.mark_gone(&Gone::new(GoneHow::Deleted, None));
-                    }
-                }
+                Incoming::Delete { id } => old::deleted(&id, added.iter_mut().map(|l| &mut l.m)),
                 Incoming::ClearUser { user_id, secs, .. } => {
-                    let gone = Gone::new(super::cleared(secs), None).with_secs(secs);
-                    for m in added
-                        .iter_mut()
-                        .filter(|m| m.notice.is_none() && m.sender_id() == Some(user_id.as_str()))
-                    {
-                        m.mark_gone(&gone);
-                    }
+                    old::cleared(&user_id, secs, added.iter_mut().map(|l| &mut l.m));
                 }
                 _ => {}
             }
         }
-        let added: Vec<Arc<ChatMessage>> = added.into_iter().map(Arc::new).collect();
+        let added = self.keep_copies(added);
         for m in &added {
             // Before the first line that's newer, so above "Reconnected" (V101-32).
             let at = self.buffer.iter().position(|b| b.ts > m.ts).unwrap_or(self.buffer.len());

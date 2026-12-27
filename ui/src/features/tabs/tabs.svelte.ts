@@ -262,6 +262,10 @@ class TabsStore {
     }
   }
 
+  /** V119-25 The tab on its way to the screen until Rust has answered: a line that lands meanwhile is
+   *  seen there, it must not count. */
+  private opening: string | null | undefined;
+
   activate(id: string | null): void {
     const tab = this.tab(id);
     if (tab) {
@@ -269,12 +273,17 @@ class TabsStore {
       this.feedNews = cleared(this.feedNews, tab);
       readMentions.read(seen);
     }
-    if (id !== this.active) void this.apply({ op: 'activate', tab: id });
+    if (id === this.active) return;
+    this.opening = id;
+    void this.apply({ op: 'activate', tab: id }).finally(() => {
+      if (this.opening === id) this.opening = undefined;
+    });
   }
 
   /** V107-H15 Lines landed in a feed (counted unless its tab is on screen or in a window) or left it. */
   private feedLine(news: FeedNews): void {
-    const shown = [this.tab(this.active), ...[...this.popped].map((id) => this.tab(id))].filter((t) => !!t);
+    const front = this.opening === undefined ? this.active : this.opening;
+    const shown = [this.tab(front), ...[...this.popped].map((id) => this.tab(id))].filter((t) => !!t);
     if (!isMentionsFeed(news.feed)) {
       this.feedNews = bumped(this.feedNews, news, shown);
       return;

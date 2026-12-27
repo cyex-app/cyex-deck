@@ -146,6 +146,69 @@ pub fn irc_line(app: &AppHandle, raw: &str) {
     irc.get_or_insert_with(|| Reader::new(app.clone())).line(shared, raw);
 }
 
+/// V119-25 The global mentions in a chat's history lines, with their feeds, matched as a live line is.
+/// Nothing pings, and live lines don't wait: this takes neither their reader nor their limits.
+pub(super) fn in_history(app: &AppHandle, channel: &str, raw: &[String]) -> Vec<(Arc<ChatMessage>, Vec<String>)> {
+    let Some(global) = app.try_state::<Global>().filter(|g| g.is_active()) else { return Vec::new() };
+    let set = global.shared.set.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let dest = global.shared.dest.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let hits = Hits { set: &set, dest: dest.as_deref() };
+    let mut scratch = String::new();
+    if !raw.iter().any(|l| hits.routes(l, &mut scratch).is_some()) {
+        return Vec::new();
+    }
+    let accounts = crate::auth::accounts(app);
+    let rules = super::rules::current(app);
+    let role = super::roles::best(app, channel);
+    let emotes = crate::emotes::feed_room(app, channel);
+    hits.messages(raw, &emotes, |id| accounts.get(id).is_some(), |s| skips(&rules, s, channel, || role))
+}
+
+/// The global list and where its tab choice goes.
+struct Hits<'a> {
+    set: &'a MentionSet,
+    dest: Option<&'a str>,
+}
+
+impl Hits<'_> {
+    /// The colour and feeds of a matching chat line; none when it goes nowhere.
+    fn routes(&self, raw: &str, scratch: &mut String) -> Option<(String, Vec<String>)> {
+        let (color, out) = outcome(self.set, mentions::peek(raw)?.text, scratch)?;
+        let routes = place(out.routes, self.dest);
+        (!routes.is_empty()).then_some((color, routes))
+    }
+
+    /// Only a match is parsed. A deletion or timeout further down marks the ones it is about.
+    fn messages(
+        &self,
+        raw: &[String],
+        emotes: &dyn Emotes,
+        own: impl Fn(&str) -> bool,
+        skip: impl Fn(&Sender) -> bool,
+    ) -> Vec<(Arc<ChatMessage>, Vec<String>)> {
+        let (mut found, mut routes) = (Vec::new(), Vec::new());
+        let (mut scratch, mut colors) = (String::new(), Colors::default());
+        for line in raw {
+            if let Some((color, to)) = self.routes(line, &mut scratch) {
+                if let Some((m, _)) = mention_of(line, color, &mut colors, emotes, &own, &skip) {
+                    found.push(m);
+                    routes.push(to);
+                }
+            } else if !found.is_empty() && mentions::peek(line).is_none() {
+                let mut ctx = Ctx::new(None, &mut colors, super::now_ms());
+                match Line::parse(line).and_then(|l| build::build(&l, &mut ctx)) {
+                    Some(Incoming::Delete { id }) => cyex_chat::old_deleted(&id, found.iter_mut()),
+                    Some(Incoming::ClearUser { user_id, secs, .. }) => {
+                        cyex_chat::old_cleared(&user_id, secs, found.iter_mut());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        found.into_iter().map(Arc::new).zip(routes).collect()
+    }
+}
+
 /// V117-16 A chat's own highlight pinged this message: its global copy (shown all the same)
 /// doesn't ping again.
 pub fn chat_pinged(app: &AppHandle, id: &str) {
@@ -540,6 +603,55 @@ mod tests {
         assert!(matched(LINE, "2", "").is_none(), "own message");
         assert!(matched(LINE, "9", "ann").is_none(), "never highlight");
         assert!(matched(&LINE.replace("seryxx", "someone"), "9", "").is_none());
+    }
+
+    /// The work added for Global mentions while 200 chats of 200 lines load, one line in 40 a match.
+    /// `--nocapture` prints it.
+    #[test]
+    fn v119_25_the_cost_of_history() {
+        let rows = [row("seryxx", true, ""), row("cyex deck", true, "Deck"), row("sery", false, "Deck")];
+        let set = MentionSet::new(&rows);
+        let hits = Hits { set: &set, dest: Some(TAB_FEED) };
+        let text = |i: usize| if i.is_multiple_of(40) { "hey seryxx look" } else { "just an ordinary line of chat KEKW about the game" };
+        let chats: Vec<Vec<String>> = (0..200)
+            .map(|c| {
+                (0..200)
+                    .map(|i| format!("@badge-info=subscriber/12;badges=subscriber/12;color=#B22222;display-name=Ann;emotes=;historical=1;id=c{c}-{i};room-id={c};tmi-sent-ts={i};user-id=2 :ann!a@a PRIVMSG #c{c} :{}", text(i)))
+                    .collect()
+            })
+            .collect();
+        let t = Instant::now();
+        let found: usize = chats.iter().map(|raw| hits.messages(raw, &NoEmotes, |_| false, |_| false).len()).sum();
+        eprintln!("V119-25 matching 200 x 200 history lines: {:?}", t.elapsed());
+        assert_eq!(found, 1_000);
+    }
+
+    const HISTORY: [&str; 7] = [
+        "@historical=1;id=h1;room-id=1;tmi-sent-ts=1000;user-id=2 :ann!a@a PRIVMSG #chan :hey seryxx",
+        "@historical=1;id=h2;room-id=1;tmi-sent-ts=2000;user-id=3 :bob!b@b PRIVMSG #chan :nothing",
+        "@historical=1;id=h3;room-id=1;tmi-sent-ts=3000;user-id=3 :bob!b@b PRIVMSG #chan :seryxx seryxx",
+        "@historical=1;id=h4;room-id=1;tmi-sent-ts=4000;user-id=9 :me!m@m PRIVMSG #chan :I am seryxx",
+        "@historical=1;target-user-id=3;ban-duration=60;tmi-sent-ts=5000 :tmi.twitch.tv CLEARCHAT #chan :bob",
+        "@historical=1;id=h5;room-id=1;tmi-sent-ts=6000;user-id=3 :bob!b@b PRIVMSG #chan :sorry seryxx",
+        "@historical=1;login=ann;target-msg-id=h1;tmi-sent-ts=7000 :tmi.twitch.tv CLEARMSG #chan :hey",
+    ];
+
+    /// Matched like live lines, own and hidden people's not, in the place global mentions go; deleted
+    /// and timed-out ones say so.
+    #[test]
+    fn v119_25_history_has_global_mentions_too() {
+        let raw: Vec<String> = HISTORY.iter().map(|l| (*l).to_owned()).collect();
+        let set = MentionSet::new(&[row("seryxx", true, "Deck")]);
+        let hits = Hits { set: &set, dest: Some(TAB_FEED) };
+        let got = |skip: &str| -> Vec<(String, bool)> {
+            let found = hits.messages(&raw, &NoEmotes, |id| id == "9", |s| s.id == skip);
+            assert!(found.iter().all(|(m, r)| m.has(Flag::Mention) && *r == [TAB_FEED, "Deck"]));
+            found.iter().map(|(m, _)| (m.id.clone(), m.has(Flag::Deleted))).collect()
+        };
+        assert_eq!(got(""), [("h1".into(), true), ("h3".into(), true), ("h5".into(), false)]);
+        assert_eq!(got("3"), [("h1".into(), true)], "someone hidden");
+        let nowhere = MentionSet::new(&[row("seryxx", true, "")]);
+        assert!(Hits { set: &nowhere, dest: None }.messages(&raw, &NoEmotes, |_| false, |_| false).is_empty());
     }
 
     // V118-30, V118-31 Not from people whose highlights are ignored, who are hidden (everywhere or

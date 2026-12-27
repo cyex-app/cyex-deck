@@ -23,11 +23,14 @@ class GlobalTab {
   start(): void {
     if (this.started) return;
     this.started = true;
-    void tabsIpc.onFeedNews((n) => {
-      if (n.feed !== feedKey(GLOBAL_FEED)) return;
-      this.keys = unseen(this.keys, { ...n, added: readMentions.fresh(n.added) }, this.shown);
-      if (this.shown) readMentions.read(n.added);
-    });
+    void tabsIpc
+      .onFeedNews((n) => {
+        if (n.feed !== feedKey(GLOBAL_FEED)) return;
+        this.keys = unseen(this.keys, { ...n, added: readMentions.fresh(n.added) }, this.shown);
+        if (this.shown) readMentions.read(n.added);
+      })
+      // V119-25 The tab bar listens since `tabs.load`, so both counts hear all of it.
+      .then(() => tabsIpc.feedNewsStart());
     // V118-95 Seen in the Mentions tab.
     readMentions.onRead((keys) => (this.keys = without(this.keys, keys)));
   }

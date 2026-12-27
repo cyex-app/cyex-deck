@@ -53,6 +53,12 @@ pub fn feed_clear(app: AppHandle, name: String, keys: Vec<String>) {
     feeds::remove(&app, &name, &keys);
 }
 
+/// V119-25 The main window listens to `feed:news`.
+#[tauri::command]
+pub fn feed_news_start(app: AppHandle) {
+    feeds::hear(&app);
+}
+
 #[tauri::command]
 pub fn feed_close(app: AppHandle, view: u32) {
     feeds::close(&app, view);

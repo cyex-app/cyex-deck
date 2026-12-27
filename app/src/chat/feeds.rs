@@ -56,6 +56,8 @@ pub enum FeedEvent {
 }
 
 type View = Channel<Vec<FeedEvent>>;
+/// V119-25 Messages and the feeds they go to.
+type Copies = Vec<(Arc<ChatMessage>, Vec<String>)>;
 /// Which copies a deletion reaches.
 type Hit = (Option<Gone>, Box<dyn Fn(&ChatMessage) -> bool>);
 
@@ -72,20 +74,55 @@ struct Feed {
     gone: Vec<String>,
 }
 
+/// V119-25 A history line on its way into a feed.
+struct OldCopy {
+    line: FeedLine,
+    /// The user missed it: it counts as new.
+    counts: bool,
+}
+
 impl Feed {
     /// A line in, unless the feed has that message already (an open chat's and the firehose's
-    /// copy show once). Past the cap the oldest goes.
+    /// copy show once).
     fn add(&mut self, line: FeedLine) {
-        if self.lines.iter().any(|l| l.message.id == line.message.id) {
-            return;
+        if !self.lines.iter().any(|l| l.message.id == line.message.id) {
+            self.put(line, true);
         }
-        if self.lines.len() >= LINES
-            && let Some(old) = self.lines.pop_front()
+    }
+
+    /// V119-25 History lines in, each message once, without those up to the feed's last Clear.
+    fn add_old(&mut self, mut batch: Vec<OldCopy>, cleared: Option<i64>) {
         {
-            self.settle([line_key(&old)]);
+            let mut known: HashSet<&str> = self.lines.iter().map(|l| l.message.id.as_str()).collect();
+            let fresh: Vec<bool> = batch
+                .iter()
+                .map(|c| cleared.is_none_or(|t| c.line.message.ts > t) && known.insert(&c.line.message.id))
+                .collect();
+            let mut fresh = fresh.into_iter();
+            batch.retain(|_| fresh.next() == Some(true));
         }
-        self.added.push(line_key(&line));
-        self.lines.push_back(line.clone());
+        for c in batch {
+            self.put(c.line, c.counts);
+        }
+    }
+
+    /// The list is sorted by time (V119-25: history comes in any order). Past the cap the oldest goes,
+    /// which can be `line` itself.
+    fn put(&mut self, line: FeedLine, counts: bool) {
+        let mut at = self.lines.partition_point(|l| l.message.ts <= line.message.ts);
+        if self.lines.len() >= LINES {
+            if at == 0 {
+                return;
+            }
+            if let Some(old) = self.lines.pop_front() {
+                self.settle([line_key(&old)]);
+                at -= 1;
+            }
+        }
+        if counts {
+            self.added.push(line_key(&line));
+        }
+        self.lines.insert(at, line.clone());
         self.pending.push(FeedEvent::Line { line });
     }
 
@@ -177,6 +214,8 @@ pub struct Feeds {
     next_view: Mutex<u32>,
     /// A batch is on its way.
     due: AtomicBool,
+    /// V119-25 The main window listens to the news; until then it waits here.
+    heard: AtomicBool,
 }
 
 fn key(name: &str) -> String {
@@ -208,6 +247,44 @@ fn push(app: &AppHandle, channel: &str, message: &Arc<ChatMessage>, routes: &[St
             message: message.clone(),
             global,
         });
+    }
+    drop(map);
+    soon(app, &feeds);
+}
+
+/// V119-25 History lines of `channel` into the feeds they would have gone to live: `own` by the chat's
+/// rules, `global` by Global mentions. `counts`: whether one said at that time is news. One batch.
+pub(super) fn route_old(app: &AppHandle, channel: &str, own: Copies, global: Copies, counts: impl Fn(i64) -> bool) {
+    let Some(feeds) = app.try_state::<Feeds>() else { return };
+    // Read before the feeds' lock: this takes the roles' own.
+    let role = super::roles::best(app, channel);
+    let mut by: HashMap<String, Vec<OldCopy>> = HashMap::new();
+    for (list, global) in [(own, false), (global, true)] {
+        // More than a feed holds: the newest.
+        let skip = list.len().saturating_sub(LINES);
+        for (message, routes) in list.into_iter().skip(skip) {
+            // In a feed it looks like any other line, not dimmed.
+            let mut message = message;
+            if message.has(Flag::History) {
+                Arc::make_mut(&mut message).flags.retain(|f| *f != Flag::History);
+            }
+            let counts = counts(message.ts);
+            for r in &routes {
+                let line = FeedLine { channel: channel.to_owned(), message: message.clone(), global };
+                by.entry(key(r)).or_default().push(OldCopy { line, counts });
+            }
+        }
+    }
+    let cleared: HashMap<String, Option<i64>> =
+        by.keys().map(|k| (k.clone(), super::missed::cleared_upto(app, k))).collect();
+    let mut map = feeds.feeds.lock().unwrap_or_else(|p| p.into_inner());
+    // Someone may have been hidden since the chat looked at these; under this lock, so none slips
+    // in after `drop_hidden` went through.
+    let rules = super::rules::current(app);
+    for (name, mut batch) in by {
+        batch.retain(|c| c.line.message.sender_id().is_none_or(|id| !rules.hides_person(id, channel, || role)));
+        let upto = cleared.get(&name).copied().flatten();
+        map.entry(name).or_default().add_old(batch, upto);
     }
     drop(map);
     soon(app, &feeds);
@@ -328,9 +405,14 @@ pub fn remove(app: &AppHandle, name: &str, keys: &[String]) {
     let alive = |w: &str| app.get_webview_window(w).is_some();
     let mut map = feeds.feeds.lock().unwrap_or_else(|p| p.into_inner());
     let Some(feed) = map.get_mut(&key(name)) else { return };
+    let upto = newest(&feed.lines, keys);
     let gone = feed.take_out(keys);
     if gone.is_empty() {
         return;
+    }
+    // V119-25 History never brings them back.
+    if let Some(ts) = upto {
+        super::missed::cleared(app, &key(name), ts);
     }
     // Queued lines go first, so a removal never lands before the line it removes.
     send_pending(feed, &alive);
@@ -371,6 +453,12 @@ pub fn viewed(app: &AppHandle, name: &str) -> bool {
     app.try_state::<Feeds>().is_some_and(|f| {
         f.feeds.lock().unwrap_or_else(|p| p.into_inner()).get(&key(name)).is_some_and(|feed| !feed.views.is_empty())
     })
+}
+
+/// V119-25 When the newest of the lines with these keys was said.
+fn newest(lines: &VecDeque<FeedLine>, keys: &[String]) -> Option<i64> {
+    let wanted: HashSet<&str> = keys.iter().map(String::as_str).collect();
+    lines.iter().rev().find(|l| wanted.contains(line_key(l).as_str())).map(|l| l.message.ts)
 }
 
 /// Removes the lines with these keys; returns the keys that were there.
@@ -418,18 +506,28 @@ fn flush(app: &AppHandle) {
     // Cleared first: what lands while this runs gets a batch of its own.
     feeds.due.store(false, Ordering::Release);
     let alive = |w: &str| app.get_webview_window(w).is_some();
+    let heard = feeds.heard.load(Ordering::Acquire);
     let mut news = Vec::new();
     {
         let mut map = feeds.feeds.lock().unwrap_or_else(|p| p.into_inner());
         for (name, feed) in map.iter_mut() {
             send_pending(feed, &alive);
-            news.extend(feed.take_news(name));
+            if heard {
+                news.extend(feed.take_news(name));
+            }
         }
     }
     // V107-H15 The tab bar lights a feed tab nobody is looking at.
     for n in news {
         let _ = app.emit_to("main", "feed:news", n);
     }
+}
+
+/// V119-25 The main window listens now: it gets the news so far. History can be in before it does.
+pub fn hear(app: &AppHandle) {
+    let feeds = app.state::<Feeds>();
+    feeds.heard.store(true, Ordering::Release);
+    soon(app, &feeds);
 }
 
 /// Starts streaming a feed. Returns the view id and the lines it has.
@@ -562,6 +660,84 @@ mod tests {
         rules.set_blocked(HashSet::from(["7".to_owned()]));
         assert!(full().drop_hidden(&rules, |_| Some(ModRole::Moderator)).is_empty());
         assert_eq!(full().drop_hidden(&rules, |_| None), ["c/m1"]);
+    }
+
+    fn old(id: &str, ts: i64, counts: bool) -> OldCopy {
+        OldCopy { line: said(id, "7", "hi", ts), counts }
+    }
+
+    fn ids(feed: &Feed) -> Vec<&str> {
+        feed.lines.iter().map(|l| l.message.id.as_str()).collect()
+    }
+
+    /// Tabs' histories come in any order, with live lines there already.
+    #[test]
+    fn v119_25_history_goes_in_by_time_and_once() {
+        let mut feed = Feed::default();
+        feed.add(said("live1", "7", "hi", 50));
+        feed.add_old(vec![old("b1", 20, false), old("b2", 60, true)], None);
+        feed.add_old(vec![old("a1", 10, false), old("b1", 20, false), old("a2", 30, true), old("a2", 30, true)], None);
+        feed.add(said("live2", "7", "hi", 70));
+        // The same channel under a second account.
+        feed.add_old(vec![old("a1", 10, true), old("live1", 50, true), old("b2", 60, true)], None);
+        assert_eq!(ids(&feed), ["a1", "b1", "a2", "live1", "b2", "live2"]);
+        assert_eq!(feed.take_news("f").unwrap().added, ["c/live1", "c/b2", "c/a2", "c/live2"], "only what counts");
+        assert_eq!(feed.pending.len(), 6, "one event a line, all in the next batch");
+    }
+
+    /// The time the feeds' lock is held for 200 chats with five mentions each. `--nocapture` prints it.
+    #[test]
+    fn v119_25_the_cost_of_adding() {
+        let batches: Vec<Vec<OldCopy>> =
+            (0..200).map(|c| (0..5).map(|i| old(&format!("c{c}-{i}"), i * 1_000 + (c * 37) % 200, true)).collect()).collect();
+        let mut feed = Feed::default();
+        let (t, mut longest) = (std::time::Instant::now(), Duration::ZERO);
+        for b in batches {
+            let one = std::time::Instant::now();
+            feed.add_old(b, Some(-1));
+            longest = longest.max(one.elapsed());
+        }
+        eprintln!("V119-25 adding 200 x 5 mentions: {:?}, one chat at most {longest:?}", t.elapsed());
+        assert_eq!(feed.lines.len(), LINES);
+        assert!(feed.lines.iter().zip(feed.lines.iter().skip(1)).all(|(a, b)| a.message.ts <= b.message.ts));
+    }
+
+    #[test]
+    fn v119_25_old_lines_never_push_newer_ones_out() {
+        let mut feed = Feed::default();
+        for i in 0..LINES as i64 {
+            feed.add(said(&format!("n{i}"), "7", "hi", 1_000 + i));
+        }
+        feed.take_news("f");
+        feed.pending.clear();
+        feed.add_old(vec![old("old", 999, true)], None);
+        assert!(feed.pending.is_empty() && feed.take_news("f").is_none(), "older than all: nothing happens");
+        feed.add_old(vec![old("mid", 1_001, true)], None);
+        assert_eq!((feed.lines.len(), &ids(&feed)[..3]), (LINES, &["n1", "mid", "n2"][..]));
+        assert_eq!(feed.take_news("f"), Some(FeedNews { feed: "f".into(), added: vec!["c/mid".into()], removed: vec!["c/n0".into()] }));
+        // A page longer than the feed, into an empty one: the newest stay.
+        let mut feed = Feed::default();
+        feed.add_old((0..800).map(|i| old(&format!("h{i}"), i, true)).collect(), None);
+        assert_eq!((feed.lines.len(), ids(&feed)[0]), (LINES, "h300"));
+        assert_eq!(feed.take_news("f").unwrap().added.len(), LINES, "a count never has more than the list");
+    }
+
+    #[test]
+    fn v119_25_cleared_lines_stay_away() {
+        let mut feed = Feed::default();
+        for (id, ts) in [("a", 10), ("b", 20), ("c", 30)] {
+            feed.add(said(id, "7", "hi", ts));
+        }
+        let keys = ["c/a".to_owned(), "c/b".to_owned()];
+        let upto = newest(&feed.lines, &keys);
+        assert_eq!(upto, Some(20), "a line that came after the click stays");
+        feed.take_out(&keys);
+        feed.add_old(vec![old("a", 10, false), old("b", 20, false), old("d", 25, true)], upto);
+        assert_eq!(ids(&feed), ["d", "c"]);
+        let mut never = Feed::default();
+        never.add_old(vec![old("a", 10, false)], None);
+        assert_eq!(ids(&never), ["a"], "never cleared: all of it");
+        assert_eq!(newest(&never.lines, &["x/y".into()]), None);
     }
 
     // V116-11 One message from two sources (an open chat, the firehose) is one line and one count.

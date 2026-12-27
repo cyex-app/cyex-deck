@@ -267,6 +267,7 @@ fn main() {
         if let RunEvent::Exit = event {
             settings::flush_now(app);
             stats::flush_now(app);
+            chat::missed::flush(app);
             // V108-N21
             tabs::clean_exit(app);
         }
