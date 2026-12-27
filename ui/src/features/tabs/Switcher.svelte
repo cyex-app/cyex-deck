@@ -347,7 +347,7 @@
   }
   :global(:root[data-panes]) .switcher {
     overflow: clip;
-    overflow-clip-margin: border-box;
+    overflow-clip-margin: border-box 1px;
   }
   .search {
     flex: none;

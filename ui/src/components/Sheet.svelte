@@ -169,7 +169,7 @@
   /* V119-30 The pane reaches over the border. */
   :global(:root[data-panes]) .sheet[data-frost] {
     overflow: clip;
-    overflow-clip-margin: border-box;
+    overflow-clip-margin: border-box 1px;
   }
   :global(:root[data-panes]) .sheet[data-frost]::before,
   :global(:root[data-panes]) .sheet[data-frost] > :global(*) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bend, contrast, DARK, draw, edgeAt, frost, frostEdge, LIGHT, type Look, PICTURES, PIECE, ringAt, ringCut, ringPieces, ROUNDED, seen, SHARP, STRENGTH, tint } from './glassMap.ts';
+import { bend, contrast, DARK, draw, edgeAt, frost, frostEdge, LIGHT, type Look, PICTURES, PIECE, ringAt, ringCut, ringPieces, ringPoint, ROUNDED, seen, SHARP, STRENGTH, tint } from './glassMap.ts';
 
 test('V119-12 the edge bends, the middle lets the picture through as it is', () => {
   for (const c of [ROUNDED, SHARP]) {
@@ -116,5 +116,44 @@ test('V119-30 the edge of a large pane: pieces that join, a flat middle', () => 
     }
     assert.ok(px(of(0, 1), 0, 0)[0] !== 128 && px(of(1, 0), 0, 0)[1] !== 128);
     assert.ok(px(of(1, 0), 0, 0)[2] > 220 && px(of(1, 0), 0, PIECE - 1)[2] === 0);
+  }
+});
+
+// The owner on Sharp, 2026/12/27: the corners look weird. The bend jumped by 60 of 255 inside them.
+test('V119-35 a Sharp corner: light and bend run on as along the sides, nothing jumps', () => {
+  for (const kind of KINDS) for (const rounded of [true, false]) {
+    const c = ringCut(rounded, STRENGTH[kind].band);
+    const corner = ringPieces(c).find((p) => !p.col && !p.row)!;
+    // Rounded: past its outline there is no pane to see.
+    const on = (x: number, y: number) => !rounded || edgeAt(x + 0.5 - 100, y + 0.5 - 100, 200, 200, c).inside > 1;
+    // Along a side the bend itself takes steps, the steeper the narrower it is.
+    const side = Math.max(...Array.from({ length: PIECE - 1 }, (_, i) => Math.abs(bend(i + 0.5, c) - bend(i + 1.5, c)) * 127));
+    for (let y = 0; y < PIECE - 1; y++) for (let x = 0; x < PIECE - 1; x++) for (const to of [4, PIECE * 4]) for (const q of [0, 1]) {
+      const p = (y * PIECE + x) * 4;
+      if (!on(x, y)) continue;
+      const step = Math.abs(corner.px[p + q] - corner.px[p + to + q]);
+      assert.ok(step <= (rounded ? 40 : side + 1.5), `${kind} ${rounded} ${x},${y}: ${step}, along a side ${side}`);
+    }
+    if (rounded) continue;
+    for (let d = 1.5; d < c.band; d++) {
+      const far = ringPoint(100, d, 200, 200, c);
+      // Parallel to the top side at `d`, up to where the left side is as near.
+      for (let x = d; x < 40; x += 0.5) {
+        const at = ringPoint(x, d, 200, 200, c);
+        assert.ok(Math.abs(at.dy - far.dy) < 0.001, `bend ${kind} ${x},${d}`);
+        assert.ok(Math.abs(at.ring - far.ring) <= 0.06, `light ${kind} ${x},${d}: ${at.ring} and ${far.ring}`);
+      }
+    }
+  }
+});
+
+test('V119-35 a Sharp menu: the light turns square, no filled corner', () => {
+  const { lens, soft } = draw(240, 200, SHARP, [20, 20, 20], DARK);
+  const at = (from: Uint8ClampedArray, x: number, y: number, q: number) => from[(y * 240 + x) * 4 + q];
+  // Low on the pane, clear of the light from the top. Along the bottom side, in to the corner.
+  for (let d = 1; d < SHARP.fade; d++) for (let x = d; x < 60; x++) {
+    const y = 199 - d;
+    assert.ok(Math.abs(at(soft, x, y, 3) - at(soft, 100, y, 3)) <= 10, `tint ${x},${d}`);
+    assert.ok(Math.abs(at(lens, x, y, 1) - at(lens, 100, y, 1)) <= 1, `bend ${x},${d}`);
   }
 });

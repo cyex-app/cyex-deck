@@ -78,6 +78,18 @@ export function bend(inside: number, c: Cut): number {
   return Math.min(1, Math.tan(angle - Math.asin(Math.sin(angle) / INDEX)) / 0.95);
 }
 
+/** V119-35 How square the light turns a Sharp corner: high, so it runs parallel to the outline right into
+ *  it, but not a mitre, whose crease would show. */
+const SQUARE = 16;
+/** The same for a Sharp pane: each side bends as if it were alone, so nothing jumps where two meet (blended
+ *  directions left a crease and tore the picture). `reach`: how far in the light goes. */
+export function slabAt(px: number, py: number, w: number, h: number, c: Cut, reach: number): { inside: number; dx: number; dy: number } {
+  const x = w / 2 - Math.abs(px);
+  const y = h / 2 - Math.abs(py);
+  const l = (Math.max(0, reach - x) ** SQUARE + Math.max(0, reach - y) ** SQUARE) ** (1 / SQUARE);
+  return { inside: l ? reach - l : Math.min(x, y), dx: Math.sign(px) * bend(x, c), dy: Math.sign(py) * bend(y, c) };
+}
+
 /** 0 to 1: the tint's strength there. */
 export function tint(inside: number, c: Cut): number {
   const t = Math.min(1, Math.max(0, inside / c.fade));
@@ -102,12 +114,15 @@ export function draw(w: number, h: number, c: Cut, rgb: readonly number[], look:
       let k = 1;
       let white = shine;
       if (row || i < deep || i >= w - deep) {
-        const e = edgeAt(i + 0.5 - w / 2, j + 0.5 - h / 2, w, h, c);
-        const m = bend(e.inside, c);
-        dx = e.nx * m;
-        dy = e.ny * m;
-        k = tint(e.inside, c);
-        white = 1 - (1 - white) * (1 - look.glow * Math.max(0, 1 - Math.max(0, e.inside) / GLOW_PX) ** 2);
+        const [px, py] = [i + 0.5 - w / 2, j + 0.5 - h / 2];
+        let inside: number;
+        if (c.round) {
+          const e = edgeAt(px, py, w, h, c);
+          const m = bend(e.inside, c);
+          [inside, dx, dy] = [e.inside, e.nx * m, e.ny * m];
+        } else ({ inside, dx, dy } = slabAt(px, py, w, h, c, c.fade));
+        k = tint(inside, c);
+        white = 1 - (1 - white) * (1 - look.glow * Math.max(0, 1 - Math.max(0, inside) / GLOW_PX) ** 2);
       }
       lens[p] = 128 - dx * 127;
       lens[p + 1] = 128 - dy * 127;
@@ -254,9 +269,20 @@ export function frostEdge(o: Frost, inner: readonly number[], ring: number): num
 }
 
 /** The edge of a large pane. Its corners turn as a dialog's do. */
-export const ringCut = (rounded: boolean, band: number): Cut => (rounded ? { ...ROUNDED, band, turn: 12, square: 2 } : { ...SHARP, band, turn: 8 });
+export const ringCut = (rounded: boolean, band: number): Cut => (rounded ? { ...ROUNDED, band, turn: 12, square: 2 } : { ...SHARP, band });
 /** Side of a corner piece. */
 export const PIECE = 32;
+/** One point of a large pane's edge, `x` and `y` px from its left and top: how it bends there and how much
+ *  of the ring there is. */
+export function ringPoint(x: number, y: number, w: number, h: number, c: Cut): { dx: number; dy: number; ring: number } {
+  if (!c.round) {
+    const { inside, dx, dy } = slabAt(x - w / 2, y - h / 2, w, h, c, c.band * STRENGTH.edgeReach);
+    return { dx, dy, ring: ringAt(inside, c.band) };
+  }
+  const e = edgeAt(x - w / 2, y - h / 2, w, h, c);
+  const m = bend(e.inside, c);
+  return { dx: e.nx * m, dy: e.ny * m, ring: ringAt(e.inside, c.band) };
+}
 
 /** The pane's map in pieces, so its size doesn't matter: nine-slice, four corners and four strips one px
  *  wide to stretch between them (the middle is flat). Red and green bend as in `draw`; blue is how much
@@ -271,15 +297,29 @@ export function ringPieces(c: Cut): { col: number; row: number; w: number; h: nu
     const from = (k: number) => (k === 0 ? 0 : k === 1 ? side / 2 : side - PIECE);
     const px = new Uint8ClampedArray(w * h * 4);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const e = edgeAt(from(col) + i + 0.5 - side / 2, from(row) + j + 0.5 - side / 2, side, side, c);
-      const m = bend(e.inside, c);
+      const { dx, dy, ring } = ringPoint(from(col) + i + 0.5, from(row) + j + 0.5, side, side, c);
       const p = (j * w + i) * 4;
-      px[p] = 128 - (col === 1 ? 0 : e.nx) * m * 127;
-      px[p + 1] = 128 - (row === 1 ? 0 : e.ny) * m * 127;
-      px[p + 2] = 255 * ringAt(e.inside, c.band);
+      px[p] = 128 - (col === 1 ? 0 : dx) * 127;
+      px[p + 1] = 128 - (row === 1 ? 0 : dy) * 127;
+      px[p + 2] = 255 * ring;
       px[p + 3] = 255;
     }
     out.push({ col, row, w, h, px });
   }
   return out;
+}
+
+/** V119-35 What the pane leaves free for the ring, as a picture to stretch the same way (`PIECE` px at each
+ *  side, one between): see-through where the ring is. */
+export const MASK_SIDE = 2 * PIECE + 1;
+export function ringMask(c: Cut): Uint8ClampedArray {
+  const px = new Uint8ClampedArray(MASK_SIDE ** 2 * 4);
+  const near = (v: number) => Math.min(v, MASK_SIDE - v);
+  for (let j = 0; j < MASK_SIDE; j++) for (let i = 0; i < MASK_SIDE; i++) {
+    const [x, y] = [i + 0.5, j + 0.5];
+    // Rounded: the light turns wide, as the corner does.
+    const pane = c.round ? (1 - ringAt(near(x), c.band)) * (1 - ringAt(near(y), c.band)) : 1 - ringPoint(x, y, MASK_SIDE, MASK_SIDE, c).ring;
+    px[(j * MASK_SIDE + i) * 4 + 3] = 255 * pane;
+  }
+  return px;
 }

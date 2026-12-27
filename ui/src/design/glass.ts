@@ -7,7 +7,7 @@ import './glass.css';
 
 import { corners } from './corners.svelte';
 import { platform } from '../lib/platform';
-import { curve, DARK, draw, frost, type Frost, frostEdge, LIGHT, PIECE, ringAt, ringCut, ringPieces, ROUNDED, SHARP, STRENGTH } from './glassMap';
+import { curve, DARK, draw, frost, type Frost, frostEdge, LIGHT, MASK_SIDE, PIECE, ringAt, ringCut, ringMask, ringPieces, ROUNDED, SHARP, STRENGTH } from './glassMap';
 
 /** Sizes kept drawn: a menu opens with the same rows again and again. */
 const KEPT = 12;
@@ -123,12 +123,19 @@ function tintOf(kind: FrostKind): Tint {
   return t;
 }
 
-const ringSets = new Map<string, Promise<{ col: number; row: number; href: string }[]>>();
+interface Ring {
+  pieces: { col: number; row: number; href: string }[];
+  /** The pane's own mask. */
+  mask: string;
+}
+const ringSets = new Map<string, Promise<Ring>>();
 function rings(rounded: boolean, band: number) {
   const key = [rounded, band].join();
   let set = ringSets.get(key);
   if (!set) {
-    set = Promise.all(ringPieces(ringCut(rounded, band)).map(async ({ col, row, w, h, px }) => ({ col, row, href: await pictureOf(px, w, h) })));
+    const cut = ringCut(rounded, band);
+    const pieces = Promise.all(ringPieces(cut).map(async ({ col, row, w, h, px }) => ({ col, row, href: await pictureOf(px, w, h) })));
+    set = Promise.all([pieces, pictureOf(ringMask(cut), MASK_SIDE, MASK_SIDE)]).then(([p, mask]) => ({ pieces: p, mask }));
     set.catch(() => ringSets.delete(key));
     ringSets.set(key, set);
   }
@@ -180,7 +187,7 @@ export function frosted(el: HTMLElement, kind: FrostKind = 'small'): { destroy()
     f.append(node('feGaussianBlur', { stdDeviation: blur }), lift({}), node('feColorMatrix', { values: t.inside, result: 'pane' }));
     el.style.setProperty('--frost', `url(#${id})`);
     const rounded = corners.rounded;
-    void rings(rounded, band).then((pieces) => {
+    void rings(rounded, band).then(({ pieces, mask }) => {
       if (mine !== turn) return;
       /** The page bent by the pieces `names` of the map, each put in its place by `at`. */
       const bent = (into: Element, names: string[], at: (col: number, row: number, w: number, h: number) => number[]) => {
@@ -242,7 +249,7 @@ export function frosted(el: HTMLElement, kind: FrostKind = 'small'): { destroy()
           el.append(strip);
           parts.push(strip);
         }
-        el.style.setProperty('--ring', `${Math.round(band * STRENGTH.edgeReach)}px`);
+        el.style.setProperty('--ring-mask', `url(${mask})`);
         el.dataset.ring = '';
       }
       fit();
