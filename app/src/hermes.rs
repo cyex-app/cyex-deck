@@ -101,18 +101,14 @@ pub fn remove_user_topic(app: &AppHandle, account: &str, kind: Kind, id: &str) {
 }
 
 /// Least time between two reads after reconnects for one connection owner.
-const RESYNC_GAP: Duration = Duration::from_secs(30);
+pub(crate) const RESYNC_GAP: Duration = Duration::from_secs(30);
 
 /// When each owner last read after a reconnect; a socket that flaps doesn't hammer the APIs.
 static RESYNCED: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::default);
 
-/// Whether `key` may read again now (and notes that it did). `crate::emotes` uses it too.
-pub(crate) fn resync_due(key: &str) -> bool {
-    due(&mut RESYNCED.lock().unwrap_or_else(|p| p.into_inner()), key, Instant::now())
-}
-
-fn due(last: &mut HashMap<String, Instant>, key: &str, now: Instant) -> bool {
-    if wait(last, key, now).is_some() {
+/// Whether `key` may read again now (and notes that it did).
+fn due(last: &mut HashMap<String, Instant>, key: &str, gap: Duration, now: Instant) -> bool {
+    if wait(last, key, gap, now).is_some() {
         return false;
     }
     last.insert(key.to_owned(), now);
@@ -120,9 +116,9 @@ fn due(last: &mut HashMap<String, Instant>, key: &str, now: Instant) -> bool {
 }
 
 /// V110-F57 How long until `key` may read again, `None` when it may now.
-fn wait(last: &HashMap<String, Instant>, key: &str, now: Instant) -> Option<Duration> {
+fn wait(last: &HashMap<String, Instant>, key: &str, gap: Duration, now: Instant) -> Option<Duration> {
     let since = now.saturating_duration_since(*last.get(key)?);
-    RESYNC_GAP.checked_sub(since).filter(|d| !d.is_zero())
+    gap.checked_sub(since).filter(|d| !d.is_zero())
 }
 
 /// V110-F57 Keys with a trailing resync waiting for its gap to pass.
@@ -135,26 +131,28 @@ fn resync(app: &AppHandle, account: Option<String>) -> cyex_twitch::hermes::Resy
     let app = app.clone();
     Arc::new(move || {
         let key = format!("hermes:{}", account.as_deref().unwrap_or(""));
-        if resync_due(&key) {
-            read_again(&app, account.as_deref());
-            return;
-        }
-        // V110-F57 A drop inside the gap still gets its read, once the gap is over: what came
-        // meanwhile was missed by the earlier read.
-        let left = wait(&RESYNCED.lock().unwrap_or_else(|p| p.into_inner()), &key, Instant::now());
-        if let Some(left) = left
-            && TRAILING.lock().unwrap_or_else(|p| p.into_inner()).insert(key.clone())
-        {
-            let (app, account) = (app.clone(), account.clone());
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(left).await;
-                TRAILING.lock().unwrap_or_else(|p| p.into_inner()).remove(&key);
-                if resync_due(&key) {
-                    read_again(&app, account.as_deref());
-                }
-            });
-        }
+        let (app, account) = (app.clone(), account.clone());
+        resync_now_or_later(key, RESYNC_GAP, move || read_again(&app, account.as_deref()));
     })
+}
+
+/// Runs `read` now, or once `key`'s gap is over. V110-F57 A drop inside the gap still gets its read:
+/// what came meanwhile was missed by the earlier one. However many drops, one read waits.
+pub(crate) fn resync_now_or_later(key: String, gap: Duration, read: impl FnOnce() + Send + 'static) {
+    let left = {
+        let mut last = RESYNCED.lock().unwrap_or_else(|p| p.into_inner());
+        if due(&mut last, &key, gap, Instant::now()) { None } else { wait(&last, &key, gap, Instant::now()) }
+    };
+    let Some(left) = left else { return read() };
+    if TRAILING.lock().unwrap_or_else(|p| p.into_inner()).insert(key.clone()) {
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(left).await;
+            TRAILING.lock().unwrap_or_else(|p| p.into_inner()).remove(&key);
+            if due(&mut RESYNCED.lock().unwrap_or_else(|p| p.into_inner()), &key, gap, Instant::now()) {
+                read();
+            }
+        });
+    }
 }
 
 fn read_again(app: &AppHandle, account: Option<&str>) {
@@ -289,20 +287,41 @@ mod tests {
     fn resyncs_wait_out_the_gap() {
         let mut last = HashMap::new();
         let t = Instant::now();
-        assert!(due(&mut last, "a", t));
-        assert!(!due(&mut last, "a", t + Duration::from_secs(5)));
-        assert!(due(&mut last, "b", t + Duration::from_secs(5)));
-        assert!(due(&mut last, "a", t + RESYNC_GAP));
+        assert!(due(&mut last, "a", RESYNC_GAP, t));
+        assert!(!due(&mut last, "a", RESYNC_GAP, t + Duration::from_secs(5)));
+        assert!(due(&mut last, "b", RESYNC_GAP, t + Duration::from_secs(5)));
+        assert!(due(&mut last, "a", RESYNC_GAP, t + RESYNC_GAP));
     }
 
     #[test]
     fn v110_f57_a_blocked_resync_knows_how_long_to_wait() {
         let mut last = HashMap::new();
         let t = Instant::now();
-        assert_eq!(wait(&last, "a", t), None);
-        due(&mut last, "a", t);
-        assert_eq!(wait(&last, "a", t + Duration::from_secs(5)), Some(Duration::from_secs(25)));
-        assert_eq!(wait(&last, "a", t + RESYNC_GAP), None);
+        assert_eq!(wait(&last, "a", RESYNC_GAP, t), None);
+        due(&mut last, "a", RESYNC_GAP, t);
+        assert_eq!(wait(&last, "a", RESYNC_GAP, t + Duration::from_secs(5)), Some(Duration::from_secs(25)));
+        assert_eq!(wait(&last, "a", RESYNC_GAP, t + RESYNC_GAP), None);
+    }
+
+    /// V119-16 Two drops inside the gap: one read now, one after the gap, not a third.
+    #[test]
+    fn v119_16_a_drop_inside_the_gap_is_read_after_it() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let reads = Arc::new(AtomicUsize::new(0));
+        let gap = Duration::from_millis(400);
+        for _ in 0..3 {
+            let reads = reads.clone();
+            resync_now_or_later("v119-16".into(), gap, move || {
+                reads.fetch_add(1, Ordering::SeqCst);
+            });
+        }
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        let until = Instant::now() + Duration::from_secs(10);
+        while reads.load(Ordering::SeqCst) < 2 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
     }
 
     #[test]

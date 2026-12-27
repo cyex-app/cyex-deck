@@ -32,10 +32,12 @@ pub fn spawn(app: AppHandle, mut rx: UnboundedReceiver<Event>) {
 /// moves the subscriptions to a set that changed meanwhile. Changes to personal sets are not
 /// read again.
 pub(super) fn resync(app: &AppHandle) {
-    if !crate::hermes::resync_due("7tv") {
-        return;
-    }
     let app = app.clone();
+    // V119-16 A second one within the gap is read after it, not dropped.
+    crate::hermes::resync_now_or_later("7tv".into(), crate::hermes::RESYNC_GAP, move || read_again(app));
+}
+
+fn read_again(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let joined: Vec<(String, String, u64)> = {
             let state = app.state::<Emotes>();

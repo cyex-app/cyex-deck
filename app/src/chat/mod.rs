@@ -486,7 +486,7 @@ pub fn open(
     // view alone, drawn a piece per frame (historyDrip.ts), so a tab switch isn't one big parse.
     let older = split_open(&mut snapshot.messages, OPEN_TAIL);
     let early = (!older.is_empty()).then(|| view.clone());
-    let was_unread = entry.attach(Sink {
+    entry.attach(Sink {
         id,
         view,
         filters,
@@ -518,8 +518,9 @@ pub fn open(
     } else {
         shown::changed(app);
     }
-    if was_unread {
-        unread::emit(app, &key, News::default());
+    // V119-17 Each time a view shows the room, news or not: a tab that missed the last word is put right.
+    if !kind.away {
+        unread::tell(app, &key);
     }
     if refill {
         refill::start(app, key.clone());
@@ -736,10 +737,10 @@ pub fn set_away(app: &AppHandle, view: u32, away: bool) {
     let mut inner = chat.lock();
     let Some((key, _)) = inner.views.get(&view).cloned() else { return };
     let Some(entry) = inner.rooms.get_mut(&key) else { return };
-    let seen = entry.set_away(view, away);
+    entry.set_away(view, away);
     drop(inner);
-    if seen {
-        unread::emit(app, &key, News::default());
+    if !away {
+        unread::tell(app, &key);
     }
 }
 

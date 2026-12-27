@@ -634,6 +634,8 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
         None => (None, None),
     };
     drop(inner);
+    // V119-16 What they wear on cyex.tv is read again if it may be old.
+    crate::emotes::spoke(app, live.iter().filter_map(|m| m.sender_id()));
     if let Some(id) = found
         && let Some(generation) = chat.channels.generation(channel)
     {
@@ -693,8 +695,8 @@ fn room_line(app: &AppHandle, identity: &Identity, channel: &str, line: &Line<'_
     if let Some(sent) = sent {
         crate::stats::chat::sent(app, identity, channel, sent);
     }
-    if let Some(news) = lit {
-        unread::emit(app, &key, news);
+    if lit.is_some() {
+        unread::tell(app, &key);
     }
 }
 

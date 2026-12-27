@@ -32,6 +32,7 @@ mod twitch_state;
 pub mod worn;
 
 pub use card::{EmoteCard, card};
+pub use looks::spoke;
 pub use load::{Baseline, known, refresh_diff, refresh_diff_from, twitch_emote, twitch_sets};
 pub use looks::{Worn, forget as forget_looks, looks_for, wear};
 pub use own::{card_look, refresh as refresh_own_look};

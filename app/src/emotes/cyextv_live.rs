@@ -380,12 +380,14 @@ fn switched(app: &AppHandle, twitch_id: String, to: Option<String>) {
 /// The socket was down for good, or the server says everything may have changed: the global set,
 /// each open channel's and the personal sets held are read again.
 fn resync(app: &AppHandle) {
-    if !crate::hermes::resync_due("cyextv") {
-        return;
-    }
-    // V112-13 The catalog and the followed chatters' looks may have changed too.
-    super::looks::resync_cyextv(app);
     let app = app.clone();
+    // V119-16 A second one within the gap is read after it, not dropped.
+    crate::hermes::resync_now_or_later("cyextv".into(), crate::hermes::RESYNC_GAP, move || read_again(app));
+}
+
+fn read_again(app: AppHandle) {
+    // V112-13 The catalog and the followed chatters' looks may have changed too.
+    super::looks::resync_cyextv(&app);
     tauri::async_runtime::spawn(async move {
         let which = Which {
             cyextv: true,
