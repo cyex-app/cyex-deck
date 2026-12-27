@@ -9,6 +9,7 @@
   import Segmented from '../../../components/Segmented.svelte';
   import Toggle from '../../../components/Toggle.svelte';
   import type { EmoteSource } from '../../../ipc/bindings/EmoteSource';
+  import type { EmojiStyle } from '../../../ipc/bindings/EmojiStyle';
   import type { EmoteText } from '../../../ipc/bindings/EmoteText';
   import type { UnlistedEmotes } from '../../../ipc/bindings/UnlistedEmotes';
   import { settings } from '../../../lib/settings.svelte';
@@ -17,6 +18,7 @@
   import ProviderGroup from './ProviderGroup.svelte';
   import SevenTvCdnRow from './SevenTvCdnRow.svelte';
   import { PROVIDER_NAMES } from '../../emotes/emotes';
+  import { emojiUrl } from '../../emotes/emoji/emojiStyle';
   import { hidden } from '../../emotes/hidden.svelte';
 
   const c = $derived(settings.v.chat);
@@ -26,6 +28,9 @@
     { value: 'bottom', label: 'Bottom' },
     { value: 'centred', label: 'Centered' },
   ];
+  /** V119-24 Each style is shown by the same three emoji. */
+  const look = (value: EmojiStyle, label: string) => ({ value, label, pics: ['😂', '❤️', '🔥'].map((c) => emojiUrl(c, value)!) });
+  const EMOJI_STYLES = [look('twitter', 'Twitter'), look('google', 'Google'), look('microsoft', 'Microsoft')];
   const UNLISTED: { value: UnlistedEmotes; label: string }[] = [
     { value: 'hide', label: 'Hide' },
     { value: 'blur', label: 'Blur' },
@@ -77,6 +82,10 @@
     unit="%"
     onchange={(v) => settings.patch('chat', { emoteSize: v })}
   />
+</Row>
+<!-- V119-24 -->
+<Row setting="chat.emojiStyle" label="Emoji style" hint="Missing emoji use the first style." whole>
+  <Segmented label="Emoji style" options={EMOJI_STYLES} value={c.emojiStyle} onchange={(v) => settings.patch('chat', { emojiStyle: v })} />
 </Row>
 <Row setting="chat.emoteText" label="Text next to emotes" hint="Where text sits beside a taller emote.">
   <Segmented label="Text next to emotes" options={EMOTE_TEXT} value={c.emoteText} onchange={(v) => settings.patch('chat', { emoteText: v })} />

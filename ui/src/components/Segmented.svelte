@@ -3,8 +3,9 @@
   import { tooltip } from './tooltip.svelte';
 
   interface Props {
-    /** V112-23 `off`: shown but not pickable, with `tip` (e.g. "Coming soon") on hover. */
-    options: readonly { value: T; label: string; off?: boolean; tip?: string; tag?: string; cornerPreview?: 'sharp' | 'rounded' }[];
+    /** V112-23 `off`: shown but not pickable, with `tip` (e.g. "Coming soon") on hover.
+     *  V119-24 `pics`: pictures shown instead of the label, which is then the name and the tooltip. */
+    options: readonly { value: T; label: string; off?: boolean; tip?: string; tag?: string; cornerPreview?: 'sharp' | 'rounded'; pics?: readonly string[] }[];
     value: T;
     label: string;
     onchange: (value: T) => void;
@@ -42,12 +43,13 @@
       class:on={value === option.value}
       class:off={option.off}
       class:tagged={!!option.tag || !!option.cornerPreview}
+      aria-label={option.pics ? option.label : undefined}
       aria-disabled={option.off || undefined}
       onclick={() => !option.off && onchange(option.value)}
-      use:tooltip={{ label: option.tip ?? option.label, when: () => !!option.tip }}
+      use:tooltip={{ label: option.tip ?? option.label, when: () => !!option.tip || !!option.pics }}
     >
       {#if option.cornerPreview}<span class="sample" class:soft={option.cornerPreview === 'rounded'} aria-hidden="true"></span>{/if}
-      <span class="cap-text">{option.label}</span>{#if option.tag}<span class="tag cap-text">{option.tag}</span>{/if}
+      {#if option.pics}<span class="pics">{#each option.pics as src (src)}<img {src} alt="" width="16" height="16" draggable="false" />{/each}</span>{:else}<span class="cap-text">{option.label}</span>{/if}{#if option.tag}<span class="tag cap-text">{option.tag}</span>{/if}
     </button>
   {/each}
 </div>
@@ -98,6 +100,13 @@
   }
   .fill button.tagged {
     display: flex;
+  }
+  .pics {
+    display: flex;
+    gap: 4px;
+  }
+  .pics img {
+    flex: none;
   }
   .sample {
     width: 14px;
