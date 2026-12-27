@@ -139,17 +139,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .theme:hover {
+  .theme:hover:not([aria-checked='true']) {
     background: var(--row-hover);
   }
   .theme[aria-checked='true'] {
-    border-color: var(--accent-border);
+    background: var(--accent-wash);
+    border-color: var(--pick-edge);
     color: var(--text);
-  }
-  /* V106 s2-1 A ring in text color: the pick shows whatever the accent is. */
-  .theme[aria-checked='true'] .pic {
-    outline: 2px solid var(--text);
-    outline-offset: 1px;
   }
   .pic {
     position: relative;
@@ -191,17 +187,11 @@
     width: 100%;
     gap: 8px;
   }
-  /* Forced colours: the preview keeps its own colours; the pick gets a Highlight frame. */
+  /* Forced colours: the preview keeps its own colours; the pick gets a Highlight frame (--pick-edge). */
   @media (forced-colors: active) {
     .pic,
     .pic * {
       forced-color-adjust: none;
-    }
-    .theme[aria-checked='true'] {
-      border-color: Highlight;
-    }
-    .theme[aria-checked='true'] .pic {
-      outline-color: Highlight;
     }
   }
 </style>

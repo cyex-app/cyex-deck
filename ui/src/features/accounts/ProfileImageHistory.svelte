@@ -43,7 +43,8 @@
       <div class="item" class:asking={asking === item.id} class:current={item.current}>
         <button
           type="button"
-          class="thumb {kind}"
+          class="thumb cx-swatch {kind}"
+          class:on={item.current}
           disabled={disabled || item.current}
           aria-label={item.current ? 'In use' : 'Use this one'}
           use:tooltip={item.current ? 'In use' : 'Use this one'}
@@ -128,15 +129,11 @@
   }
   .item.current .thumb,
   .item.asking .thumb {
-    border-color: transparent;
-    box-shadow:
-      0 0 0 1px var(--surface),
-      0 0 0 3px var(--accent-border);
+    border-color: var(--pick-edge);
   }
+  /* Its question is open: it steps back. */
   .item.asking .thumb {
-    box-shadow:
-      0 0 0 1px var(--surface),
-      0 0 0 3px var(--accent-line);
+    opacity: 0.5;
   }
   .drop {
     position: absolute;

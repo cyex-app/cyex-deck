@@ -671,12 +671,12 @@
     text-align: left;
     cursor: pointer;
   }
-  .tier:hover:not(:disabled) {
+  .tier:hover:not(:disabled, .on) {
     border-color: var(--border-strong);
   }
   .tier.on {
-    border-color: var(--border-strong);
-    background: var(--elevated-2, var(--surface-hover));
+    border-color: var(--pick-edge);
+    background: var(--neutral-chip);
   }
   .tier:disabled {
     cursor: default;
@@ -744,7 +744,7 @@
     cursor: pointer;
   }
   .chip.on {
-    border-color: var(--border-strong);
+    border-color: var(--pick-edge);
     background: var(--accent-dim);
     color: var(--accent-text);
   }

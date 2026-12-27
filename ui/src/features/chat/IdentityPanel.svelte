@@ -253,7 +253,7 @@
         <div class="grid" role="group" aria-label="Name color" onkeydown={rove}>
           {#each NAMED as [name, hex], i (hex)}
             <button
-              class="cell swatch"
+              class="cell swatch cx-swatch"
               class:on={me.color?.toUpperCase() === hex}
               aria-pressed={me.color?.toUpperCase() === hex}
               style:--c={hex}
@@ -462,16 +462,15 @@
       border-color: var(--dim);
     }
   }
-  /* Picked: the accent wash and a 2 px accent edge, the same on badges and smileys. */
+  /* Picked: the accent wash, the same on badges and smileys. */
   .badge.on,
   .style.on {
-    background: var(--accent-dim);
-    border-color: var(--accent-border);
-    box-shadow: inset 0 0 0 1px var(--accent-border);
+    background: var(--accent-wash);
+    border-color: var(--pick-edge);
     color: var(--text);
   }
-  /* A 28 px circle in a 36 px cell. Picked: a 2 px ring in the text colour hugging it (never
-     the accent, which vanishes next to the blues); focus is the usual ring outside the cell. */
+  /* A 28 px circle in a 36 px cell. Picked: a tick (picked.css);
+     focus is the usual ring outside the cell. */
   .swatch {
     position: relative;
     background: none;
@@ -485,12 +484,6 @@
     background: var(--c);
     border: 2px solid color-mix(in srgb, var(--text) 18%, transparent);
     border-radius: 50%;
-  }
-  .swatch.on {
-    box-shadow: inset 0 0 0 2px var(--text);
-  }
-  .swatch.on::before {
-    border-color: var(--elevated);
   }
   @media (hover: hover) {
     .swatch:not(.on):hover {

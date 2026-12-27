@@ -446,8 +446,17 @@ h2 {
   }
 }
 
+/* V119-18 A picked thing is a fill, never an edge. Only where the system asks for more contrast or
+   drops the fills does it get one too. */
+:root {
+  --pick-edge: transparent;
+}
+
 /* V107-H13a More contrast asked for: stronger borders and hint text. */
 @media (prefers-contrast: more) {
+  :root {
+    --pick-edge: var(--text);
+  }
   :root,
   .theme-dark {
     --border: #43454d;
@@ -498,6 +507,9 @@ h2 {
     --border-strong: CanvasText;
     --focus-ring: Highlight;
     --accent-line: Highlight;
+  }
+  :root {
+    --pick-edge: Highlight;
   }
   input[type='color'],
   input[type='color']::-webkit-color-swatch {

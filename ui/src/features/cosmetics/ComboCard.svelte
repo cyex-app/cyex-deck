@@ -116,21 +116,19 @@
     cursor: pointer;
     scroll-snap-align: start;
     transition:
+      background var(--fast),
       border-color var(--fast),
       transform var(--fast) ease-out;
   }
-  .card:hover {
+  .card:hover:not(.on) {
     border-color: var(--border-strong);
   }
   .card.on {
-    padding: 5px 7px;
-    border: 2px solid var(--accent-line);
+    background: var(--accent-wash);
+    border-color: var(--pick-edge);
   }
   .card.naming {
     padding-block: 3px;
-  }
-  .card.naming.on {
-    padding-block: 2px;
   }
   .card:active {
     transform: scale(0.97);

@@ -35,8 +35,8 @@
     cursor: pointer;
   }
   .chip.on {
-    background: var(--bg);
-    border-color: var(--border-strong);
+    background: var(--neutral-chip);
+    border-color: var(--pick-edge);
     color: var(--text);
   }
   :global([data-corners='rounded']) .chip {

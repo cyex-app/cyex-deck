@@ -745,13 +745,13 @@
     background: var(--elevated-2);
   }
   .pick.deny.on {
-    background: color-mix(in srgb, var(--red) 14%, transparent);
-    border-color: var(--red);
+    background: color-mix(in srgb, var(--red) 18%, transparent);
+    border-color: var(--pick-edge);
     color: var(--red);
   }
   .pick.unban.on {
     background: var(--accent-dim);
-    border-color: var(--accent-border);
+    border-color: var(--pick-edge);
     color: var(--accent-text);
   }
   .go {

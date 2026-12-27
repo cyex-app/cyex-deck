@@ -55,7 +55,7 @@
   }
   .on {
     background: var(--accent-dim);
-    border-color: var(--accent-border);
+    border-color: var(--pick-edge);
     color: var(--text);
     opacity: 1;
   }

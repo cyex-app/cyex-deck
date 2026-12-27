@@ -201,14 +201,14 @@
     border-radius: var(--r-inner-3);
     color: var(--text);
     text-align: left;
-    transition: border-color var(--fast);
+    transition: background var(--fast), border-color var(--fast);
   }
-  .cell:hover:not(:disabled) {
+  .cell:hover:not(:disabled, .on) {
     border-color: var(--border-strong);
   }
   .cell.on {
-    background: var(--accent-dim);
-    border-color: var(--accent-border);
+    background: var(--accent-wash);
+    border-color: var(--pick-edge);
   }
   .cell:disabled {
     cursor: default;

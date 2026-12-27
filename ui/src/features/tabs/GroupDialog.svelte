@@ -40,7 +40,7 @@
     <div class="colors" role="radiogroup" aria-label="Color">
       {#each COLOR_ORDER as c (c)}
         <button
-          class="swatch"
+          class="swatch cx-swatch"
           class:on={c === color}
           role="radio"
           aria-checked={c === color}
@@ -79,10 +79,5 @@
     background: var(--c);
     border: 2px solid transparent;
     border-radius: 50%;
-  }
-  .swatch.on {
-    box-shadow:
-      0 0 0 2px var(--elevated),
-      0 0 0 4px var(--c);
   }
 </style>

@@ -362,10 +362,9 @@
     background: var(--row-hover);
   }
   /* V108-F60a The line picked with the keyboard: the selection tint (like a chosen whisper
-     thread) and a faint inset outline, so it reads apart from plain hover. */
+     thread), a step stronger so it reads apart from plain hover. */
   .line.picked {
-    background: var(--accent-dim);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+    background: var(--accent-wash);
   }
   .ts {
     margin-right: 6px;

@@ -1,0 +1,15 @@
+/* V119-18 A picked colour or picture (`.cx-swatch.on`): a fill would hide it and a ring is never used,
+   so it carries a tick, white with a dark edge to show on any colour. Same on Sharp and Rounded. */
+.cx-swatch {
+  position: relative;
+}
+.cx-swatch.on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 14px;
+  height: 14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5' stroke='%23000' stroke-opacity='.75' stroke-width='7'/%3E%3Cpath d='M20 6 9 17l-5-5' stroke='%23fff' stroke-width='3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
