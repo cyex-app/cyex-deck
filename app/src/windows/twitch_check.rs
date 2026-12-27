@@ -6,6 +6,8 @@
 //! login (`silent`: shown once only for a login page, a consent page that stays, or 10 s without
 //! an answer), else a private window the user sees, whose login the profile keeps once Twitch
 //! confirms the account. Only ever opened by the user in cyex cosmetics.
+//! V119-26 It loads what the sign-in window loads, by the same functions (`sign_in`): its own list of
+//! four hosts refused auth.twitch.tv, where Twitch goes after the login, and on Linux the pages' frames.
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -15,12 +17,12 @@ use cyex_auth::browser::{self, Fragment};
 use cyex_auth::oidc::{self, Mismatch};
 use cyex_core::color::Theme;
 use cyex_twitch::clients;
-use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewWindow};
+use tauri::webview::{PageLoadEvent, WebviewWindow};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WindowEvent};
-use tauri_plugin_opener::OpenerExt;
 use tokio::sync::mpsc::{self, error::TryRecvError};
 
 use super::seventv::silent::{Seen, Silent};
+use super::sign_in::window_allows;
 use super::session::{Keep, Runs, Step, clears_on_other_user, keep, runs};
 use super::twitch;
 use crate::theme;
@@ -29,7 +31,6 @@ const PREFIX: &str = "cyexcheck-";
 const SIZE: (f64, f64) = (480.0, 720.0);
 /// A shown window waits this long for the user.
 const GIVE_UP: Duration = Duration::from_secs(5 * 60);
-const HOSTS: [&str; 4] = ["id.twitch.tv", "www.twitch.tv", "twitch.tv", "passport.twitch.tv"];
 
 /// Why there's no ID token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,13 +62,6 @@ fn answer_of(u: &Url) -> Option<String> {
         && u.port() == Some(browser::PORT)
         && u.path() == "/auth";
     ours.then(|| u.fragment().unwrap_or_default().to_owned())
-}
-
-/// Twitch's pages, or the login mock's (mocks builds).
-fn allowed(u: &Url, mock: Option<&str>) -> bool {
-    u.scheme() == "about"
-        || twitch::on_mock(u, mock)
-        || (u.scheme() == "https" && u.host_str().is_some_and(|h| HOSTS.contains(&h)))
 }
 
 /// Twitch's authorize page for the check, or the login mock's (`host:port`).
@@ -141,7 +135,9 @@ pub async fn id_token(app: &AppHandle, account: &str, nonce: &str) -> Result<Str
     let (tx, mut rx) = mpsc::unbounded_channel::<Event>();
     let (nav_tx, load_tx) = (tx.clone(), tx.clone());
     let nav_mock = mock.clone();
-    let pop_app = app.clone();
+    let (nav_app, pop_app) = (app.clone(), app.clone());
+    #[cfg(not(windows))]
+    let top = super::sign_in::top_guard(mock.clone());
     let look = theme::look(app);
     let builder = match &profile {
         // Same flags as the Twitch window (none), so both can share its folder at once.
@@ -169,23 +165,20 @@ pub async fn id_token(app: &AppHandle, account: &str, nonce: &str) -> Result<Str
                 let _ = nav_tx.send(Event::Answer(fragment));
                 return false;
             }
-            let ok = allowed(u, nav_mock.as_deref());
-            if ok {
-                let _ = nav_tx.send(Event::Went(u.clone()));
+            if !window_allows(u, nav_mock.as_deref()) {
+                return super::sign_in::may_leave(&nav_app, u, nav_mock.as_deref());
             }
-            ok
+            let _ = nav_tx.send(Event::Went(u.clone()));
+            true
         })
-        .on_page_load(move |_, p| {
+        .on_page_load(move |_w, p| {
+            #[cfg(not(windows))]
+            top.seen(&_w, &p);
             if p.event() == PageLoadEvent::Finished {
                 let _ = load_tx.send(Event::Loaded(p.url().clone()));
             }
         })
-        .on_new_window(move |u, _| {
-            if u.scheme() == "https" {
-                let _ = pop_app.opener().open_url(u.as_str(), None::<&str>);
-            }
-            NewWindowResponse::Deny
-        })
+        .on_new_window(move |u, features| twitch::popup(&pop_app, u, features))
         .build()
         .map_err(|e| {
             eprintln!("cyex: Twitch check window: {e}");
@@ -316,15 +309,23 @@ mod tests {
     }
 
     #[test]
+    fn v119_26_every_twitch_page_loads_like_in_the_sign_in_window() {
+        // auth.twitch.tv comes after the login; it was refused, and Twitch's button spun for good.
+        for page in ["https://auth.twitch.tv/authorize?x", "https://m.twitch.tv/login", "https://passport.twitch.tv/x"] {
+            assert!(window_allows(&u(page), None), "{page}");
+        }
+    }
+
+    #[test]
     fn only_twitch_loads() {
-        assert!(allowed(&u("https://id.twitch.tv/oauth2/authorize?x"), None));
-        assert!(allowed(&u("https://www.twitch.tv/login"), None));
-        assert!(allowed(&u("about:blank"), None));
-        assert!(!allowed(&u("http://id.twitch.tv/oauth2/authorize"), None));
-        assert!(!allowed(&u("https://api.cyex.app/"), None));
-        assert!(!allowed(&u("https://id.twitch.tv.evil.example/"), None));
-        assert!(!allowed(&u("http://127.0.0.1:5310/login"), None));
-        assert!(allowed(&u("http://127.0.0.1:5310/login"), Some("127.0.0.1:5310")));
+        assert!(window_allows(&u("https://id.twitch.tv/oauth2/authorize?x"), None));
+        assert!(window_allows(&u("https://www.twitch.tv/login"), None));
+        assert!(window_allows(&u("about:blank"), None));
+        assert!(!window_allows(&u("http://id.twitch.tv/oauth2/authorize"), None));
+        assert!(!window_allows(&u("https://api.cyex.app/"), None));
+        assert!(!window_allows(&u("https://id.twitch.tv.evil.example/"), None));
+        assert!(!window_allows(&u("http://127.0.0.1:5310/login"), None));
+        assert!(window_allows(&u("http://127.0.0.1:5310/login"), Some("127.0.0.1:5310")));
     }
 
     #[test]

@@ -722,7 +722,7 @@ fn host_is(url: &Url, domain: &str) -> bool {
             .is_some_and(|h| h == domain || h.ends_with(&format!(".{domain}")))
 }
 
-fn is_twitch(url: &Url) -> bool {
+pub(super) fn is_twitch(url: &Url) -> bool {
     host_is(url, "twitch.tv")
 }
 

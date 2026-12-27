@@ -41,8 +41,13 @@ fn is_login(url: &Url, mock: Option<&str>) -> bool {
     }
 }
 
+/// V119-26 id.twitch.tv sends a signed-in user on to auth.twitch.tv/authorize.
 fn is_authorize(url: &Url, mock: Option<&str>) -> bool {
-    (url.host_str() == Some("id.twitch.tv") || on_mock(url, mock)) && url.path().starts_with("/oauth2/authorize")
+    match url.host_str() {
+        Some("auth.twitch.tv") => url.path().starts_with("/authorize"),
+        Some("id.twitch.tv") => url.path().starts_with("/oauth2/authorize"),
+        _ => on_mock(url, mock) && url.path().starts_with("/oauth2/authorize"),
+    }
 }
 
 impl Silent {
@@ -60,7 +65,8 @@ impl Silent {
         match e {
             Seen::CalledBack => self.called_back = true,
             Seen::Went(u) if is_login(u, mock) => return self.show(),
-            Seen::Went(u) if !is_authorize(u, mock) => self.consent_at = None,
+            // V119-26 Also from one authorize page to the next: each gets its own grace.
+            Seen::Went(_) => self.consent_at = None,
             Seen::Loaded(u) if is_authorize(u, mock) => {
                 self.consent_at.get_or_insert(t);
             }
@@ -124,6 +130,19 @@ mod tests {
         assert!(!q.seen(Seen::Went(&u("https://7tv.app/login/callback?code=x")), MS(1_500)));
         assert!(!q.seen(Seen::CalledBack, MS(1_500)));
         assert!(!q.tick(MS(4_000)));
+    }
+
+    #[test]
+    fn v119_26_the_step_through_auth_twitch_tv_stays_hidden_unless_it_asks() {
+        const NEXT: &str = "https://auth.twitch.tv/authorize?client_id=a";
+        let mut s = Silent::default();
+        assert!(!s.seen(Seen::Loaded(&u(AUTH)), MS(500)));
+        assert!(!s.seen(Seen::Went(&u(NEXT)), MS(1_000)));
+        assert!(!s.seen(Seen::Loaded(&u(NEXT)), MS(1_800)));
+        assert!(!s.tick(MS(2_600)), "the first page's grace is over, this one's isn't");
+        assert!(s.tick(MS(3_800)), "it stays: a consent page");
+        assert!(!is_authorize(&u("https://auth.twitch.tv/other"), None));
+        assert!(!is_authorize(&u("https://auth.twitch.tv.evil.example/authorize"), None));
     }
 
     #[test]

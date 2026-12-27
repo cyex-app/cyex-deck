@@ -31,14 +31,7 @@ use super::twitch;
 use crate::theme::{self, ThemeLook};
 
 const PREFIX: &str = "seventv-";
-const HOSTS: [&str; 6] = [
-    "api.7tv.app",
-    "7tv.app",
-    "id.twitch.tv",
-    "www.twitch.tv",
-    "twitch.tv",
-    "passport.twitch.tv",
-];
+const HOSTS: [&str; 2] = ["api.7tv.app", "7tv.app"];
 /// How long we look for the session after 7TV's callback.
 const POLL_FOR: Duration = Duration::from_secs(15);
 const POLL_EVERY: Duration = Duration::from_millis(250);
@@ -126,10 +119,12 @@ fn on_mock(url: &Url, mock: Option<&str>) -> bool {
         && url.port().is_some_and(|p| format!("127.0.0.1:{p}") == mock)
 }
 
-/// Whether the window may show `url`.
+/// Whether the window may show `url`: 7TV's pages and every Twitch page. V119-26 Twitch sends a
+/// login on through auth.twitch.tv, which a list of its hosts here refused.
 fn allowed(url: &Url, mock: Option<&str>) -> bool {
     url.scheme() == "about"
         || on_mock(url, mock)
+        || twitch::is_twitch(url)
         || (url.scheme() == "https" && url.host_str().is_some_and(|h| HOSTS.contains(&h)))
 }
 
@@ -614,6 +609,8 @@ mod tests {
             &u("https://id.twitch.tv/oauth2/authorize?client_id=a"),
             None
         ));
+        assert!(allowed(&u("https://auth.twitch.tv/authorize?client_id=a"), None), "V119-26");
+        assert!(!allowed(&u("https://auth.twitch.tv.evil.example/authorize"), None));
         assert!(allowed(&u("about:blank"), None));
         assert!(!allowed(&u("http://7tv.app/login/callback"), None));
         assert!(!allowed(&u("https://evil.example/"), None));
