@@ -25,6 +25,8 @@ export interface TabCtx {
   hideChat: ShowRow | null;
   hideStream: ShowRow | null;
   layout: LayoutPart | null;
+  /** V119-13 Hide bars / Show bars: every stream and chat bar of the tab. */
+  bars: (Act & { folded: boolean }) | null;
   look: MenuEntry | null;
   mineFirst: MenuEntry | null;
   /** V115-ST16 The channel's page in Stats, while stats are on. */
@@ -89,6 +91,7 @@ export const TAB_DEF: MenuDef<TabCtx> = {
     row('hideStream', 'Hide stream', 'tv', (c) => (c.hideStream ? { label: c.hideStream.label, icon: 'tv', run: c.hideStream.run } : null), { renamable: false }),
     row('panels', 'Move panels', 'layout', (c) => (c.layout ? { label: 'Move panels', icon: 'layout', checked: c.layout.panels.on, run: c.layout.panels.run } : null)),
     row('reset', 'Reset layout', 'undo', (c) => (c.layout?.reset ? { label: 'Reset layout', icon: 'undo', run: c.layout.reset } : null), { when: 'after moving panels' }),
+    row('bars', 'Hide bars', 'arrowUpToBar', (c) => (c.bars ? { label: c.bars.folded ? 'Show bars' : 'Hide bars', icon: c.bars.folded ? 'arrowDownToBar' : 'arrowUpToBar', run: c.bars.run } : null), { renamable: false }),
     row('look', 'Chat look', 'chat', (c) => c.look),
     row('mineFirst', 'Star in the miner', 'pickaxe', (c) => c.mineFirst, { when: 'miner accounts' }),
     row('stats', 'See stats', 'chartBar', (c) => (c.stats ? { label: 'See stats', icon: 'chartBar', run: c.stats.run } : null), { when: 'stats are on' }),
@@ -130,6 +133,7 @@ export const TAB_DEF: MenuDef<TabCtx> = {
     // V119-15 No Chat look here (still an entry of Settings › Menus). In multi-view only Move panels is
     // left, which then stands in View's place by itself.
     group('view', 'View', [item('hideChat'), item('hideStream'), item('panels'), item('reset')], 'layout'),
+    item('bars'),
     item('group'),
     item('pin'),
     item('colour'),
@@ -154,6 +158,7 @@ export function tabSample(who: Who): TabCtx {
     hideChat: { label: 'Hide chat', run: noop },
     hideStream: { label: 'Hide stream', run: noop },
     layout: sampleLayout(),
+    bars: { folded: false, run: noop },
     look: { label: 'Chat look', icon: 'chat', items: [{ label: 'Text size', run: noop }] },
     mineFirst: a ? { label: 'Star in the miner', icon: 'pickaxe', checked: false, run: noop } : null,
     stats: act,

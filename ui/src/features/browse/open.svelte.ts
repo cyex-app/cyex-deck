@@ -127,7 +127,7 @@ class Picked {
     const n = this.count;
     if (n < 2) return null;
     if (this.choice && offered(n).includes(this.choice)) return this.choice;
-    return (this.target && keptLayout(this.target.columns)) ?? defaultLayout(n);
+    return (this.target && keptLayout(this.target.columns, this.target.tree)) ?? defaultLayout(n);
   }
 
   setTarget(tab: string | null): void {

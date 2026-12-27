@@ -7,6 +7,7 @@ mod import;
 mod ops;
 mod order;
 mod resolve;
+mod tree;
 
 pub use closed::Closed;
 pub use import::{ImportColumn, ImportTab};
@@ -80,6 +81,15 @@ pub struct Tab {
     pub group: Option<String>,
     /// U3 Left to right, each a stack of tiles.
     pub columns: Vec<Column>,
+    /// V119-14 Where the tiles are when columns can't say it, e.g. one wide on top and three side
+    /// by side below: a tree of tile ids. `None`: as in `columns`, which always has the tiles.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
+    pub tree: Option<PanelNode>,
+    /// V119-13 The bars above the tab's streams and chats are folded away, all of them.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub bars_folded: bool,
     /// V108-N19 This tab's chats look different from Settings.
     pub look: TabLook,
     /// V114-31 Pinned tabs stay at the front of their group (or the bar), in pin order.
@@ -430,6 +440,7 @@ impl Schema for Tabs {
             for column in &mut t.columns {
                 normalize(column.tiles.iter_mut().map(|x| &mut x.size));
             }
+            tree::settle(t);
             !t.columns.is_empty()
         });
 

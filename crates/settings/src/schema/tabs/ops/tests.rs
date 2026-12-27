@@ -368,13 +368,134 @@ fn tiles_move_beside_or_swap_with_others() {
 
     mv(&mut t, "c", "a", Zone::Top);
     assert_eq!(layout(&t.tabs[0]), [["c", "a", "b"]]);
-    mv(&mut t, "b", "c", Zone::Left);
+    // V119-14 A full-height column is a side of the tab, not of one tile.
+    let side = |t: &mut Tabs, from: &str, zone: Zone| {
+        let op = TabOp::MoveToSide { tile: tile_of(t, from), tab: "a".into(), zone };
+        apply(t, op);
+    };
+    side(&mut t, "b", Zone::Left);
     assert_eq!(layout(&t.tabs[0]), [vec!["b"], vec!["c", "a"]]);
-    mv(&mut t, "b", "a", Zone::Right);
+    side(&mut t, "b", Zone::Right);
     assert_eq!(layout(&t.tabs[0]), [vec!["c", "a"], vec!["b"]]);
     mv(&mut t, "b", "c", Zone::Center);
     assert_eq!(layout(&t.tabs[0]), [vec!["b", "a"], vec!["c"]]);
     assert_eq!(t.active.as_deref(), Some("a"));
+}
+
+/// The tab's tree by channel: `[a / (b | c)]` is a on top, b and c side by side below, with shares.
+fn drawn(t: &Tabs, tab: usize) -> String {
+    fn go(n: &PanelNode, name: &dyn Fn(&str) -> String) -> String {
+        match n {
+            PanelNode::Panel { panel } => name(panel),
+            PanelNode::Split { dir, parts, sizes } => {
+                let by = if *dir == crate::schema::SplitDir::Row { " | " } else { " / " };
+                let parts: Vec<String> =
+                    parts.iter().zip(sizes).map(|(p, s)| format!("{}{:.0}", go(p, name), s * 100.0)).collect();
+                format!("({})", parts.join(by))
+            }
+        }
+    }
+    let name = |id: &str| t.tabs[tab].tiles().find(|x| x.id == id).unwrap().channel.login.clone();
+    t.tabs[tab].tree.as_ref().map_or_else(|| "columns".into(), |n| go(n, &name))
+}
+
+/// V119-14 The owner's drawing: the large one keeps the whole width, and what is dropped beside a
+/// tile below it shares that row instead of becoming a column of full height.
+#[test]
+fn v119_14_tiles_below_a_large_one_stand_side_by_side() {
+    let mut t = tabs(&["a"]);
+    for c in ["b", "c", "d"] {
+        add(&mut t, c, Some("a"));
+    }
+    let id = |t: &Tabs, login: &str| t.tiles().find(|x| x.channel.login == login).unwrap().id.clone();
+    let mv = |t: &mut Tabs, from: &str, to: &str, zone: Zone| {
+        let op = TabOp::MoveTile { tile: id(t, from), target: id(t, to), zone };
+        apply(t, op);
+    };
+    let side = |t: &mut Tabs, tile: &str, zone: Zone| {
+        let op = TabOp::MoveToSide { tile: id(t, tile), tab: "a".into(), zone };
+        apply(t, op);
+    };
+    side(&mut t, "a", Zone::Top);
+    assert_eq!(drawn(&t, 0), "(a50 / (b33 | c33 | d33)50)");
+    // The way there by hand, from one column.
+    for (x, y) in [("b", "a"), ("c", "b"), ("d", "c")] {
+        mv(&mut t, x, y, Zone::Bottom);
+    }
+    assert_eq!((drawn(&t, 0).as_str(), layout(&t.tabs[0])), ("columns", vec![vec!["a", "b", "c", "d"]]));
+    mv(&mut t, "c", "b", Zone::Right);
+    assert_eq!(drawn(&t, 0), "(a33 / (b50 | c50)33 / d33)");
+    mv(&mut t, "d", "c", Zone::Right);
+    assert_eq!(drawn(&t, 0), "(a50 / (b33 | c33 | d33)50)");
+
+    // Dividers, a swap, the disk.
+    let mut tree = t.tabs[0].tree.clone().unwrap();
+    if let PanelNode::Split { sizes, .. } = &mut tree {
+        *sizes = vec![0.6, 0.4];
+    }
+    apply(&mut t, TabOp::ResizeTree { tab: "a".into(), tree: tree.clone() });
+    mv(&mut t, "a", "c", Zone::Center);
+    assert_eq!(drawn(&t, 0), "(c60 / (b33 | a33 | d33)40)");
+    let back: Tabs = serde_json::from_value(serde_json::to_value(&t).unwrap()).unwrap();
+    assert_eq!(drawn(&back, 0), drawn(&t, 0));
+
+    // Another channel joins the row below; closing and sending away close the gap.
+    add(&mut t, "e", Some("a"));
+    assert_eq!(drawn(&t, 0), "(c60 / (b25 | a25 | d25 | e25)40)");
+    apply(&mut t, TabOp::ResizeTree { tab: "a".into(), tree });
+    assert_eq!(drawn(&t, 0), "(c60 / (b25 | a25 | d25 | e25)40)", "made for other tiles: ignored");
+    let gone = id(&t, "b");
+    apply(&mut t, TabOp::CloseTile { tile: gone });
+    let away = id(&t, "e");
+    apply(&mut t, TabOp::Detach { tile: away, before: None });
+    assert_eq!(drawn(&t, 0), "(c60 / (a50 | d50)40)");
+    // Back from the other tab, on a side of a tile here.
+    mv(&mut t, "e", "a", Zone::Left);
+    assert_eq!((drawn(&t, 0).as_str(), t.tabs.len()), ("(c60 / (e33 | a33 | d33)40)", 1));
+    let (d, a) = (id(&t, "d"), id(&t, "a"));
+    apply(&mut t, TabOp::CloseTile { tile: d });
+    apply(&mut t, TabOp::CloseTile { tile: a });
+    assert_eq!((drawn(&t, 0).as_str(), layout(&t.tabs[0])), ("columns", vec![vec!["c", "e"]]));
+    assert_eq!(t.tabs[0].columns[0].tiles[0].size, 1.2);
+}
+
+/// V119-13 Kept with the tab, and only written when folded.
+#[test]
+fn v119_13_the_bars_of_a_tab_fold_together() {
+    let mut t = tabs(&["a", "b"]);
+    apply(&mut t, TabOp::FoldBars { tab: "a".into(), folded: true });
+    add(&mut t, "c", Some("a"));
+    let raw = serde_json::to_value(&t).unwrap();
+    assert_eq!((raw["tabs"][0]["barsFolded"].as_bool(), raw["tabs"][1].get("barsFolded")), (Some(true), None));
+    let mut back: Tabs = serde_json::from_value(raw).unwrap();
+    assert!(back.tabs[0].bars_folded);
+    apply(&mut back, TabOp::FoldBars { tab: "a".into(), folded: false });
+    assert!(!back.tabs[0].bars_folded);
+}
+
+/// V119-14 A ready-made layout and Reset layout end a free one, and a damaged one is repaired.
+#[test]
+fn v119_14_a_free_layout_ends_and_heals() {
+    let mut t = tabs(&["a"]);
+    for c in ["b", "c"] {
+        add(&mut t, c, Some("a"));
+    }
+    let ids: Vec<String> = t.tabs[0].tiles().map(|x| x.id.clone()).collect();
+    let free = |t: &mut Tabs| apply(t, TabOp::MoveToSide { tile: ids[0].clone(), tab: "a".into(), zone: Zone::Top });
+    free(&mut t);
+    assert_eq!(drawn(&t, 0), "(a50 / (b50 | c50)50)");
+    apply(&mut t, TabOp::ResetLayout { tab: "a".into() });
+    assert_eq!((drawn(&t, 0).as_str(), layout(&t.tabs[0])), ("columns", vec![vec!["a"], vec!["b"], vec!["c"]]));
+    free(&mut t);
+    let columns = vec![ArrangedColumn { size: 1.0, tiles: ids.clone() }];
+    apply(&mut t, TabOp::Arrange { tab: "a".into(), columns });
+    assert_eq!((drawn(&t, 0).as_str(), layout(&t.tabs[0])), ("columns", vec![vec!["a", "b", "c"]]));
+    free(&mut t);
+    let mut raw = serde_json::to_value(&t).unwrap();
+    raw["tabs"][0]["tree"] = serde_json::json!({"dir": "column", "sizes": [1, 1], "parts": [{"panel": ids[1]}, {"dir": "row", "sizes": [0, 1], "parts": [{"panel": "gone"}, {"panel": ids[1]}]}]});
+    let mut hurt: Tabs = serde_json::from_value(raw).unwrap();
+    hurt.sanitize();
+    assert_eq!(hurt.tabs[0].tiles().count(), 3, "every tile is still there");
 }
 
 #[test]

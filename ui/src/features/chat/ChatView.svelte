@@ -592,7 +592,7 @@
 >
   <!-- The header drags a tile in a tiled tab (U3); its buttons stay clickable. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <header onpointerdown={onheaderdown}>
+  <header data-tile-head onpointerdown={onheaderdown}>
     <button class="channel" onclick={openChannelCard} onpointerenter={() => {
         hoverAt = Date.now();
         loadLastStream(login);

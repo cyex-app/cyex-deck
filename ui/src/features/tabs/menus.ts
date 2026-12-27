@@ -68,6 +68,7 @@ export function tabCtx(tab: Tab, targets: Tab[]): TabCtx {
     hideStream: show?.hideStream ?? null,
     // A popped-out tab's panels move in its own window, from the chat's menu.
     layout: one && !popped ? tabLayoutPart(tab, list.length) : null,
+    bars: one ? { folded: !!tab.barsFolded, run: () => void tabs.apply({ op: 'foldBars', tab: tab.id, folded: !tab.barsFolded }) } : null,
     look: one && !feed ? lookEntry(tab) : null,
     mineFirst: one && !feed ? mineFirstEntry(list.map((t) => t.channel)) : null,
     stats: one && !feed && first && settings.v.stats?.enabled ? { run: () => statsPlace.openChannel(first.channel.id, first.channel.name) } : null,

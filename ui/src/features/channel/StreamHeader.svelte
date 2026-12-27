@@ -75,7 +75,7 @@
 
 <!-- The header drags a tile in a tiled tab (U3); its buttons stay clickable. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<header bind:this={bar} onpointerdown={onheaderdown}>
+<header data-tile-head bind:this={bar} onpointerdown={onheaderdown}>
   <StoryRing
     channelId={tile.channel.id}
     account={tile.account}

@@ -108,6 +108,7 @@ test('the other menus keep their size', () => {
     'See stats',
     'Never share on Discord',
     'View',
+    'Hide bars',
     'Group',
     'Pin tab',
     'Color',

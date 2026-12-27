@@ -63,5 +63,7 @@ export function chatSide(tile: Tile): ChatPosition {
 /** Some chat in the tab was dragged away from Settings' side, a mod view's divider moved
  * (V102-26), or panels were arranged by hand (V103-05). */
 export function dragged(tab: Tab): boolean {
+  // V119-14 Or the tiles were put where columns can't say it.
+  if (tab.tree) return true;
   return tiles(tab).some((t) => (t.chatSide ?? null) !== null || (t.modviewShare ?? null) !== null || (t.layout ?? null) !== null);
 }
