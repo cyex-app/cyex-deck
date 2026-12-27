@@ -77,9 +77,19 @@ pub enum Fragment {
     Error { error: String, state: String },
 }
 
-/// Reads `#access_token=…&id_token=…&state=…` (the leading `#` is optional).
+impl Fragment {
+    /// The `state` it came back with.
+    pub fn state(&self) -> &str {
+        match self {
+            Self::Token { state, .. } | Self::IdToken { state, .. } | Self::Error { state, .. } => state,
+        }
+    }
+}
+
+/// Reads `#access_token=…&id_token=…&state=…` (the leading `#` is optional). V119-26 Twitch sends a
+/// refusal in the query (`?error=access_denied&state=…`), read the same way.
 pub fn parse_fragment(raw: &str) -> Option<Fragment> {
-    let raw = raw.trim().trim_start_matches('#');
+    let raw = raw.trim().trim_start_matches(['#', '?']);
     let mut access = None;
     let mut id_token = None;
     let mut state = None;
@@ -141,6 +151,38 @@ impl Listener {
     /// arrives; the listener is consumed, so the port closes then. Blocking: run it off the
     /// async runtime. `cancelled` is asked about 10 times a second.
     pub fn wait(self, state: &str, timeout: Duration, cancelled: impl Fn() -> bool) -> Result<Granted, AuthError> {
+        self.wait_for(state, timeout, cancelled, PAGE, |f| match f {
+            Fragment::Token { access, id_token, .. } => Some((Ok(Granted { access, id_token }), "ok")),
+            Fragment::Error { error, .. } => Some((
+                Err(if error == "access_denied" { AuthError::Denied } else { AuthError::Twitch(error) }),
+                "denied",
+            )),
+            Fragment::IdToken { .. } => None,
+        })?
+    }
+
+    /// V119-26 The same for a check that only wants Twitch's ID token (`id_token_url`): the first
+    /// answer with `state` goes to `judge`, which gives the result and the line the page shows.
+    pub fn wait_id_token<T>(
+        self,
+        state: &str,
+        timeout: Duration,
+        cancelled: impl Fn() -> bool,
+        judge: impl Fn(Fragment) -> (T, &'static str),
+    ) -> Result<T, AuthError> {
+        let page = PAGE.replace("Signing in…", "One moment…");
+        self.wait_for(state, timeout, cancelled, &page, |f| Some(judge(f)))
+    }
+
+    /// `take`: what an answer with `state` means and the page's reply; `None` keeps waiting.
+    fn wait_for<T>(
+        self,
+        state: &str,
+        timeout: Duration,
+        cancelled: impl Fn() -> bool,
+        page: &str,
+        take: impl Fn(Fragment) -> Option<(T, &'static str)>,
+    ) -> Result<T, AuthError> {
         let deadline = Instant::now() + timeout;
         loop {
             if cancelled() {
@@ -154,8 +196,8 @@ impl Listener {
                     if !peer.ip().is_loopback() {
                         continue;
                     }
-                    if let Some(done) = self.serve(stream, state) {
-                        return done;
+                    if let Some(done) = serve(stream, state, page, &take) {
+                        return Ok(done);
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -165,54 +207,46 @@ impl Listener {
             }
         }
     }
+}
 
-    /// One request. `Some` ends the sign-in.
-    fn serve(&self, mut stream: TcpStream, state: &str) -> Option<Result<Granted, AuthError>> {
-        let _ = stream.set_nonblocking(false);
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-        let Some(req) = read_request(&stream) else {
-            respond(&mut stream, "400 Bad Request", "text/plain", "Bad request.");
-            return None;
-        };
-        if !host_ok(req.host.as_deref()) {
-            respond(&mut stream, "421 Misdirected Request", "text/plain", "Wrong host.");
-            return None;
+/// One request. `Some` ends the sign-in.
+fn serve<T>(mut stream: TcpStream, state: &str, page: &str, take: &impl Fn(Fragment) -> Option<(T, &'static str)>) -> Option<T> {
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let Some(req) = read_request(&stream) else {
+        respond(&mut stream, "400 Bad Request", "text/plain", "Bad request.");
+        return None;
+    };
+    if !host_ok(req.host.as_deref()) {
+        respond(&mut stream, "421 Misdirected Request", "text/plain", "Wrong host.");
+        return None;
+    }
+    match (req.method.as_str(), req.path.as_str()) {
+        ("GET", "/auth") => {
+            respond(&mut stream, "200 OK", "text/html; charset=utf-8", page);
+            None
         }
-        match (req.method.as_str(), req.path.as_str()) {
-            ("GET", "/auth") => {
-                respond(&mut stream, "200 OK", "text/html; charset=utf-8", PAGE);
-                None
+        ("POST", "/token") => {
+            // Another site's page can post here too; only ours is same-origin.
+            if req.origin.as_deref().is_some_and(|o| !origin_ok(o)) {
+                respond(&mut stream, "403 Forbidden", "text/plain", "Wrong origin.");
+                return None;
             }
-            ("POST", "/token") => {
-                // Another site's page can post here too; only ours is same-origin.
-                if req.origin.as_deref().is_some_and(|o| !origin_ok(o)) {
-                    respond(&mut stream, "403 Forbidden", "text/plain", "Wrong origin.");
-                    return None;
+            match parse_fragment(&req.body).filter(|f| f.state() == state).and_then(take) {
+                Some((done, reply)) => {
+                    respond(&mut stream, "200 OK", "text/plain; charset=utf-8", reply);
+                    Some(done)
                 }
-                match parse_fragment(&req.body) {
-                    Some(Fragment::Token { access, state: s, id_token }) if s == state => {
-                        respond(&mut stream, "200 OK", "text/plain", "ok");
-                        Some(Ok(Granted { access, id_token }))
-                    }
-                    Some(Fragment::Error { error, state: s }) if s == state => {
-                        respond(&mut stream, "200 OK", "text/plain", "denied");
-                        Some(Err(if error == "access_denied" {
-                            AuthError::Denied
-                        } else {
-                            AuthError::Twitch(error)
-                        }))
-                    }
-                    // An old tab or a forged post: refused, the sign-in keeps waiting.
-                    _ => {
-                        respond(&mut stream, "400 Bad Request", "text/plain", "stale");
-                        None
-                    }
+                // An old tab or a forged post: refused, the sign-in keeps waiting.
+                None => {
+                    respond(&mut stream, "400 Bad Request", "text/plain", "stale");
+                    None
                 }
             }
-            _ => {
-                respond(&mut stream, "404 Not Found", "text/plain", "Not found.");
-                None
-            }
+        }
+        _ => {
+            respond(&mut stream, "404 Not Found", "text/plain", "Not found.");
+            None
         }
     }
 }
@@ -296,7 +330,7 @@ pub(crate) fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &s
 }
 
 /// Posts the fragment back, clears it from the address bar, says how it went.
-const PAGE: &str = r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>cyex deck</title><style>:root{color-scheme:dark light}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;background:#141414;color:#e8e8e8}@media(prefers-color-scheme:light){body{background:#f5f5f4;color:#1b1b1b}}p{margin:0}</style></head><body><p id="m">Signing in…</p><script>(async()=>{const m=document.getElementById('m');const h=location.hash;history.replaceState(null,'',location.pathname);try{const r=await fetch('/token',{method:'POST',headers:{'Content-Type':'text/plain'},body:h});const t=await r.text();m.textContent=t==='ok'?'Signed in. You can close this tab.':t==='denied'?'Sign-in cancelled. You can close this tab.':'This sign-in is old. Start again in cyex deck.'}catch(e){m.textContent='cyex deck isn’t waiting for this. Start again there.'}})()</script></body></html>"#;
+const PAGE: &str = r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>cyex deck</title><style>:root{color-scheme:dark light}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;background:#141414;color:#e8e8e8}@media(prefers-color-scheme:light){body{background:#f5f5f4;color:#1b1b1b}}p{margin:0}</style></head><body><p id="m">Signing in…</p><script>(async()=>{const m=document.getElementById('m');const h=location.hash||location.search;history.replaceState(null,'',location.pathname);try{const r=await fetch('/token',{method:'POST',headers:{'Content-Type':'text/plain'},body:h});const t=await r.text();m.textContent=t==='ok'?'Signed in. You can close this tab.':t==='denied'?'Sign-in cancelled. You can close this tab.':r.ok?t:'This sign-in is old. Start again in cyex deck.'}catch(e){m.textContent='cyex deck isn’t waiting for this. Start again there.'}})()</script></body></html>"#;
 
 /// Percent-encodes a query value (unreserved characters stay), as `authorize_url` does.
 pub fn encode_component(s: &str) -> String {
@@ -398,6 +432,11 @@ mod tests {
             parse_fragment("error=access_denied&error_description=The+user+denied&state=xyz"),
             Some(Fragment::Error { error: "access_denied".into(), state: "xyz".into() })
         );
+        assert_eq!(
+            parse_fragment("?error=access_denied&error_description=The+user+denied+you+access&state=xyz"),
+            Some(Fragment::Error { error: "access_denied".into(), state: "xyz".into() }),
+            "V119-26 in the query"
+        );
         assert_eq!(parse_fragment("#access_token=abc"), None, "no state");
         assert_eq!(parse_fragment("#state=x"), None, "no token");
         assert_eq!(parse_fragment("#access_token=a%22b&state=x"), None, "odd token");
@@ -451,6 +490,32 @@ mod tests {
         let (port, done) = start("s", Duration::from_secs(10));
         post(port, "#error=access_denied&state=s", &format!("http://127.0.0.1:{port}"));
         assert!(matches!(done.join().unwrap(), Err(AuthError::Denied)));
+    }
+
+    #[test]
+    fn v119_26_an_id_token_check_takes_only_its_own_state_then_closes() {
+        let l = Listener::bind_on(0).unwrap();
+        let port = l.port();
+        let done = std::thread::spawn(move || {
+            l.wait_id_token("good", Duration::from_secs(10), || false, |f| match f {
+                Fragment::IdToken { id_token, .. } => (id_token, "Confirmed."),
+                _ => (String::new(), "No."),
+            })
+        });
+        let page = send(port, &format!("GET /auth HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n"));
+        assert!(page.contains("One moment…") && !page.contains("Signing in…"));
+        let me = format!("http://localhost:{port}");
+        assert!(post(port, "#id_token=a.b.c&state=bad", &me).contains("stale"), "state");
+        assert!(post(port, "#id_token=a.b.c&state=good", "https://evil.example").starts_with("HTTP/1.1 403"));
+        assert!(post(port, "#id_token=a.b.c&state=good", &me).ends_with("Confirmed."));
+        assert_eq!(done.join().unwrap().unwrap(), "a.b.c");
+        assert!(TcpStream::connect(("127.0.0.1", port)).is_err(), "closed once taken");
+        // A sign-in that wants a token never ends on an ID token alone.
+        let (port, done) = start("s", Duration::from_secs(10));
+        let me = format!("http://localhost:{port}");
+        assert!(post(port, "#id_token=a.b.c&state=s", &me).contains("stale"));
+        assert!(post(port, "#access_token=abc&state=s", &me).ends_with("ok"));
+        assert_eq!(done.join().unwrap().unwrap(), "abc");
     }
 
     #[test]

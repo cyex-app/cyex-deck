@@ -14,7 +14,7 @@
   import Toggle from '../../components/Toggle.svelte';
   import { tooltip } from '../../components/tooltip.svelte';
   import type { AccountView } from '../../ipc/bindings/AccountView';
-  import { cyexIpc, type CyexMe, type CyexPics, type CyexView } from '../../ipc/cyex';
+  import { cyexIpc, type CyexCheckStage, type CyexMe, type CyexPics, type CyexView } from '../../ipc/cyex';
   import { systemIpc } from '../../ipc/system';
   import { density } from '../../lib/density.svelte';
   import { errorText } from '../../lib/errors';
@@ -22,7 +22,7 @@
   import { toast } from '../../lib/toast.svelte';
   import ItemGrid from '../cosmetics/ItemGrid.svelte';
   import Reason from './Reason.svelte';
-  import { checkNeed } from './cyexSignIn';
+  import { busyText, checkNeed, USE_BROWSER, waiting } from './cyexSignIn';
   import {
     filterRows,
     gridHeight,
@@ -105,10 +105,48 @@
   // V117-25 No cyex session yet: trying again opens Twitch's check once more.
   const need = $derived(view ? checkNeed(view) : null);
 
-  async function load() {
+  // V119-26 Twitch's check waits for the user, in its window or in the browser.
+  let stage = $state<CyexCheckStage | null>(null);
+  /** On its way from the window to the browser. */
+  let switching = $state(false);
+  const wait = $derived(waiting(stage));
+
+  $effect(() => {
+    const id = account.userId;
+    let gone = false;
+    let told = false;
+    stage = null;
+    switching = false;
+    const off = cyexIpc.onCheckStage((who, s) => {
+      if (gone || who !== id) return;
+      told = true;
+      if (s !== 'window') switching = false;
+      stage = s;
+    });
+    // A check that waited before this opened.
+    void off.then(() => cyexIpc.checkStage(id)).then((s) => {
+      if (!gone && !told) stage = s;
+    });
+    return () => {
+      gone = true;
+      void off.then((f) => f());
+    };
+  });
+
+  function showCheck() {
+    cyexIpc.checkShow(account.userId).catch((e) => toast.error(errorText(e)));
+  }
+
+  function otherWay() {
+    if (stage === 'browser') return void cyexIpc.checkCancel(account.userId);
+    switching = true;
+    void cyexIpc.checkBrowser(account.userId);
+  }
+
+  async function load(browser = false) {
     loading = true;
     try {
-      view = await cyexIpc.view(account.userId);
+      view = await cyexIpc.view(account.userId, browser);
       gate.seen(view);
     } catch {
       view = { state: 'offline' };
@@ -296,7 +334,15 @@
 {/snippet}
 
 <div class="cyex" aria-busy={loading}>
-  {#if !view}
+  {#if wait}
+    <div class="box state">
+      <span class="note" role="status">{wait.text}</span>
+      <span class="acts">
+        <Button small variant="primary" disabled={switching} onclick={showCheck}>{wait.show}</Button>
+        <Button small disabled={switching} onclick={otherWay}>{switching ? 'Opening…' : wait.other}</Button>
+      </span>
+    </div>
+  {:else if !view}
     <!-- V109-B13 The editor's shape, so nothing moves when it arrives. -->
     <div class="box" role="status" aria-label="Loading">
       <div class="preview" aria-hidden="true">
@@ -320,15 +366,18 @@
         </div>
       </div>
     </div>
-  {:else if view.state === 'offline'}
+  {:else if view.state === 'offline' || view.state === 'busy'}
     <div class="box state">
-      <span class="note">Can’t reach cyex right now.</span>
+      <span class="note">{view.state === 'busy' ? busyText(view.minutes) : 'Can’t reach cyex right now.'}</span>
       <Button small disabled={loading} onclick={() => void load()}>{loading ? 'Trying…' : 'Try again'}</Button>
     </div>
   {:else if need}
     <div class="box state">
       <span class="note">{need.text}</span>
-      <Button small variant="primary" disabled={loading} onclick={() => void load()}>{need.button}</Button>
+      <span class="acts">
+        <Button small variant="primary" disabled={loading} onclick={() => void load()}>{need.button}</Button>
+        <Button small disabled={loading} onclick={() => void load(true)}>{USE_BROWSER}</Button>
+      </span>
     </div>
   {:else if me && nothingToSet(me)}
     <div class="box">
@@ -486,10 +535,16 @@
   }
   .box.state {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px 12px;
     min-height: 44px;
     padding: 6px 12px;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
   .note {
     color: var(--dim);

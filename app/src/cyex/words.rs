@@ -7,9 +7,32 @@ use super::api::ApiError;
 pub const OFFLINE: &str = "Can’t reach cyex right now.";
 /// V117-25 Twitch's check was closed or declined.
 pub const UNCONFIRMED: &str = "Confirm it’s you on Twitch to use cyex cosmetics.";
+/// V119-26 Nothing came up in Twitch's check, twice.
+pub const NO_PAGE: &str = "Twitch’s page didn’t open.";
 pub const OTHER_USER: &str = "That’s a different Twitch account.";
+/// V119-26 Twitch sent the window to a page that doesn't open in it.
+pub const ELSEWHERE: &str = "That page doesn’t open in the Twitch window.";
+/// V119-26 Nobody confirmed in time.
+pub const NO_ANSWER: &str = "Twitch’s check ran out of time.";
+/// V119-26 Twitch's answer wasn't one for this request.
+pub const BAD_ANSWER: &str = "Twitch’s answer didn’t fit. Try again.";
 /// V117-25 The server didn't take Twitch's answer.
 pub const REFUSED: &str = "cyex didn’t take Twitch’s answer. Try again.";
+
+/// V119-26 cyex takes no more requests right now (429).
+pub fn busy(retry: Option<u64>) -> String {
+    let when = match minutes(retry) {
+        None => "in a few minutes".to_owned(),
+        Some(1) => "in a minute".to_owned(),
+        Some(n) => format!("in {n} minutes"),
+    };
+    format!("Too many sign-ins right now. Try again {when}.")
+}
+
+/// The server's wait in whole minutes, rounded up.
+pub fn minutes(retry: Option<u64>) -> Option<u32> {
+    retry.map(|s| u32::try_from(s.div_ceil(60)).unwrap_or(u32::MAX).max(1))
+}
 
 pub fn error(e: &ApiError) -> String {
     let fixed = match e.code() {
@@ -82,6 +105,7 @@ mod tests {
             status: 409,
             code: code.into(),
             message: message.into(),
+            retry: None,
         }
     }
 
@@ -91,6 +115,13 @@ mod tests {
         assert_eq!(error(&said("sold_out", "x")), "Sold out.");
         assert_eq!(error(&said("new_code", "Try later.")), "Try later.");
         assert_eq!(error(&said("new_code", " ")), "Something went wrong. Try again.");
+    }
+
+    #[test]
+    fn v119_26_busy_says_when() {
+        assert_eq!(busy(None), "Too many sign-ins right now. Try again in a few minutes.");
+        assert_eq!(busy(Some(20)), "Too many sign-ins right now. Try again in a minute.");
+        assert_eq!(busy(Some(721)), "Too many sign-ins right now. Try again in 13 minutes.");
     }
 
     #[test]

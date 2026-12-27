@@ -432,7 +432,7 @@ pub(crate) async fn login_cookies(window: &tauri::WebviewWindow) -> Option<Strin
 
 /// V113-14 Clears every cookie of `window`'s profile (`Network.clearBrowserCookies`, awaited,
 /// unlike `clear_all_browsing_data`). `true` when it went through.
-async fn clear_login(window: &tauri::WebviewWindow) -> bool {
+pub(crate) async fn clear_login(window: &tauri::WebviewWindow) -> bool {
     for _ in 0..3 {
         if super::cookies::clear(window).await {
             return true;
@@ -562,6 +562,17 @@ pub async fn confirm(app: &AppHandle, account: &str, window: &tauri::WebviewWind
         set_connected(app, account, true);
     }
     kept
+}
+
+/// V119-26 Whether `window` holds a Twitch login, whoever's.
+pub(crate) async fn signed_in(window: &tauri::WebviewWindow) -> bool {
+    login_state(window, &site(window.app_handle())).await == Some(true)
+}
+
+/// V119-26 Whether the login in `window` is `account`'s; `None`: couldn't tell.
+pub(crate) async fn is_login_of(window: &tauri::WebviewWindow, account: &str) -> Option<bool> {
+    let app = window.app_handle();
+    owner(app, window, &site(app)).await.map(|(id, _)| id == account)
 }
 
 /// Whether `window`'s profile holds twitch.tv's login (`auth-token`); `None`: couldn't tell.

@@ -246,7 +246,7 @@ pub(super) fn may_leave(app: &AppHandle, u: &Url, mock: Option<&str>) -> bool {
 
 /// L52 The guard that goes with `may_leave`.
 #[cfg(not(windows))]
-pub(super) fn top_guard(mock: Option<String>) -> super::TopGuard<impl Fn(&Url) -> bool> {
+fn top_guard(mock: Option<String>) -> super::TopGuard<impl Fn(&Url) -> bool> {
     super::TopGuard::new(move |u: &Url| window_allows(u, mock.as_deref()), true)
 }
 

@@ -2,6 +2,7 @@
 //! event, the token keeper. Logic lives in `cyex_auth`.
 
 mod as_account;
+pub mod confirm;
 mod keeper;
 pub mod open;
 mod sign_in;

@@ -37,6 +37,8 @@ pub struct Claims {
     /// The Twitch user ID.
     pub sub: String,
     pub nonce: String,
+    /// When it runs out (unix seconds, 0: not said).
+    pub exp: i64,
 }
 
 /// The payload, unverified. `None` for anything that isn't an ID token's shape.
@@ -49,6 +51,11 @@ pub fn claims(jwt: &str) -> Option<Claims> {
     let c: Claims = serde_json::from_slice(&bytes).ok()?;
     let id_ok = (1..=20).contains(&c.sub.len()) && c.sub.bytes().all(|b| b.is_ascii_digit());
     id_ok.then_some(c)
+}
+
+/// V119-26 Whether it can still be sent at `now` (unix seconds): half a minute left at least.
+pub fn still_valid(jwt: &str, now: i64) -> bool {
+    claims(jwt).is_some_and(|c| c.exp > now + 30)
 }
 
 /// Why an ID token isn't the one asked for.
@@ -79,7 +86,8 @@ pub fn check(jwt: &str, nonce: &str, user_id: &str) -> Result<(), Mismatch> {
 pub fn unsigned(sub: &str, nonce: &str, aud: &str) -> String {
     let part = |v: serde_json::Value| URL_SAFE_NO_PAD.encode(v.to_string());
     let head = part(serde_json::json!({ "alg": "none", "typ": "JWT" }));
-    let body = part(serde_json::json!({ "sub": sub, "nonce": nonce, "aud": aud }));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let body = part(serde_json::json!({ "sub": sub, "nonce": nonce, "aud": aud, "exp": now + 900 }));
     format!("{head}.{body}.mock")
 }
 
@@ -111,7 +119,8 @@ mod tests {
             claims(&t),
             Some(Claims {
                 sub: "1294600497".into(),
-                nonce: "n0nce-abcdefghijk".into()
+                nonce: "n0nce-abcdefghijk".into(),
+                exp: 0,
             })
         );
         assert_eq!(check(&t, "n0nce-abcdefghijk", "1294600497"), Ok(()));
@@ -148,5 +157,14 @@ mod tests {
             assert_eq!(claims(bad), None, "{bad:.40}");
             assert_eq!(check(bad, "n", "1"), Err(Mismatch::Malformed));
         }
+    }
+
+    #[test]
+    fn v119_26_a_token_is_sent_again_only_while_it_lasts() {
+        let t = jwt(r#"{"sub":"42","nonce":"n0nce","exp":1000}"#);
+        assert!(still_valid(&t, 900));
+        assert!(!still_valid(&t, 980), "about to run out");
+        assert!(!still_valid(&t, 1001));
+        assert!(!still_valid(&jwt(r#"{"sub":"42","nonce":"n0nce"}"#), 1), "no end said");
     }
 }

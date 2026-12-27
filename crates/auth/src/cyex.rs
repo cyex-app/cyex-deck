@@ -2,7 +2,8 @@
 //! token. Kept in the same store as the Twitch tokens (`<twitch id>.cyex`), never in settings,
 //! never printed.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
@@ -35,11 +36,18 @@ impl CyexSession {
 
 pub struct CyexSessions {
     store: Arc<dyn SecretStore>,
+    /// V119-26 Sessions the store wouldn't take: good until the app closes, or each step would ask
+    /// Twitch again.
+    unkept: Mutex<HashMap<String, CyexSession>>,
 }
 
 impl CyexSessions {
     pub fn new(store: Arc<dyn SecretStore>) -> Self {
-        Self { store }
+        Self { store, unkept: Mutex::default() }
+    }
+
+    fn unkept(&self) -> MutexGuard<'_, HashMap<String, CyexSession>> {
+        self.unkept.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     fn key(twitch_id: &str) -> String {
@@ -47,16 +55,25 @@ impl CyexSessions {
     }
 
     pub fn get(&self, twitch_id: &str) -> Option<CyexSession> {
+        if let Some(s) = self.unkept().get(twitch_id) {
+            return Some(s.clone());
+        }
         let raw = self.store.load(&Self::key(twitch_id)).ok()??;
         serde_json::from_str(&raw).ok()
     }
 
     pub fn put(&self, twitch_id: &str, s: &CyexSession) -> Result<(), String> {
         let raw = serde_json::to_string(s).map_err(|e| e.to_string())?;
-        self.store.save(&Self::key(twitch_id), &raw)
+        let saved = self.store.save(&Self::key(twitch_id), &raw);
+        match &saved {
+            Ok(()) => self.unkept().remove(twitch_id),
+            Err(_) => self.unkept().insert(twitch_id.to_owned(), s.clone()),
+        };
+        saved
     }
 
     pub fn forget(&self, twitch_id: &str) -> Result<(), String> {
+        self.unkept().remove(twitch_id);
         self.store.delete(&Self::key(twitch_id))
     }
 }

@@ -15,7 +15,7 @@ pub enum ApiError {
     /// No answer, or the server had a problem (5xx).
     Offline,
     /// The server said no: its code (`signed_out`, `not_owned`, …) and message.
-    Said { status: u16, code: String, message: String },
+    Said { status: u16, code: String, message: String, retry: Option<u64> },
 }
 
 impl ApiError {
@@ -23,6 +23,14 @@ impl ApiError {
         match self {
             ApiError::Offline => "",
             ApiError::Said { code, .. } => code,
+        }
+    }
+
+    /// V119-26 "Too many requests" (429): the seconds to wait, when the server says so.
+    pub fn busy(&self) -> Option<Option<u64>> {
+        match self {
+            ApiError::Said { status: 429, retry, .. } => Some(*retry),
+            _ => None,
         }
     }
 
@@ -53,6 +61,7 @@ pub(super) fn read<T: DeserializeOwned>(reply: &Reply) -> Result<T, ApiError> {
         status: reply.status,
         code: e.error.chars().take(40).collect(),
         message: e.message.chars().filter(|c| !c.is_control()).take(200).collect(),
+        retry: reply.retry_after,
     })
 }
 

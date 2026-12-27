@@ -42,7 +42,7 @@ fn is_login(url: &Url, mock: Option<&str>) -> bool {
 }
 
 /// V119-26 id.twitch.tv sends a signed-in user on to auth.twitch.tv/authorize.
-fn is_authorize(url: &Url, mock: Option<&str>) -> bool {
+pub(in crate::windows) fn is_authorize(url: &Url, mock: Option<&str>) -> bool {
     match url.host_str() {
         Some("auth.twitch.tv") => url.path().starts_with("/authorize"),
         Some("id.twitch.tv") => url.path().starts_with("/oauth2/authorize"),

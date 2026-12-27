@@ -34,6 +34,8 @@ const PREFIX: &str = "seventv-";
 const HOSTS: [&str; 2] = ["api.7tv.app", "7tv.app"];
 /// How long we look for the session after 7TV's callback.
 const POLL_FOR: Duration = Duration::from_secs(15);
+/// V119-26 How long the user (or a hung page) has until 7TV's callback, like Twitch's check.
+const CALLBACK_WITHIN: Duration = Duration::from_secs(5 * 60);
 const POLL_EVERY: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Serialize, TS, PartialEq, Eq)]
@@ -392,6 +394,11 @@ pub async fn capture(app: &AppHandle, account: &str, login_url: String, shared: 
     result.map(|token| Captured { token, twitch: login })
 }
 
+/// V119-26 No callback in `CALLBACK_WITHIN`: the sign-in ends instead of staying open for good.
+fn gave_up(called_back: bool, t: Duration) -> bool {
+    !called_back && t >= CALLBACK_WITHIN
+}
+
 /// Waits for 7TV's callback, then looks for the session for up to `POLL_FOR`. Closing the
 /// window, or the page closing itself, is a cancel. `hidden`: V108-7S shown when it must be.
 async fn wait(
@@ -443,6 +450,9 @@ async fn wait(
         }
         if let Some(s) = hidden.as_mut() {
             show(s, None);
+        }
+        if gave_up(until.is_some(), start.elapsed()) {
+            return Err(SignIn::Failed);
         }
         if let Some(until) = until {
             if tokio::time::Instant::now() >= until {
@@ -550,6 +560,13 @@ mod tests {
 
     fn u(s: &str) -> Url {
         Url::parse(s).unwrap()
+    }
+
+    #[test]
+    fn v119_26_a_sign_in_without_a_callback_ends_after_five_minutes() {
+        assert!(!gave_up(false, Duration::from_secs(299)));
+        assert!(gave_up(false, Duration::from_secs(300)));
+        assert!(!gave_up(true, Duration::from_secs(900)), "after it `POLL_FOR` counts");
     }
 
     #[test]
