@@ -55,8 +55,12 @@ pub async fn in_browser<T: Send + 'static>(
         .map_err(|e| AuthError::Listener(e.to_string()))?
     }
     .await;
-    if !auth.sign_in_replaced(&mine) {
-        auth.clear_page();
+    {
+        // Held while the page goes: a sign-in started since has its own there.
+        let slot = super::lock(&auth.sign_in);
+        if slot.is_none() || super::is_mine(slot.as_ref(), &mine) {
+            auth.clear_page();
+        }
     }
     result
 }
