@@ -2,6 +2,7 @@
 import type { BadgeToggles } from "./BadgeToggles";
 import type { ColorCycle } from "./ColorCycle";
 import type { DeletedStyle } from "./DeletedStyle";
+import type { EmojiStyle } from "./EmojiStyle";
 import type { EmoteKey } from "./EmoteKey";
 import type { EmoteSource } from "./EmoteSource";
 import type { EmoteText } from "./EmoteText";
@@ -95,6 +96,10 @@ emoteSize: number,
  * V113-26 Where text sits next to a taller emote: on its bottom edge (Chatterino) or centred.
  */
 emoteText: EmoteText, 
+/**
+ * V119-24 Whose pictures emoji are drawn with.
+ */
+emojiStyle: EmojiStyle, 
 /**
  * V113-27 Twitch and BTTV emotes as tall as the others (32 px) instead of their own 28 px.
  */

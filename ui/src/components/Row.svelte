@@ -12,6 +12,8 @@
     /** V117-10 An input, or an input and its button: on the right like every other control. What it
      *  makes (chips, a list of results, a note) goes under it, lined up with it. */
     below?: Snippet;
+    /** V119-24 The control keeps its one line: with too little room beside the text it goes under it. */
+    whole?: boolean;
     /** V103-13 Registry ids of what it changes, space-separated: settings search jumps here. */
     setting?: string;
     /** L4 Hidden (not greyed out) on a system without this feature. */
@@ -19,11 +21,11 @@
     children: Snippet;
   }
 
-  let { label, hint, stacked = false, setting, needs, below, children }: Props = $props();
+  let { label, hint, stacked = false, setting, needs, below, whole = false, children }: Props = $props();
 </script>
 
 {#if has(needs)}
-  <div class="row" class:stacked data-setting={setting}>
+  <div class="row" class:stacked class:whole data-setting={setting}>
     <div class="text">
       <span class="title">{label}</span>
       {#if hint}<span class="hint">{hint}</span>{/if}
@@ -52,6 +54,16 @@
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
+  }
+  .row.whole {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .whole > .text {
+    flex: 1 1 180px;
+  }
+  .whole > .control {
+    flex: none;
   }
   .text {
     display: flex;

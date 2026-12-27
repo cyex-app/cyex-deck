@@ -57,6 +57,11 @@ export function useRootEffects(): void {
     untrack(() => redrawLines());
   });
 
+  // V119-24 The text boxes' emoji font (fonts.css).
+  $effect(() => {
+    document.documentElement.dataset.emojiStyle = settings.v.chat.emojiStyle;
+  });
+
   // V113-26 Text next to a taller emote: on its bottom edge or centred (Line.svelte, emotes.css).
   $effect(() => {
     document.documentElement.dataset.emoteText = settings.v.chat.emoteText;
