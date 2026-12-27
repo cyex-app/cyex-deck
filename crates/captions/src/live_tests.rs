@@ -129,3 +129,30 @@ fn a_seek_forgets_what_was_heard_and_keeps_the_language() {
     let hangul = |c: char| ('\u{ac00}'..='\u{d7a3}').contains(&c);
     assert!(r.finals().iter().any(|e| e.text.chars().filter(|c| hangul(*c)).count() > 5), "{:?}", r.finals());
 }
+
+/// A stream nobody speaks on: the audio isn't kept, and the first sentence after it comes whole and in time.
+#[test]
+#[ignore = "needs CYEX_CAPTIONS_ASSETS"]
+fn half_an_hour_of_silence_costs_no_memory_and_no_words() {
+    let files = first("es/A01", 1);
+    let mut r = Run::new("tiny-en-es-it-pt", "es", &[&files[0]]);
+    let secs = r.pcm.len() as f64 / RATE;
+    r.play(1, 0.0, 0.0, secs);
+    let want: Vec<String> = r.finals().iter().map(|e| e.text.clone()).collect();
+    assert!(!want.is_empty());
+    let mut r = Run::new("tiny-en-es-it-pt", "es", &[&files[0]]);
+    let mut silence = vec![0_i16; 1_800 * 16_000];
+    silence.append(&mut r.pcm);
+    r.pcm = silence;
+    let mut most = 0;
+    for m in 0..30 {
+        r.play(1, f64::from(m) * 60.0, f64::from(m) * 60.0, f64::from(m + 1) * 60.0);
+        most = most.max(r.e.sessions[&ID].ear.hearing.held());
+    }
+    assert!(r.out.is_empty(), "{:?}", r.out);
+    assert!(most <= 12 * 16_000, "{most} samples");
+    r.play(1, 1_800.0, 1_800.0, 1_800.0 + secs);
+    let got: Vec<String> = r.finals().iter().map(|e| e.text.clone()).collect();
+    assert_eq!(got, want);
+    assert!(r.finals().iter().all(|e| e.start >= 1_799.9 && e.end <= 1_800.2 + secs), "{:?}", r.finals());
+}

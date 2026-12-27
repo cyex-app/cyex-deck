@@ -260,9 +260,8 @@ pub(super) fn route_old(app: &AppHandle, channel: &str, own: Copies, global: Cop
     let role = super::roles::best(app, channel);
     let mut by: HashMap<String, Vec<OldCopy>> = HashMap::new();
     for (list, global) in [(own, false), (global, true)] {
-        // More than a feed holds: the newest.
-        let skip = list.len().saturating_sub(LINES);
-        for (message, routes) in list.into_iter().skip(skip) {
+        // All of them: each feed keeps its newest itself, a busy one takes nothing from the others.
+        for (message, routes) in list {
             // In a feed it looks like any other line, not dimmed.
             let mut message = message;
             if message.has(Flag::History) {
@@ -275,15 +274,14 @@ pub(super) fn route_old(app: &AppHandle, channel: &str, own: Copies, global: Cop
             }
         }
     }
-    let cleared: HashMap<String, Option<i64>> =
-        by.keys().map(|k| (k.clone(), super::missed::cleared_upto(app, k))).collect();
     let mut map = feeds.feeds.lock().unwrap_or_else(|p| p.into_inner());
     // Someone may have been hidden since the chat looked at these; under this lock, so none slips
     // in after `drop_hidden` went through.
     let rules = super::rules::current(app);
     for (name, mut batch) in by {
         batch.retain(|c| c.line.message.sender_id().is_none_or(|id| !rules.hides_person(id, channel, || role)));
-        let upto = cleared.get(&name).copied().flatten();
+        // Under the feeds' lock, as `remove` writes it: a Clear at this moment isn't undone.
+        let upto = super::missed::cleared_upto(app, &name);
         map.entry(name).or_default().add_old(batch, upto);
     }
     drop(map);

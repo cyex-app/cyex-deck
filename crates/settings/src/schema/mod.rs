@@ -41,7 +41,7 @@ pub use appearance::{
 pub use builtin_themes::{builtin_theme, builtin_themes, is_builtin_id, mono_counterpart};
 pub use browse::{Browse, HiddenCategory, HomeLayout, LiveSort, OfflineSort};
 pub use chat::{
-    BadgeToggles, Chat, DeletedStyle, EmoteText, GifMode, GiftSubs, LinkThumbs, ModButtons, NameStyle, Overlay, PaintToggles, TabStyle,
+    BadgeToggles, Chat, DeletedStyle, EmojiStyle, EmoteText, GifMode, GiftSubs, LinkThumbs, ModButtons, NameStyle, Overlay, PaintToggles, TabStyle,
     LinkResolver, PauseKey, SevenTvCdn, Timestamps, UnlistedEmotes, UserNote,
 };
 pub use combos::{

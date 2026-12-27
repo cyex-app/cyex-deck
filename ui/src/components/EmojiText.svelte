@@ -1,4 +1,4 @@
-<!-- V108-F08 Text with its emoji drawn as Twemoji pictures (flags don't exist in Segoe UI Emoji).
+<!-- V108-F08 Text with its emoji drawn as pictures (flags don't exist in Segoe UI Emoji).
      The characters stay as alt text, so copying still gives them. -->
 <script lang="ts">
   import EmojiImg from '../features/chat/EmojiImg.svelte';

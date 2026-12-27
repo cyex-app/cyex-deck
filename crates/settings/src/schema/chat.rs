@@ -90,6 +90,8 @@ pub struct Chat {
     pub emote_size: u16,
     /// V113-26 Where text sits next to a taller emote: on its bottom edge (Chatterino) or centred.
     pub emote_text: EmoteText,
+    /// V119-24 Whose pictures emoji are drawn with.
+    pub emoji_style: EmojiStyle,
     /// V113-27 Twitch and BTTV emotes as tall as the others (32 px) instead of their own 28 px.
     pub emote_same_height: bool,
     /// E2 Animated emotes and paints stand still while the window isn't focused.
@@ -252,6 +254,7 @@ impl Default for Chat {
             emote_priority: EmoteSource::RANKED.to_vec(),
             emote_size: 100,
             emote_text: EmoteText::Bottom,
+            emoji_style: EmojiStyle::Twitter,
             seventv_cdn: SevenTvCdn::SevenTv,
             emote_same_height: false,
             animate_only_focused: false,
@@ -681,6 +684,20 @@ pub enum EmoteText {
     Centred,
 }
 
+/// V119-24 Emoji pictures: Twemoji, Google's Noto or Microsoft's Fluent. A value this version
+/// doesn't know reads as Twitter's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum EmojiStyle {
+    Google,
+    Microsoft,
+    /// Last: `serde(other)` has to be.
+    #[default]
+    #[serde(other)]
+    Twitter,
+}
+
 /// 1.52 Preview picture size: none, or 100, 200, 300 px wide (Chatterino's sizes).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -960,6 +977,23 @@ mod tests {
         assert_eq!(c.emote_text, EmoteText::Centred);
         let c: Chat = serde_json::from_str("{}").unwrap();
         assert_eq!(c.emote_text, EmoteText::Bottom);
+    }
+
+    #[test]
+    fn v119_24_emoji_style_defaults_to_twitter() {
+        assert_eq!(Chat::default().emoji_style, EmojiStyle::Twitter);
+        let c: Chat = serde_json::from_str("{}").unwrap();
+        assert_eq!(c.emoji_style, EmojiStyle::Twitter);
+        for (name, style) in [("twitter", EmojiStyle::Twitter), ("google", EmojiStyle::Google), ("microsoft", EmojiStyle::Microsoft)] {
+            let c: Chat = serde_json::from_str(&format!(r#"{{"emojiStyle":"{name}"}}"#)).unwrap();
+            assert_eq!(c.emoji_style, style);
+            assert_eq!(serde_json::to_string(&style).unwrap(), format!("\"{name}\""));
+        }
+        for odd in ["apple", "", "GOOGLE"] {
+            let c: Chat = serde_json::from_str(&format!(r#"{{"emojiStyle":"{odd}","ffzEmotes":false}}"#)).unwrap();
+            assert_eq!(c.emoji_style, EmojiStyle::Twitter, "{odd}");
+            assert!(!c.ffz_emotes, "the rest is kept ({odd})");
+        }
     }
 
     /// V116-16 T4/T5 Files from before, and values this version doesn't offer, load as 7TV's own.

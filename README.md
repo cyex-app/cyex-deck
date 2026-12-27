@@ -438,4 +438,4 @@ cyex deck is free software: you can redistribute it and/or modify it under the t
 
 **Name and logo:** the logo files in `logo/` are under the same GPL as the code. The names "cyex" and "cyex deck" and the logo design are trademarks: unchanged official builds may be shared with them, but a fork or a changed build must use its own name and logo and must not look like it comes from cyex. See [logo/NOTICE.md](logo/NOTICE.md).
 
-Third-party parts keep their own licences (for example Twemoji, gemoji and the bundled fonts, with their licence files next to them).
+Third-party parts keep their own licences (for example Twemoji, Noto Emoji, Fluent Emoji, gemoji and the bundled fonts, with their licence files next to them).

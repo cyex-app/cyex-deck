@@ -734,7 +734,7 @@ impl Room {
         let mut steps: Vec<Step> = Vec::new();
         // V118-85 The service can hold one line twice; a repeated id breaks the chat's list.
         let mut taken: HashSet<String> = HashSet::new();
-        let mut gifts = old::Gifts::new(self.rules.gifts_each);
+        let gifts = old::Gifts::new(self.rules.gifts_each);
         for raw in lines {
             let Some(line) = Line::parse(raw) else { continue };
             let incoming = {

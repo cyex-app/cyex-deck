@@ -104,3 +104,17 @@ fn m8_the_address() {
     }
     assert!(!can(&Root { path: "x".into(), own: false }));
 }
+
+/// French downloads while English is removed: the detector both use was here already and has to stay.
+#[test]
+fn a_download_holds_what_it_found_here_too() {
+    let fr = cyex_captions::packs::by_id("tiny-fr-de").unwrap();
+    let needs: Vec<String> = plan::pack_files(fr).into_iter().map(|f| f.rel).collect();
+    let shared = needs.iter().find(|n| n.ends_with(cyex_captions::packs::TINY_VAD)).unwrap().clone();
+    let shown = Shown { key: "test-holds".into(), spoken: "fr", accurate: false, english: false, total: 1, done: 0, state: State::Waiting };
+    let files = plan::pack_files(fr).into_iter().filter(|f| f.rel != shared).collect();
+    jobs().list.push(Job { shown, files, needs, stop: watch::channel(false).0 });
+    let held = busy();
+    jobs().list.retain(|j| j.shown.key != "test-holds");
+    assert!(held.contains(&shared));
+}

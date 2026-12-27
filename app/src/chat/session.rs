@@ -779,7 +779,7 @@ async fn fill(app: AppHandle, key: RoomKey, (after, before, limit): (i64, i64, u
             let copies = room.take_copies();
             super::park::enforce(&mut inner);
             drop(inner);
-            missed::route(&app, &key.1, &lines, copies, Since::Gap);
+            missed::route(&app, &key.1, &lines, copies, Since::Gap { after, before });
             return;
         };
         let messages = entry.room.fill_gap(&lines, now_ms(), &emotes);
@@ -791,7 +791,7 @@ async fn fill(app: AppHandle, key: RoomKey, (after, before, limit): (i64, i64, u
         super::park::enforce(&mut inner);
         drop(inner);
         // V119-25 Mentions said meanwhile were missed too.
-        missed::route(&app, &key.1, &lines, copies, Since::Gap);
+        missed::route(&app, &key.1, &lines, copies, Since::Gap { after, before });
         if cyex_chat::gap_may_miss(true, limit, lines.len(), recovering) {
             say(&app, &key, cyex_chat::GAP_NOTE);
         }

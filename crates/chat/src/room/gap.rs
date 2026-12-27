@@ -60,7 +60,7 @@ impl Room {
             }
         }
         let mut added: Vec<OldLine> = Vec::new();
-        let mut gifts = old::Gifts::new(self.rules.gifts_each);
+        let gifts = old::Gifts::new(self.rules.gifts_each);
         for incoming in built {
             let merged = gifts.merged(&incoming);
             match incoming {

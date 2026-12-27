@@ -2,7 +2,7 @@
 //! shows them offline; with a download they go into the captions folder too, next to the files they
 //! belong to, and leave with the last model.
 
-use cyex_captions::plan::{TEXTS_DIR, texts};
+use cyex_captions::plan::{TEXTS_DIR, known_texts, texts};
 use tauri::AppHandle;
 
 use super::store::{Root, test_build};
@@ -23,9 +23,14 @@ pub fn put(app: &AppHandle, root: &Root) {
     }
 }
 
-/// Takes them away again.
+/// Takes them away again: only what we put there, anything else in the folder stays.
 pub fn clear(root: &Root) {
-    if root.own {
-        let _ = std::fs::remove_dir_all(root.path.join(TEXTS_DIR));
+    if !root.own {
+        return;
     }
+    let dir = root.path.join(TEXTS_DIR);
+    for name in known_texts() {
+        let _ = std::fs::remove_file(dir.join(name));
+    }
+    let _ = std::fs::remove_dir(dir);
 }

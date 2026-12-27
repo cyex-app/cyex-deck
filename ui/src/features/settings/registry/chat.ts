@@ -461,6 +461,13 @@ export const CHAT: Entry[] = [
   },
   { id: 'chat.emoteSize', page: 'emotes', label: 'Emote size', keywords: ['bigger emotes', 'scale', 'emote scale'] },
   { id: 'chat.emoteText', page: 'emotes', label: 'Text next to emotes', keywords: ['emote alignment', 'baseline', 'centered', 'bottom'] },
+  {
+    id: 'chat.emojiStyle',
+    page: 'emotes',
+    label: 'Emoji style',
+    description: 'Draws emoji like Twitter, Google or Microsoft.',
+    keywords: ['twemoji', 'noto', 'fluent', 'emoji set', 'smileys', 'windows emoji', 'android emoji'],
+  },
   { id: 'chat.emoteSameHeight', page: 'emotes', label: 'Same height for all emotes', keywords: ['bttv size', 'emote height', 'native size'] },
   {
     id: 'chat.animateOnlyFocused',
