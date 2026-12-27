@@ -63,8 +63,10 @@ export function mainFirst(order: readonly string[], main: string | null): string
   return main && order.includes(main) ? [main, ...order.filter((id) => id !== main)] : [...order];
 }
 
-/** The layout the tab has, dragged dividers and all; `null` for one made by hand. */
-export function currentLayout(columns: ColumnsLike): MultiLayout | null {
+/** The layout the tab has, dragged dividers and all; `null` for one made by hand (V119-14 always so
+ *  for tiles in a `tree`). */
+export function currentLayout(columns: ColumnsLike, tree?: unknown): MultiLayout | null {
+  if (tree) return null;
   const order = readingOrder(columns);
   const large = columns.length > 1 && columns.slice(1).every((c) => columns[0].size > c.size * 1.25);
   const fits = (l: MultiLayout) => {
@@ -75,8 +77,8 @@ export function currentLayout(columns: ColumnsLike): MultiLayout | null {
 }
 
 /** The layout to keep when channels join the tab: one that was picked, not what tabs start with. */
-export function keptLayout(columns: ColumnsLike): MultiLayout | null {
-  const now = currentLayout(columns);
+export function keptLayout(columns: ColumnsLike, tree?: unknown): MultiLayout | null {
+  const now = currentLayout(columns, tree);
   return now === defaultLayout(readingOrder(columns).length) ? null : now;
 }
 

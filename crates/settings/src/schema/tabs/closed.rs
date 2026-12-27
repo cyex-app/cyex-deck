@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use super::super::panels::PanelNode;
 use super::ops::average_width;
 use super::{Column, Schema, Tab, TabGroup, TabOp, Tabs, Tile};
 
@@ -23,6 +24,8 @@ pub enum Closed {
         row: usize,
         /// It had its column to itself.
         alone: bool,
+        /// V119-14 How the tab's tiles stood, when columns don't say it.
+        tree: Option<PanelNode>,
     },
 }
 
@@ -47,6 +50,7 @@ impl Tabs {
                     column: at.column,
                     row: at.row,
                     alone: column.tiles.len() == 1,
+                    tree: tab.tree.clone(),
                 }]
             }
             _ => Vec::new(),
@@ -66,12 +70,32 @@ impl Tabs {
                     column,
                     row,
                     alone,
-                } => self.restore_tile(tile, &tab, column, row, alone, new_id),
+                    tree,
+                } => {
+                    let was = tile.id.clone();
+                    let shown = self.restore_tile(tile, &tab, column, row, alone, new_id);
+                    self.restand(&shown, &was, tree);
+                    shown
+                }
             });
         }
         self.active = shown.clone().or(self.active.take());
         self.sanitize();
         shown
+    }
+
+    /// V119-14 The tab's free layout as it was, if it still has the same tiles. `was`: the id the
+    /// one that came back had.
+    fn restand(&mut self, tab: &str, was: &str, tree: Option<PanelNode>) {
+        let (Some(mut tree), Some(t)) = (tree, self.tabs.iter_mut().find(|t| t.id == tab)) else { return };
+        let have: HashSet<&str> = t.tiles().map(|x| x.id.as_str()).collect();
+        let new = have.iter().copied().find(|id| !super::tree::leaves(&tree).contains(id)).map(str::to_owned);
+        if let Some(new) = &new {
+            super::tree::swap(&mut tree, was, new);
+        }
+        if super::tree::leaves(&tree).into_iter().collect::<HashSet<_>>() == have {
+            t.tree = Some(tree);
+        }
     }
 
     fn closed_tab(&self, i: usize) -> Closed {
@@ -159,6 +183,7 @@ fn renew(id: &mut String, taken: &mut HashSet<String>, new_id: &mut dyn FnMut() 
 mod tests {
     use super::super::testing::{counter, order, tab, tile};
     use super::super::GroupColor;
+    use super::super::super::panels::SplitDir;
     use super::*;
 
     fn tabs(ids: &[&str]) -> Tabs {
@@ -179,6 +204,40 @@ mod tests {
     fn close_tabs(t: &mut Tabs, ids: &[&str]) -> Vec<Closed> {
         let tabs = ids.iter().map(|s| (*s).to_owned()).collect();
         close(t, TabOp::Close { tabs })
+    }
+
+    /// V119-14 One wide on top, three below: whichever is closed comes back to its place.
+    #[test]
+    fn v119_14_a_closed_channel_comes_back_to_its_free_place() {
+        let leaf = |id: &str| PanelNode::Panel { panel: id.into() };
+        let split = |dir, parts: Vec<PanelNode>, sizes: Vec<f32>| PanelNode::Split { dir, parts, sizes };
+        let tree = split(
+            SplitDir::Column,
+            vec![leaf("a"), split(SplitDir::Row, vec![leaf("b"), leaf("c"), leaf("d")], vec![0.5, 0.25, 0.25])],
+            vec![0.7, 0.3],
+        );
+        let start = || {
+            let mut t = tabs(&["t"]);
+            t.tabs[0].columns = ["a", "b", "c", "d"].iter().map(|id| Column::of(tile(id, id), 1.0)).collect();
+            t.tabs[0].tree = Some(tree.clone());
+            t.sanitize();
+            assert!(t.tabs[0].tree.is_some());
+            t
+        };
+        for id in ["a", "b", "d"] {
+            let mut t = start();
+            let before = t.tabs[0].tree.clone();
+            let closed = close(&mut t, TabOp::CloseTile { tile: id.into() });
+            t.restore(closed, &mut counter());
+            assert_eq!(t.tabs[0].tree, before, "{id}");
+        }
+        // Another one joined meanwhile: nothing is thrown out for the old picture.
+        let mut t = start();
+        let closed = close(&mut t, TabOp::CloseTile { tile: "b".into() });
+        t.tabs[0].columns.push(Column::of(tile("e", "e"), 1.0));
+        t.sanitize();
+        t.restore(closed, &mut counter());
+        assert_eq!(t.tabs[0].tiles().count(), 5);
     }
 
     #[test]

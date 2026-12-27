@@ -3,7 +3,7 @@
 // The tiles stay in one list in a fixed order in the page; moving one only changes its box,
 // so no stream in the tab restarts.
 
-import { type Box, clampSizes, type Divider, dragSizes, isSplit, leaf, minOf, type Node, shares, split, type Split } from '../../lib/panels.ts';
+import { axisOf, type Box, clampSizes, type Divider, dragSizes, type Edge, isSplit, leaf, leaves, minOf, type Node, remove, shares, split, type Split } from '../../lib/panels.ts';
 
 export interface GridSizes {
   columns: number[];
@@ -14,10 +14,11 @@ export interface GridSizes {
 export type Columns = readonly { tiles: readonly { id: string }[] }[];
 
 /** The tree to lay out: a row of columns, each a column of tiles; stacked (V102-24) every
- * tile one under the other, in equal shares. */
-export function gridTree(columns: Columns, sizes: GridSizes, stacked: boolean): Node | null {
-  const ids = columns.flatMap((c) => c.tiles.map((t) => t.id));
+ * tile one under the other, in equal shares. V119-14 `free`: the tab's own tree (`Tab.tree`). */
+export function gridTree(columns: Columns, sizes: GridSizes, stacked: boolean, free: Node | null = null): Node | null {
+  const ids = free ? leaves(free) : columns.flatMap((c) => c.tiles.map((t) => t.id));
   if (!ids.length) return null;
+  if (free && !stacked) return free;
   if (stacked) return ids.length === 1 ? leaf(ids[0]) : split('column', ids.map(leaf));
   // Rust never keeps an empty column, so indexes here are the tab's.
   const cols = columns.map((c, ci) =>
@@ -26,6 +27,16 @@ export function gridTree(columns: Columns, sizes: GridSizes, stacked: boolean): 
       : split('column', c.tiles.map((t) => leaf(t.id)), shares(sizes.rows[ci] ?? [], c.tiles.length)),
   );
   return cols.length === 1 ? cols[0] : split('row', cols, shares(sizes.columns, cols.length));
+}
+
+/** V119-14 How much of the tab the tile `moving` gets along the side `edge` (`along` in
+ *  crates/settings/src/schema/tabs/tree.rs), for the drop mark. */
+export function sideShare(n: Node | null, edge: Edge, moving: string | null): number {
+  const rest = moving && n ? remove(n, moving) : n;
+  if (!rest || !isSplit(rest) || rest.dir !== axisOf(edge)) return 0.5;
+  const s = rest.sizes;
+  if (s.every((x) => Math.abs(x - s[0]) < 0.01 * s[0])) return 1 / (s.length + 1);
+  return s[edge === 'left' || edge === 'top' ? 0 : s.length - 1] / 2;
 }
 
 /** V107-N6b Shown shares with every column and tile at least `min(id)` px (plus `gap`) where

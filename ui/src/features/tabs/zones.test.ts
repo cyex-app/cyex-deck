@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { edgeAt, groupAt, rowSlot, zoneAt } from './zones.ts';
+import { edgeAt, groupAt, rowSlot, sideAt, zoneAt } from './zones.ts';
 
 const box = { left: 100, top: 100, width: 200, height: 100 };
 
@@ -59,4 +59,16 @@ test('a panel dropped on its partner lands on the closest edge (V102-23)', () =>
   assert.equal(edgeAt(box, 200, 110), 'top');
   assert.equal(edgeAt(box, 290, 150), 'right');
   assert.equal(edgeAt(box, 200, 195), 'bottom');
+});
+
+test('V119-14 the edge of the whole tab, the nearer one in a corner', () => {
+  const r = { left: 100, top: 50, width: 1000, height: 600 };
+  assert.equal(sideAt(r, 110, 300), 'left');
+  assert.equal(sideAt(r, 1090, 300), 'right');
+  assert.equal(sideAt(r, 600, 60), 'top');
+  assert.equal(sideAt(r, 600, 645), 'bottom');
+  assert.equal(sideAt(r, 120, 55), 'top');
+  assert.equal(sideAt(r, 600, 300), null);
+  assert.equal(sideAt(r, 128, 300), null, 'past the strip');
+  assert.equal(sideAt(r, 90, 300), null, 'outside');
 });

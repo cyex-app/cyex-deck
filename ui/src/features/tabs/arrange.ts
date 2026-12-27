@@ -37,7 +37,7 @@ export async function arrange(tab: Tab, layout: MultiLayout, main?: string, glid
 
 /** Puts the layout picked for the tab back once channels joined it, with the same large one. */
 export function keeper(tab: Tab): () => Promise<void> {
-  const kept = keptLayout(tab.columns);
+  const kept = keptLayout(tab.columns, tab.tree);
   const large = readingOrder(tab.columns)[0];
   return async () => {
     const now = tabs.tab(tab.id);
@@ -82,5 +82,5 @@ export function layoutRows(n: number, on: MultiLayout | null, pick: (l: MultiLay
 export function layoutEntry(tab: Tab): MenuEntry | null {
   const n = tiles(tab).length;
   if (n < 2) return null;
-  return { label: 'Layout', icon: 'grid', items: layoutRows(n, currentLayout(tab.columns), (l) => void arrange(tab, l, undefined, true)) };
+  return { label: 'Layout', icon: 'grid', items: layoutRows(n, currentLayout(tab.columns, tab.tree), (l) => void arrange(tab, l, undefined, true)) };
 }

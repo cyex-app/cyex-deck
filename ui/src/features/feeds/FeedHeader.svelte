@@ -21,7 +21,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<header onpointerdown={onheaderdown}>
+<header data-tile-head onpointerdown={onheaderdown}>
   <Icon name={icon} size={14} />
   {#if hint}
     <span class="name" use:tooltip={hint}>{name}</span>

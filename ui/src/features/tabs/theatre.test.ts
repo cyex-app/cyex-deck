@@ -99,3 +99,16 @@ test('V117-22 the chat button points into the chat on any side, and back out of 
   assert.equal(chatToggleIcon('Hide chat', 'bottom'), 'arrowDownToBar');
   assert.equal(chatToggleIcon('Show chat', 'bottom'), 'arrowUpToBar');
 });
+
+// The player's own controls are `data-bar` too (Shell.svelte): folding the tile's bars must not take them,
+// and a chat header button isn't one of them (barKeepsKey).
+test('V119-13 folding hides the bars of the tiles, never the controls of the player', () => {
+  const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  assert.match(src('./TabView.svelte'), /\.folded :global\(\[data-tile-head\]\) \{/);
+  assert.doesNotMatch(src('./TabView.svelte'), /\[data-bar\]/);
+  for (const f of ['../channel/StreamHeader.svelte', '../chat/ChatView.svelte', '../chat/ReplayChat.svelte', '../feeds/FeedHeader.svelte']) {
+    assert.match(src(f), /<header data-tile-head/, f);
+    assert.doesNotMatch(src(f), /data-bar\b/, f);
+  }
+  assert.doesNotMatch(src('../player/Shell.svelte'), /data-tile-head/);
+});

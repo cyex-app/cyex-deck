@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { dragSizes, layout, type Split } from '../../lib/panels.ts';
-import { clampGrid, dividerKey, dragGrid, gridLine, gridTree, resized } from './grid.ts';
+import { dragSizes, layout, leaf, leaves, type Node, split, type Split } from '../../lib/panels.ts';
+import { clampGrid, dividerKey, dragGrid, gridLine, gridTree, resized, sideShare } from './grid.ts';
 
 const col = (...ids: string[]) => ({ tiles: ids.map((id) => ({ id })) });
 
@@ -129,4 +129,25 @@ test('dividerKey: arrows 16, Shift 64, Home and End to the limits (V110-F93)', (
   assert.equal(dividerKey('Home', false, true), -Infinity);
   assert.equal(dividerKey('End', false, false), Infinity);
   assert.equal(dividerKey('a', false, true), null);
+});
+
+// V119-14 The owner's drawing: one wide on top, three side by side below.
+const FREE: Node = split('column', [leaf('a'), split('row', [leaf('b'), leaf('c'), leaf('d')])], [0.6, 0.4]);
+
+test('V119-14 a free layout is drawn as it is; stacked in its reading order', () => {
+  const cols = [{ size: 1, tiles: [{ id: 'd' }, { id: 'c' }] }, { size: 1, tiles: [{ id: 'b' }, { id: 'a' }] }];
+  const even = { columns: [1, 1], rows: [[1, 1], [1, 1]] };
+  assert.equal(gridTree(cols, even, false, FREE), FREE);
+  assert.deepEqual(leaves(gridTree(cols, even, true, FREE)), ['a', 'b', 'c', 'd']);
+  const laid = layout(FREE, { w: 1200, h: 1000 });
+  const at = (id: string) => { const r = laid.panels.get(id)!; return [r.x, r.y, r.w, r.h].map(Math.round); };
+  assert.deepEqual([at('a'), at('b'), at('d')], [[0, 0, 1200, 600], [0, 600, 400, 400], [800, 600, 400, 400]]);
+});
+
+test('V119-14 the mark at the edge of the tab is as big as the tile will be', () => {
+  assert.equal(sideShare(FREE, 'left', 'b'), 0.5, 'a new column beside everything');
+  assert.equal(sideShare(split('row', [leaf('a'), leaf('b'), leaf('c')]), 'right', null), 0.25);
+  assert.equal(sideShare(split('row', [leaf('a'), leaf('b'), leaf('c')]), 'right', 'a'), 1 / 3);
+  assert.equal(sideShare(FREE, 'bottom', null), 0.2, 'half of the row there');
+  assert.equal(sideShare(null, 'top', null), 0.5);
 });

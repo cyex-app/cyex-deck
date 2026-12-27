@@ -22,6 +22,17 @@ export function zoneAt(r: Rect, x: number, y: number): Zone {
   return fy < 0.5 ? 'top' : 'bottom';
 }
 
+/** V119-14 This close to the edge of the whole tab, a drop takes that side of it: full height or
+ *  full width. Further in it's the tile under the pointer. */
+export const SIDE_PX = 28;
+
+/** The side of the tab the pointer is at, else `null`. In a corner the nearer one. */
+export function sideAt(r: Rect, x: number, y: number): Exclude<Zone, 'center'> | null {
+  const far = { left: x - r.left, right: r.left + r.width - x, top: y - r.top, bottom: r.top + r.height - y };
+  const [side, px] = (Object.entries(far) as [keyof typeof far, number][]).reduce((a, b) => (b[1] < a[1] ? b : a));
+  return px >= 0 && px < SIDE_PX ? side : null;
+}
+
 /** V102-23, V103-05 A panel dropped on another panel: the closest edge, no middle. */
 export function edgeAt(r: Rect, x: number, y: number): ChatPosition {
   const fx = (x - r.left) / r.width;

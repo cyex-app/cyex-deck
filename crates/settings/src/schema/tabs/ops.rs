@@ -7,7 +7,7 @@ use serde::Deserialize;
 use ts_rs::TS;
 
 use super::order::neighbor;
-use super::{ChatPosition, Column, FeedKind, GroupColor, PanelNode, Schema, Tab, TabChannel, TabLook, TabGroup, Tabs, Tile, TileShow};
+use super::{ChatPosition, Column, FeedKind, GroupColor, PanelNode, Schema, Tab, TabChannel, TabLook, TabGroup, Tabs, Tile, TileShow, tree};
 
 #[derive(Clone, Debug, Deserialize, TS)]
 #[serde(tag = "op", rename_all = "camelCase")]
@@ -62,6 +62,8 @@ pub enum TabOp {
     Pin { tabs: Vec<String>, pinned: bool },
     /// V114-32 The tabs' own colour. `None` follows the group.
     Colour { tabs: Vec<String>, color: Option<GroupColor> },
+    /// V119-13 Every bar of the tab folded away, or all back.
+    FoldBars { tab: String, folded: bool },
     /// V108-N19 The tab's chat text and emote size. `None` follows Settings.
     Look { tab: String, look: TabLook },
     /// U5 One tab or several.
@@ -79,7 +81,10 @@ pub enum TabOp {
     /// tabs not listed go behind in the order they have.
     Order { ids: Vec<String> },
     /// U3 Next to `target` on the side `zone`. The middle swaps the two.
+    /// V119-14 A side splits only the target's own room, whatever stands above or below it.
     MoveTile { tile: String, target: String, zone: Zone },
+    /// V119-14 Along a whole side of `tab`: full height or full width.
+    MoveToSide { tile: String, tab: String, zone: Zone },
     /// U3 Into its own tab, before `before` (last if `None`).
     Detach { tile: String, before: Option<String> },
     /// U3 Into another tab, as its last column.
@@ -90,6 +95,9 @@ pub enum TabOp {
         columns: Vec<f32>,
         rows: Vec<Vec<f32>>,
     },
+    /// V119-14 The same for a tab whose tiles stand in a tree: the whole tree with its new sizes.
+    /// Ignored if its tiles aren't exactly the tab's.
+    ResizeTree { tab: String, tree: PanelNode },
     /// V118-84 A ready-made layout: the tab's tiles in these columns, rows even. Ignored if the
     /// tiles aren't exactly the tab's (one was closed or added meanwhile).
     Arrange { tab: String, columns: Vec<ArrangedColumn> },
@@ -462,6 +470,31 @@ impl Tabs {
                 self.move_tile(&tile, &target, zone)?;
                 Ok(None)
             }
+            TabOp::MoveToSide { tile, tab, zone } => {
+                if zone != Zone::Center {
+                    self.bring(&tile, &tab)?;
+                    let i = self.tab_index(&tab)?;
+                    tree::place(&mut self.tabs[i], &tile, None, zone);
+                    self.active = Some(tab);
+                }
+                Ok(None)
+            }
+            TabOp::FoldBars { tab, folded } => {
+                let i = self.tab_index(&tab)?;
+                self.tabs[i].bars_folded = folded;
+                Ok(None)
+            }
+            TabOp::ResizeTree { tab, tree } => {
+                let i = self.tab_index(&tab)?;
+                let mut want = tree::leaves(&tree);
+                let mut have: Vec<&str> = self.tabs[i].tiles().map(|t| t.id.as_str()).collect();
+                want.sort_unstable();
+                have.sort_unstable();
+                if want == have {
+                    self.tabs[i].tree = Some(tree);
+                }
+                Ok(None)
+            }
             TabOp::Detach { tile, before } => {
                 let at = self.locate(&tile)?;
                 if self.tabs[at.tab].tiles().count() == 1 {
@@ -581,6 +614,7 @@ impl Tabs {
             }
             TabOp::ResetLayout { tab } => {
                 let i = self.tab_index(&tab)?;
+                self.tabs[i].tree = None;
                 for column in &mut self.tabs[i].columns {
                     for t in &mut column.tiles {
                         t.chat_side = None;
@@ -738,6 +772,13 @@ impl Tabs {
         let to = self.locate(target)?;
         let target_tab = self.tabs[to.tab].id.clone();
         if zone == Zone::Center {
+            // Inside one tab once: twice would put them back.
+            let tabs = if from.tab == to.tab { vec![from.tab] } else { vec![from.tab, to.tab] };
+            for tab in tabs {
+                if let Some(tree) = self.tabs[tab].tree.as_mut() {
+                    tree::swap(tree, tile, target);
+                }
+            }
             let a = self.tile_mut(from).clone();
             let b = self.tile_mut(to).clone();
             *self.tile_mut(from) = Tile { size: a.size, ..b };
@@ -745,29 +786,25 @@ impl Tabs {
             self.active = Some(target_tab);
             return Ok(());
         }
-        let mut moved = self.take(from);
-        let to = self.locate(target)?;
-        let tab = &mut self.tabs[to.tab];
-        match zone {
-            Zone::Left | Zone::Right => {
-                let column = &mut tab.columns[to.column];
-                column.size /= 2.0;
-                moved.size = 1.0;
-                let at = to.column + usize::from(zone == Zone::Right);
-                let size = column.size;
-                tab.columns.insert(at, Column::of(moved, size));
-            }
-            Zone::Top | Zone::Bottom => {
-                let column = &mut tab.columns[to.column];
-                let next = &mut column.tiles[to.row];
-                next.size /= 2.0;
-                moved.size = next.size;
-                let at = to.row + usize::from(zone == Zone::Bottom);
-                column.tiles.insert(at, moved);
-            }
-            Zone::Center => unreachable!("handled above"),
-        }
+        self.bring(tile, &target_tab)?;
+        let i = self.tab_index(&target_tab)?;
+        tree::place(&mut self.tabs[i], tile, Some(target), zone);
         self.active = Some(target_tab);
+        Ok(())
+    }
+
+    /// V119-14 The tile is in `tab` afterwards: from another tab it comes as its last column.
+    fn bring(&mut self, tile: &str, tab: &str) -> Result<(), TabError> {
+        let at = self.locate(tile)?;
+        let dest = self.tab_index(tab)?;
+        if at.tab == dest {
+            return Ok(());
+        }
+        let mut moved = self.take(at);
+        moved.size = 1.0;
+        let dest = self.tab_index(tab)?;
+        let size = average_width(&self.tabs[dest]);
+        self.tabs[dest].columns.push(Column::of(moved, size));
         Ok(())
     }
 
@@ -846,6 +883,7 @@ fn arrange(tab: &mut Tab, columns: Vec<ArrangedColumn>) {
         // An empty one goes in `sanitize`.
         tab.columns.push(column);
     }
+    tab.tree = None;
 }
 
 pub(super) fn average_width(tab: &Tab) -> f32 {

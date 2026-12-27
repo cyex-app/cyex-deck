@@ -11,7 +11,7 @@ import type { Zone } from '../../ipc/bindings/Zone';
 import type { Edge } from '../../lib/panels';
 import { tabs, tiles } from './tabs.svelte';
 import { rowSlotAt } from './rowSlot';
-import { edgeAt, groupAt, rowSlot, zoneAt } from './zones';
+import { edgeAt, groupAt, rowSlot, sideAt, zoneAt } from './zones';
 
 /** V103-05 A panel of the layout `layout` (a `PanelLayout`'s key). `tile` when it's a tab's,
  * so dropping it on another tile moves the tile (U3); `tray` when it comes from the
@@ -40,6 +40,8 @@ export type DropTarget =
   /** The bar's empty end. */
   | { kind: 'bar' }
   | { kind: 'tile'; id: string; zone: Zone }
+  /** V119-14 Along a whole side of a tab's tiles. */
+  | { kind: 'side'; tab: string; zone: Zone }
   /** V103-05 On an edge of another panel of the same layout, or of the whole layout. */
   | { kind: 'panel'; layout: string; panel: string | null; edge: Edge }
   /** V105-14 Before or after a row of the same list. */
@@ -129,15 +131,18 @@ function hit(x: number, y: number, item: DragItem): DropTarget | null {
     // V103-05 Onto another panel of its layout, or the layout itself; a tab's panel onto
     // another tile moves the whole tile (U3).
     const key = CSS.escape(item.layout);
+    // V119-14 The tab's edge, also over its own tile, when there are others to stand beside.
+    const over = item.tile ? el.closest<HTMLElement>('[data-tile-id]') : null;
+    const side = item.tile ? onSide(el, x, y) : null;
+    if (side) return side;
     const panel = el.closest<HTMLElement>(`[data-panel-of="${key}"]`);
     if (panel) {
       if (panel.dataset.panel === item.panel) return null;
       return { kind: 'panel', layout: item.layout, panel: panel.dataset.panel!, edge: edgeAt(panel.getBoundingClientRect(), x, y) };
     }
     const area = el.closest<HTMLElement>(`[data-layout="${key}"]`);
-    const tile = el.closest<HTMLElement>('[data-tile-id]');
-    if (item.tile && tile && tile.dataset.tileId !== item.tile) {
-      return { kind: 'tile', id: tile.dataset.tileId!, zone: zoneAt(tile.getBoundingClientRect(), x, y) };
+    if (over && over.dataset.tileId !== item.tile) {
+      return { kind: 'tile', id: over.dataset.tileId!, zone: zoneAt(over.getBoundingClientRect(), x, y) };
     }
     if (area) return { kind: 'panel', layout: item.layout, panel: null, edge: edgeAt(area.getBoundingClientRect(), x, y) };
     return null;
@@ -161,9 +166,21 @@ function hit(x: number, y: number, item: DragItem): DropTarget | null {
     if (slot) return { kind: 'tab', ...slot };
   }
   if (bar || el.closest('[data-drop-bar]')) return { kind: 'bar' };
+  // The edge counts between two tiles too, where a divider lies.
+  const side = onSide(el, x, y);
+  if (side) return side;
   const tile = el.closest<HTMLElement>('[data-tile-id]');
   if (tile) return { kind: 'tile', id: tile.dataset.tileId!, zone: zoneAt(tile.getBoundingClientRect(), x, y) };
   return null;
+}
+
+/** V119-14 At the edge of a tab with several tiles. */
+function onSide(el: Element, x: number, y: number): DropTarget | null {
+  const grid = el.closest<HTMLElement>('[data-tiles-of]');
+  const tab = grid && tabs.tab(grid.dataset.tilesOf!);
+  if (!tab || tiles(tab).length < 2) return null;
+  const zone = sideAt(grid.getBoundingClientRect(), x, y);
+  return zone && { kind: 'side', tab: tab.id, zone };
 }
 
 function apply(item: DragItem, target: DropTarget): void {
@@ -174,7 +191,7 @@ function apply(item: DragItem, target: DropTarget): void {
   if (item.kind === 'tab') dropTab(item.id, target);
   else if (item.kind === 'tile') dropTile(item.id, target);
   else if (target.kind === 'panel') panelDrops.get(item.layout)?.(item.panel, target.panel, target.edge);
-  else if (target.kind === 'tile' && item.tile) dropTile(item.tile, target);
+  else if ((target.kind === 'tile' || target.kind === 'side') && item.tile) dropTile(item.tile, target);
 }
 
 function dropTab(id: string, target: DropTarget): void {
@@ -200,6 +217,11 @@ function dropTab(id: string, target: DropTarget): void {
       const own = tiles(tab);
       if (own.length !== 1 || tabs.tabOf(target.id)?.id === id) return;
       void tabs.apply({ op: 'moveTile', tile: own[0].id, target: target.id, zone: target.zone });
+      return;
+    }
+    case 'side': {
+      const own = tiles(tab);
+      if (own.length === 1 && target.tab !== id) void tabs.apply({ op: 'moveToSide', tile: own[0].id, tab: target.tab, zone: target.zone });
     }
   }
 }
@@ -208,6 +230,9 @@ function dropTile(id: string, target: DropTarget): void {
   switch (target.kind) {
     case 'tile':
       if (target.id !== id) void tabs.apply({ op: 'moveTile', tile: id, target: target.id, zone: target.zone });
+      return;
+    case 'side':
+      void tabs.apply({ op: 'moveToSide', tile: id, tab: target.tab, zone: target.zone });
       return;
     case 'tab':
       void tabs.apply({ op: 'sendTile', tile: id, tab: target.id });

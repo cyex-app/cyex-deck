@@ -167,6 +167,14 @@ export function stackColumns(box: Box, columns: ColumnNeed[], stacked = false): 
   return all.every((t) => high >= t.h - margin && box.w >= t.w);
 }
 
+/** V119-14 The same for tiles in a tree: `need` is the least room it takes as it stands. */
+export function stackTree(box: Box, need: Box, tiles: Box[], stacked = false): boolean {
+  if (tiles.length < 2 || box.w <= 0 || box.h <= 0) return false;
+  const margin = stacked ? HYSTERESIS : 0;
+  if (box.w >= need.w + margin && box.h >= need.h + margin) return false;
+  return tiles.every((t) => box.h / tiles.length >= t.h - margin && box.w >= t.w);
+}
+
 /** V102-26 Where a tile's mod view goes. */
 export interface ModFit {
   /** Side by side, the mod view on the left; else the stream on top, the mod view below. */

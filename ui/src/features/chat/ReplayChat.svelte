@@ -121,7 +121,7 @@
 <section class="replay">
   <!-- The header drags a tile in a tiled tab (U3); its buttons stay clickable. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <header onpointerdown={onheaderdown}>
+  <header data-tile-head onpointerdown={onheaderdown}>
     <span class="title">{name}</span>
     <span class="tag">Chat replay</span>
     <button class="switch" onclick={onlive}>Live chat</button>
