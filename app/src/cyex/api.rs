@@ -201,6 +201,7 @@ mod tests {
         Reply {
             status,
             etag: None,
+            retry_after: None,
             body: body.as_bytes().to_vec(),
         }
     }
@@ -267,6 +268,7 @@ mod tests {
         let ok = Reply {
             status: 200,
             etag: None,
+            retry_after: None,
             body: [&PNG_SIG[..], b"rest"].concat(),
         };
         assert_eq!(png(&ok).unwrap().len(), 12);

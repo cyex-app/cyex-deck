@@ -116,8 +116,9 @@ pub async fn fetch(http: &Http, set: BadgeSet) -> Result<Loaded> {
         BadgeSet::Moddex => http.get_json::<Vec<serde_json::Value>>(moddex::URL).await.map(moddex::read),
         BadgeSet::JilChat | BadgeSet::Moltorino => community::fetch(http, set).await,
         BadgeSet::Cyex => {
-            let kinds = cyex::fetch_kinds(http, cyex::BASE).await.ok();
-            let snap = cyex::fetch_users(http, cyex::BASE, &mut cyex::Tagged::default()).await?;
+            let at = cyex::Bases::default();
+            let kinds = cyex::fetch_kinds(http, &at).await.got.ok();
+            let snap = cyex::fetch_users(http, &at, cyex::Source::Deck, &mut cyex::Tagged::default()).await.got?;
             Ok(cyex::build(kinds.as_ref(), cyex::BASE, &snap.unwrap_or_default().users))
         }
     }

@@ -70,6 +70,16 @@ pub fn base(app: &AppHandle) -> String {
     badges::BASE.to_owned()
 }
 
+/// V119-27 Where the public badge lists are: cyex.tv's API and, when that fails, api.cyex.app. The
+/// cyex API mock plays both; a cyex.tv mock alone takes cyex.tv's part, so a run with a mock never
+/// asks the real one.
+pub fn badge_bases(app: &AppHandle) -> badges::Bases {
+    let first = base(app);
+    let mocked = first != badges::BASE;
+    let deck = if mocked { first.clone() } else { crate::cyextv::mocked_host(app).unwrap_or_else(|| badges::deck::BASE.to_owned()) };
+    badges::Bases { deck, first }
+}
+
 fn http(app: &AppHandle) -> Http {
     app.state::<crate::auth::Auth>().http.clone()
 }

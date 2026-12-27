@@ -1,10 +1,17 @@
 //! V109-B02 cyex badges (open read API, `docs/badges/spec.md`): founder (numbered), supporter
-//! and the cyex Plus owner's own picture. One snapshot of everyone (`/badges/v1/users`), asked
-//! at start and every 30 minutes with `If-None-Match`; nothing is asked per message.
+//! and the cyex Plus owner's own picture. One snapshot of everyone, asked at start and every
+//! 30 minutes with `If-None-Match`; nothing is asked per message.
+//! V119-27 Both lists come from cyex.tv's API (`deck`); the first API (`/badges/v1`, the shapes in
+//! this file) answers when that one fails (`ask`).
 //!
 //! At most two show per person: one one-time badge, then the cyex Plus badge ([`shown`]).
 //! V109-B10 One-time badges are any store item: kinds, titles and pictures come from the
-//! catalog (`/badges/v1/badges`); a numbered one shows "#n" whatever its kind.
+//! catalog; a numbered one shows "#n" whatever its kind.
+
+mod ask;
+pub mod deck;
+
+pub use ask::{Asked, Bases, Source, Tagged, fetch_kinds, fetch_users};
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -12,11 +19,11 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use cyex_chat::model::Provider;
-use cyex_twitch::{Call, Error, Http, Reply, Result, Verb};
 
 use super::{BadgeSet, Loaded, picture, user_id};
 use crate::cosmetics::BadgeDef;
 
+/// The first API: the fallback, and the account's own part (`/me`).
 pub const BASE: &str = "https://api.cyex.app";
 pub const USERS: &str = "/badges/v1/users";
 pub const KINDS: &str = "/badges/v1/badges";
@@ -166,65 +173,6 @@ pub fn title(kind: &str, number: Option<u32>, named: Option<&str>) -> String {
     }
 }
 
-/// Keeps the ETag between asks: unchanged (`304`) answers keep what's loaded.
-#[derive(Debug, Default)]
-pub struct Tagged {
-    etag: Option<String>,
-}
-
-impl Tagged {
-    pub fn header(&self) -> Option<&str> {
-        self.etag.as_deref()
-    }
-
-    /// Forgets the tag, so the next ask loads the whole list (the switch went off and on).
-    pub fn reset(&mut self) {
-        self.etag = None;
-    }
-
-    /// `Ok(None)`: unchanged. The tag is only kept from an answer that parsed.
-    pub fn read(&mut self, reply: Reply) -> Result<Option<Snapshot>> {
-        match reply.status {
-            304 if self.etag.is_some() => Ok(None),
-            200..=299 => {
-                let snap: Snapshot = serde_json::from_slice(&reply.body).map_err(Error::Decode)?;
-                self.etag = reply.etag.filter(|t| t.len() <= 200 && t.is_ascii());
-                Ok(Some(snap))
-            }
-            status => Err(Error::Api {
-                status,
-                message: "cyex badges".into(),
-            }),
-        }
-    }
-}
-
-/// Asks for the snapshot; `Ok(None)` when it hasn't changed since the last one.
-pub async fn fetch_users(http: &Http, base: &str, tag: &mut Tagged) -> Result<Option<Snapshot>> {
-    let call = Call {
-        if_none_match: tag.header(),
-        max: MAX_BODY,
-        ..Call::default()
-    };
-    let reply = http.call(Verb::Get, &format!("{base}{USERS}"), call).await?;
-    tag.read(reply)
-}
-
-pub async fn fetch_kinds(http: &Http, base: &str) -> Result<Kinds> {
-    let call = Call {
-        max: 1 << 20,
-        ..Call::default()
-    };
-    let reply = http.call(Verb::Get, &format!("{base}{KINDS}"), call).await?;
-    if !(200..300).contains(&reply.status) {
-        return Err(Error::Api {
-            status: reply.status,
-            message: "cyex badge kinds".into(),
-        });
-    }
-    serde_json::from_slice(&reply.body).map_err(Error::Decode)
-}
-
 /// Pictures over https; test builds also take small `data:image/` pictures from the mock.
 pub fn picture_ok(url: &str) -> bool {
     if picture(url) {
@@ -354,14 +302,6 @@ mod tests {
         "6": [ { "id": "custom" } ]
       }
     }"#;
-
-    fn reply(status: u16, etag: Option<&str>, body: &str) -> Reply {
-        Reply {
-            status,
-            etag: etag.map(str::to_owned),
-            body: body.as_bytes().to_vec(),
-        }
-    }
 
     fn snap() -> Snapshot {
         serde_json::from_str(SNAP).unwrap()
@@ -523,34 +463,6 @@ mod tests {
         assert_eq!(unknown(Some(&kinds), held), ["future"], "the catalog doesn't name it yet");
         assert_eq!(unknown(None, s.users["71092938"].iter()), ["founder", "supporter"]);
         assert!(kind_ok("streak-1y") && !kind_ok("Bad") && !kind_ok("") && !kind_ok("1x") && !kind_ok("a/b"));
-    }
-
-    #[test]
-    fn etags_are_kept_and_sent_back() {
-        let mut t = Tagged::default();
-        assert_eq!(t.header(), None);
-        let first = t.read(reply(200, Some("\"abc\""), SNAP)).unwrap().unwrap();
-        assert_eq!(first.users.len(), 7);
-        assert_eq!(t.header(), Some("\"abc\""));
-        assert!(t.read(reply(304, None, "")).unwrap().is_none(), "unchanged");
-        assert_eq!(t.header(), Some("\"abc\""), "a 304 keeps the tag");
-        t.reset();
-        assert!(t.read(reply(304, None, "")).is_err(), "a 304 with nothing loaded is an error");
-    }
-
-    #[test]
-    fn bad_answers_keep_the_old_tag() {
-        let mut t = Tagged::default();
-        t.read(reply(200, Some("\"1\""), r#"{"users":{}}"#)).unwrap();
-        assert!(t.read(reply(200, Some("\"2\""), "not json")).is_err());
-        assert_eq!(t.header(), Some("\"1\""));
-        let e = t.read(reply(429, None, "")).unwrap_err();
-        assert!(e.is_rate_limited());
-        assert!(t.read(reply(503, None, "")).unwrap_err().is_server_error());
-        assert_eq!(t.header(), Some("\"1\""));
-        let empty = t.read(reply(200, None, "{}")).unwrap().unwrap();
-        assert!(empty.users.is_empty());
-        assert_eq!(t.header(), None, "an answer without a tag asks in full next time");
     }
 
     #[test]
