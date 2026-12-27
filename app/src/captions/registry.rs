@@ -284,7 +284,7 @@ mod tests {
         let id = r.open("t1", "main", ()).0;
         let e = r.get_mut(id).unwrap();
         e.set_hidden(true);
-        let event = CaptionEvent { session: cyex_captions::SessionId(id), generation: cyex_captions::Generation(1), cue: 39, revision: 1, kind: cyex_captions::CueKind::Final, start: 0.0, end: 1.0, text: "x".into() };
+        let event = CaptionEvent { session: cyex_captions::SessionId(id.into()), generation: cyex_captions::Generation(1), cue: 39, revision: 1, kind: cyex_captions::CueKind::Final, start: 0.0, end: 1.0, text: "x".into() };
         assert!(e.offer(Shown { event, english: false }).is_none());
         assert_eq!(e.cue(39), 39);
         e.restarted();
