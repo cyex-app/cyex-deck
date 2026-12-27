@@ -98,6 +98,9 @@
   --r-hair: 1px;
   --r-dialog: 3px;
   --r-surface: 3px;
+  /* V119-12 A glass menu and its rows, which run parallel to its corners. */
+  --r-glass: 3px;
+  --r-glass-row: 2px;
   --r-hair-2: 2px;
   --r-pill: 999px;
   --r-scroll-3: 3px;
@@ -177,6 +180,8 @@
   --r-hair: 2px;
   --r-dialog: 12px;
   --r-surface: 10px;
+  --r-glass: 20px;
+  --r-glass-row: 13px;
   --r-scroll-3: 999px;
   --r-surface-2: 10px;
   --r-inner-1: 5px;

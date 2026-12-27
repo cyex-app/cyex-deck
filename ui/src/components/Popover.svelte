@@ -13,6 +13,7 @@
   import { focusScope, tabbables } from '../lib/focusScope';
   import { byKeyboard } from '../lib/motion';
   import { floating } from '../lib/place';
+  import { glass } from '../design/glass';
   import { matchTyped, moveFor } from './select.ts';
 
   interface Props {
@@ -141,6 +142,7 @@
     class:float-in={!keyed}
     bind:this={box}
     use:portal
+    use:glass
     use:floating={{ anchor: portalAnchor ?? box?.parentElement, side, align }}
     {role}
     aria-label={label}
@@ -165,7 +167,7 @@
   }
   /* V119-12 The ground is a layer of its own: a blur on the box itself would make it the frame of the
      dropdowns inside (position: fixed), and they'd open in the wrong place. */
-  .popover::before {
+  .popover:not([data-lens])::before {
     content: '';
     position: absolute;
     inset: 0;

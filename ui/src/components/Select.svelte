@@ -5,6 +5,7 @@
   import { layer } from '../lib/escape';
   import { byKeyboard } from '../lib/motion';
   import { floating } from '../lib/place';
+  import { glass } from '../design/glass';
   import Avatar from './Avatar.svelte';
   import Icon from './Icon.svelte';
   import { type Choice, matchTyped, moveFor } from './select.ts';
@@ -155,7 +156,7 @@
     <Icon name="chevronDown" size={14} />
   </button>
   {#if open}
-    <div id="{uid}-list" class="list" class:float-in={!keyed} role="listbox" aria-label={label} bind:this={list} style:min-width="{triggerW}px" use:floating={{ anchor: button, side: 'below', align: 'start' }}>
+    <div id="{uid}-list" class="list" class:float-in={!keyed} role="listbox" aria-label={label} bind:this={list} use:glass style:min-width="{triggerW}px" use:floating={{ anchor: button, side: 'below', align: 'start' }}>
       {#each options as o, i (i)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div

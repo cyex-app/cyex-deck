@@ -11,6 +11,7 @@
   import { focusScope } from '../lib/focusScope';
   import { byKeyboard } from '../lib/motion';
   import { floating, type Rect } from '../lib/place';
+  import { glass } from '../design/glass';
   import { settings } from '../lib/settings.svelte';
   import Avatar from './Avatar.svelte';
   import ConfirmCallout from './ConfirmCallout.svelte';
@@ -294,6 +295,7 @@
         tabindex="-1"
         bind:this={panels[key]}
         use:floating={placed(d, list.anchor)}
+        use:glass
         onpointerenter={() => fly && intent.panel()}
         oncontextmenu={(e) => e.preventDefault()}
       >

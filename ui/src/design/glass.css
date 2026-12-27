@@ -1,0 +1,55 @@
+/* V119-12 Liquid glass on a menu, dropdown or popover (`glass.ts` puts `data-lens` on it once its
+   pictures are drawn; before that, and wherever that can't be, it's the plain glass of
+   --menu-bg and --menu-blur). Rounded is a pane with a round shoulder, Sharp a cut slab. */
+:root {
+  --glass-rim: linear-gradient(135deg, #fffffff2, #ffffff80 22%, #ffffff2b 46%, #ffffff2b 62%, #ffffff73 86%, #ffffffd9);
+}
+:root[data-corners='rounded'] {
+  --glass-rim: conic-gradient(from 315deg, #fffffff2, #ffffff8c 34deg, #ffffff1f 75deg, #ffffff1a 120deg, #ffffff66 160deg, #ffffffcc 180deg, #ffffff5c 206deg, #ffffff1a 250deg, #ffffff24 300deg, #fffffff2);
+}
+
+[data-lens] {
+  background: none !important;
+  backdrop-filter: none !important;
+  border-color: transparent !important;
+  /* Only what fits gets the pane (glass.ts); its layers reach over the border and must not make it scroll. */
+  overflow: clip !important;
+  overflow-clip-margin: border-box;
+  box-shadow: 0 22px 50px -8px rgb(0 0 0 / 0.65), 0 4px 14px rgb(0 0 0 / 0.35) !important;
+}
+/* Two layers behind the content: the pane, and one hairline lit at two corners. */
+[data-lens]::before,
+[data-lens]::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+/* All of the look is in the filter; a painted tint would show grain (glassMap.ts). */
+[data-lens]::before {
+  backdrop-filter: var(--lens);
+}
+[data-lens]::after {
+  padding: 1px;
+  background: var(--glass-rim);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+[data-lens='light'] {
+  box-shadow: 0 22px 46px -10px rgb(0 0 0 / 0.44), 0 3px 10px rgb(0 0 0 / 0.15) !important;
+}
+
+/* The menu follows the pane: room for the bevel, rows that run parallel to its corners. */
+:root[data-glass='on'] .cx-menu:not(.still, .long) {
+  padding: 8px;
+  border-radius: var(--r-glass);
+}
+:root[data-glass='on'][data-corners='rounded'] .cx-menu:not(.still, .long) {
+  padding: 7px;
+}
+:root[data-glass='on'] .cx-menu:not(.still, .long) > .cx-item {
+  border-radius: var(--r-glass-row);
+}
