@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc;
 
 use super::creds::{AccountCreds, AnonCreds, WriterCreds};
+use super::missed::{self, Since};
 use super::unread;
 use super::writer::Writer;
 use super::{Chat, Identity, Inner, RoomKey, Session, account_of, mention, now_ms, queue};
@@ -741,7 +742,13 @@ async fn fill(app: AppHandle, key: RoomKey, (after, before, limit): (i64, i64, u
         let lane = super::shown::lane(&app, &key.1);
         // A parked room that came back gets its emotes again meanwhile; the fetch doesn't
         // wait for them (V108-C01).
-        let fetch = cyex_twitch::recent::recent_between(&http, &key.1, after, before, limit, lane);
+        let fetch = async {
+            #[cfg(feature = "mocks")]
+            if let Some(lines) = super::chat_mock::history(&app, &key.1, limit, Some((after, before))).await {
+                return Ok((lines, false));
+            }
+            cyex_twitch::recent::recent_between(&http, &key.1, after, before, limit, lane).await
+        };
         let ready = crate::emotes::ready(&app, &key.1, std::time::Duration::from_secs(4));
         let (got, ()) = tokio::join!(fetch, ready);
         let (lines, recovering) = match got {
@@ -767,19 +774,24 @@ async fn fill(app: AppHandle, key: RoomKey, (after, before, limit): (i64, i64, u
         let mut inner = chat.lock();
         let Some(entry) = inner.rooms.get_mut(&key) else {
             // V108-C01 Closed meanwhile: the parked room takes the lines.
-            if let Some(room) = inner.parked.get_mut(&key) {
-                room.fill_gap(&lines, now_ms(), &emotes);
-                super::park::enforce(&mut inner);
-            }
+            let Some(room) = inner.parked.get_mut(&key) else { return };
+            room.fill_gap(&lines, now_ms(), &emotes);
+            let copies = room.take_copies();
+            super::park::enforce(&mut inner);
+            drop(inner);
+            missed::route(&app, &key.1, &lines, copies, Since::Gap);
             return;
         };
         let messages = entry.room.fill_gap(&lines, now_ms(), &emotes);
+        let copies = entry.room.take_copies();
         if !messages.is_empty() {
             queue(entry, [RoomEvent::Gap { messages }], &chat.wake);
         }
         // V114-M1 A load can push the hidden chats over the line budget.
         super::park::enforce(&mut inner);
         drop(inner);
+        // V119-25 Mentions said meanwhile were missed too.
+        missed::route(&app, &key.1, &lines, copies, Since::Gap);
         if cyex_chat::gap_may_miss(true, limit, lines.len(), recovering) {
             say(&app, &key, cyex_chat::GAP_NOTE);
         }
@@ -840,14 +852,14 @@ pub fn load_history(app: AppHandle, key: RoomKey, limit: u32, epoch: u64) {
         let asked = cyex_chat::history_ask(limit as usize, small);
         let lines = fetch_history(&app, &http, &key, asked as u32, lane).await;
         let emotes = crate::emotes::room(&app, account_of(&key.0), &key.1);
-        let refill = {
+        let (refill, copies, since) = {
             let chat = app.state::<Chat>();
             let mut inner = chat.lock();
             let Some(entry) = inner.rooms.get_mut(&key).filter(|e| e.epoch == epoch) else { return };
-            if let Some(lines) = lines {
+            if let Some(lines) = &lines {
                 entry.history = true;
                 let hidden = entry.views.is_empty();
-                let messages = entry.room.first_history(&lines, asked, limit as usize, hidden, now_ms(), &emotes);
+                let messages = entry.room.first_history(lines, asked, limit as usize, hidden, now_ms(), &emotes);
                 if !messages.is_empty() {
                     queue(entry, [RoomEvent::History { messages }], &chat.wake);
                 }
@@ -855,9 +867,15 @@ pub fn load_history(app: AppHandle, key: RoomKey, limit: u32, epoch: u64) {
             // V107-M1 Only now may a refill run: it starts above these lines.
             entry.loaded = true;
             let refill = super::refill::first_history_in(&entry.room, !entry.views.is_empty());
+            let copies = entry.room.take_copies();
+            let since = Since::Start { live_from: entry.room.live_from() };
             super::park::enforce(&mut inner);
-            refill
+            (refill, copies, since)
         };
+        // V119-25 Mentions in it go to their feeds.
+        if let Some(lines) = &lines {
+            missed::route(&app, &key.1, lines, copies, since);
+        }
         if refill {
             super::refill::start(&app, key);
         }
@@ -873,6 +891,10 @@ async fn fetch_history(
     limit: u32,
     lane: cyex_twitch::pace::Lane,
 ) -> Option<Vec<String>> {
+    #[cfg(feature = "mocks")]
+    if let Some(lines) = super::chat_mock::history(app, &key.1, limit, None).await {
+        return Some(lines);
+    }
     let other = match cyex_twitch::recent::recent_messages(http, &key.1, limit, lane).await {
         Ok(lines) if !lines.is_empty() => return Some(lines),
         other => other,

@@ -30,6 +30,7 @@ pub mod live;
 pub mod low_trust;
 mod alive;
 mod mention;
+pub mod missed;
 mod overlap;
 pub mod moments;
 mod park;
@@ -302,6 +303,7 @@ pub fn init(app: &AppHandle) {
     catalog::init(app);
     live::init(app);
     feeds::init(app);
+    missed::init(app);
     feed_looks::init(app);
     rules::init(app);
     global::init(app);

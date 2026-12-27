@@ -12,6 +12,7 @@ mod hook;
 mod keep;
 mod low_trust;
 mod moments;
+mod old;
 mod presence;
 mod role;
 mod sends;
@@ -20,6 +21,7 @@ mod warned;
 
 pub use hook::{LineChange, LineHook};
 pub use keep::{BACKGROUND, history_ask};
+pub use old::{cleared as old_cleared, deleted as old_deleted};
 pub use sends::CONFIRM_MS;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -28,6 +30,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use ts_rs::TS;
 
+use old::OldLine;
 use crate::build::{self, Colors, Ctx, GiftLink, Incoming, Me, UserState};
 use crate::irc::Line;
 use crate::rules::{Outcome, Rules};
@@ -122,6 +125,8 @@ pub struct Room {
     repeats: Repeats,
     /// What live messages should make the app do, until it takes them.
     outcomes: Vec<(Arc<ChatMessage>, Outcome)>,
+    /// V119-25 History lines for the feed tabs, until the app takes them (`old`).
+    copies: Vec<(Arc<ChatMessage>, Vec<String>)>,
     /// V115-ST11 Texts of sends Twitch confirmed, until the app takes them (watch stats).
     confirmed: Vec<String>,
     /// C24 When the connection dropped, while it's gone.
@@ -172,6 +177,7 @@ impl Room {
             hook: None,
             repeats: Repeats::default(),
             outcomes: Vec::new(),
+            copies: Vec::new(),
             confirmed: Vec::new(),
             lost_at: None,
             alive: alive::Alive::default(),
@@ -718,7 +724,8 @@ impl Room {
     /// History lines put in above the buffer. `before`: only lines older than this (V107-M1).
     fn older(&mut self, lines: &[String], before: Option<i64>, now_ms: i64, emotes: &dyn Emotes) -> Vec<Arc<ChatMessage>> {
         enum Step {
-            Line(ChatMessage),
+            /// `merged`: a gift its mass gift has already (V119-25).
+            Line { m: ChatMessage, merged: bool },
             ClearUser { user_id: String, secs: Option<u64>, notice: ChatMessage },
             Delete(String),
         }
@@ -727,6 +734,7 @@ impl Room {
         let mut steps: Vec<Step> = Vec::new();
         // V118-85 The service can hold one line twice; a repeated id breaks the chat's list.
         let mut taken: HashSet<String> = HashSet::new();
+        let mut gifts = old::Gifts::new(self.rules.gifts_each);
         for raw in lines {
             let Some(line) = Line::parse(raw) else { continue };
             let incoming = {
@@ -735,6 +743,7 @@ impl Room {
                 ctx.roster = self.rules.plain_names.then_some(&self.roster);
                 build::build(&line, &mut ctx)
             };
+            let merged = incoming.as_ref().is_some_and(|i| gifts.merged(i));
             match incoming {
                 Some(
                     Incoming::Message(mut m)
@@ -745,7 +754,7 @@ impl Room {
                         continue;
                     }
                     self.mark_old(&mut m, before.is_some());
-                    steps.push(Step::Line(m));
+                    steps.push(Step::Line { m, merged });
                 }
                 Some(Incoming::ClearUser { user_id, secs, notice }) => steps.push(Step::ClearUser { user_id, secs, notice }),
                 Some(Incoming::Delete { id }) => steps.push(Step::Delete(id)),
@@ -755,44 +764,37 @@ impl Room {
         // S5 Plugins get the whole page at once: one wait, not one per line.
         let lines: Vec<&ChatMessage> = steps
             .iter()
-            .filter_map(|s| if let Step::Line(m) = s { Some(m) } else { None })
+            .filter_map(|s| if let Step::Line { m, .. } = s { Some(m) } else { None })
             .collect();
         let mut changes = self.hook_all(&lines).into_iter();
-        let mut old: Vec<ChatMessage> = Vec::new();
+        let mut old: Vec<OldLine> = Vec::new();
         for step in steps {
             match step {
-                Step::Line(mut m) => {
+                Step::Line { mut m, merged } => {
                     let change = changes.next().flatten();
-                    if hook::changed(&mut m, change, emotes) && self.screen_old(&mut m) {
-                        old.push(m);
+                    if hook::changed(&mut m, change, emotes) {
+                        let (shown, routes) = self.screen_old(&mut m);
+                        old.push(OldLine::new(m, shown, if merged { Vec::new() } else { routes }));
                     }
                 }
                 Step::ClearUser { user_id, secs, notice: mut n } => {
-                    let gone = Gone::new(cleared(secs), None).with_secs(secs);
-                    for m in &mut old {
-                        if m.notice.is_none() && m.sender_id() == Some(user_id.as_str()) {
-                            m.mark_gone(&gone);
-                        }
-                    }
+                    old::cleared(&user_id, secs, old.iter_mut().map(|l| &mut l.m));
                     if before.is_none_or(|b| n.ts < b) {
                         self.mark_old(&mut n, before.is_some());
-                        old.push(n);
+                        old.push(OldLine::new(n, true, Vec::new()));
                     }
                 }
-                Step::Delete(id) => {
-                    if let Some(m) = old.iter_mut().find(|m| m.id == id) {
-                        m.mark_gone(&Gone::new(GoneHow::Deleted, None));
-                    }
-                }
+                Step::Delete(id) => old::deleted(&id, old.iter_mut().map(|l| &mut l.m)),
             }
         }
+        let old = self.keep_copies(old);
         let room = self.limit().saturating_sub(self.buffer.len());
         let skip = old.len().saturating_sub(room);
         // V108-C01 Cut short by the line budget: shown, it refills.
         if skip > 0 && self.background {
             self.trimmed = true;
         }
-        let old: Vec<Arc<ChatMessage>> = old.into_iter().skip(skip).map(Arc::new).collect();
+        let old: Vec<Arc<ChatMessage>> = old.into_iter().skip(skip).collect();
         for m in old.iter().rev() {
             self.buffer.push_front(m.clone());
         }
@@ -926,7 +928,7 @@ impl Room {
     /// spot and time, now with Twitch's tags (first message, reply, emote positions). Like
     /// history, it's highlighted without sounds, and plugins don't see it twice.
     fn upgrade(&mut self, i: usize, mut m: ChatMessage) -> Option<RoomEvent> {
-        if !self.screen_old(&mut m) {
+        if !self.screen_old(&mut m).0 {
             return None;
         }
         let old = &self.buffer[i];
