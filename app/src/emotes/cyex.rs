@@ -183,11 +183,12 @@ async fn keep(app: AppHandle, run: u64) {
         let cyex::Asked { got, hold } = cyex::fetch_users(&http, &at, from, &mut tag).await;
         let new_kinds = {
             let mut b = st.lock();
+            // Also when the switch went off meanwhile: the next run mustn't ask before that.
+            b.keep_hold(got.as_ref().is_err_and(|e| e.is_rate_limited()), hold);
             if b.run != Some(run) {
                 return;
             }
             b.tag = tag;
-            b.keep_hold(got.as_ref().is_err_and(|e| e.is_rate_limited()), hold);
             let new = kinds.is_some();
             if kinds.is_some() {
                 b.kinds = kinds;
