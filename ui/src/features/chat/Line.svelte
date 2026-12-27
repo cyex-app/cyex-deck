@@ -373,13 +373,13 @@
     font-variant-numeric: tabular-nums;
   }
   .name {
-    color: var(--cd);
+    color: color-mix(in srgb, var(--cd) var(--name-own), var(--text));
     font-weight: 700;
     cursor: pointer;
   }
   :global(:root[data-theme='light']) .name,
   :global(:root[data-theme='light']) .action {
-    color: var(--cl);
+    color: color-mix(in srgb, var(--cl) var(--name-own), var(--text));
   }
   .name:hover {
     text-decoration: underline;
@@ -395,7 +395,7 @@
     vertical-align: -1px;
   }
   .action {
-    color: var(--cd);
+    color: color-mix(in srgb, var(--cd) var(--name-own), var(--text));
   }
   .context {
     display: flex;
@@ -483,10 +483,10 @@
   }
   /* V111-16 A name in a mod line keeps its chat colour. */
   .who.tint {
-    color: var(--cd);
+    color: color-mix(in srgb, var(--cd) var(--name-own), var(--text));
   }
   :global(:root[data-theme='light']) .who.tint {
-    color: var(--cl);
+    color: color-mix(in srgb, var(--cl) var(--name-own), var(--text));
   }
   /* V111-01 The emote of an emote-change line: a hair of room, no space in the text. */
   .notice-emote {
@@ -681,7 +681,7 @@
     color: color-mix(in srgb, var(--text) 60%, var(--bg));
   }
   .history .body.action {
-    color: var(--cd);
+    color: color-mix(in srgb, var(--cd) var(--name-own), var(--text));
   }
   .history .body :global(img) {
     opacity: 0.55;

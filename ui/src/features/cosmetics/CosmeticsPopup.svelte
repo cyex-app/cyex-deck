@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
 
   import Icon from '../../components/Icon.svelte';
+  import { frosted } from '../../design/glass';
   import CosmeticsPanel from './CosmeticsPanel.svelte';
 
   let { account, onclose }: { account: string; onclose: () => void } = $props();
@@ -40,6 +41,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="pop"
+  data-frost="panel"
+  use:frosted={'panel'}
   bind:this={box}
   tabindex="-1"
   role="dialog"

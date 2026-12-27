@@ -6,8 +6,9 @@
 import './glass.css';
 
 import { corners } from './corners.svelte';
+import { ownNameColor } from '../features/chat/ownColor';
 import { platform } from '../lib/platform';
-import { curve, DARK, draw, frost, type Frost, frostEdge, LIGHT, MASK_SIDE, PIECE, ringAt, ringCut, ringMask, ringPieces, ROUNDED, SHARP, STRENGTH } from './glassMap';
+import { curve, DARK, draw, frost, type Frost, frostEdge, hardNames, LIGHT, MASK_SIDE, PIECE, ringAt, ringCut, ringMask, ringPieces, ROUNDED, SHARP, STRENGTH } from './glassMap';
 
 /** Sizes kept drawn: a menu opens with the same rows again and again. */
 const KEPT = 12;
@@ -75,8 +76,10 @@ const KINDS = {
   panel: { of: '--pane', veiled: false },
   /** A dialog over its dimming. */
   veil: { of: '--pane', veiled: true },
-  /** Settings: as deep as the page. */
+  /** A sheet (Settings): as deep as the page. */
   page: { of: '--bg', veiled: true },
+  /** A sheet of chat lines (mentions, whispers): calmer, so every name colour reads. */
+  lines: { of: '--bg', veiled: true },
 } as const;
 export type FrostKind = keyof typeof KINDS;
 
@@ -94,7 +97,7 @@ export function frostPanes(on: boolean): void {
   if (!on || solid.matches) delete root.dataset.panes;
   else root.dataset.panes = platform.os === 'linux' ? 'plain' : 'frost';
   tints.clear();
-  if (root.dataset.panes === 'frost') for (const kind of ['veil', 'page'] as const) void rings(corners.rounded, STRENGTH[kind].band);
+  if (root.dataset.panes === 'frost') for (const kind of ['veil', 'page', 'lines'] as const) void rings(corners.rounded, STRENGTH[kind].band);
   for (const draw of live) draw();
 }
 
@@ -116,6 +119,10 @@ function tintOf(kind: FrostKind): Tint {
     veil: veiled ? { rgb: veil.slice(0, 3), alpha: veil[3] } : undefined,
     texts: [['--text', 2], ['--g-muted', 2], ['--g-dim', 1], ['--g-accent-text', 0], ['--g-red', 0]].map(([name, fills]) => ({ rgb: read(name as string).slice(0, 3), fill: (fills as number) * FILL })),
   };
+  if (kind === 'lines' || kind === 'panel') {
+    const variant = (c: string) => rgbOf(ownNameColor(c)![look.light ? 'light' : 'dark']);
+    look.texts = [...look.texts, ...hardNames(variant, read('--text').slice(0, 3))];
+  }
   const inside = frost(look);
   const { band, text } = STRENGTH[kind];
   const t = { lift: curve(look), inside: values(inside), edge: values(frostEdge(look, inside, ringAt(text, band))), glow: look.light ? STRENGTH.glowLight : STRENGTH.glow };

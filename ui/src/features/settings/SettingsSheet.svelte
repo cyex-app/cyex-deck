@@ -11,6 +11,6 @@
   let { section = $bindable(), onclose }: Props = $props();
 </script>
 
-<Sheet label="Settings" {onclose} ownEscape glass>
+<Sheet label="Settings" {onclose} ownEscape clear>
   <SettingsView bind:section {onclose} />
 </Sheet>

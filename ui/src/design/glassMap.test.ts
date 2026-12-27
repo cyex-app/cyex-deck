@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bend, contrast, DARK, draw, edgeAt, frost, frostEdge, LIGHT, type Look, PICTURES, PIECE, ringAt, ringCut, ringPieces, ringPoint, ROUNDED, seen, SHARP, STRENGTH, tint } from './glassMap.ts';
+import { ownNameColor } from '../features/chat/ownColor.ts';
+import { bend, contrast, DARK, draw, edgeAt, frost, frostEdge, hardNames, LIGHT, type Look, PICTURES, PIECE, ringAt, ringCut, ringPieces, ringPoint, ROUNDED, seen, SHARP, STRENGTH, tint } from './glassMap.ts';
 
 test('V119-12 the edge bends, the middle lets the picture through as it is', () => {
   for (const c of [ROUNDED, SHARP]) {
@@ -64,11 +65,11 @@ const THEMES = [
   { light: true, c: { bg: hex('#f3f3f4'), elevated: hex('#ffffff'), text: hex('#1b1c20'), muted: hex('#4f515a') } },
 ];
 /** As in glass.css and tokens.css: --veil, --g-muted, --g-dim, --g-red; a fill inside is a 15th of white or black. */
-const look = ({ light, c }: (typeof THEMES)[number], kind: 'small' | 'panel' | 'veil' | 'page') => ({
+const look = ({ light, c }: (typeof THEMES)[number], kind: 'small' | 'panel' | 'veil' | 'page' | 'lines') => ({
   light,
   page: c.bg,
-  pane: kind === 'page' ? c.bg : c.elevated,
-  veil: kind === 'page' || kind === 'veil' ? (light ? { rgb: [20, 22, 30], alpha: 0.16 } : { rgb: [14, 15, 18], alpha: 0.34 }) : undefined,
+  pane: kind === 'page' || kind === 'lines' ? c.bg : c.elevated,
+  veil: kind === 'page' || kind === 'lines' || kind === 'veil' ? (light ? { rgb: [20, 22, 30], alpha: 0.16 } : { rgb: [14, 15, 18], alpha: 0.34 }) : undefined,
   texts: [
     { rgb: c.text, fill: 2 / 15 },
     { rgb: mix(c.muted, c.text, 0.6), fill: 2 / 15 },
@@ -156,4 +157,28 @@ test('V119-35 a Sharp menu: the light turns square, no filled corner', () => {
     assert.ok(Math.abs(at(soft, x, y, 3) - at(soft, 100, y, 3)) <= 10, `tint ${x},${d}`);
     assert.ok(Math.abs(at(lens, x, y, 1) - at(lens, 100, y, 1)) <= 1, `bend ${x},${d}`);
   }
+});
+
+test('V119-30 name colours on glass: 4,5 on a message box, on its highlight no less than on the solid page', () => {
+  const steps = [0, 64, 128, 192, 255];
+  const names = steps.flatMap((r) => steps.flatMap((g) => steps.map((b) => ownNameColor(`#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`)!)));
+  let least = 99;
+  for (const theme of THEMES) {
+    const { light, c } = theme;
+    const o = look(theme, 'lines');
+    // As theme-side code does (glass.ts).
+    const m = frost({ ...o, texts: [...o.texts, ...hardNames((x) => hex(ownNameColor(x)![light ? 'light' : 'dark']), c.text)] });
+    const boxes = PICTURES.map((p) => mix(light ? [255, 255, 255] : [23, 23, 23], seen(o, m, p), 11 / 15));
+    const solid = names.map((n) => hex(light ? n.light : n.dark));
+    const own = solid.map((n) => mix(n, c.text, STRENGTH.nameOwn));
+    const worst = (ns: number[][], grounds: number[][]) => Math.min(...ns.flatMap((n) => grounds.map((g) => contrast(n, g))));
+    least = Math.min(least, worst(own, boxes));
+    assert.ok(worst(own, boxes) >= 4.5, `${c.bg}: ${worst(own, boxes)}`);
+    for (const h of ['#ff6b6b', '#c1352f', '#9146ff', '#ffff00', '#00ff00', '#00ffff', '#ffffff']) {
+      const tint = (g: number[]) => mix(hex(h), g, 0.18);
+      const [before, now] = [worst(solid, [tint(c.bg)]), worst(own, boxes.map((g) => tint(light ? g : g.map((v) => v * (11 / 15)))))];
+      assert.ok(now >= before * 0.995, `${c.bg} ${h}: ${before} to ${now}`);
+    }
+  }
+  console.log(`least contrast of a name ${least.toFixed(2)}`);
 });

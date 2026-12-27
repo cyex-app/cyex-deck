@@ -166,6 +166,10 @@
   --accent-text: var(--g-accent-text);
   --red: var(--g-red);
   --page: transparent;
+  --row-alt: transparent;
+  /* The calmer ground under chat lines (mentions, whispers): the colour that makes it a whole step. */
+  --box: rgb(23 23 23 / 73.3333%);
+  --name-own: 75%;
   --bg: rgb(0 0 0 / 13.3333%);
   --surface: rgb(255 255 255 / 6.6667%);
   --surface-hover: rgb(255 255 255 / 13.3333%);
@@ -187,6 +191,7 @@
   --border: rgb(0 0 0 / 13.3333%);
   --border-strong: rgb(0 0 0 / 20%);
   --neutral-chip: rgb(0 0 0 / 6.6667%);
+  --box: rgb(255 255 255 / 73.3333%);
 }
 [data-frost] [data-solid] {
   --bg: var(--s-bg);

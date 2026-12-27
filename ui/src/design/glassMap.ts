@@ -178,6 +178,9 @@ export const STRENGTH = {
   panel: { blur: 6, band: 13, text: 10 },
   veil: { blur: 6, band: 24, text: 14 },
   page: { blur: 6, band: 28, text: 16 },
+  lines: { blur: 6, band: 28, text: 16 },
+  /** Name colours on glass: their own share, the rest is the text colour (--name-own in glass.css). */
+  nameOwn: 0.75,
 };
 /** Share of the bent edge left `inside` px from the outline. */
 export function ringAt(inside: number, band: number): number {
@@ -231,6 +234,13 @@ export function seen(o: Pick<Frost, 'veil' | 'light' | 'page'>, m: readonly numb
 
 /** Pictures a pane has to stand: black, white, every full colour and what's between. */
 export const PICTURES: number[][] = [0, 64, 128, 191, 255].flatMap((r) => [0, 64, 128, 191, 255].flatMap((g) => [0, 64, 128, 191, 255].map((b) => [r, g, b])));
+
+/** The name colours hardest to read, among all that readable_name lets through: a pane with chat lines on it
+ *  is worked out for these too. `variant`: a name's colour as that theme shows it. */
+export function hardNames(variant: (color: string) => readonly number[], text: readonly number[]): { rgb: number[]; fill: number }[] {
+  const colors = ['#ff0000', '#0000ff', '#8000ff', '#ff00ff', '#008000', '#804000', '#000000', '#808080', '#ff8000', '#00ffff', '#ffff00', '#00ff00'];
+  return colors.map((c) => ({ rgb: variant(c).map((v, i) => v * STRENGTH.nameOwn + text[i] * (1 - STRENGTH.nameOwn)), fill: 0 }));
+}
 
 /** The matrix for the inside of a pane. */
 export function frost(o: Frost): number[] {

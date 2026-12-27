@@ -332,11 +332,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--cd, var(--text));
+    color: color-mix(in srgb, var(--cd, var(--text)) var(--name-own), var(--text));
     font-weight: 600;
   }
   :global(:root[data-theme='light']) .thread .name {
-    color: var(--cl, var(--text));
+    color: color-mix(in srgb, var(--cl, var(--text)) var(--name-own), var(--text));
   }
   .new .name {
     color: var(--accent-text);
@@ -393,5 +393,10 @@
     min-width: 0;
     min-height: 0;
     background: var(--page);
+  }
+  /* V119-30 On glass the open conversation lies on a calmer ground; the list beside it is the pane. */
+  :global(:root[data-panes] [data-frost]) section {
+    background: var(--box);
+    border-radius: var(--r-control);
   }
 </style>

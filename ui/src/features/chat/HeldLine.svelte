@@ -97,10 +97,10 @@
     cursor: pointer;
   }
   .who.tint {
-    color: var(--cd);
+    color: color-mix(in srgb, var(--cd) var(--name-own), var(--text));
   }
   :global(:root[data-theme='light']) .who.tint {
-    color: var(--cl);
+    color: color-mix(in srgb, var(--cl) var(--name-own), var(--text));
   }
   .who:hover {
     text-decoration: underline;

@@ -320,6 +320,28 @@
     /* V115-S2 Opaque like .feed, so it scrolls on its own layer. */
     background: var(--page);
   }
+  /* V119-30 On glass each message is a box of its own, more solid than the pane: a lot to read. The window's
+     edge and the gaps show what's behind. */
+  :global(:root[data-panes] [data-frost]) .lines {
+    padding: 6px;
+  }
+  :global(:root[data-panes] [data-frost]) .row {
+    margin-bottom: 6px;
+    padding: 4px 0 0;
+    background: var(--box) padding-box;
+    border: 1px solid var(--border);
+    border-radius: var(--r-control);
+  }
+  /* A darker ground under the highlight's colour: every name reads on it as well as on the solid page. */
+  :global(:root[data-panes]:not([data-theme='light']) [data-frost]) .row > :global(.hl:not(:hover)) {
+    background: linear-gradient(color-mix(in srgb, var(--hl) 18%, transparent) 0 0), rgb(0 0 0 / 26.6667%);
+  }
+  /* Its highlight fills the box down to the corners. */
+  :global(:root[data-panes] [data-frost]) .row > :global(.line:last-child) {
+    padding-bottom: 5px;
+    border-bottom-left-radius: inherit;
+    border-bottom-right-radius: inherit;
+  }
   .chan {
     display: flex;
     align-items: baseline;

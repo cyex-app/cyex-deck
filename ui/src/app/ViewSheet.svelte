@@ -17,7 +17,7 @@
   let { kind, onclose, onpopout, onsignin }: Props = $props();
 </script>
 
-<Sheet label={kind === 'whispers' ? 'Whispers' : 'Global mentions'} {onclose} rowButton={27}>
+<Sheet label={kind === 'whispers' ? 'Whispers' : 'Global mentions'} {onclose} rowButton={27} lines>
   <div class="over">
     {#if kind === 'whispers'}
       <WhispersView sheet {onpopout} {onsignin} />

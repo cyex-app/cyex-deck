@@ -17,12 +17,14 @@
     rowButton?: number;
     /** The content handles Escape itself (Settings: the search first). */
     ownEscape?: boolean;
-    /** V119-30 Frosted glass (Settings). The others are read at length or show colours: solid. */
-    glass?: boolean;
+    /** V119-30 The sheet is glass. Settings keeps its own content clear of the bent edge (its columns scroll). */
+    clear?: boolean;
+    /** Chat lines on it (mentions, whispers). */
+    lines?: boolean;
     children: Snippet;
   }
 
-  let { label, onclose, ownEscape = false, glass = false, rowButton, children }: Props = $props();
+  let { label, onclose, ownEscape = false, clear = false, lines = false, rowButton, children }: Props = $props();
 
   const TEXT_TYPES = new Set(['text', 'search', 'email', 'url', 'number', 'password', 'tel']);
 
@@ -41,11 +43,11 @@
 
   /** The way out. V119-30 Glass that fades as a whole is cut off from the page: its parts fade instead. */
   function leave(_: Element) {
-    const parts = glass && !!document.documentElement.dataset.panes;
+    const parts = !!document.documentElement.dataset.panes;
     return { duration: still ? 0 : 100, css: (t: number) => (parts ? `--leave: ${t}` : `opacity: ${t}`) };
   }
 
-  const pane = (el: HTMLElement) => (glass ? frosted(el, 'page') : undefined);
+  const pane = (el: HTMLElement) => frosted(el, lines ? 'lines' : 'page');
 
   /** Menus, dialogs and tooltips opened from the sheet live outside it, in the layers host.
    *  V108-F06 So does a confirm bubble (on the body, [data-layer]): confirming Reset is inside. */
@@ -129,8 +131,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="backdrop" data-veil={glass ? '' : undefined} onmousedown={(e) => e.target === e.currentTarget && !windowMove(e.currentTarget, e) && onclose()} out:leave|global>
-  <div class="sheet" data-frost={glass ? 'page' : undefined} use:pane role="dialog" aria-modal="true" aria-label={label} tabindex="-1" bind:this={box} {onkeydown}>
+<div class="backdrop" data-veil onmousedown={(e) => e.target === e.currentTarget && !windowMove(e.currentTarget, e) && onclose()} out:leave|global>
+  <div class="sheet" data-frost="page" class:padded={!clear} use:pane role="dialog" aria-modal="true" aria-label={label} tabindex="-1" bind:this={box} {onkeydown}>
     {@render children()}
     <span class="close" class:row={rowButton !== undefined} style:--x={rowButton === undefined ? undefined : `${rowButton}px`}><IconButton icon="x" label="Close" hint="Esc" size={15} onclick={onclose} /></span>
   </div>
@@ -175,9 +177,19 @@
   :global(:root[data-panes]) .sheet[data-frost] > :global(*) {
     opacity: var(--leave, 1);
   }
-  :global(:root[data-panes]) .sheet[data-frost] .close {
+  :global(:root[data-panes]) .sheet .close {
     top: 12px;
     right: 31px;
+  }
+  :global(:root[data-panes]) .sheet.padded {
+    padding: 14px 12px;
+  }
+  :global(:root[data-panes]) .sheet.padded .close {
+    top: 20px;
+    right: 29px;
+  }
+  :global(:root[data-panes]) .sheet.padded .close.row {
+    top: calc(14px + (var(--chrome-h) - var(--x)) / 2);
   }
   .sheet:focus {
     outline: none;

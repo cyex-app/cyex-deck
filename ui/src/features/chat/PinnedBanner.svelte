@@ -490,11 +490,11 @@
     line-clamp: 1;
   }
   .name {
-    color: var(--cd);
+    color: color-mix(in srgb, var(--cd) var(--name-own), var(--text));
     font-weight: 700;
   }
   :global(:root[data-theme='light']) .name {
-    color: var(--cl);
+    color: color-mix(in srgb, var(--cl) var(--name-own), var(--text));
   }
   /* V110-B5 Like a chat line's time. */
   .sent {
