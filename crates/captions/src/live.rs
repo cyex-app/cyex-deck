@@ -21,6 +21,10 @@ use crate::session::{CaptionEvent, CueKind, Generation, SessionId};
 use crate::stabiliser::collapse_loops;
 
 const RATE: f64 = 16_000.0;
+/// New sound between two looks at the open sentence: 0,64 s.
+const STEP: i64 = 10_240;
+/// Korean’s model is a bigger one: 1,28 s.
+const STEP_KO: i64 = 20_480;
 /// As in `EngineConfig`: 5 s waiting, 1 s a frame.
 const QUEUE: usize = 80_000;
 const MAX_FRAME: usize = 16_000;
@@ -49,7 +53,8 @@ impl Ear {
         let models: &'static Models = unsafe { &*Arc::as_ptr(&held) };
         // The setting for weak devices: half the CPU for about one word in a hundred.
         let options = Options { low_cpu: true, ..Options::default() };
-        let hearing = Hearing::new(models, lang, options).map_err(BackendError::Model)?;
+        let mut hearing = Hearing::new(models, lang, options).map_err(BackendError::Model)?;
+        hearing.without_stream(if lang == "ko" { STEP_KO } else { STEP });
         Ok(Self { hearing, _model: held })
     }
 }

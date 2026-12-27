@@ -89,6 +89,7 @@ pub struct Session<'m> {
     committed: Vec<Vec<Word>>, // kept only when tinypar is set, to format with full context at finish()
     ctx_graph: Option<crate::context::ContextGraph>, // context biasing for full-context re-decodes
     unseen: bool, // cyex: nobody sees the open words now
+    step: i64, // cyex: samples between re-decodes, 0: as the options say
 }
 
 impl<'m> Session<'m> {
@@ -142,6 +143,7 @@ impl<'m> Session<'m> {
             committed: Vec::new(),
             ctx_graph: None,
             unseen: false,
+            step: 0,
         })
     }
 
@@ -162,6 +164,13 @@ impl<'m> Session<'m> {
             return;
         }
         self.ctx_graph = self.m.asr.build_context_phrases(self.lang, phrases, score);
+    }
+
+    /// cyex: no streaming pass, only the full-context one, every `step` samples of new audio. It writes the final
+    /// text either way; the streaming pass was half of the time or more. Before the first `push`.
+    pub fn without_stream(&mut self, step: i64) {
+        self.skip_stream = true;
+        self.step = step;
     }
 
     /// cyex: nobody sees the words that aren't final (a hidden tab): they are decoded again at pauses and every 8 s
@@ -615,7 +624,7 @@ impl<'m> Session<'m> {
             self.full_dirty = true; // the stream heard something even if the VAD did not say so
         }
         // at most ~1/3 of real time on re-decodes (1/4 in low_cpu): the next one waits for 2x (3x) the audio the last one took
-        let refresh = if self.unseen { 8 * SR } else if self.opt.low_cpu { REFRESH * 2 } else { REFRESH };
+        let refresh = if self.unseen { 8 * SR } else if self.step > 0 { self.step } else if self.opt.low_cpu { REFRESH * 2 } else { REFRESH };
         // not on the first moments of a sound: the model guesses whole words from 40 ms of it
         let onset = voiced && self.vf.iter().rev().take(ONSET).any(|v| !v);
         if self.full_dirty

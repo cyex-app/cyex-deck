@@ -107,6 +107,7 @@
         "it"
       ],
       "licence": "GPL-3.0-or-later",
+      "runtime": false,
       "shippable": true,
       "texts": [
         "GPL-3.0.txt",
@@ -126,6 +127,7 @@
         "de"
       ],
       "licence": "GPL-3.0-or-later",
+      "runtime": false,
       "shippable": true,
       "texts": [
         "GPL-3.0.txt",
@@ -144,6 +146,7 @@
         "ko"
       ],
       "licence": "GPL-3.0-or-later",
+      "runtime": false,
       "shippable": true,
       "texts": [
         "GPL-3.0.txt",
@@ -166,6 +169,7 @@
         "fr"
       ],
       "licence": "OpenMDW-1.1",
+      "runtime": true,
       "shippable": false,
       "texts": [
         "OpenMDW-1.1.txt",
@@ -225,7 +229,7 @@
       ],
       "from": "de",
       "id": "deu-eng",
-      "shippable": false,
+      "shippable": true,
       "texts": [
         "Apache-2.0.txt",
         "CC-BY-4.0.txt",
@@ -238,7 +242,7 @@
       ],
       "from": "it",
       "id": "ita-eng",
-      "shippable": false,
+      "shippable": true,
       "texts": [
         "Apache-2.0.txt",
         "CC-BY-4.0.txt",
