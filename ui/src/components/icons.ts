@@ -51,6 +51,8 @@ export const ICONS = {
   arrowRightToBar: '<path d="M17 12H3"/><path d="m11 18 6-6-6-6"/><path d="M21 5v14"/>',
   arrowLeftToBar: '<path d="M7 12h14"/><path d="m13 18-6-6 6-6"/><path d="M3 5v14"/>',
   /** V117-22 The same for a chat above or under the stream. */
+  /** V119-31 The bars of a tab: a panel with its bar on top. */
+  panelBar: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>',
   arrowUpToBar: '<path d="M12 7v14"/><path d="m6 13 6-6 6 6"/><path d="M5 3h14"/>',
   arrowDownToBar: '<path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/>',
   arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
