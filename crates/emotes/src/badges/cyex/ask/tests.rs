@@ -39,7 +39,7 @@ fn v119_27_real_answers_of_both_apis_give_everyone_the_same_badges() {
     assert_eq!(new.users.len(), 16);
     let (a, b) = (build(Some(&old_kinds), BASE, &old.users), build(Some(&new_kinds), BASE, &new.users));
     assert_eq!(text(&b), text(&a), "ids, titles, every picture size, still and moving, numbers");
-    assert_eq!((b.defs.len(), b.users.len()), (13, 16), "10 founders, Prism, Admin, Beta Tester");
+    assert_eq!((b.defs.len(), b.users.len()), (12, 16), "9 founders, Prism, Admin, Beta Tester");
     assert!(b.defs.iter().all(|d| d.image2x.contains("/2x.webp") && d.still.as_ref().is_some_and(|s| s.contains("/2x.png"))));
     assert_eq!(new_kinds.one_time(BASE), old_kinds.one_time(BASE), "the picker's list");
     assert_eq!(new_kinds.one_time(BASE).len(), 4, "without `custom`");
