@@ -8,7 +8,7 @@
   import { tooltip } from '../../components/tooltip.svelte';
   import { keyTaken } from '../../lib/escape';
   import { whoText } from '../../lib/who.svelte';
-  import { drawing, layoutRows } from '../tabs/arrange';
+  import { drawing, layoutRows } from '../tabs/layoutMenu';
   import { MULTI_LABELS } from '../tabs/multiLayout';
   import { label } from '../tabs/tabs.svelte';
   import { LAYOUT_LABELS, type Layout, type Nav, picked } from './open.svelte';
