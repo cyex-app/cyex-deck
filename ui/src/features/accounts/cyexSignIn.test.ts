@@ -25,12 +25,12 @@ test('V119-26 a Twitch page that never came up says so', () => {
 test('V119-26 every way a check ends has its own words', () => {
   assert.equal(checkNeed({ state: 'elsewhere' })?.text, 'That page doesn’t open in the Twitch window.');
   assert.equal(checkNeed({ state: 'noAnswer' })?.text, 'Twitch’s check ran out of time.');
-  assert.equal(checkNeed({ state: 'badAnswer' })?.text, 'Twitch’s answer didn’t fit.');
+  assert.equal(checkNeed({ state: 'badAnswer' })?.text, 'That didn’t work.');
   assert.equal(checkNeed({ state: 'busy', minutes: 3 }), null, 'not Twitch’s: no new login');
   assert.equal(busyText(null), 'Too many sign-ins right now. Try again in a few minutes.');
   assert.equal(busyText(1), 'Too many sign-ins right now. Try again in a minute.');
   assert.equal(busyText(12), 'Too many sign-ins right now. Try again in 12 minutes.');
-  assert.equal(waiting('stuck')?.text, 'Twitch’s page doesn’t go on.');
+  assert.equal(waiting('stuck')?.text, 'Twitch’s page seems stuck.');
   assert.equal(waiting('blocked')?.other, 'Use your browser instead');
 });
 

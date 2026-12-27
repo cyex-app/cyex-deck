@@ -196,7 +196,9 @@ impl Listener {
                     if !peer.ip().is_loopback() {
                         continue;
                     }
-                    if let Some(done) = serve(stream, state, page, &take) {
+                    // V119-26 A cancel (or the end) counts up to the answer itself.
+                    let over = || cancelled() || Instant::now() >= deadline;
+                    if let Some(done) = serve(stream, state, page, &over, &|f| if over() { None } else { take(f) }) {
                         return Ok(done);
                     }
                 }
@@ -210,10 +212,17 @@ impl Listener {
 }
 
 /// One request. `Some` ends the sign-in.
-fn serve<T>(mut stream: TcpStream, state: &str, page: &str, take: &impl Fn(Fragment) -> Option<(T, &'static str)>) -> Option<T> {
+fn serve<T>(
+    mut stream: TcpStream,
+    state: &str,
+    page: &str,
+    over: &dyn Fn() -> bool,
+    take: &impl Fn(Fragment) -> Option<(T, &'static str)>,
+) -> Option<T> {
     let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let Some(req) = read_request(&stream) else {
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(100)));
+    let patient = Patient { stream: &stream, until: Instant::now() + Duration::from_secs(2), over };
+    let Some(req) = read_request(patient) else {
         respond(&mut stream, "400 Bad Request", "text/plain", "Bad request.");
         return None;
     };
@@ -251,6 +260,26 @@ fn serve<T>(mut stream: TcpStream, state: &str, page: &str, take: &impl Fn(Fragm
     }
 }
 
+/// V119-26 Reads for up to two seconds, but not past a cancel: browsers open connections ahead and
+/// say nothing on them, and the port must be free for the next sign-in at once.
+struct Patient<'a> {
+    stream: &'a TcpStream,
+    until: Instant,
+    over: &'a dyn Fn() -> bool,
+}
+
+impl Read for Patient<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        use std::io::ErrorKind::{TimedOut, WouldBlock};
+        loop {
+            match self.stream.read(buf) {
+                Err(e) if matches!(e.kind(), TimedOut | WouldBlock) && Instant::now() < self.until && !(self.over)() => {}
+                r => return r,
+            }
+        }
+    }
+}
+
 pub(crate) struct Request {
     pub(crate) method: String,
     pub(crate) path: String,
@@ -261,7 +290,7 @@ pub(crate) struct Request {
     body: String,
 }
 
-pub(crate) fn read_request(stream: &TcpStream) -> Option<Request> {
+pub(crate) fn read_request(stream: impl Read) -> Option<Request> {
     let mut r = BufReader::new(stream.take(MAX_REQUEST as u64));
     let mut line = String::new();
     r.read_line(&mut line).ok()?;
@@ -516,6 +545,38 @@ mod tests {
         assert!(post(port, "#id_token=a.b.c&state=s", &me).contains("stale"));
         assert!(post(port, "#access_token=abc&state=s", &me).ends_with("ok"));
         assert_eq!(done.join().unwrap().unwrap(), "abc");
+    }
+
+    #[test]
+    fn v119_26_a_cancel_counts_until_the_answer_and_frees_the_port_at_once() {
+        let flag = Arc::new(AtomicBool::new(false));
+        let start = |f: Arc<AtomicBool>| {
+            let l = Listener::bind_on(0).unwrap();
+            let port = l.port();
+            let t = std::thread::spawn(move || l.wait_id_token("s", Duration::from_secs(10), || f.load(Ordering::Relaxed), |_| ((), "Confirmed.")));
+            (port, t)
+        };
+        // Accepted before the cancel, answered after it.
+        let (port, t) = start(flag.clone());
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let body = "#id_token=a.b.c&state=s";
+        write!(s, "POST /token HTTP/1.1\r\nHost: localhost:{port}\r\nContent-Length: {}\r\n", body.len()).unwrap();
+        std::thread::sleep(Duration::from_millis(250));
+        flag.store(true, Ordering::Relaxed);
+        let _ = write!(s, "\r\n{body}");
+        let mut out = String::new();
+        let _ = s.read_to_string(&mut out);
+        assert!(!out.contains("Confirmed."), "{out}");
+        assert!(matches!(t.join().unwrap(), Err(AuthError::Cancelled)));
+        // A connection that says nothing doesn't hold the port.
+        flag.store(false, Ordering::Relaxed);
+        let (port, t) = start(flag.clone());
+        let _idle = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        std::thread::sleep(Duration::from_millis(250));
+        let at = Instant::now();
+        flag.store(true, Ordering::Relaxed);
+        assert!(matches!(t.join().unwrap(), Err(AuthError::Cancelled)));
+        assert!(at.elapsed() < Duration::from_millis(800), "{:?}", at.elapsed());
     }
 
     #[test]

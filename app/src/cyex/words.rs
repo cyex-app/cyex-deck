@@ -15,7 +15,7 @@ pub const ELSEWHERE: &str = "That page doesn’t open in the Twitch window.";
 /// V119-26 Nobody confirmed in time.
 pub const NO_ANSWER: &str = "Twitch’s check ran out of time.";
 /// V119-26 Twitch's answer wasn't one for this request.
-pub const BAD_ANSWER: &str = "Twitch’s answer didn’t fit. Try again.";
+pub const BAD_ANSWER: &str = "That didn’t work. Try again.";
 /// V117-25 The server didn't take Twitch's answer.
 pub const REFUSED: &str = "cyex didn’t take Twitch’s answer. Try again.";
 

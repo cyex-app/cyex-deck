@@ -12,6 +12,16 @@ const b = document.body; if (!b) return true; if ((b.innerText || '').trim()) re
 return ![...b.querySelectorAll('input, button, img, svg, canvas, iframe')].some((e) => { \
 const r = e.getBoundingClientRect(); return r.width > 8 && r.height > 8; }); })()";
 
+/// Whether the page is there. What can be seen on it counts, also while a picture still loads (the
+/// login form is up long before `Finished`); a page that can't say counts once it finished.
+pub(super) fn is_there(empty: Option<&str>, finished: bool) -> bool {
+    match empty.map(str::trim) {
+        Some("true") => false,
+        Some("false") => true,
+        _ => finished,
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Next {
     /// The page is there.
@@ -127,6 +137,16 @@ mod tests {
         assert_eq!(a.step(true, true, false, S(50)), Next::Stay);
         assert_eq!(a.step(true, true, false, S(250)), Next::Stay);
         assert_eq!(a.step(true, false, false, S(251)), Next::Stay, "counted from there");
+    }
+
+    #[test]
+    fn v119_26_a_login_form_counts_while_a_picture_still_loads() {
+        assert!(is_there(Some("false"), false), "something to see, not finished");
+        assert!(!is_there(Some("true"), true), "finished with nothing on it");
+        assert!(is_there(None, true) && !is_there(None, false), "no answer: whether it finished");
+        let mut w = Watch::default();
+        assert_eq!(w.step(is_there(Some("false"), false), S(10)), Next::Stay);
+        assert!(!w.due(S(299)), "never loaded again under someone typing");
     }
 
     #[test]

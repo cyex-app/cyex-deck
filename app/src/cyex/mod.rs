@@ -39,6 +39,9 @@ pub struct Cyex {
     /// V119-26 Twitch's ID tokens the server couldn't take just now (busy, down, no answer): sent
     /// again while they last, so nobody confirms on Twitch twice. In memory only.
     unspent: Mutex<HashMap<String, String>>,
+    /// V119-26 How often each account was removed: what a check or a request brings back for an
+    /// account removed meanwhile (also when it is here again) isn't kept.
+    removed: Mutex<HashMap<String, u32>>,
     /// V117-25 When each account's last Twitch check ended unfinished.
     unconfirmed: Mutex<HashMap<String, std::time::Instant>>,
 }
@@ -60,6 +63,7 @@ pub fn init(app: &AppHandle) {
         me: Mutex::default(),
         making: tokio::sync::Mutex::new(()),
         unspent: Mutex::default(),
+        removed: Mutex::default(),
         unconfirmed: Mutex::default(),
     });
 }
@@ -191,15 +195,43 @@ async fn run(http: &Http, base: &str, token: &str, op: &Op<'_>) -> Result<Out, A
     }
 }
 
-/// Turns Twitch's ID token into a kept session.
-async fn open_session(app: &AppHandle, account: &str, http: &Http, base: &str, id_token: &str) -> Result<String, Fail> {
-    match api::session(http, base, id_token).await {
+/// V119-26 The account's life so far: another number once it was removed.
+fn life(st: &Cyex, account: &str) -> u32 {
+    lock(&st.removed).get(account).copied().unwrap_or(0)
+}
+
+/// Turns Twitch's ID token into a kept session. `born`: the account's `life` when this was asked
+/// for; nothing is sent or kept once it was removed, and a session made meanwhile is ended.
+async fn open_session(app: &AppHandle, account: &str, born: u32, http: &Http, base: &str, id_token: &str) -> Result<String, Fail> {
+    let st = app.state::<Cyex>();
+    if !known(app, account) || life(&st, account) != born {
+        return Err(Fail::Unconfirmed);
+    }
+    let got = api::session(http, base, id_token).await;
+    let made = got.as_ref().ok().map(|s| s.session_token.clone());
+    if let Some(kept) = keep_answer(&st, account, born, id_token, got) {
+        return kept;
+    }
+    if let Some(token) = made {
+        api::end(http, base, &token).await;
+    }
+    Err(Fail::Unconfirmed)
+}
+
+/// Keeps what the server said about `id_token`; `None` when the account was removed meanwhile.
+fn keep_answer(st: &Cyex, account: &str, born: u32, id_token: &str, got: Result<api::Session, ApiError>) -> Option<Result<String, Fail>> {
+    // Held while the answer is kept: `forget_account` waits, or came first.
+    let removed = lock(&st.removed);
+    if removed.get(account).copied().unwrap_or(0) != born {
+        return None;
+    }
+    Some(match got {
         Ok(s) => {
-            lock(&app.state::<Cyex>().unspent).remove(account);
+            lock(&st.unspent).remove(account);
             let Some(session) = CyexSession::new(&s.session_token, &s.expires_at) else {
-                return Err(Fail::Api(ApiError::Offline));
+                return Some(Err(Fail::Api(ApiError::Offline)));
             };
-            if let Err(e) = app.state::<Cyex>().sessions.put(account, &session) {
+            if let Err(e) = st.sessions.put(account, &session) {
                 eprintln!("cyex: couldn't keep a session: {e}");
             }
             Ok(session.token)
@@ -207,7 +239,6 @@ async fn open_session(app: &AppHandle, account: &str, http: &Http, base: &str, i
         Err(e) => {
             let again = e == ApiError::Offline || e.busy().is_some();
             eprintln!("cyex: no session: {}", if again { "the server is busy or can't be reached" } else { e.code() });
-            let st = app.state::<Cyex>();
             if again {
                 lock(&st.unspent).insert(account.to_owned(), id_token.to_owned());
             } else {
@@ -220,7 +251,7 @@ async fn open_session(app: &AppHandle, account: &str, http: &Http, base: &str, i
                 _ => Fail::Api(e),
             })
         }
-    }
+    })
 }
 
 /// V119-26 The account's ID token the server couldn't take before, while it lasts.
@@ -247,15 +278,16 @@ async fn make(app: &AppHandle, account: &str, http: &Http, base: &str, browser: 
     if lock(&st.unconfirmed).get(account).is_some_and(|at| *at >= asked) {
         return Err(Fail::Unconfirmed);
     }
+    let born = life(&st, account);
     let kept = unspent(&st, account);
     let first = match kept {
-        Some(t) => Some(open_session(app, account, http, base, &t).await),
+        Some(t) => Some(open_session(app, account, born, http, base, &t).await),
         None => None,
     };
     let got = match first {
         // Spent after all (its answer got lost): Twitch is asked anew.
         None | Some(Err(Fail::Used)) => match id_token(app, account, base != badges::BASE, browser).await {
-            Ok(t) => open_session(app, account, http, base, &t).await,
+            Ok(t) => open_session(app, account, born, http, base, &t).await,
             Err(f) => Err(f),
         },
         Some(r) => r,
@@ -274,6 +306,7 @@ pub fn from_sign_in(app: &AppHandle, account: &str, id_token: String) {
         return;
     }
     let (app, account) = (app.clone(), account.to_owned());
+    let born = life(&app.state::<Cyex>(), &account);
     tauri::async_runtime::spawn(async move {
         let st = app.state::<Cyex>();
         let _one = st.making.lock().await;
@@ -281,7 +314,7 @@ pub fn from_sign_in(app: &AppHandle, account: &str, id_token: String) {
             return;
         }
         let (http, base) = (http(&app), base(&app));
-        if open_session(&app, &account, &http, &base, &id_token).await.is_err() {
+        if open_session(&app, &account, born, &http, &base, &id_token).await.is_err() {
             eprintln!("cyex: no session from the sign-in; cyex cosmetics ask Twitch later");
         }
     });
@@ -345,6 +378,10 @@ pub(crate) fn own_list(me: &CyexMe) -> Vec<Held> {
 }
 
 fn keep_me(app: &AppHandle, account: &str, me: &CyexMe) {
+    // V119-26 Removed while the answer was on its way.
+    if !known(app, account) {
+        return;
+    }
     lock(&app.state::<Cyex>().me).insert(account.to_owned(), me.clone());
     // The account's own chat shows the change at once, not after the next snapshot.
     crate::emotes::cyex::set_own(app, account, Some(own_list(me)));
@@ -501,10 +538,16 @@ pub fn forget_account(app: &AppHandle, account: &str) {
     let Some(st) = app.try_state::<Cyex>() else {
         return;
     };
-    let token = st.sessions.get(account).map(|s| s.token);
-    let _ = st.sessions.forget(account);
-    lock(&st.me).remove(account);
-    lock(&st.unspent).remove(account);
+    check::end(app, account);
+    let token = {
+        let mut removed = lock(&st.removed);
+        *removed.entry(account.to_owned()).or_default() += 1;
+        let token = st.sessions.get(account).map(|s| s.token);
+        let _ = st.sessions.forget(account);
+        lock(&st.me).remove(account);
+        lock(&st.unspent).remove(account);
+        token
+    };
     crate::emotes::cyex::set_own(app, account, None);
     if let Some(token) = token {
         let (http, base) = (http(app), base(app));
@@ -539,6 +582,27 @@ mod tests {
         });
         m.equipped.shown = shown.iter().map(|s| (*s).to_owned()).collect();
         m
+    }
+
+    #[test]
+    fn v119_26_an_answer_for_a_removed_account_isnt_kept() {
+        let st = Cyex {
+            sessions: CyexSessions::new(Arc::new(MemoryStore::default())),
+            me: Mutex::default(),
+            making: tokio::sync::Mutex::new(()),
+            unspent: Mutex::default(),
+            removed: Mutex::default(),
+            unconfirmed: Mutex::default(),
+        };
+        let made = || Ok(api::Session { session_token: "tok".into(), expires_at: String::new() });
+        let born = life(&st, "1");
+        lock(&st.removed).insert("1".into(), 1);
+        assert!(keep_answer(&st, "1", born, "a.b.c", made()).is_none(), "also when it is here again");
+        assert!(keep_answer(&st, "1", born, "a.b.c", Err(ApiError::Offline)).is_none());
+        assert!(st.sessions.get("1").is_none() && lock(&st.unspent).is_empty());
+        assert!(matches!(keep_answer(&st, "1", life(&st, "1"), "a.b.c", made()), Some(Ok(t)) if t == "tok"));
+        assert!(matches!(keep_answer(&st, "2", 0, "a.b.c", Err(ApiError::Offline)), Some(Err(Fail::Api(_)))));
+        assert_eq!(lock(&st.unspent).get("2").map(String::as_str), Some("a.b.c"), "sent again later");
     }
 
     #[test]

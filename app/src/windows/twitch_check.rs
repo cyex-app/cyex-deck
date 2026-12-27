@@ -142,6 +142,13 @@ pub fn in_profile(app: &AppHandle, account: &str) -> Option<WebviewWindow> {
     here.then(|| app.get_webview_window(&label_of(account))).flatten()
 }
 
+/// V119-26 Closes the check's window like its X (the account was removed).
+pub fn close(app: &AppHandle, account: &str) {
+    if let Some(w) = app.get_webview_window(&label_of(account)) {
+        let _ = w.close();
+    }
+}
+
 /// V119-26 The check's open window comes to the front.
 pub fn bring_forward(app: &AppHandle, account: &str) {
     if let Some(w) = app.get_webview_window(&label_of(account)) {
@@ -314,10 +321,9 @@ struct Asked<'a> {
     mock: Option<&'a str>,
 }
 
-/// V119-26 Whether the window shows nothing: no text, no field, no picture (or WebView2's own
-/// error page). A page that doesn't answer counts as there.
-async fn is_empty(window: &WebviewWindow) -> bool {
-    crate::sys::run_script(window, watch::EMPTY_JS).await.is_some_and(|r| r.trim() == "true")
+/// V119-26 Whether the window shows a page (`watch::is_there`).
+async fn is_there(window: &WebviewWindow, finished: bool) -> bool {
+    watch::is_there(crate::sys::run_script(window, watch::EMPTY_JS).await.as_deref(), finished)
 }
 
 /// Waits for Twitch's redirect. Closing the window is a cancel. `hidden`: shown when it must be.
@@ -367,7 +373,7 @@ async fn wait(
                     if u.scheme() != "about" {
                         loaded = true;
                         // Something to see already: never loaded again under the user's hands.
-                        if shown && watch.waits() && !is_empty(window).await {
+                        if shown && watch.waits() && is_there(window, true).await {
                             watch.step(true, start.elapsed());
                         }
                     }
@@ -386,7 +392,7 @@ async fn wait(
             shown |= show(s, None);
         }
         if shown && watch.due(start.elapsed()) {
-            let there = loaded && !is_empty(window).await;
+            let there = is_there(window, loaded).await;
             match watch.step(there, start.elapsed()) {
                 Next::Stay => {}
                 Next::Again => {

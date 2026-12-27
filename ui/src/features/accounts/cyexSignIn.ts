@@ -18,7 +18,7 @@ export function checkNeed(v: CyexView): CheckNeed | null {
   if (v.state === 'otherUser') return { text: 'That’s a different Twitch account.', button: 'Try again' };
   if (v.state === 'elsewhere') return { text: 'That page doesn’t open in the Twitch window.', button: 'Try again' };
   if (v.state === 'noAnswer') return { text: 'Twitch’s check ran out of time.', button: 'Try again' };
-  if (v.state === 'badAnswer') return { text: 'Twitch’s answer didn’t fit.', button: 'Try again' };
+  if (v.state === 'badAnswer') return { text: 'That didn’t work.', button: 'Try again' };
   if (v.state === 'refused') return { text: 'cyex didn’t take Twitch’s answer.', button: 'Try again' };
   return null;
 }
@@ -33,7 +33,7 @@ export function busyText(minutes: number | null): string {
 export function waiting(stage: CyexCheckStage | null): { text: string; show: string; other: string } | null {
   if (stage === 'window') return { text: 'Confirm it’s you in the Twitch window that opened.', show: 'Show window', other: USE_BROWSER };
   if (stage === 'blocked') return { text: 'That page doesn’t open in the Twitch window.', show: 'Show window', other: USE_BROWSER };
-  if (stage === 'stuck') return { text: 'Twitch’s page doesn’t go on.', show: 'Show window', other: USE_BROWSER };
+  if (stage === 'stuck') return { text: 'Twitch’s page seems stuck.', show: 'Show window', other: USE_BROWSER };
   if (stage === 'browser') return { text: 'Confirm it’s you in your browser.', show: 'Open again', other: 'Cancel' };
   return null;
 }
